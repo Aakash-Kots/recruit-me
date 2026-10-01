@@ -241,6 +241,7 @@ const HOSTED_ROLE_ASSESSMENT: RoleAssessment = {
   position: 0,
   ...toRoleAssessmentColumns(HOSTED_SETTINGS),
   exercises: null,
+  exercisesLastTestedHash: null,
   createdByUserId: ACTOR_ID,
   createdAt: NOW,
   updatedAt: NOW,
@@ -475,10 +476,14 @@ function proposalResult(summary: string): Record<string, unknown> {
 describe("buildActionTools", () => {
   describe("proposal row", () => {
     test("attaches to this turn's streaming tool row for the call", async () => {
-      const { fake, result } = runTool({}, CopilotToolName.AddRoleCandidateNote, {
-        roleCandidateId: ROLE_CANDIDATE_ID,
-        body: "Strong systems answers",
-      });
+      const { fake, result } = runTool(
+        {},
+        CopilotToolName.AddRoleCandidateNote,
+        {
+          roleCandidateId: ROLE_CANDIDATE_ID,
+          body: "Strong systems answers",
+        },
+      );
       await result;
 
       const toolRowQuery = fake.queries.find(
@@ -508,10 +513,14 @@ describe("buildActionTools", () => {
 
   describe("set_role_candidate_status", () => {
     test("stores a pending outcome with the status the role candidate had", async () => {
-      const { fake, result } = runTool({}, CopilotToolName.SetRoleCandidateStatus, {
-        roleCandidateId: ROLE_CANDIDATE_ID,
-        status: RoleCandidateStatus.Rejected,
-      });
+      const { fake, result } = runTool(
+        {},
+        CopilotToolName.SetRoleCandidateStatus,
+        {
+          roleCandidateId: ROLE_CANDIDATE_ID,
+          status: RoleCandidateStatus.Rejected,
+        },
+      );
 
       await expect(result).resolves.toEqual(
         proposalResult("Mark Priya Shah as rejected on Backend Engineer"),
@@ -534,13 +543,19 @@ describe("buildActionTools", () => {
     });
 
     test("reads the role candidate scoped to the workspace", async () => {
-      const { fake, result } = runTool({}, CopilotToolName.SetRoleCandidateStatus, {
-        roleCandidateId: ROLE_CANDIDATE_ID,
-        status: RoleCandidateStatus.Rejected,
-      });
+      const { fake, result } = runTool(
+        {},
+        CopilotToolName.SetRoleCandidateStatus,
+        {
+          roleCandidateId: ROLE_CANDIDATE_ID,
+          status: RoleCandidateStatus.Rejected,
+        },
+      );
       await result;
 
-      const roleCandidateQuery = fake.queries.find((query) => query.from === roleCandidate);
+      const roleCandidateQuery = fake.queries.find(
+        (query) => query.from === roleCandidate,
+      );
       expect(renderCondition(roleCandidateQuery?.where).params).toEqual([
         ROLE_CANDIDATE_ID,
         ORGANIZATION_ID,
@@ -553,12 +568,18 @@ describe("buildActionTools", () => {
           roleCandidateTargets: [
             {
               ...ROLE_CANDIDATE_TARGET,
-              roleCandidate: { ...ROLE_CANDIDATE_TARGET.roleCandidate, status: RoleCandidateStatus.Withdrawn },
+              roleCandidate: {
+                ...ROLE_CANDIDATE_TARGET.roleCandidate,
+                status: RoleCandidateStatus.Withdrawn,
+              },
             },
           ],
         },
         CopilotToolName.SetRoleCandidateStatus,
-        { roleCandidateId: ROLE_CANDIDATE_ID, status: RoleCandidateStatus.Active },
+        {
+          roleCandidateId: ROLE_CANDIDATE_ID,
+          status: RoleCandidateStatus.Active,
+        },
       );
 
       await expect(result).resolves.toMatchObject({
@@ -578,10 +599,14 @@ describe("buildActionTools", () => {
 
     test("refuses a role candidate id from another workspace", async () => {
       await expectRefusal(
-        runTool({ roleCandidateTargets: [] }, CopilotToolName.SetRoleCandidateStatus, {
-          roleCandidateId: "role_candidate_foreign",
-          status: RoleCandidateStatus.Hired,
-        }),
+        runTool(
+          { roleCandidateTargets: [] },
+          CopilotToolName.SetRoleCandidateStatus,
+          {
+            roleCandidateId: "role_candidate_foreign",
+            status: RoleCandidateStatus.Hired,
+          },
+        ),
         RoleCandidateNotFoundError,
       );
     });
@@ -589,10 +614,14 @@ describe("buildActionTools", () => {
 
   describe("add_role_candidate_note", () => {
     test("stores a pending note under the database's names", async () => {
-      const { fake, result } = runTool({}, CopilotToolName.AddRoleCandidateNote, {
-        roleCandidateId: ROLE_CANDIDATE_ID,
-        body: "Strong systems answers",
-      });
+      const { fake, result } = runTool(
+        {},
+        CopilotToolName.AddRoleCandidateNote,
+        {
+          roleCandidateId: ROLE_CANDIDATE_ID,
+          body: "Strong systems answers",
+        },
+      );
 
       await expect(result).resolves.toEqual(
         proposalResult("Add a note on Priya Shah for Backend Engineer"),
@@ -615,10 +644,14 @@ describe("buildActionTools", () => {
 
     test("refuses a role candidate id from another workspace", async () => {
       await expectRefusal(
-        runTool({ roleCandidateTargets: [] }, CopilotToolName.AddRoleCandidateNote, {
-          roleCandidateId: "role_candidate_foreign",
-          body: "Hello",
-        }),
+        runTool(
+          { roleCandidateTargets: [] },
+          CopilotToolName.AddRoleCandidateNote,
+          {
+            roleCandidateId: "role_candidate_foreign",
+            body: "Hello",
+          },
+        ),
         RoleCandidateNotFoundError,
       );
     });
@@ -701,7 +734,10 @@ describe("buildActionTools", () => {
           candidateName: "Priya Shah",
           roleName: "Backend Engineer",
           otherRoleCandidates: [
-            { roleName: "Staff Engineer", status: RoleCandidateStatus.Rejected },
+            {
+              roleName: "Staff Engineer",
+              status: RoleCandidateStatus.Rejected,
+            },
           ],
         },
       });
@@ -860,7 +896,11 @@ describe("buildActionTools", () => {
     test("refuses a role candidate whose role is closed", async () => {
       await expectRefusal(
         runTool(
-          { roleCandidateTargets: [{ ...ROLE_CANDIDATE_TARGET, roleStatus: RoleStatus.Closed }] },
+          {
+            roleCandidateTargets: [
+              { ...ROLE_CANDIDATE_TARGET, roleStatus: RoleStatus.Closed },
+            ],
+          },
           CopilotToolName.IssueAssessment,
           ISSUE_INPUT,
         ),
@@ -1050,12 +1090,10 @@ describe("buildActionTools", () => {
 
   describe("cancel_assessment", () => {
     beforeEach(() => {
-      loadBusinessAssessmentMock
-        .mockReset()
-        .mockResolvedValue({
-          ...ASSESSMENT_DETAIL,
-          status: AssessmentStatus.InProgress,
-        });
+      loadBusinessAssessmentMock.mockReset().mockResolvedValue({
+        ...ASSESSMENT_DETAIL,
+        status: AssessmentStatus.InProgress,
+      });
     });
 
     test("stores a pending cancel that freezes work in progress", async () => {
@@ -1286,7 +1324,11 @@ describe("buildActionTools", () => {
       );
       expect(expectOnePendingAction(fake).input).toMatchObject({
         settings: {
-          followUp: { enabled: true, windowHours: 48, questions: FOLLOW_UP_QUESTIONS },
+          followUp: {
+            enabled: true,
+            windowHours: 48,
+            questions: FOLLOW_UP_QUESTIONS,
+          },
         },
       });
     });
@@ -1500,7 +1542,11 @@ describe("buildActionTools", () => {
       const values = expectOnePendingAction(fake);
       expect(values.input).toMatchObject({
         settings: {
-          followUp: { enabled: true, windowHours: 72, questions: FOLLOW_UP_QUESTIONS },
+          followUp: {
+            enabled: true,
+            windowHours: 72,
+            questions: FOLLOW_UP_QUESTIONS,
+          },
         },
       });
       expect(values.preview).toMatchObject({ bumpsVersion: true });

@@ -1,8 +1,9 @@
 import { ASSESSMENT_COLLECTED_STATUSES } from "@/lib/constants/assessments";
 import {
-  type AssessmentCollectionReason,
+  AssessmentCollectionReason,
   AssessmentStatus,
 } from "@/lib/enums/assessments";
+import { SimulationCallEndReason } from "@/lib/enums/simulations";
 import {
   AssessmentInvalidTransitionError,
   AssessmentNotFoundError,
@@ -17,6 +18,7 @@ import {
   findAssessmentById,
 } from "@/server/services/assessments/helpers";
 import { transitionAssessment } from "@/server/services/assessments/transition-assessment";
+import { endSimulationConversations } from "@/server/services/simulations/end-simulation-conversations";
 import { inngest } from "@/server/inngest";
 
 // /////////////////////////////////////////////
@@ -78,8 +80,8 @@ async function settleLostSimulationCollection({
 // /////////////////////////////////////////////
 
 // A simulation has no repository to read a head from, so collecting it is the
-// guarded move and the recording's finalize. A submit racing the deadline job
-// settles on whoever moved first.
+// guarded move, ending any call still live, and the recording's finalize. A
+// submit racing the deadline job settles on whoever moved first.
 /** Collect an in-progress job simulation: move it to submitted with the reason it ended. */
 export async function collectSimulationAssessment({
   assessmentId,
@@ -101,6 +103,18 @@ export async function collectSimulationAssessment({
     if (!(error instanceof AssessmentInvalidTransitionError)) throw error;
     return settleLostSimulationCollection({ assessmentId, database });
   }
+
+  // The relay ends its own row before it collects, so a call still live here
+  // was cut off by the deadline or abandoned by a candidate who finished anyway.
+  await endSimulationConversations({
+    assessmentId,
+    reason:
+      reason === AssessmentCollectionReason.TimeExpired
+        ? SimulationCallEndReason.TimeExpired
+        : SimulationCallEndReason.ConnectionLost,
+    endedAt: submittedAt,
+    database,
+  });
 
   if (found.screenRecordingRequired) {
     await inngest.send(

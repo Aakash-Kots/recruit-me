@@ -205,6 +205,10 @@ function describeCallEnd({
       return `The call reached its ${maxCallMinutes}-minute limit.`;
     case SimulationCallEndReason.TimeExpired:
       return "Time ran out.";
+    case SimulationCallEndReason.ConnectionLost:
+      return "The connection dropped and the call couldn't be resumed.";
+    case SimulationCallEndReason.Cancelled:
+      return "The hiring team cancelled this assessment.";
     default: {
       const unhandled: never = reason;
       throw new Error(`Unhandled call end reason: ${String(unhandled)}`);
@@ -745,7 +749,10 @@ export function SimulationCallPanel({
           controller={controller}
           secondsToAutoAnswer={secondsToAutoAnswer}
           isCaptionsOn={isCaptionsOn}
-          onToggleCaptions={() => setIsCaptionsOn((isOn) => !isOn)}
+          onToggleCaptions={() => {
+            setIsCaptionsOn(!isCaptionsOn);
+            controller?.reportCaptions(!isCaptionsOn);
+          }}
         />
       </CardContent>
     </Card>

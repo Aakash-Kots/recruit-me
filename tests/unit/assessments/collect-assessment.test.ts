@@ -64,6 +64,9 @@ vi.mock("@/server/services/assessment-follow-ups/helpers", () => ({
   findFollowUpByAssessmentId: findFollowUpByAssessmentIdMock,
 }));
 vi.mock("@/server/inngest", () => ({ inngest: { send: inngestSendMock } }));
+vi.mock("@/server/services/simulations/end-simulation-conversations", () => ({
+  endSimulationConversations: vi.fn().mockResolvedValue(undefined),
+}));
 
 // /////////////////////////////////////////////
 /* Types */
@@ -396,7 +399,9 @@ describe("collectAssessment", () => {
 
 describe("collectAssessment for a job simulation", () => {
   beforeEach(() => {
-    findAssessmentByIdMock.mockReset().mockResolvedValue(SIMULATION_IN_PROGRESS_ROW);
+    findAssessmentByIdMock
+      .mockReset()
+      .mockResolvedValue(SIMULATION_IN_PROGRESS_ROW);
     getBranchMock.mockReset();
     transitionAssessmentMock.mockReset().mockResolvedValue({});
     inngestSendMock.mockReset().mockResolvedValue(undefined);
@@ -405,26 +410,37 @@ describe("collectAssessment for a job simulation", () => {
   test.each([
     AssessmentCollectionReason.Submitted,
     AssessmentCollectionReason.TimeExpired,
-  ])("moves to submitted with reason %s, no head and no events", async (reason) => {
-    const collected = await collectAssessment({ assessmentId: ASSESSMENT_ID, reason });
+  ])(
+    "moves to submitted with reason %s, no head and no events",
+    async (reason) => {
+      const collected = await collectAssessment({
+        assessmentId: ASSESSMENT_ID,
+        reason,
+      });
 
-    expect(transitionAssessmentMock).toHaveBeenCalledWith(
-      expect.objectContaining({
-        to: AssessmentStatus.Submitted,
-        expectedFrom: AssessmentStatus.InProgress,
+      expect(transitionAssessmentMock).toHaveBeenCalledWith(
+        expect.objectContaining({
+          to: AssessmentStatus.Submitted,
+          expectedFrom: AssessmentStatus.InProgress,
+          collectionReason: reason,
+        }),
+      );
+      expect(transitionAssessmentMock.mock.calls[0]?.[0]).not.toHaveProperty(
+        "submissionHeadSha",
+      );
+      expect(collected).toMatchObject({
+        submissionHeadSha: null,
         collectionReason: reason,
-      }),
-    );
-    expect(transitionAssessmentMock.mock.calls[0]?.[0]).not.toHaveProperty(
-      "submissionHeadSha",
-    );
-    expect(collected).toMatchObject({ submissionHeadSha: null, collectionReason: reason });
-    expect(getBranchMock).not.toHaveBeenCalled();
-    expect(inngestSendMock).not.toHaveBeenCalled();
-  });
+      });
+      expect(getBranchMock).not.toHaveBeenCalled();
+      expect(inngestSendMock).not.toHaveBeenCalled();
+    },
+  );
 
   test("a lost race returns the winner's result", async () => {
-    transitionAssessmentMock.mockRejectedValue(new AssessmentInvalidTransitionError());
+    transitionAssessmentMock.mockRejectedValue(
+      new AssessmentInvalidTransitionError(),
+    );
     findAssessmentByIdMock
       .mockResolvedValueOnce(SIMULATION_IN_PROGRESS_ROW)
       .mockResolvedValueOnce(SIMULATION_COLLECTED_ROW);
@@ -443,7 +459,9 @@ describe("collectAssessment for a job simulation", () => {
   });
 
   test("a lost race to a cancel rethrows", async () => {
-    transitionAssessmentMock.mockRejectedValue(new AssessmentInvalidTransitionError());
+    transitionAssessmentMock.mockRejectedValue(
+      new AssessmentInvalidTransitionError(),
+    );
     findAssessmentByIdMock
       .mockResolvedValueOnce(SIMULATION_IN_PROGRESS_ROW)
       .mockResolvedValueOnce({

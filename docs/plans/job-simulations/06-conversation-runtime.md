@@ -2,6 +2,38 @@
 
 Series: [README](README.md)
 
+## As built (PR 3)
+
+Landed with 05 in PR3, including the Test call. 01's voice lab was skipped, and the Test call stands in for it. Where this section and the design below disagree, this section is true.
+
+| The design says | PR3 does | Why |
+|---|---|---|
+| A `hello { token, resume }` first frame | `?token=` on the socket URL, checked at upgrade, with close codes 4401/4403/4404 (4409 for superseded) | Mirrors `copilot-ws.ts`. The 120 s TTL makes a log leak moot. The hub works out a resume from the row (`started_at` set), so there's no `resume` flag |
+| A client `ping` frame and `pong` | None | Bun's server pings through the shared `idleTimeout`, and the capture worklet streams audio continuously anyway |
+| A Redis owner key, a Redis handle and a Redis pub/sub end signal | An **in-process hub map**, as `copilot-hub.ts` has. The resumption handle lives in memory and is persisted to `simulation_conversation.provider_resumption_handle` on teardown. An external end only marks the row, and the hub **polls its own row** every `SIMULATION_CALL_ROW_POLL_MS` | The repo has no pub/sub or SET NX pattern, and Hono runs single-instance like the copilot. No new Redis dependency |
+| Controller `{ answer, hangUp, setMuted }`, `live { startedAt, callCapEndsAt }` | PR2's actual `SimulationCallController` (`answer`, `hangUp`, `toggleMute`, `retry`, `rejoin`), plus `reportCaptions(isOn)` for the `captions_toggled` frame | The panel already rendered these states |
+| End reason `persona_hung_up` | The existing `SimulationCallEndReason` (`caller_hung_up` …), plus `connection_lost` and `cancelled`, now DB-backed | One enum, no drift |
+| A per-org preview rate limiter | A **count** of `purpose = preview` rows for the org in the last 24 h | The table has `organization_id`, so the count is exact and needs no new infra |
+| A new token mint/verify helper | `signHmacToken` / `verifyHmacToken` with `simulationCallTokenPayloadSchema` (`purpose`: assessment, preview or probe) | No wrapper file |
+| The Test call reuses `SimulationCallPanel` | `simulation-test-call-sheet.tsx` has its own compact call view over `useSimulationCall`, reusing `SimulationCaptions` and `MicLevelMeter` | The candidate panel is bound to `assessmentId`, `dueAt` and the Finish controls |
+| Ending the call collects, so no Finish button is needed | The hub collects, **and** the panel's existing Ended → "Finish assessment" stays | The button settles idempotently through the lost-collection path, then refreshes to the receipt |
+| The pre-flight sends one `ping` | The probe socket gets `probe_ok` and is closed 1000. A failure blocks Start with "Your network is blocking the call service" and a Check again button | No `ping` frame exists |
+
+Also different from, or not covered by, the design:
+
+- **WSContext identity.** Hono's Bun adapter builds a new `WSContext` for every event, so the route pins the socket from `onOpen` in a closure and hands that one object to the hub. Comparing per-event contexts would never match.
+- **Where things live.** The turn assembler, call clock, voice pricing and upgrade auth are pure helpers in `server/lib/helpers/simulations/`. The price table is `SIMULATION_VOICE_PRICE` in `src/lib/constants/models.ts`, next to `MODEL_SIMULATION_VOICE`.
+- **Test calls never resume.** Each dial mints a new preview conversation, so a dropped Test call ends `connection_lost` at once on the relay, and the browser shows New call instead of redialling.
+- **Preview cap.** A preview call is capped at `SIMULATION_PREVIEW_MAX_CALL_MINUTES` and never collects. Starting one stamps `role_assessment.exercises_last_tested_hash` (`hashSimulationExercise`, canonical JSON), which drives the studio's soft "Tested since your last edit" checklist item.
+- **Collect and cancel end the call.** `collectSimulationAssessment` ends live conversations (`time_expired` for a deadline collect, else `connection_lost`) and `cancelAssessment` ends them `cancelled`. A `pending` conversation, where the persona never spoke, is left alone.
+- **The speaking indicator follows playback.** `isCallerSpeaking` comes from the playback worklet, not the relay's turn brackets, which run seconds ahead of what the candidate hears. The hub sends `persona_turn_started` before that turn's first audio, so the browser can tag every chunk with its item for `playback_mark`.
+- **Ended waits for the goodbye.** On `ended` the browser lets the playback queue drain (bounded by `SIMULATION_PLAYBACK_DRAIN_MAX_MS`) before releasing audio and refreshing to the receipt.
+- **The caller is in the recording.** In an assessment, the playback worklet connects to both the speakers and `callAudioMix.destination`, so the screen recording's audio carries both voices (08).
+- **Workspace wiring.** `SimulationCallControllerContext` defaults to `undefined`. The workspace runs `useSimulationCall` and provides it unless an outer provider (the dev demo's scripted controller) is present.
+- **Headphones answer.** The pre-flight keeps it in `assessment-recording-store.ts` (`audioOutput`), and the start action records it as `audio_output_declared`.
+
+**Open risks, to check in Test-call runs** (01's Findings): echo on speakers; whether a zero-output `AudioWorkletNode` processes in every browser; the `@google/genai` Live client under Bun; and the assumption that `usageMetadata` is additive across messages.
+
 ## Context
 
 This is the engine room: a candidate's browser holds a live, two-way voice conversation with a persona, and the server keeps the authoritative record of it.

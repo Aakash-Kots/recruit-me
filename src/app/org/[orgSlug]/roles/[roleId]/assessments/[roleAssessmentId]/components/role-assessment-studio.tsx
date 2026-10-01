@@ -10,6 +10,7 @@ import { BriefPreviewDialog } from "@/app/org/[orgSlug]/roles/[roleId]/assessmen
 import { RoleAssessmentStatusMenu } from "@/app/org/[orgSlug]/roles/[roleId]/assessments/[roleAssessmentId]/components/role-assessment-status-menu";
 import { RoleAssessmentStudioEditor } from "@/app/org/[orgSlug]/roles/[roleId]/assessments/[roleAssessmentId]/components/role-assessment-studio-editor";
 import { SimulationPreviewDialog } from "@/app/org/[orgSlug]/roles/[roleId]/assessments/[roleAssessmentId]/components/simulation-preview-dialog";
+import { SimulationTestCallSheet } from "@/app/org/[orgSlug]/roles/[roleId]/assessments/[roleAssessmentId]/components/simulation-test-call-sheet";
 import { useOptimisticAction } from "@/hooks/use-optimistic-action";
 import { useRoleAssessmentAutosave } from "@/hooks/use-role-assessment-autosave";
 import {
@@ -17,6 +18,7 @@ import {
   ROLE_ASSESSMENT_STATUS_TONES,
   ROLE_ASSESSMENT_UNTITLED_TITLE,
 } from "@/lib/constants/assessments";
+import { SIMULATION_TIME_LIMIT_DEFAULT_MINUTES } from "@/lib/constants/simulations";
 import {
   BriefAutosaveStatus,
   RoleAssessmentStatus,
@@ -25,6 +27,7 @@ import { GlassIconButtonVariant } from "@/lib/enums/glass-icon-button";
 import { TourTarget } from "@/lib/enums/onboarding";
 import { cn } from "@/lib/helpers/common/cn";
 import { hasUnsavedRoleAssessmentChanges } from "@/lib/helpers/assessments/has-unsaved-role-assessment-changes";
+import { listSimulationExerciseGaps } from "@/lib/helpers/simulations/list-simulation-exercise-gaps";
 import type { BriefEditorDraft } from "@/lib/types/assessments";
 import type {
   RoleAssessmentDetail,
@@ -81,12 +84,15 @@ type BriefPublishButtonProps = {
 // /////////////////////////////////////////////
 
 /** The editor's starting draft for a saved role assessment. */
-function toBriefEditorDraft(saved: SavedRoleAssessmentContent): BriefEditorDraft {
+function toBriefEditorDraft(
+  saved: SavedRoleAssessmentContent,
+): BriefEditorDraft {
   return {
     title: saved.roleAssessment.title,
     body: saved.body,
     stackTags: saved.roleAssessment.stackTags,
-    templateRepositoryFullName: saved.roleAssessment.templateRepositoryFullName ?? "",
+    templateRepositoryFullName:
+      saved.roleAssessment.templateRepositoryFullName ?? "",
     exercises: saved.roleAssessment.exercises,
   };
 }
@@ -157,7 +163,8 @@ function BriefPublishButton({
   if (status === RoleAssessmentStatus.Archived) return null;
 
   const hasChangesToPublish = isIssued && isDirty;
-  if (status === RoleAssessmentStatus.Active && !hasChangesToPublish) return null;
+  if (status === RoleAssessmentStatus.Active && !hasChangesToPublish)
+    return null;
 
   const label = isDisabled
     ? "Add a title to publish"
@@ -225,7 +232,16 @@ export function RoleAssessmentStudio({
   const isIssued = roleAssessment.firstIssuedAt !== null;
   const isDirty = hasUnsavedRoleAssessmentChanges({ saved, draft });
   const hasTitle = draft.title.trim() !== "";
-  const { state: status, commit, isPending } = useOptimisticAction(roleAssessment.status);
+  const {
+    state: status,
+    commit,
+    isPending,
+  } = useOptimisticAction(roleAssessment.status);
+  // The server stamps the hash when a Test call starts without touching the row's
+  // version, so no refresh brings it back; the studio remembers it here.
+  const [testedHash, setTestedHash] = useState<string | null>(null);
+  const lastTestedHash = testedHash ?? roleAssessment.exercisesLastTestedHash;
+  const [testExercise] = draft.exercises ?? [];
 
   const autosave = useRoleAssessmentAutosave({
     organizationId,
@@ -271,7 +287,9 @@ export function RoleAssessmentStudio({
           body: draft.body,
           stackTags: [...draft.stackTags],
           templateRepositoryFullName:
-            templateRepositoryFullName === "" ? null : templateRepositoryFullName,
+            templateRepositoryFullName === ""
+              ? null
+              : templateRepositoryFullName,
           exercises: draft.exercises ?? undefined,
         });
       },
@@ -318,6 +336,22 @@ export function RoleAssessmentStudio({
                 settings={roleAssessment.settings}
               />
             )}
+            {testExercise === undefined ? null : (
+              <SimulationTestCallSheet
+                organizationId={organizationId}
+                roleAssessmentId={roleAssessment.id}
+                exercise={testExercise}
+                isDisabled={
+                  listSimulationExerciseGaps({
+                    exercise: testExercise,
+                    timeLimitMinutes:
+                      roleAssessment.settings.timeLimitMinutes ??
+                      SIMULATION_TIME_LIMIT_DEFAULT_MINUTES,
+                  }).length > 0
+                }
+                onTested={setTestedHash}
+              />
+            )}
             <BriefPublishButton
               status={status}
               version={roleAssessment.version}
@@ -342,6 +376,7 @@ export function RoleAssessmentStudio({
         roleAssessment={roleAssessment}
         draft={draft}
         isIssued={isIssued}
+        lastTestedHash={lastTestedHash}
         onDraftChange={(update) =>
           setState((current) => ({
             ...current,

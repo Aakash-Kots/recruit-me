@@ -2,7 +2,7 @@
 
 import { GearSix, Info, PencilSimple, Plus } from "@phosphor-icons/react";
 import Link from "next/link";
-import type { ReactNode } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { BriefBodyEditor } from "@/app/org/[orgSlug]/roles/[roleId]/assessments/[roleAssessmentId]/components/brief-body-editor";
 import { BriefReadinessChecklist } from "@/app/org/[orgSlug]/roles/[roleId]/assessments/[roleAssessmentId]/components/brief-readiness-checklist";
 import { BriefTitleField } from "@/app/org/[orgSlug]/roles/[roleId]/assessments/[roleAssessmentId]/components/brief-title-field";
@@ -20,6 +20,7 @@ import { describeAssessmentSettings } from "@/lib/helpers/assessments/describe-a
 import { describeStartWindow } from "@/lib/helpers/assessments/describe-timed-format";
 import { buildOrgRoleAssessmentSettingsRoute } from "@/lib/helpers/routes/build-org-route";
 import { assessSimulationReadiness } from "@/lib/helpers/simulations/assess-simulation-readiness";
+import { hashSimulationExercise } from "@/lib/helpers/simulations/hash-simulation-exercise";
 import type { BriefEditorDraft } from "@/lib/types/assessments";
 import type { RoleAssessmentSummary } from "@/lib/types/roles";
 import { Button } from "@/shadcn-components/button";
@@ -35,6 +36,8 @@ type RoleAssessmentStudioEditorProps = {
   draft: BriefEditorDraft;
   /** Once issued, edits wait for Publish and each publish is a new version. */
   isIssued: boolean;
+  /** The fingerprint of the scenario the last Test call heard; null before any. */
+  lastTestedHash: string | null;
   onDraftChange: (update: Partial<BriefEditorDraft>) => void;
 };
 
@@ -47,6 +50,7 @@ type DeliverySettingsRowProps = {
 type SimulationStudioFieldsProps = {
   draft: BriefEditorDraft;
   timeLimitMinutes: number;
+  lastTestedHash: string | null;
   deliverySettings: ReactNode;
   /** Shown once the assessment has been sent; null before. */
   issuedNote: ReactNode;
@@ -66,7 +70,10 @@ type FollowUpQuestionsSectionProps = {
 // Saved on their own rather than with the text: settings never bump the version
 // (the follow-up questions do), and attempts already sent keep what they went out with.
 /** How the role gives this assessment out, linking to its settings page to change it. */
-function DeliverySettingsRow({ roleAssessment, settingsHref }: DeliverySettingsRowProps) {
+function DeliverySettingsRow({
+  roleAssessment,
+  settingsHref,
+}: DeliverySettingsRowProps) {
   const summary = (
     <span className="text-muted-foreground font-mono">
       {describeAssessmentSettings(roleAssessment.settings).join(" · ")}
@@ -132,7 +139,12 @@ function FollowUpQuestionsSection({
         </p>
       )}
       {settingsHref === null ? null : (
-        <Button asChild variant="outline" size="sm" className="w-fit cursor-pointer">
+        <Button
+          asChild
+          variant="outline"
+          size="sm"
+          className="w-fit cursor-pointer"
+        >
           <Link href={settingsHref}>
             {enabled ? <PencilSimple aria-hidden /> : <Plus aria-hidden />}
             {enabled ? "Edit follow-up" : "Add a follow-up"}
@@ -149,11 +161,26 @@ function FollowUpQuestionsSection({
 function SimulationStudioFields({
   draft,
   timeLimitMinutes,
+  lastTestedHash,
   deliverySettings,
   issuedNote,
   onDraftChange,
 }: SimulationStudioFieldsProps) {
   const [exercise] = draft.exercises ?? [];
+  const [currentHash, setCurrentHash] = useState<string | null>(null);
+
+  // The external system is SubtleCrypto, which fingerprints each edit so the
+  // checklist knows whether a Test call has heard it.
+  useEffect(() => {
+    if (exercise === undefined) return;
+    let isCancelled = false;
+    void hashSimulationExercise(exercise).then((exercisesHash) => {
+      if (!isCancelled) setCurrentHash(exercisesHash);
+    });
+    return () => {
+      isCancelled = true;
+    };
+  }, [exercise]);
 
   return (
     <div className="mx-auto flex w-full max-w-3xl flex-col gap-6">
@@ -164,7 +191,12 @@ function SimulationStudioFields({
         />
         {exercise === undefined ? null : (
           <BriefReadinessChecklist
-            items={assessSimulationReadiness({ exercise, timeLimitMinutes })}
+            items={assessSimulationReadiness({
+              exercise,
+              timeLimitMinutes,
+              isTestedSinceEdit:
+                currentHash !== null && currentHash === lastTestedHash,
+            })}
           />
         )}
       </div>
@@ -196,6 +228,7 @@ export function RoleAssessmentStudioEditor({
   roleAssessment,
   draft,
   isIssued,
+  lastTestedHash,
   onDraftChange,
 }: RoleAssessmentStudioEditorProps) {
   const isArchived = roleAssessment.status === RoleAssessmentStatus.Archived;
@@ -207,7 +240,9 @@ export function RoleAssessmentStudioEditor({
   const deliverySettings = (
     <DeliverySettingsRow
       roleAssessment={roleAssessment}
-      settingsHref={isArchived ? null : buildOrgRoleAssessmentSettingsRoute(settingsRoute)}
+      settingsHref={
+        isArchived ? null : buildOrgRoleAssessmentSettingsRoute(settingsRoute)
+      }
     />
   );
   const issuedNote = isIssued ? (
@@ -231,7 +266,10 @@ export function RoleAssessmentStudioEditor({
               onChange={(stackTags) => onDraftChange({ stackTags })}
             />
             <BriefReadinessChecklist
-              items={assessBriefReadiness({ title: draft.title, body: draft.body })}
+              items={assessBriefReadiness({
+                title: draft.title,
+                body: draft.body,
+              })}
             />
           </div>
 
@@ -272,6 +310,7 @@ export function RoleAssessmentStudioEditor({
             roleAssessment.settings.timeLimitMinutes ??
             SIMULATION_TIME_LIMIT_DEFAULT_MINUTES
           }
+          lastTestedHash={lastTestedHash}
           deliverySettings={deliverySettings}
           issuedNote={issuedNote}
           onDraftChange={onDraftChange}

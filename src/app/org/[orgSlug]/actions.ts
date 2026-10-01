@@ -54,6 +54,7 @@ import {
   setRoleAssessmentStatusSchema,
   sendSearchAssessmentSchema,
   signRecordingSegmentUrlsSchema,
+  startSimulationPreviewCallSchema,
   setRoleCandidateStatusSchema,
   setRoleAssessmentOrderSchema,
   updateRoleAssessmentContentSchema,
@@ -90,6 +91,7 @@ import { listCopilotThreads } from "@/server/services/copilot/list-copilot-threa
 import { loadCopilotThread } from "@/server/services/copilot/load-copilot-thread";
 import { mintCopilotAccess } from "@/server/services/copilot/mint-copilot-access";
 import { searchCopilotMentions } from "@/server/services/copilot/search-copilot-mentions";
+import { mintSimulationPreviewCallAccess } from "@/server/services/simulations/mint-simulation-preview-call-access";
 import { disconnectGithubInstallation } from "@/server/services/github-app/disconnect-installation";
 import { addRoleCandidateNote } from "@/server/services/role-candidates/add-role-candidate-note";
 import { deleteRoleCandidateNote } from "@/server/services/role-candidates/delete-role-candidate-note";
@@ -675,6 +677,21 @@ export const mintCopilotAccessAction = createAuthenticatedAction({
       userId: user.id,
       organizationId: input.organizationId,
       threadId: input.threadId,
+    }),
+});
+
+// Not refreshing: a re-render mid-call would reset the editor around the open
+// sheet; the sheet marks the readiness item itself from the hash it dialled.
+/** Open a manager's Test call against the scenario in the editor and mint its socket token. */
+export const startSimulationPreviewCall = createAuthenticatedAction({
+  schema: startSimulationPreviewCallSchema,
+  handler: ({ input, user, receivedAt }) =>
+    mintSimulationPreviewCallAccess({
+      organizationId: input.organizationId,
+      userId: user.id,
+      roleAssessmentId: input.roleAssessmentId,
+      exercise: input.exercise,
+      now: receivedAt,
     }),
 });
 

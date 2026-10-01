@@ -89,6 +89,12 @@ export const SIMULATION_HIDDEN_FACT_REVEAL_MAX_CHARS = 300;
 /** The most hidden facts one caller holds. */
 export const SIMULATION_HIDDEN_FACTS_MAX = 8;
 
+/** The share of a hidden fact's key words a Test call's caller must say for it to count as revealed. */
+export const SIMULATION_HIDDEN_FACT_REVEAL_TOKEN_RATIO = 0.6;
+
+/** Words shorter than this are too common to say whether a hidden fact came out. */
+export const SIMULATION_HIDDEN_FACT_MIN_TOKEN_CHARS = 4;
+
 /** The longest calms-when or escalates-when description. */
 export const SIMULATION_REACTION_MAX_CHARS = 600;
 
@@ -206,6 +212,7 @@ export const SIMULATION_READINESS_LABELS: Record<
   [SimulationReadinessCheck.AcceptableResolution]: "An acceptable resolution",
   [SimulationReadinessCheck.MustDo]: "A must-do",
   [SimulationReadinessCheck.ReadingTime]: "Time to read",
+  [SimulationReadinessCheck.TestedSinceEdit]: "A Test call since the last edit",
 };
 
 // /////////////////////////////////////////////
@@ -245,6 +252,116 @@ export const SIMULATION_CALL_ESSENTIALS = [
   "screen and camera recorded",
   "transcript evaluated by AI",
 ] as const;
+
+// /////////////////////////////////////////////
+/* Persona */
+// /////////////////////////////////////////////
+
+// Stamped on every conversation row; bump it whenever the compiled text changes
+// shape, so a transcript can be traced to the prompt that produced it.
+/** The version of the compiled voice call persona prompt. */
+export const SIMULATION_PERSONA_PROMPT_VERSION = 1;
+
+// The candidate is told up front the caller is an AI (07); breaking the fiction
+// mid-call is what this guards. True swaps in a one-line in-character admission.
+/** Whether a persona asked if it is an AI admits it rather than deflecting. */
+export const SIMULATION_PERSONA_ADMITS_AI = false;
+
+/** Whether personas are given the `set_mood` tool, so Test calls and reviews see mood. */
+export const SIMULATION_PERSONA_MOOD_TOOL_ENABLED = true;
+
+/** The lowest mood level `set_mood` accepts: calm. */
+export const SIMULATION_PERSONA_MOOD_MIN = 1;
+
+/** The highest mood level `set_mood` accepts: furious. */
+export const SIMULATION_PERSONA_MOOD_MAX = 5;
+
+/** The longest reason the persona may give for a mood change. */
+export const SIMULATION_PERSONA_MOOD_REASON_MAX_CHARS = 200;
+
+// /////////////////////////////////////////////
+/* Call runtime */
+// /////////////////////////////////////////////
+
+/** Where the call relay's socket is served on the Hono server. */
+export const SIMULATION_CALL_WS_PATH = "/api/simulations/call";
+
+/** The audience a call socket token is minted for. */
+export const SIMULATION_CALL_TOKEN_AUDIENCE = "simulation_call";
+
+// Only needs to live until the socket upgrades; a reconnect mints a fresh one.
+/** Seconds a call socket token stays valid. */
+export const SIMULATION_CALL_TOKEN_TTL_SECONDS = 120;
+
+/** Seconds a pre-flight reachability token stays valid. */
+export const SIMULATION_PREFLIGHT_TOKEN_TTL_SECONDS = 60;
+
+/** Milliseconds a call may sit connecting before it shows as failed. */
+export const SIMULATION_CONNECT_TIMEOUT_MS = 10_000;
+
+// A reload or a Wi-Fi blip, without paying for an idle provider session for long.
+/** Milliseconds the relay holds the voice session for a candidate whose socket dropped. */
+export const SIMULATION_CALL_CLIENT_RECONNECT_GRACE_MS = 30_000;
+
+/** The first wait before the browser redials a dropped call socket, in milliseconds. */
+export const SIMULATION_CALL_RECONNECT_BASE_DELAY_MS = 500;
+
+/** The longest wait between redials of a dropped call socket, in milliseconds. */
+export const SIMULATION_CALL_RECONNECT_MAX_DELAY_MS = 5_000;
+
+/** The most a redial's wait is stretched at random, as a share of the backoff. */
+export const SIMULATION_CALL_RECONNECT_JITTER_RATIO = 0.5;
+
+/** The sample rate the browser captures the microphone at for the voice model. */
+export const SIMULATION_CAPTURE_SAMPLE_RATE_HZ = 16_000;
+
+/** The sample rate the voice model speaks at. */
+export const SIMULATION_PLAYBACK_SAMPLE_RATE_HZ = 24_000;
+
+/** Where the microphone capture worklet is served from. */
+export const SIMULATION_CAPTURE_WORKLET_URL = "/worklets/simulation-capture.js";
+
+/** Where the caller playback worklet is served from. */
+export const SIMULATION_PLAYBACK_WORKLET_URL =
+  "/worklets/simulation-playback.js";
+
+/** The name the capture worklet registers its processor under. */
+export const SIMULATION_CAPTURE_PROCESSOR_NAME = "simulation-capture";
+
+/** The name the playback worklet registers its processor under. */
+export const SIMULATION_PLAYBACK_PROCESSOR_NAME = "simulation-playback";
+
+/** Milliseconds of microphone audio in each chunk sent to the relay. */
+export const SIMULATION_CAPTURE_CHUNK_MS = 20;
+
+// Enough to ride out network jitter without a delay the candidate notices.
+/** Milliseconds of caller audio buffered before playback starts. */
+export const SIMULATION_PLAYBACK_PREBUFFER_MS = 80;
+
+// Bridges the gaps between audio chunks, so the speaking indicator doesn't flicker.
+/** Milliseconds of silence before the caller counts as no longer speaking. */
+export const SIMULATION_PLAYBACK_IDLE_MS = 250;
+
+/** The longest an ended call waits for the caller's goodbye to finish playing. */
+export const SIMULATION_PLAYBACK_DRAIN_MAX_MS = 5_000;
+
+// A redial would only repeat these, so the call shows as over and the page
+// refreshes to wherever the assessment now stands.
+/** Action error codes that mean the call can never be dialled again. */
+export const SIMULATION_CALL_OVER_ERROR_CODES: ReadonlySet<string> = new Set([
+  "SIMULATION_CALL_ENDED",
+  "SIMULATION_CALL_NOT_LIVE",
+]);
+
+// Our bill from Test-call loops; enforced by counting the org's preview rows.
+/** The most Test calls one organization may start in a day. */
+export const SIMULATION_PREVIEW_CALLS_PER_ORG_PER_DAY = 30;
+
+/** The longest a Test call runs, in minutes, whatever the scenario's cap. */
+export const SIMULATION_PREVIEW_MAX_CALL_MINUTES = 5;
+
+/** The exercise id a Test call's conversation is stored under. */
+export const SIMULATION_PREVIEW_EXERCISE_ID = "preview";
 
 // /////////////////////////////////////////////
 /* Disclosure and consent */

@@ -2,7 +2,10 @@ import {
   SimulationAssessmentDemoCall,
   SimulationAssessmentDemoStage,
 } from "@/lib/enums/simulation-assessment-demo";
-import { SimulationScenarioTemplateKey } from "@/lib/enums/simulations";
+import {
+  SimulationScenarioTemplateKey,
+  SimulationSpeaker,
+} from "@/lib/enums/simulations";
 import type { SimulationAssessmentDemoScenario } from "@/lib/types/simulation-assessment-demo";
 import type { SimulationCaptionLine } from "@/lib/types/simulations";
 
@@ -100,26 +103,31 @@ export const SIMULATION_ASSESSMENT_DEMO_CAPTIONS: readonly SimulationCaptionLine
   [
     {
       id: "demo-caption-1",
+      speaker: SimulationSpeaker.Persona,
       text: "Hi, yeah, you've charged me twice this month and I need that money back today.",
       atMs: 3_000,
     },
     {
       id: "demo-caption-2",
+      speaker: SimulationSpeaker.Persona,
       text: "Seventy-four ninety-nine, twice, on the same day. Right before rent.",
       atMs: 11_000,
     },
     {
       id: "demo-caption-3",
+      speaker: SimulationSpeaker.Persona,
       text: "And this is the second time. Last year it took three calls to sort out.",
       atMs: 24_000,
     },
     {
       id: "demo-caption-4",
+      speaker: SimulationSpeaker.Persona,
       text: "Fine. It's dana.ortiz@fastmail.com.",
       atMs: 36_000,
     },
     {
       id: "demo-caption-5",
+      speaker: SimulationSpeaker.Persona,
       text: "So when exactly does the money come back? I need a date, not a range.",
       atMs: 50_000,
     },

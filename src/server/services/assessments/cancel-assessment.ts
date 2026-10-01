@@ -4,6 +4,7 @@ import {
   INNGEST_EVENT_ASSESSMENT_FREEZE,
 } from "@/lib/constants/inngest-events";
 import { AssessmentKind, AssessmentStatus } from "@/lib/enums/assessments";
+import { SimulationCallEndReason } from "@/lib/enums/simulations";
 import { AssessmentNotFoundError } from "@/lib/errors/assessments";
 import { buildFollowUpClosedEventId } from "@/lib/helpers/assessment-follow-ups/build-follow-up-closed-event-id";
 import { toAssessmentKindFields } from "@/lib/helpers/assessments/to-assessment-kind-fields";
@@ -13,6 +14,7 @@ import { closeOpenFollowUp } from "@/server/services/assessment-follow-ups/close
 import { lockAssessmentForOrganization } from "@/server/services/assessments/helpers";
 import { transitionAssessment } from "@/server/services/assessments/transition-assessment";
 import { assertOrganizationRole } from "@/server/services/organizations/assert-organization-role";
+import { endSimulationConversations } from "@/server/services/simulations/end-simulation-conversations";
 import { inngest } from "@/server/inngest";
 
 // /////////////////////////////////////////////
@@ -38,8 +40,8 @@ type CancelledAssessmentEffects = {
 // Cancellable from any non-terminal state; the transition gate refuses a
 // terminal one. A cancel once the candidate is a collaborator must also freeze the
 // repository, so they cannot push, or press Start, after the company has withdrawn.
-// A job simulation has no repository to freeze. A submitted attempt's open
-// follow-up closes with it.
+// A job simulation has no repository to freeze, but a call in progress ends. A
+// submitted attempt's open follow-up closes with it.
 /** Cancel an assessment, freezing its repository if the candidate had access. */
 export async function cancelAssessment({
   organizationId,
@@ -70,10 +72,19 @@ export async function cancelAssessment({
         expectedFrom: from,
         database: transaction,
       });
+      const { kind } = toAssessmentKindFields(locked);
+      if (kind === AssessmentKind.Simulation) {
+        await endSimulationConversations({
+          assessmentId,
+          reason: SimulationCallEndReason.Cancelled,
+          endedAt: new Date(),
+          database: transaction,
+        });
+      }
 
       return {
         hadRepositoryAccess:
-          toAssessmentKindFields(locked).kind === AssessmentKind.Code &&
+          kind === AssessmentKind.Code &&
           (from === AssessmentStatus.InProgress ||
             from === AssessmentStatus.Ready),
         closedFollowUp: await closeOpenFollowUp({

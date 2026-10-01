@@ -96,7 +96,7 @@ Suggested PR grouping:
 
 Where a doc and this README disagree, the doc wins.
 
-**Status.** PR1 landed only 02's schema and migration; 01 (the voice lab) is not built. PR2 recovered the rest of 02 and shipped 03 and 04, including the screen + camera recording from Start (08's *As built* lists what that took from 08). Each of those docs opens with an *As built* section listing where the build differs from its design. The persona voices are **provisional** Gemini voices, pending 01's shortlist.
+**Status.** PR1 landed only 02's schema and migration; 01 (the voice lab) is not built. PR2 recovered the rest of 02 and shipped 03 and 04, including the screen + camera recording from Start (08's *As built* lists what that took from 08). Each of those docs opens with an *As built* section listing where the build differs from its design. PR3 shipped 05 and 06, including the recruiter's Test call, which replaces 01's lab: candidate calls are now live, with the caller's voice mixed into the recording (08). The persona voices are **provisional** Gemini voices, pending Test-call findings.
 
 ## Decisions
 

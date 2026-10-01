@@ -1,3 +1,5 @@
+import type { SimulationVoicePrice } from "@/lib/types/simulations";
+
 // /////////////////////////////////////////////
 /* Constants */
 // /////////////////////////////////////////////
@@ -61,6 +63,21 @@ export const MODEL_RECORDING_OBSERVATION = "gemini-3.5-flash-lite";
 // once into public/, never at request time.
 /** Speaks the sample line each simulation caller voice plays in the picker and the speaker check. */
 export const MODEL_SIMULATION_VOICE_SAMPLE = "gemini-3.1-flash-tts-preview";
+
+// Called on the Gemini Live API directly, through the Hono call relay; a wrong slug
+// fails every call at connect, so verify it against Google's model list.
+/** The realtime voice model a simulation's caller speaks through. */
+export const MODEL_SIMULATION_VOICE = "gemini-3.8-live";
+
+// Live audio is billed per token by modality, which the flat key-proxy price table
+// cannot express. List prices in nano-USD per token ($1 per million = 1000).
+/** What the simulation voice model costs per token, by modality. */
+export const SIMULATION_VOICE_PRICE: SimulationVoicePrice = {
+  textInputNanoUsd: 500,
+  audioInputNanoUsd: 3000,
+  textOutputNanoUsd: 2000,
+  audioOutputNanoUsd: 12_000,
+};
 
 /** Suggestion quality is the product of the revise upsell; one call per click. */
 export const MODEL_RESUME_ANALYSIS = "moonshotai/kimi-k3";

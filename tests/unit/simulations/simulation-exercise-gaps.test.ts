@@ -110,6 +110,7 @@ describe("assessSimulationReadiness", () => {
     const items = assessSimulationReadiness({
       exercise: templateExercise(),
       timeLimitMinutes: TIME_LIMIT_MINUTES,
+      isTestedSinceEdit: true,
     });
     expect(items.map((item) => item.check)).toEqual(
       Object.values(SimulationReadinessCheck),
@@ -121,6 +122,7 @@ describe("assessSimulationReadiness", () => {
     const unmet = assessSimulationReadiness({
       exercise: buildBlankVoiceCallExercise(),
       timeLimitMinutes: TIME_LIMIT_MINUTES,
+      isTestedSinceEdit: false,
     })
       .filter((item) => !item.isMet)
       .map((item) => item.check);
@@ -129,5 +131,18 @@ describe("assessSimulationReadiness", () => {
         (check) => check !== SimulationReadinessCheck.ReadingTime,
       ),
     );
+  });
+
+  test("marks the Test call item from whether the scenario was tested since its last edit", () => {
+    const testedItem = (isTestedSinceEdit: boolean) =>
+      assessSimulationReadiness({
+        exercise: templateExercise(),
+        timeLimitMinutes: TIME_LIMIT_MINUTES,
+        isTestedSinceEdit,
+      }).find(
+        (item) => item.check === SimulationReadinessCheck.TestedSinceEdit,
+      );
+    expect(testedItem(true)?.isMet).toBe(true);
+    expect(testedItem(false)?.isMet).toBe(false);
   });
 });

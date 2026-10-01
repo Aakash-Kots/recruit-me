@@ -6,7 +6,7 @@ import {
 } from "@/lib/enums/simulations";
 import { listSimulationExerciseGaps } from "@/lib/helpers/simulations/list-simulation-exercise-gaps";
 import type {
-  SimulationExerciseTimingInput,
+  AssessSimulationReadinessInput,
   SimulationReadinessItem,
 } from "@/lib/types/simulations";
 
@@ -20,7 +20,8 @@ import type {
 export function assessSimulationReadiness({
   exercise,
   timeLimitMinutes,
-}: SimulationExerciseTimingInput): SimulationReadinessItem[] {
+  isTestedSinceEdit,
+}: AssessSimulationReadinessInput): SimulationReadinessItem[] {
   switch (exercise.type) {
     case SimulationExerciseType.VoiceCall: {
       const gaps = listSimulationExerciseGaps({ exercise, timeLimitMinutes });
@@ -49,6 +50,7 @@ export function assessSimulationReadiness({
         [SimulationReadinessCheck.ReadingTime]: !gaps.includes(
           SimulationScenarioGap.CallTooLong,
         ),
+        [SimulationReadinessCheck.TestedSinceEdit]: isTestedSinceEdit,
       };
 
       return Object.values(SimulationReadinessCheck).map((check) => ({

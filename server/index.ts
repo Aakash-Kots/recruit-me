@@ -19,6 +19,7 @@ import { copilotWsRoutes } from "./routes/copilot-ws";
 import { evalModelProxyRoutes } from "./routes/eval-model-proxy";
 import { githubWebhookRoutes } from "./routes/github-webhooks";
 import { harnessRoutes } from "./routes/harness";
+import { simulationCallWsRoutes } from "./routes/simulation-call-ws";
 import { workbenchDaemonRoutes } from "./routes/workbench-daemon";
 import { workspaceMcpRoutes } from "./routes/workspace-mcp";
 
@@ -76,6 +77,7 @@ app.route("/api/harness", harnessRoutes);
 app.route("/api/agentic-profile", agenticProfileRoutes);
 app.route("/api/evals/model", evalModelProxyRoutes);
 app.route("/api/copilot", copilotWsRoutes);
+app.route("/api/simulations", simulationCallWsRoutes);
 app.route(AI_KEY_PROXY_PATH, aiKeyProxyRoutes);
 app.route("/", workspaceMcpRoutes);
 
@@ -87,7 +89,10 @@ app.on(
 );
 
 app.onError((err, c) => {
-  console.error(`[server] Unhandled error on ${c.req.method} ${c.req.path}:`, err);
+  console.error(
+    `[server] Unhandled error on ${c.req.method} ${c.req.path}:`,
+    err,
+  );
   return c.json(
     { error: { code: "INTERNAL_ERROR", message: "Internal server error" } },
     500,

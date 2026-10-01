@@ -8,10 +8,7 @@ import type { RoleCandidateStatus } from "@/lib/enums/role-candidates";
 import type { EvalCellSummary } from "@/lib/types/assessment-evals";
 import type { AssessmentSummary } from "@/lib/types/assessments";
 import type { ParsedFilterQuery } from "@/lib/types/filter-query";
-import type {
-  RoleAssessmentSettings,
-  SimulationExercise,
-} from "@/lib/schemas";
+import type { RoleAssessmentSettings, SimulationExercise } from "@/lib/schemas";
 import type { RoleCandidatePerson } from "@/lib/types/role-candidates";
 
 // /////////////////////////////////////////////
@@ -65,6 +62,8 @@ export type RoleAssessmentSummary = {
   settings: RoleAssessmentSettings;
   /** A simulation's scenario; null exactly when the kind is code. */
   exercises: SimulationExercise[] | null;
+  /** The fingerprint of the scenario the last Test call heard; null before any. */
+  exercisesLastTestedHash: string | null;
   /** Whether it holds what publishing needs: a written brief, or a simulation's complete scenario. */
   hasBrief: boolean;
   updatedAt: Date;

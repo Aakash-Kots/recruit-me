@@ -1,8 +1,14 @@
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import { ROLE_ASSESSMENT_DEFAULT_SETTINGS } from "@/lib/constants/assessments";
-import { AssessmentFormat, RoleAssessmentStatus } from "@/lib/enums/assessments";
+import {
+  AssessmentFormat,
+  RoleAssessmentStatus,
+} from "@/lib/enums/assessments";
 import { RoleAssessmentNotFoundError } from "@/lib/errors/roles";
-import type { RoleAssessmentFollowUpQuestion, RoleAssessmentSettings } from "@/lib/schemas";
+import type {
+  RoleAssessmentFollowUpQuestion,
+  RoleAssessmentSettings,
+} from "@/lib/schemas";
 import type { DbOrTransaction } from "@/server/db/client";
 import type { RoleAssessment } from "@/server/db/types";
 import { toRoleAssessmentColumns } from "@/server/services/roles/helpers";
@@ -66,6 +72,7 @@ const STORED_ROW: RoleAssessment = {
   position: 0,
   ...toRoleAssessmentColumns(ROLE_ASSESSMENT_DEFAULT_SETTINGS),
   exercises: null,
+  exercisesLastTestedHash: null,
   createdByUserId: "usr_manager",
   createdAt: UPDATED_AT,
   updatedAt: UPDATED_AT,
@@ -121,7 +128,9 @@ describe("updateRoleAssessment", () => {
   });
 
   test("stores normalised settings on the workspace's active row", async () => {
-    const { database, queries } = recordRoleAssessmentTable({ row: STORED_ROW });
+    const { database, queries } = recordRoleAssessmentTable({
+      row: STORED_ROW,
+    });
 
     const updated = await update(database, {
       ...ROLE_ASSESSMENT_DEFAULT_SETTINGS,
@@ -132,7 +141,10 @@ describe("updateRoleAssessment", () => {
     });
 
     const write = writeOf(queries());
-    expect(write?.set).toMatchObject({ format: AssessmentFormat.Timed, expectedHours: 3 });
+    expect(write?.set).toMatchObject({
+      format: AssessmentFormat.Timed,
+      expectedHours: 3,
+    });
     expect(toWhereParams(write as RecordedQuery)).toEqual([ROLE_ASSESSMENT_ID]);
     expect(updated).toEqual({
       id: ROLE_ASSESSMENT_ID,
@@ -144,6 +156,7 @@ describe("updateRoleAssessment", () => {
       version: 2,
       firstIssuedAt: null,
       exercises: null,
+      exercisesLastTestedHash: null,
       settings: {
         ...ROLE_ASSESSMENT_DEFAULT_SETTINGS,
         format: AssessmentFormat.Timed,
@@ -157,7 +170,9 @@ describe("updateRoleAssessment", () => {
   });
 
   test("drops the timed fields of a take-home", async () => {
-    const { database, queries } = recordRoleAssessmentTable({ row: STORED_ROW });
+    const { database, queries } = recordRoleAssessmentTable({
+      row: STORED_ROW,
+    });
 
     await update(database, {
       ...ROLE_ASSESSMENT_DEFAULT_SETTINGS,
@@ -165,11 +180,16 @@ describe("updateRoleAssessment", () => {
       startWindowHours: 12,
     });
 
-    expect(writeOf(queries())?.set).toMatchObject({ timeLimitMinutes: null, startWindowHours: null });
+    expect(writeOf(queries())?.set).toMatchObject({
+      timeLimitMinutes: null,
+      startWindowHours: null,
+    });
   });
 
   test("stores the follow-up as its own columns", async () => {
-    const { database, queries } = recordRoleAssessmentTable({ row: STORED_ROW });
+    const { database, queries } = recordRoleAssessmentTable({
+      row: STORED_ROW,
+    });
 
     const updated = await update(database, FOLLOW_UP_SETTINGS);
 
@@ -182,7 +202,9 @@ describe("updateRoleAssessment", () => {
   });
 
   test("bumps an issued assessment's version when its follow-up questions change", async () => {
-    const { database, queries } = recordRoleAssessmentTable({ row: ISSUED_ROW });
+    const { database, queries } = recordRoleAssessmentTable({
+      row: ISSUED_ROW,
+    });
 
     const updated = await update(database, FOLLOW_UP_SETTINGS);
 
@@ -191,7 +213,9 @@ describe("updateRoleAssessment", () => {
   });
 
   test("keeps the version of a never-issued assessment whose questions change", async () => {
-    const { database, queries } = recordRoleAssessmentTable({ row: STORED_ROW });
+    const { database, queries } = recordRoleAssessmentTable({
+      row: STORED_ROW,
+    });
 
     await update(database, FOLLOW_UP_SETTINGS);
 
@@ -217,9 +241,9 @@ describe("updateRoleAssessment", () => {
   test("refuses an unknown role assessment, writing nothing", async () => {
     const { database, queries } = recordRoleAssessmentTable({ row: null });
 
-    await expect(update(database, ROLE_ASSESSMENT_DEFAULT_SETTINGS)).rejects.toBeInstanceOf(
-      RoleAssessmentNotFoundError,
-    );
+    await expect(
+      update(database, ROLE_ASSESSMENT_DEFAULT_SETTINGS),
+    ).rejects.toBeInstanceOf(RoleAssessmentNotFoundError);
     expect(writeOf(queries())).toBeUndefined();
   });
 
@@ -228,9 +252,9 @@ describe("updateRoleAssessment", () => {
       row: { ...STORED_ROW, status: RoleAssessmentStatus.Archived },
     });
 
-    await expect(update(database, ROLE_ASSESSMENT_DEFAULT_SETTINGS)).rejects.toBeInstanceOf(
-      RoleAssessmentNotFoundError,
-    );
+    await expect(
+      update(database, ROLE_ASSESSMENT_DEFAULT_SETTINGS),
+    ).rejects.toBeInstanceOf(RoleAssessmentNotFoundError);
     expect(writeOf(queries())).toBeUndefined();
   });
 });

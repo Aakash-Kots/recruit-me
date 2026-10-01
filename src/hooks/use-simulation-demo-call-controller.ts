@@ -161,5 +161,7 @@ export function useSimulationDemoCallController({
         setState({ status: SimulationCallStatus.Connecting });
       }
     },
+    // No relay to tell: the demo records nothing.
+    reportCaptions: () => {},
   };
 }
