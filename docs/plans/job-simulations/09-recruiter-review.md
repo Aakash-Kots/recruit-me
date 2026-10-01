@@ -1,21 +1,23 @@
-# 08 — Recruiter review
+# 09 — Recruiter review
 
 Series: [README](README.md)
 
 ## Context
 
-After 07, calls happen and their audio, transcript and events are stored. This doc lets the hiring team **review a call themselves**: listen, read and jump around. It comes *before* AI scoring (09) on purpose:
+After 08, calls happen and their audio, transcript and events are stored. This doc lets the hiring team **review a call themselves**: listen, read and jump around. It comes *before* AI scoring (10) on purpose:
 - the human review surface is the product's floor, since evals are advisory;
-- it is what we use to calibrate 09;
+- it is what we use to calibrate 10;
 - it is valuable on its own on day one.
 
-The org assessment detail page is a 2×2 answer board of section cards (`assessment-detail-body.tsx`). Each card opens a `?section=` sheet (`assessment-section-sheet.tsx`), and the eval tile grid sits below it. For a simulation, the board shows a **Call** card where the code sections were, and the eval tiles below (09 fills those in).
+It is also the doc that switches the kind on. This is the first point where the whole loop works (author, take the call, listen back), so `SIMULATION_KIND_ENABLED` becomes `true` here, gated on 07's legal review. Until then, 03 keeps it on outside production only.
+
+The org assessment detail page is a 2×2 answer board of section cards (`assessment-detail-body.tsx`). Each card opens a `?section=` sheet (`assessment-section-sheet.tsx`), and the eval tile grid sits below it. For a simulation, the board shows a **Call** card where the code sections were, and the eval tiles below (10 fills those in).
 
 ## Depends on
 
 - 02: `AssessmentDetailSection.Call`, kind policy `detailSections`, `list-assessment-detail-sections.ts`.
-- 03: conversation, turns, events.
-- 06: audio-mode `recording-player.tsx`, simulation markers, `sign-recording-segment-urls.ts`.
+- 06: conversation, turns, events.
+- 08: audio-mode `recording-player.tsx`, simulation markers, `sign-recording-segment-urls.ts`.
 - `src/app/org/[orgSlug]/assessments/[assessmentId]/components/`: `assessment-detail-body.tsx`, `assessment-section-sheet.tsx`, `assessment-recording-section.tsx` / `assessment-recording-detail.tsx` (the closest analogue), `recording-moment-jump-button.tsx`, `eval-report-moment-jump-provider.tsx`.
 - The candidate person page (`candidate-current-assessment.tsx`) and the role-assessment cards.
 
@@ -30,7 +32,7 @@ The org assessment detail page is a 2×2 answer board of section cards (`assessm
 - `turns[]`: ordinal, speaker, text, heardText, startedMs, endedMs, interrupted.
 - `events[]`: connection drops and resumes (with gaps), wrap-up sent, captions toggled, headphones answer, mood changes, reports.
 - `recording`: the audio take(s) and coverage from the existing recording loader, with segment URLs signed on demand (the existing `sign-recording-segment-urls.ts` action).
-- `metrics`: the deterministic call metrics (09 defines and computes them; `computeSimulationCallMetrics` is a pure helper in `src/lib/helpers/simulations/`, so it runs here without an eval).
+- `metrics`: the deterministic call metrics (10 defines and computes them; `computeSimulationCallMetrics` is a pure helper in `src/lib/helpers/simulations/`, so it runs here without an eval).
 
 ### Answer board
 
@@ -40,10 +42,10 @@ The org assessment detail page is a 2×2 answer board of section cards (`assessm
   - **Headline**: "8:12 call · ended by the caller · resolved" (the persona outcome is labelled as the *caller's* view: "Caller said: resolved").
   - **Transcript preview**: the first two exchanges, clamped.
   - **Call shape strip**: a thin horizontal bar of speaker segments (candidate vs caller colour, from turns). Interruptions are ticks and drops are gaps. It shows who talked and when without playing anything.
-  - **Chips**: talk ratio, interruptions, longest silence. These are neutral metrics, never scored (09).
+  - **Chips**: talk ratio, interruptions, longest silence. These are neutral metrics, never scored (10).
   - **Empty states**: "The call never connected" (no conversation or `pending`), "Finished without taking the call".
   - Clicking the card opens `?section=call`.
-- The **eval tiles** below: `customer_conversation` (09). Until 09 lands, the grid is empty for simulations and hidden.
+- The **eval tiles** below: `customer_conversation` (10). Until 10 lands, the grid is empty for simulations and hidden.
 
 Code-only cards (Delivered, Working with AI, Recording, Follow-up) are never rendered for a simulation, because the policy excludes them.
 
@@ -65,15 +67,15 @@ Code-only cards (Delivered, Working with AI, Recording, Follow-up) are never ren
 └───────────────────────────────────────────────────────────────────────────────────────────┘
 ```
 
-- **`CallPlayer`**: `recording-player.tsx` in audio mode (06) plus the speaker-shape bar. Speeds come from `RecordingPlaybackSpeed`.
+- **`CallPlayer`**: `recording-player.tsx` in audio mode (08) plus the speaker-shape bar. Speeds come from `RecordingPlaybackSpeed`.
   - If the footage has been purged under retention, the player shows the existing `ASSESSMENT_RECORDING_FOOTAGE_DELETED_NOTE`, and the transcript still works (stored separately).
 - **`CallTranscript`**: a virtualised list of turns.
   - The active turn follows `currentTimeMs`, and clicking a turn seeks to `startedMs`.
   - Interrupted persona turns show `heardText`, with the unheard remainder muted and struck.
   - Events render inline as system rows (drops, wrap-up).
-  - Each turn has a small `U:n` anchor, which is what eval citations (09) link to. It reuses the moment-jump provider so a citation chip scrolls the transcript *and* seeks the player.
-  - A per-turn menu offers **Copy** and **Report this caller line** (05) on caller turns only.
-- **Alignment.** The turn highlight uses a tolerance window (`SIMULATION_TRANSCRIPT_HIGHLIGHT_TOLERANCE_MS`, 250 ms) for relay-vs-playback skew (06).
+  - Each turn has a small `U:n` anchor, which is what eval citations (10) link to. It reuses the moment-jump provider so a citation chip scrolls the transcript *and* seeks the player.
+  - A per-turn menu offers **Copy** and **Report this caller line** (07) on caller turns only.
+- **Alignment.** The turn highlight uses a tolerance window (`SIMULATION_TRANSCRIPT_HIGHLIGHT_TOLERANCE_MS`, 250 ms) for relay-vs-playback skew (08).
 - **Scenario panel.** A right-side drawer: candidate brief (what they saw), caller (persona, hidden facts, each marked "revealed at 00:14 ↗" by the same approximate string match as the Test call, labelled approximate), what good looks like (resolutions, must-dos).
   - The reviewer can judge the call against the brief without leaving the sheet.
   - It is the pinned snapshot, and if the scenario has since been edited it says "Scenario v2 (current is v3)".
@@ -84,8 +86,8 @@ Code-only cards (Delivered, Working with AI, Recording, Follow-up) are never ren
 ### Lists, cards and the person page
 
 - **Org assessments list and role-assessment cards**: the kind badge (02), and for a submitted simulation the call duration in place of PR counts.
-- **Person page** (`candidate-current-assessment.tsx`): "Job simulation · 8 min call · ended by caller". The decision brief's evidence line uses the eval headline once 09 lands.
-- **Insights tab** (A2 brief insights). The code cohort metrics don't apply. For simulation role assessments, show the eval distribution when 09 exists; until then the tab shows only counts (invited, completed, median call length). The cohort component switches on kind.
+- **Person page** (`candidate-current-assessment.tsx`): "Job simulation · 8 min call · ended by caller". The decision brief's evidence line uses the eval headline once 10 lands.
+- **Insights tab** (A2 brief insights). The code cohort metrics don't apply. For simulation role assessments, show the eval distribution when 10 exists; until then the tab shows only counts (invited, completed, median call length). The cohort component switches on kind.
 
 ### Copilot (read)
 
@@ -112,8 +114,8 @@ None.
 |---|---|
 | `src/server/services/simulations/load-simulation-call-review.ts` | Loader |
 | `src/lib/types/simulations.ts` | `SimulationCallReview` and parts |
-| `src/lib/helpers/simulations/compute-simulation-call-metrics.ts` | Pure metrics (shared with 09) |
-| `src/lib/helpers/simulations/find-revealed-hidden-facts.ts` | Approximate reveal match (shared with the Test call) |
+| `src/lib/helpers/simulations/compute-simulation-call-metrics.ts` | Pure metrics (shared with 10) |
+| `src/lib/helpers/simulations/find-revealed-hidden-facts.ts` | Reused from 06's Test call rail |
 | `src/lib/helpers/assessments/list-assessment-detail-sections.ts` | Reads the kind policy |
 | `.../[assessmentId]/components/assessment-detail-body.tsx` | Kind switch; Call card |
 | `.../[assessmentId]/components/assessment-call-section.tsx` (new) | Card |
@@ -123,4 +125,5 @@ None.
 | `src/app/org/[orgSlug]/actions.ts` | `reportSimulationCallerTurn`, `downloadSimulationTranscript` |
 | Role-assessment cards, org list, `candidate-current-assessment.tsx`, insights cohort | Kind-aware |
 | `src/server/services/copilot/build-assessment-tools.ts` | Call-review read |
-| `tests/unit/simulations/*` | Metrics; hidden-fact matching; section list per kind |
+| `src/lib/constants/assessment-kinds.ts` | `SIMULATION_KIND_ENABLED = true` (gated on 07's legal review) |
+| `tests/unit/simulations/*` | Metrics; section list per kind |

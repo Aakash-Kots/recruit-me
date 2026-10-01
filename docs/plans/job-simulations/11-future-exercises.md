@@ -1,10 +1,10 @@
-# 10 — Future exercises
+# 11 — Future exercises
 
 Series: [README](README.md)
 
 ## Context
 
-**Nothing in this doc is built in v1.** It exists so that 02–09 are designed with the next steps in mind, and so a future author can see where each idea plugs in without redesigning the core.
+**Nothing in this doc is built in v1.** It exists so that 02–10 are designed with the next steps in mind, and so a future author can see where each idea plugs in without redesigning the core.
 
 The seams v1 leaves open:
 
@@ -13,11 +13,11 @@ The seams v1 leaves open:
 | `assessment_kind` + `ASSESSMENT_KIND_POLICIES` | 02 | A new kind (for example `interview`) |
 | `exercises` jsonb, discriminated on `type` | 02 | A new exercise type = zod variant + runtime + eval |
 | `simulationExercisesSchema.length(1)` | 02 | Relax to an ordered list |
-| `simulation_modality` (`voice`) | 03 | `text` for chat |
-| `VoiceSessionProvider` | 03 | OpenAI Realtime, ElevenLabs, and so on |
-| `injectContext` on the relay | 03 | Workspace events fed to the persona |
-| `assessment_eval_run.checks` | 09 | Rubric checks for any exercise |
-| `U:` evidence keys | 09 | Chat turns reuse them; new prefixes for emails and tickets |
+| `simulation_modality` (`voice`) | 06 | `text` for chat |
+| `VoiceSessionProvider` | 06 | OpenAI Realtime, ElevenLabs, and so on |
+| `injectContext` on the relay | 06 | Workspace events fed to the persona |
+| `assessment_eval_run.checks` | 10 | Rubric checks for any exercise |
+| `U:` evidence keys | 10 | Chat turns reuse them; new prefixes for emails and tickets |
 
 ## Candidates (roughly in the order we'd expect to build them)
 
@@ -25,7 +25,7 @@ The seams v1 leaves open:
 
 The same scenario and persona, over text: a live-chat widget instead of a phone call.
 
-- **Why first.** It is the accommodation for candidates who can't take a voice call (05), and live chat is itself a core support channel. It reuses almost everything.
+- **Why first.** It is the accommodation for candidates who can't take a voice call (07), and live chat is itself a core support channel. It reuses almost everything.
 - **Runtime.**
   - `simulation_modality.text`.
   - The relay gains a text adapter: a streaming chat completion with the same compiled persona prompt, minus the `[phone]` section and plus a `[chat]` section (short messages, typos allowed, no voice cues).
@@ -52,7 +52,7 @@ A small simulated helpdesk: a queue of 3–6 tickets with different urgency, a c
 - This is the "workspace" in its fullest sense, and where Kismet's differentiation is strongest.
 - **Workspace state** is a per-attempt server-side document (`simulation_workspace_state`: tickets, statuses, notes, KB search log) plus append-only `simulation_workspace_event`s (opened ticket, searched KB, applied macro, set priority, replied).
 - **Evidence.** `W:<event ordinal>` keys. The judge sees the *process*: triage order and KB use, not only outputs.
-- **Combined with voice.** A call arrives *while* the candidate works the queue. The relay's `injectContext` tells the persona what the agent just did ("[call note] The agent has opened your account record"), so the caller can react ("Can you see the two charges?"). This is the reason the relay sits server-side (03). Workspace events go to the hub through Redis pub/sub.
+- **Combined with voice.** A call arrives *while* the candidate works the queue. The relay's `injectContext` tells the persona what the agent just did ("[call note] The agent has opened your account record"), so the caller can react ("Can you see the two charges?"). This is the reason the relay sits server-side (06). Workspace events go to the hub through Redis pub/sub.
 - **Content** comes from structured templates (a company, products, policies, KB articles, tickets), later AI-drafted (item 7).
 
 ### 4. Multi-exercise sequences
@@ -62,7 +62,7 @@ A "day in the life": a voice call, then the follow-up email to the same customer
 - Relax `.length(1)` to `.min(1).max(SIMULATION_MAX_EXERCISES)`.
 - Per-exercise progress: `simulation_exercise_attempt` (assessment, exercise id, status, started, ended), or state on the conversation and workspace rows. It decides whether exercises are strictly ordered and whether time is shared or per exercise.
 - The candidate workspace gains a step rail. Collect runs after the last exercise or at the deadline.
-- One recording take per exercise (`assessment_recording.exercise_id`, 06).
+- One recording take per exercise (`assessment_recording.exercise_id`, 08).
 - Evals run per exercise (`assessment_eval_run.exercise_id`) plus an optional roll-up.
 - **Continuity.** Later exercises can reference earlier ones: the email exercise includes the call transcript as its thread.
 
@@ -78,7 +78,7 @@ The same relay with a different persona compiler: an interviewer asking structur
 
 For orgs that need proctoring-style assurance.
 
-- An optional camera stream (the recorder already supports `camera`), shown to recruiters only, **never analysed** for emotion or faces (05's invariant).
+- An optional camera stream (the recorder already supports `camera`), shown to recruiters only, **never analysed** for emotion or faces (07's invariant).
 - Identity would be an explicit, separately consented ID check through a vendor, never inferred from voice (BIPA).
 - The honest v1 position ("we measure the conversation that happened") stays the default.
 
@@ -94,7 +94,7 @@ Gemini Live supports ~99 languages.
 
 - A `language` field on the exercise; the persona speaks it; the candidate brief is authored in it.
 - The judge prompt is told the language. Evals and rationales stay in the reviewer's language.
-- It needs per-language calibration (09) before it is offered, and the disclosure must exist in the candidate's language.
+- It needs per-language calibration (10) before it is offered, and the disclosure must exist in the candidate's language.
 
 ### 9. Scenario library and sharing
 

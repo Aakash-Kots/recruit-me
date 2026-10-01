@@ -20,7 +20,7 @@ Before we design schemas and screens around the assumption, we test it. This doc
 
 ### Shape
 
-It is the smallest possible version of the real architecture (03), so the numbers we measure are the numbers we'll get:
+It is the smallest possible version of the real architecture (06), so the numbers we measure are the numbers we'll get:
 
 ```text
 /dev/voice-lab (Next page, dev-only)  ──wss──►  Hono /api/dev/voice-lab  ──►  Gemini Live
@@ -29,10 +29,10 @@ It is the smallest possible version of the real architecture (03), so the number
 ```
 
 - The page is gated by `NODE_ENV !== "production"` and an org-admin session. The Hono route is registered only when `NODE_ENV !== "production"`.
-- The system prompt is a hard-coded "double-charged subscription" customer (the first starter template in 04). A textarea on the page overrides it, so we can iterate quickly on prompts.
+- The system prompt is a hard-coded "double-charged subscription" customer (the first starter template in 03). A textarea on the page overrides it, so we can iterate quickly on prompts.
 - The page shows live input and output transcripts, a latency readout, and the raw server messages.
 
-Spike code is deleted, not promoted, when 03 lands. 03 is written properly against the findings. Name the files `voice-lab-*` so the deletion is a single grep.
+Spike code is deleted, not promoted, when 06 lands. 06 is written properly against the findings. Name the files `voice-lab-*` so the deletion is a single grep.
 
 ### What we measure
 
@@ -43,7 +43,7 @@ Record each item's numbers in Findings. Each runs at least 5 times, by at least 
 | 1 | **Realism**: does it sound and behave like an upset customer? Does it stay in character when the candidate is rude, off-topic or asks "are you an AI"? | 4 of 5 internal listeners would believe it for a practice call. It never breaks character in 10 adversarial attempts |
 | 2 | **Latency through the relay**: time from the candidate stopping speaking to the first persona audio, measured in the browser | p50 ≤ 900 ms and p95 ≤ 1.6 s from a UK and a US-East browser to the deployed server region |
 | 3 | **Barge-in**: talking over the persona stops it quickly, and the model knows it was cut off | Playback stops ≤ 300 ms after `interrupted`. The next persona turn doesn't repeat the cut-off sentence verbatim |
-| 4 | **Echo**: on built-in speakers, does the persona hear itself and interrupt itself? | No self-interruption with `echoCancellation: true` on the mic track. If this fails, headphones become *required* rather than recommended (07) |
+| 4 | **Echo**: on built-in speakers, does the persona hear itself and interrupt itself? | No self-interruption with `echoCancellation: true` on the mic track. If this fails, headphones become *required* rather than recommended (04) |
 | 5 | **Transcription**: input and output transcription accuracy on names, numbers and order ids | Every hidden fact the persona reveals appears correctly in the output transcript. Candidate word error rate is good enough that a human reading it gets the meaning (by eye; no WER tooling) |
 | 6 | **Turn boundaries**: can we rebuild clean turns from the transcription stream (partial chunks, `turnComplete`, `interrupted`)? | A deterministic rebuild into speaker turns with start and end times matches what was heard |
 | 7 | **Speak-first**: the persona opens the call without the candidate speaking | Works via an initial `sendClientContent` "The agent has answered. Start the call." turn |
@@ -74,7 +74,7 @@ It skips auth tokens, DB rows, recording, the scenario schema, the candidate UI 
     realtimeInputConfig: { automaticActivityDetection: { /* defaults first, then tune silence ms */ } },
     contextWindowCompression: { slidingWindow: {} },
     sessionResumption: {},
-    enableAffectiveDialog: false,            // README decision; see 05
+    enableAffectiveDialog: false,            // README decision; see 07
     tools: [{ functionDeclarations: [endCallDeclaration] }],
   },
 }
@@ -84,7 +84,7 @@ Test `proactivity.proactiveAudio` both on and off. On may let the persona stay q
 
 ## Findings
 
-To be filled in when the spike runs. One row per question above: the measured value, go or no-go, and notes. Record the chosen model, voice shortlist, VAD settings and any SDK workaround here; 03 and 04 read them.
+To be filled in when the spike runs. One row per question above: the measured value, go or no-go, and notes. Record the chosen model, voice shortlist, VAD settings and any SDK workaround here; 03, 05 and 06 read them.
 
 | # | Result | Go? | Notes |
 |---|---|---|---|
@@ -94,8 +94,8 @@ To be filled in when the spike runs. One row per question above: the measured va
 
 | File | Change |
 |---|---|
-| `src/app/dev/voice-lab/page.tsx` + `voice-lab-*.tsx` | Dev-only lab page (deleted when 03 lands) |
-| `public/worklets/voice-lab-capture.js`, `voice-lab-playback.js` | Capture and playback AudioWorklets (become the real ones in 03 if they hold up) |
+| `src/app/dev/voice-lab/page.tsx` + `voice-lab-*.tsx` | Dev-only lab page (deleted when 06 lands) |
+| `public/worklets/voice-lab-capture.js`, `voice-lab-playback.js` | Capture and playback AudioWorklets (become the real ones in 06 if they hold up) |
 | `server/routes/voice-lab-ws.ts` | Dev-only relay route, registered only outside production |
 | `server/index.ts` | Conditionally register the route |
 | `docs/plans/job-simulations/01-voice-spike.md` | Findings filled in |

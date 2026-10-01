@@ -1,4 +1,4 @@
-# 03 — Conversation runtime
+# 06 — Conversation runtime
 
 Series: [README](README.md)
 
@@ -6,7 +6,9 @@ Series: [README](README.md)
 
 This is the engine room: a candidate's browser holds a live, two-way voice conversation with a persona, and the server keeps the authoritative record of it.
 
-It is written to be **exercise-agnostic below the persona prompt**. The relay, the protocol, the persistence and the client audio engine don't know about "angry customers". They carry a compiled system instruction (04) and a set of tools, and they write turns. That makes a future text `chat` modality or an AI interviewer (10) the same runtime with a different adapter or prompt.
+It is written to be **exercise-agnostic below the persona prompt**. The relay, the protocol, the persistence and the client audio engine don't know about "angry customers". They carry a compiled system instruction (05) and a set of tools, and they write turns. That makes a future text `chat` modality or an AI interviewer (11) the same runtime with a different adapter or prompt.
+
+It also connects the two UI-first docs to a real call. The candidate workspace (04) gets its real controller, and the studio (03) gets the **Test call**.
 
 Findings from 01 override anything here. Specifically, the latency numbers, the VAD settings, the `end_call` scheduling and any Bun workaround.
 
@@ -14,6 +16,9 @@ Findings from 01 override anything here. Specifically, the latency numbers, the 
 
 - 01 findings (go on Gemini Live through a relay).
 - 02: `assessment.kind`, `assessment.exercises` with minted ids.
+- 03: the studio editor and readiness checklist the Test call joins.
+- 04: `SimulationCallController`, `SimulationCallState`, the call panel, `collectSimulationAssessment`.
+- 05: `compileVoiceCallPersonaPrompt` and its tool declarations.
 - `server/routes/copilot-ws.ts`, `server/services/copilot/copilot-hub.ts`, `server/lib/helpers/copilot/authenticate-copilot-upgrade.ts`: the upgrade, auth and hub pattern to mirror.
 - `src/server/services/copilot/mint-copilot-access.ts`, `src/lib/helpers/copilot/copilot-access-token.ts`: a token minted by a server action and signed with `BETTER_AUTH_SECRET`, plus `toCopilotSocketUrl`.
 - `src/server/ai/gemini.ts`, `src/server/redis.ts`, `src/server/observability/record-llm-usage.ts`.
@@ -48,7 +53,7 @@ Recorded here because it is the decision most likely to be second-guessed:
 | Transcript integrity | The server writes turns straight from the provider stream | The browser would have to POST transcripts: forgeable, and lost on tab crash |
 | Caps and deadlines | Enforced server-side, whatever the client does | Only the token expiry; the client can ignore a "wrap up" |
 | Provider swap | An adapter behind a stable browser protocol | Each provider's browser SDK leaks into our client |
-| Future workspace events (10) | The server already sits on the conversation, so it can inject "the agent just opened the refund screen" | Needs a second channel |
+| Future workspace events (11) | The server already sits on the conversation, so it can inject "the agent just opened the refund screen" | Needs a second channel |
 | Latency | One extra hop (~20–60 ms same region) | Lowest |
 | Server load | Holds a socket pair per live call. Audio is small (~32 KB/s up, ~48 KB/s down) | None |
 
@@ -62,9 +67,9 @@ The relay's cost is one hop and a long-lived process. We already run one (the Do
    - mints a short-lived call token (`mintSimulationCallAccessToken`, the copilot token pattern). Claims: `{ conversationId, assessmentId, userId, purpose }`, TTL `SIMULATION_CALL_TOKEN_TTL_SECONDS`;
    - returns `{ conversationId, wsUrl, token, callCapEndsAt }`. The persona's *display* name comes from the candidate projection (02), never the prompt.
 2. The browser opens `wss://…/api/simulations/call` and sends a `hello` frame with the token as its first message, as the copilot does. The token is never in the URL, so it never lands in access logs.
-3. The hub loads the conversation and the pinned exercise, compiles the persona prompt (04), and connects to the provider. On the **first** connect it injects the speak-first turn, and the persona opens the call.
+3. The hub loads the conversation and the pinned exercise, compiles the persona prompt (05), and connects to the provider. On the **first** connect it injects the speak-first turn, and the persona opens the call.
 
-Preview calls (04, Test call) take the same path, minted by `startSimulationPreviewCall({ roleAssessmentId, draft })`. The conversation row has `purpose = preview`, `assessment_id` null, and the draft scenario is stored on it (see Persistence).
+Preview calls (the Test call, below) take the same path, minted by `startSimulationPreviewCall({ roleAssessmentId, draft })`. The conversation row has `purpose = preview`, `assessment_id` null, and the draft scenario is stored on it (see Persistence).
 
 ### Browser ↔ relay protocol
 
@@ -91,14 +96,14 @@ Binary frames carry audio. Text frames carry JSON control messages. The schemas 
 | `ready { startedAt, callCapEndsAt, resumed }` | The provider is connected and audio may flow |
 | `persona_turn_started { itemId }` / `persona_turn_ended { itemId }` | Brackets a persona utterance, so the client can mark playback |
 | `interrupted { itemId }` | The provider detected barge-in. The client must **flush its playback queue immediately** |
-| `caption { speaker, text, final }` | Live transcription, shown only if the candidate turns captions on (07) |
+| `caption { speaker, text, final }` | Live transcription, shown only if the candidate turns captions on (04) |
 | `state { phase }` | `connecting` · `live` · `reconnecting` · `ending` · `ended` |
 | `ended { reason }` | The call is over. `SimulationConversationEndReason` |
 | `error { code, retryable }` | A typed failure. No provider error text is forwarded |
 | `superseded` | Another tab took over this call. The client shows "This call continued in another tab" and stops audio |
 | `pong` | |
 
-The relay never sends the persona prompt, hidden facts, tool calls or mood to an assessment call. For **preview** calls only, it also sends `debug { mood, toolCalls }` so the recruiter can see the persona's state (04).
+The relay never sends the persona prompt, hidden facts, tool calls or mood to an assessment call. For **preview** calls only, it also sends `debug { mood, toolCalls }` so the recruiter can see the persona's state (Test call, below).
 
 ### Provider adapter
 
@@ -122,8 +127,8 @@ interface VoiceSessionProvider {
   - `usageMetadata` → usage.
   - `goAway { timeLeft }` → reconnect *now* with the latest handle.
   - `sessionResumptionUpdate { newHandle, resumable }` → store the handle.
-- `injectContext` is `sendClientContent({ turns: [{ role: "user", parts: [{ text: "[call note] …" }] }], turnComplete: false })`. The persona prompt (04) tells the model that `[call note]` lines are stage directions, never spoken.
-- It is constructed with the pinned config: `MODEL_SIMULATION_VOICE`, the voice from the scenario, `enableAffectiveDialog: false`, both transcriptions on, `contextWindowCompression: { slidingWindow: {} }`, `sessionResumption: { handle }`, VAD settings from 01, and tools from 04.
+- `injectContext` is `sendClientContent({ turns: [{ role: "user", parts: [{ text: "[call note] …" }] }], turnComplete: false })`. The persona prompt (05) tells the model that `[call note]` lines are stage directions, never spoken.
+- It is constructed with the pinned config: `MODEL_SIMULATION_VOICE`, the voice from the scenario, `enableAffectiveDialog: false`, both transcriptions on, `contextWindowCompression: { slidingWindow: {} }`, `sessionResumption: { handle }`, VAD settings from 01, and tools from 05.
 
 ### Session management
 
@@ -137,7 +142,7 @@ interface VoiceSessionProvider {
 - A `hello { resume: true }` within that window reattaches, and the hub injects `[call note] The line crackled and dropped for a few seconds; the agent is back.` so the persona reacts like a person would.
 - After the grace window, the hub closes the provider session but **does not end the conversation**. A later `hello` (while the assessment clock is still running) reconnects with the stored handle and the same note.
 - If the handle has expired or is not resumable, the hub starts a fresh provider session **seeded with a text recap**: the last `SIMULATION_CALL_RESEED_TURNS` turns from our own transcript, as a `sendClientContent` history. The persona keeps its memory, even if the provider has lost it.
-- Every drop and resume writes a `connection_dropped` / `connection_resumed` event with the gap in ms, and 08 shows gaps on the call timeline.
+- Every drop and resume writes a `connection_dropped` / `connection_resumed` event with the gap in ms, and 09 shows gaps on the call timeline.
 
 **One live socket per conversation.**
 - The Redis key `simulation:call:<conversationId>:owner` (SET NX with a TTL, refreshed by heartbeat) names the hub instance and socket.
@@ -153,7 +158,7 @@ interface VoiceSessionProvider {
 | End reason (`SimulationConversationEndReason`) | Trigger |
 |---|---|
 | `candidate_hung_up` | `hang_up` frame |
-| `persona_hung_up` | The persona called `end_call` (04). The hub waits for that persona turn's audio to finish, then ends |
+| `persona_hung_up` | The persona called `end_call` (05). The hub waits for that persona turn's audio to finish, then ends |
 | `call_cap_reached` | CallClock |
 | `time_expired` | `dueAt` reached, via CallClock, or the collect path's end signal |
 | `connection_lost` | The candidate never came back before the assessment was collected |
@@ -165,7 +170,7 @@ When it ends, the hub:
 - closes the provider session;
 - sends `ended`;
 - deletes the Redis live keys;
-- and **for an assessment call** calls `collectSimulationAssessment` (07). Ending the call is the submission.
+- and **for an assessment call** calls `collectSimulationAssessment` (04). Ending the call is the submission. This doc adds that call and the end-the-live-call step to collect (see Wiring the candidate workspace).
 
 **External end signal.** Collect, cancel and the deadline path can end a call that is live on some hub. They publish to `simulation:call:<conversationId>:end` (Redis pub/sub) and also mark the row. A hub that is holding that conversation ends it with the given reason. A row whose owner is gone (a crashed hub) is closed by the service directly. The hub is never the only thing that can end a call.
 
@@ -178,7 +183,7 @@ The provider streams transcription fragments without firm boundaries. `TurnAssem
 - A **persona turn** opens on the first output audio or output transcription after a `turnComplete` or `interrupted`. It closes on `turnComplete` (`interrupted = false`) or `interrupted` (`interrupted = true`).
 - A **candidate turn** opens on the first input transcription fragment after a persona turn opened or closed. It closes when the persona's next turn opens.
 - `startedAt` / `endedAt` are server wall-clock milliseconds relative to `simulation_conversation.started_at`, and are also stored as absolute timestamps.
-- `speaker`, `text`, `ordinal` (dense, from 1), `interrupted`, and for persona turns `heardText`: an estimate of what was played before the barge-in, taken from `playback_mark` when present. The eval (09) cites `text`; 08 shows `heardText` struck through where it differs.
+- `speaker`, `text`, `ordinal` (dense, from 1), `interrupted`, and for persona turns `heardText`: an estimate of what was played before the barge-in, taken from `playback_mark` when present. The eval (10) cites `text`; 09 shows `heardText` struck through where it differs.
 - A turn is **written to Postgres when it closes**, one insert per turn. A crash loses at most the open turn. Hidden `[call note]` injections are events, never turns.
 
 ### Persistence
@@ -194,7 +199,7 @@ New tables in `schema.ts`:
 | `role_assessment_id` | FK |
 | `exercise_id` | text. The minted id from the snapshot (or `preview`) |
 | `purpose` | pgEnum `simulation_conversation_purpose`: `assessment` \| `preview` |
-| `modality` | pgEnum `simulation_modality`: `voice` (10 adds `text`) |
+| `modality` | pgEnum `simulation_modality`: `voice` (11 adds `text`) |
 | `status` | pgEnum `simulation_conversation_status`: `pending` \| `live` \| `ended` |
 | `end_reason` | pgEnum `simulation_conversation_end_reason`, nullable |
 | `started_at`, `ended_at`, `last_connected_at` | |
@@ -223,7 +228,7 @@ Every pgEnum gets its TS twin in `src/lib/enums/simulations.ts`.
 
 ### Client audio engine
 
-`src/hooks/use-simulation-call.ts` owns everything audio. It is exercise-agnostic, and the call panel (07) and Test call (04) both use it.
+`src/hooks/use-simulation-call.ts` owns everything audio. It is exercise-agnostic, and the candidate call panel (04) and the Test call (below) both use it. It returns 04's `SimulationCallController`.
 
 - **Capture.**
   - `getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } })`.
@@ -232,10 +237,38 @@ Every pgEnum gets its TS twin in `src/lib/enums/simulations.ts`.
 - **Playback.**
   - `public/worklets/simulation-playback.js` is a jitter-buffered PCM16 24 kHz player with a `flush` message. `interrupted` → flush within one render quantum.
   - After a flush the worklet reports `playedMs` for the item, and the hook sends `playback_mark`.
-- **Mixing for the recording.** Mic and playback both feed a `MediaStreamAudioDestinationNode`, whose stream goes to the segmented recorder (06). Only the browser knows what the candidate actually heard, so the recording is made here.
-- **State** is exposed as a discriminated union `SimulationCallState`: `idle` · `connecting` · `live { startedAt, callCapEndsAt, personaSpeaking, candidateSpeaking }` · `reconnecting` · `ended { reason }` · `failed { code }`. `candidateSpeaking` comes from the existing `use-audio-level.ts`.
+- **Mixing for the recording.** Mic and playback both feed a `MediaStreamAudioDestinationNode`, whose stream goes to the segmented recorder (08). Only the browser knows what the candidate actually heard, so the recording is made here.
+- **State** is 04's `SimulationCallState` union, unchanged, so the panel 04 built renders the real call with no edits. `candidateSpeaking` comes from the existing `use-audio-level.ts`, and `superseded` comes from the `superseded` frame.
+- **Connect timeout.** `connecting` becomes `failed` after `SIMULATION_CONNECT_TIMEOUT_MS`.
 - **Reconnect.** On an unexpected socket close while `live`, the hook retries with backoff and `hello { resume: true }` until the grace window runs out, then shows `failed { code: connection_lost }` with a Rejoin button that re-runs `startSimulationCall` (resumes, never redials).
 - Not optimistic: a call is a live resource, the documented exception in `components.md`.
+
+### Wiring the candidate workspace
+
+04 built every screen against a controller. This doc makes the controller real:
+
+- `simulation-workspace.tsx` takes its controller from `useSimulationCall` instead of rendering the pre-call state alone. Answer calls `startSimulationCall`, and auto-answer (04's `resolveSimulationAutoAnswerAt`) now fires.
+- **Collect.** `collectSimulationAssessment` gains:
+  - its third caller, the hub, when an assessment call ends for any reason while the assessment is `in_progress`;
+  - a step before the transition: end any live conversation through `end-simulation-call.ts` with the right reason, if the caller isn't the hub.
+- **Deadline and cancel.** `enforce-assessment-deadline.ts` calls the external end first if the call is live, then collects. `cancel-assessment.ts` ends a live call with `cancelled`.
+- **Pre-flight.** The browser-support item (04) gains a relay reachability check: `checkSimulationPreflight` mints a pre-flight token (`SIMULATION_PREFLIGHT_TOKEN_TTL_SECONDS`), and the client sends one `ping` over the socket. This proves a corporate proxy isn't blocking the path *before* the clock starts.
+- **Events.** The captions toggle and the headphones answer (04) are written as `simulation_conversation_event` rows.
+- The demo route (04) keeps its scripted controller. It stays the place to review states that are hard to reproduce live.
+
+### Test call
+
+The recruiter's rehearsal. It is the single most important authoring tool, because scenario text reads very differently once spoken.
+
+- A **Test call** button in the studio header (03) opens `simulation-test-call-sheet.tsx`: 04's `SimulationCallPanel`, driven by `useSimulationCall` in preview mode, plus a side rail showing:
+  - live mood (if `set_mood` exists), from the `debug` frame;
+  - which hidden facts have been revealed (the judge can't run live, so this is a cheap string check of persona turns against each fact, `find-revealed-hidden-facts.ts`, marked "approximate"). 09 reuses the helper;
+  - tool calls, from the `debug` frame.
+- It uses the **current draft** (unsaved edits included). `startSimulationPreviewCall({ roleAssessmentId, exercise })` validates the draft with the same schema and stores it in `scenario_snapshot`.
+- Capped at `SIMULATION_PREVIEW_MAX_CALL_MINUTES` per call and `SIMULATION_PREVIEW_CALLS_PER_ORG_PER_DAY` per org, enforced here because this is the first doc that can spend money on a call. The cap message names the limit. 07 lists the caps alongside the other safeguards.
+- **Not recorded.** No audio segments are uploaded. The transcript *is* kept (it is needed to show "Here's what was said" afterwards and to tune the scenario), with no eval. 07's nightly purge deletes it after `SIMULATION_PREVIEW_RETENTION_DAYS`; until 07 lands, previews simply accumulate.
+- It stamps the current exercise hash in `role_assessment.exercises_last_tested_hash` (text, nullable). The readiness checklist (03) gains its fifth item, soft (a warning, not a blocker): **a Test call made since the last edit**.
+- Test calls are org-member only. They never appear on any candidate or assessment surface.
 
 ### Errors
 
@@ -244,7 +277,7 @@ These live in `src/lib/errors/simulations.ts`:
 - `SimulationCallNotLiveError`
 - `SimulationCallTokenInvalidError`
 - `SimulationProviderUnavailableError` (the Gemini key is missing or the provider is down)
-- `SimulationPreviewCapReachedError` (05)
+- `SimulationPreviewCapReachedError` (Test call, below)
 
 A provider outage *before* the persona has spoken leaves the conversation `pending`, and the candidate sees "We couldn't connect the call" with a retry. It never counts against them.
 
@@ -263,6 +296,10 @@ These go in `src/lib/constants/simulations.ts` (shared) or `server/lib/constants
 | `SIMULATION_CALL_CAP_OVERRUN_MS` | 8_000 | Let the persona finish a sentence, never a monologue |
 | `SIMULATION_CALL_RESEED_TURNS` | 30 | Recap on a non-resumable reconnect |
 | `SIMULATION_CALL_MAX_CANDIDATE_SILENCE_SECONDS` | 45 | After this, inject "[call note] The agent has gone quiet; ask if they're still there." |
+| `SIMULATION_CONNECT_TIMEOUT_MS` | 10_000 | Then `failed` |
+| `SIMULATION_PREFLIGHT_TOKEN_TTL_SECONDS` | 60 | Socket reachability ping only |
+| `SIMULATION_PREVIEW_CALLS_PER_ORG_PER_DAY` | 30 | Our bill from Test-call loops |
+| `SIMULATION_PREVIEW_MAX_CALL_MINUTES` | 5 | Same |
 | `MODEL_SIMULATION_VOICE` (`models.ts`) | `gemini-3.8-live` | Per 01 |
 
 ## Schema changes
@@ -270,6 +307,7 @@ These go in `src/lib/constants/simulations.ts` (shared) or `server/lib/constants
 - New pgEnums: `simulation_conversation_purpose`, `simulation_modality`, `simulation_conversation_status`, `simulation_conversation_end_reason`, `simulation_voice_provider`, `simulation_speaker`, `simulation_conversation_event_kind`.
 - New tables: `simulation_conversation`, `simulation_conversation_turn`, `simulation_conversation_event`.
 - `llm_call_stage`: add `simulation_call`.
+- `role_assessment.exercises_last_tested_hash`: text, nullable (Test call).
 
 The user runs `bun run db:generate` and `bun run db:migrate`.
 
@@ -277,17 +315,23 @@ The user runs `bun run db:generate` and `bun run db:migrate`.
 
 | File | Change |
 |---|---|
-| `src/server/db/schema.ts` | Enums + three tables + `simulation_call` stage |
+| `src/server/db/schema.ts` | Enums + three tables + `simulation_call` stage + `exercises_last_tested_hash` |
 | `src/lib/enums/simulations.ts` | TS twins; frame kinds; `SimulationCallPhase` |
 | `src/lib/enums/ai.ts` | `LlmCallStage.SimulationCall` |
 | `src/lib/schemas.ts` | Client/server frame unions; call token claims; event payload schemas |
-| `src/lib/types/simulations.ts` | `SimulationCallState`, `SimulationCallAccess`, turn and conversation read types |
+| `src/lib/types/simulations.ts` | `SimulationCallAccess`, turn and conversation read types (`SimulationCallState` is 04's) |
 | `src/lib/constants/simulations.ts`, `server/lib/constants/simulations.ts` | Constants above |
 | `src/lib/constants/models.ts` | `MODEL_SIMULATION_VOICE` + prices |
 | `src/lib/errors/simulations.ts` | Errors above |
 | `src/lib/helpers/simulations/simulation-call-access-token.ts` | Mint and verify (the copilot token pattern) |
 | `src/server/services/simulations/start-simulation-call.ts` | Find or create conversation + mint |
 | `src/server/services/simulations/end-simulation-call.ts` | The external end (publish + mark row), used by collect, cancel and deadline |
+| `src/server/services/simulations/start-simulation-preview-call.ts` | Preview start (caps, draft validation) |
+| `src/server/services/simulations/check-simulation-preflight.ts` | Pre-flight token + ping |
+| `src/server/services/assessments/collect-simulation-assessment.ts`, `enforce-assessment-deadline.ts`, `cancel-assessment.ts` | End a live call; the hub as a caller |
+| `src/lib/helpers/simulations/find-revealed-hidden-facts.ts` | Approximate reveal match |
+| `.../assessments/[assessmentId]/components/simulation-workspace.tsx`, `simulation-preflight.tsx` | Real controller; relay check |
+| `.../[roleAssessmentId]/components/simulation-test-call-sheet.tsx` + studio header, `brief-readiness-checklist.tsx` | Test call; the tested-since-edit item |
 | `server/routes/simulation-call-ws.ts` | Upgrade + frame dispatch |
 | `server/index.ts` | `app.route("/api/simulations", simulationCallWsRoutes)` |
 | `server/lib/helpers/simulations/authenticate-simulation-call-upgrade.ts` | Verify the token from `hello` |
@@ -297,6 +341,7 @@ The user runs `bun run db:generate` and `bun run db:migrate`.
 | `server/lib/types/simulations.ts` | `VoiceSessionProvider` and its event types |
 | `public/worklets/simulation-capture.js`, `simulation-playback.js` | Audio worklets (promoted from 01 if they held up) |
 | `src/hooks/use-simulation-call.ts` | The client engine |
-| `src/app/dashboard/actions.ts` | `startSimulationCall` |
-| `tests/unit/simulations/*` | Turn assembler against fixture streams; frame schemas; token round-trip; clock maths (cap vs dueAt); end-reason precedence |
+| `src/app/dashboard/actions.ts` | `startSimulationCall`, `checkSimulationPreflight` |
+| `src/app/org/[orgSlug]/actions.ts` | `startSimulationPreviewCall` |
+| `tests/unit/simulations/*` | Turn assembler against fixture streams; frame schemas; token round-trip; clock maths (cap vs dueAt); end-reason precedence; hidden-fact matching; collect with and without a live call |
 | 01's `voice-lab-*` files | Deleted |
