@@ -12,7 +12,6 @@ const EMPTY_METRICS: WorkbenchMetricsView = {
   promptCount: 0,
   medianPromptGapMs: null,
   medianPromptChars: null,
-  promptQualityMean: null,
   agentTurnCount: 0,
   interruptCount: 0,
   failedTurnCount: 0,
@@ -62,7 +61,9 @@ describe("describeWorkingStyle", () => {
         medianPromptGapMs: 31_000,
         agentTurnCount: 3,
       }),
-    ).toBe("Worked through the agent, steering with 4 prompts about 31.0 s apart.");
+    ).toBe(
+      "Worked through the agent, steering with 4 prompts about 31.0 s apart.",
+    );
   });
 
   test("reads a mix of hand edits and agent turns", () => {

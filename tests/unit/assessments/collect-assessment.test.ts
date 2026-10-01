@@ -5,7 +5,6 @@ import {
   INNGEST_EVENT_ASSESSMENT_FOLLOW_UP_OPENED,
   INNGEST_EVENT_ASSESSMENT_FREEZE,
   INNGEST_EVENT_ASSESSMENT_RECORDING_FINALIZE,
-  INNGEST_EVENT_WORKBENCH_PROMPTS_SCORE,
 } from "@/lib/constants/inngest-events";
 import {
   AssessmentCollectionReason,
@@ -211,25 +210,6 @@ describe("collectAssessment", () => {
         id: `evals-${ASSESSMENT_ID}-${HEAD_SHA}`,
         name: INNGEST_EVENT_ASSESSMENT_EVALS_REQUESTED,
       }),
-    ]);
-  });
-
-  test("an instrumented collection also scores its prompts", async () => {
-    findAssessmentByIdMock.mockResolvedValue({
-      ...IN_PROGRESS_ROW,
-      environment: AssessmentEnvironment.OwnHarness,
-    });
-
-    await collectAssessment({
-      assessmentId: ASSESSMENT_ID,
-      reason: AssessmentCollectionReason.Submitted,
-    });
-
-    expect(sentEvents().map((event) => event.name)).toEqual([
-      INNGEST_EVENT_ASSESSMENT_FREEZE,
-      INNGEST_EVENT_ASSESSMENT_ACTIVITY_RECONCILE,
-      INNGEST_EVENT_ASSESSMENT_EVALS_REQUESTED,
-      INNGEST_EVENT_WORKBENCH_PROMPTS_SCORE,
     ]);
   });
 

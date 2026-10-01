@@ -9,7 +9,10 @@ import { ListBoxHeaderVariant, ListBoxTabKind } from "@/lib/enums/list-box";
 import { StatusTone } from "@/lib/enums/status";
 import { Button } from "@/shadcn-components/button";
 import { EmptyState } from "@/shared-components/empty-state";
-import { GlassmorphicCard, GlassmorphicCardGrid } from "@/shared-components/glassmorphic-card";
+import {
+  GlassmorphicCard,
+  GlassmorphicCardGrid,
+} from "@/shared-components/glassmorphic-card";
 import {
   ListBox,
   ListBoxFooter,
@@ -56,11 +59,41 @@ type KitRoleCandidateListRowsProps = {
 // /////////////////////////////////////////////
 
 const KIT_ROLE_CANDIDATE_ROWS: readonly KitRoleCandidateRowFixture[] = [
-  { name: "Ada Lovelace", role: "Senior Backend", meta: "Applied 3 days ago", tone: StatusTone.Green, label: "Active" },
-  { name: "Alan Turing", role: "ML Engineer", meta: "Declined offer", tone: StatusTone.Red, label: "Rejected" },
-  { name: "Katherine Johnson", role: "Platform Engineer", meta: "Withdrew application", tone: StatusTone.Gray, label: "Withdrawn" },
-  { name: "Margaret Hamilton", role: "Staff Engineer", meta: "Extended an offer", tone: StatusTone.Purple, label: "Hired" },
-  { name: "Radia Perlman", role: "Frontend Engineer", meta: "New candidate", tone: StatusTone.Green, label: "Active" },
+  {
+    name: "Ada Lovelace",
+    role: "Senior Backend",
+    meta: "Applied 3 days ago",
+    tone: StatusTone.Green,
+    label: "Active",
+  },
+  {
+    name: "Alan Turing",
+    role: "ML Engineer",
+    meta: "Declined offer",
+    tone: StatusTone.Red,
+    label: "Rejected",
+  },
+  {
+    name: "Katherine Johnson",
+    role: "Platform Engineer",
+    meta: "Withdrew application",
+    tone: StatusTone.Gray,
+    label: "Withdrawn",
+  },
+  {
+    name: "Margaret Hamilton",
+    role: "Staff Engineer",
+    meta: "Extended an offer",
+    tone: StatusTone.Purple,
+    label: "Hired",
+  },
+  {
+    name: "Radia Perlman",
+    role: "Frontend Engineer",
+    meta: "New candidate",
+    tone: StatusTone.Green,
+    label: "Active",
+  },
 ];
 
 // /////////////////////////////////////////////
@@ -92,7 +125,9 @@ function KitRoleCandidateListRows({ rows }: KitRoleCandidateListRowsProps) {
 
 /** ListBox with a title header, link tabs, and client-state button tabs. */
 export function KitListBoxSection() {
-  const [tabView, setTabView] = useState<KitRoleCandidatesTabView>(KitRoleCandidatesTabView.Active);
+  const [tabView, setTabView] = useState<KitRoleCandidatesTabView>(
+    KitRoleCandidatesTabView.Active,
+  );
 
   return (
     <div className="flex flex-col gap-6">
@@ -115,8 +150,22 @@ export function KitListBoxSection() {
         <ListBoxHeader variant={ListBoxHeaderVariant.Custom}>
           <ListBoxTabs
             items={[
-              { kind: ListBoxTabKind.Link, label: "Open", count: 9, href: "?state=open", isActive: true, icon: Circle },
-              { kind: ListBoxTabKind.Link, label: "Closed", count: 5, href: "?state=closed", isActive: false, icon: CheckCircle },
+              {
+                kind: ListBoxTabKind.Link,
+                label: "Open",
+                count: 9,
+                href: "?state=open",
+                isActive: true,
+                icon: Circle,
+              },
+              {
+                kind: ListBoxTabKind.Link,
+                label: "Closed",
+                count: 5,
+                href: "?state=closed",
+                isActive: false,
+                icon: CheckCircle,
+              },
             ]}
           />
         </ListBoxHeader>
@@ -146,7 +195,13 @@ export function KitListBoxSection() {
             ]}
           />
         </ListBoxHeader>
-        <KitRoleCandidateListRows rows={tabView === KitRoleCandidatesTabView.Active ? KIT_ROLE_CANDIDATE_ROWS.slice(0, 3) : KIT_ROLE_CANDIDATE_ROWS.slice(3)} />
+        <KitRoleCandidateListRows
+          rows={
+            tabView === KitRoleCandidatesTabView.Active
+              ? KIT_ROLE_CANDIDATE_ROWS.slice(0, 3)
+              : KIT_ROLE_CANDIDATE_ROWS.slice(3)
+          }
+        />
       </ListBox>
     </div>
   );
@@ -161,7 +216,9 @@ export function KitEmptyStateSection() {
           icon={UsersThree}
           title="No candidates yet"
           description="Shortlist a candidate from search to add them to a role."
-          action={<PrimaryCtaButton size="sm">Search candidates</PrimaryCtaButton>}
+          action={
+            <PrimaryCtaButton size="sm">Search candidates</PrimaryCtaButton>
+          }
           placement={EmptyStatePlacement.InBox}
         />
       </ListBox>
@@ -169,7 +226,9 @@ export function KitEmptyStateSection() {
         icon={UsersThree}
         title="No candidates yet"
         description="Shortlist a candidate from search to add them to a role."
-        action={<PrimaryCtaButton size="sm">Search candidates</PrimaryCtaButton>}
+        action={
+          <PrimaryCtaButton size="sm">Search candidates</PrimaryCtaButton>
+        }
         placement={EmptyStatePlacement.Standalone}
       />
     </div>
@@ -181,7 +240,12 @@ export function KitSkeletonRowsSection() {
   return (
     <div className="flex flex-col gap-4">
       <SkeletonRows rowCount={3} hasAvatar hasTrailingLabel hasHeader />
-      <SkeletonRows rowCount={3} hasAvatar={false} hasTrailingLabel={false} hasHeader={false} />
+      <SkeletonRows
+        rowCount={3}
+        hasAvatar={false}
+        hasTrailingLabel={false}
+        hasHeader={false}
+      />
     </div>
   );
 }
@@ -231,9 +295,9 @@ export function KitGlassmorphicCardSection() {
         />
         <GlassmorphicCard
           variant={GlassmorphicCardVariant.Metric}
-          label="Prompt quality"
-          value="—"
-          detail="No prompts scored yet"
+          label="Prompts"
+          value="14"
+          detail="median gap 1m 40s"
         />
         <GlassmorphicCard
           variant={GlassmorphicCardVariant.Metric}

@@ -43,9 +43,12 @@ vi.mock("rate-limiter-flexible", () => ({
 vi.mock("@/env", () => ({ env: { FRONTEND_URL: "https://app.test" } }));
 vi.mock("@/server/redis", () => ({ redis: {} }));
 vi.mock("@/server/db/client", () => ({ db: {}, dbRead: {} }));
-vi.mock("@/server/services/workspace-mcp/record-workspace-mcp-tool-call", () => ({
-  recordWorkspaceMcpToolCall: recordMock,
-}));
+vi.mock(
+  "@/server/services/workspace-mcp/record-workspace-mcp-tool-call",
+  () => ({
+    recordWorkspaceMcpToolCall: recordMock,
+  }),
+);
 
 // Every copilot tool name, Propose ones included, so the test proves the MCP's own
 // filter keeps them out rather than trusting the builders to omit them.
@@ -103,7 +106,8 @@ function fakeTool(name: CopilotToolName): ToolDefinition<CopilotToolName> {
 
 async function connectClient(): Promise<Client> {
   const server = buildWorkspaceMcpServer({ actor: ACTOR, now: new Date() });
-  const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+  const [clientTransport, serverTransport] =
+    InMemoryTransport.createLinkedPair();
   const client = new Client({ name: "test-host", version: "1.0.0" });
   await Promise.all([
     server.connect(serverTransport),
@@ -143,7 +147,9 @@ describe("buildWorkspaceMcpServer", () => {
     expect(tools.map((tool) => tool.name).sort()).toEqual(
       Object.keys(WORKSPACE_MCP_TOOL_DESCRIPTIONS).sort(),
     );
-    expect(tools.map((tool) => tool.name)).not.toContain(CopilotToolName.CreateRole);
+    expect(tools.map((tool) => tool.name)).not.toContain(
+      CopilotToolName.CreateRole,
+    );
     expect(tools.map((tool) => tool.name)).not.toContain(
       CopilotToolName.GetReasoningGraph,
     );
@@ -156,15 +162,17 @@ describe("buildWorkspaceMcpServer", () => {
     for (const tool of tools) {
       const name = tool.name as keyof typeof WORKSPACE_MCP_TOOL_DESCRIPTIONS;
       expect(tool.description).toBe(WORKSPACE_MCP_TOOL_DESCRIPTIONS[name]);
-      expect(tool.description?.includes(WORKSPACE_MCP_UNTRUSTED_DATA_PREAMBLE)).toBe(
-        WORKSPACE_MCP_CANDIDATE_TEXT_TOOLS.has(name),
-      );
+      expect(
+        tool.description?.includes(WORKSPACE_MCP_UNTRUSTED_DATA_PREAMBLE),
+      ).toBe(WORKSPACE_MCP_CANDIDATE_TEXT_TOOLS.has(name));
       expect(tool.inputSchema.required).toEqual([]);
     }
   });
 
   test("fills omitted nullable arguments with null before the tool runs", async () => {
-    await callTool(CopilotToolName.GetCandidate, { candidateProfileId: "cand_1" });
+    await callTool(CopilotToolName.GetCandidate, {
+      candidateProfileId: "cand_1",
+    });
 
     expect(executeMock).toHaveBeenCalledWith(CopilotToolName.GetCandidate, {
       candidateProfileId: "cand_1",
@@ -219,7 +227,10 @@ describe("buildWorkspaceMcpServer", () => {
       blob: "x".repeat(WORKSPACE_MCP_TOOL_RESULT_MAX_CHARS),
     });
 
-    const { isError, body } = await callTool(CopilotToolName.ListAssessments, {});
+    const { isError, body } = await callTool(
+      CopilotToolName.ListAssessments,
+      {},
+    );
 
     expect(isError).toBe(true);
     expect(body.code).toBe("WORKSPACE_MCP_RESULT_TOO_LARGE");
@@ -228,29 +239,32 @@ describe("buildWorkspaceMcpServer", () => {
   test("says the limit and the seconds until reset once a rate limit is spent", async () => {
     consumeMock.mockRejectedValue(new RateLimiterRes());
 
-    const { isError, body } = await callTool(CopilotToolName.ListAssessments, {});
+    const { isError, body } = await callTool(
+      CopilotToolName.ListAssessments,
+      {},
+    );
 
     expect(isError).toBe(true);
     expect(body.code).toBe("WORKSPACE_MCP_RATE_LIMITED");
-    expect(body.message).toContain(`${WORKSPACE_MCP_USER_RATE_LIMIT} tool calls`);
+    expect(body.message).toContain(
+      `${WORKSPACE_MCP_USER_RATE_LIMIT} tool calls`,
+    );
     expect(body.message).toContain("42 seconds");
     expect(executeMock).not.toHaveBeenCalled();
     expect(recordMock).toHaveBeenCalledWith(
-      expect.objectContaining({ status: WorkspaceMcpToolCallStatus.RateLimited }),
+      expect.objectContaining({
+        status: WorkspaceMcpToolCallStatus.RateLimited,
+      }),
     );
   });
 
-  test("strips prompt scores and attaches the evidence link and untrusted-content notice", async () => {
+  test("attaches the evidence link and untrusted-content notice", async () => {
     executeMock.mockResolvedValue({
       prompts: [
         {
           key: "E:evt_1",
           prompt: {
             text: "add tests",
-            scoreStatus: "scored",
-            qualityScore: 4,
-            qualityDimensions: { clarity: 4 },
-            qualityRationale: "clear",
           },
         },
       ],
@@ -272,14 +286,26 @@ describe("buildWorkspaceMcpServer", () => {
         section: AssessmentDetailSection.WorkingWithAi,
       })}`,
     );
-    expect(body.untrustedContentNotice).toBe(WORKSPACE_MCP_UNTRUSTED_CONTENT_NOTICE);
+    expect(body.untrustedContentNotice).toBe(
+      WORKSPACE_MCP_UNTRUSTED_CONTENT_NOTICE,
+    );
   });
 
   test("links each search match by kind, leaving role assessments unlinked", async () => {
     executeMock.mockResolvedValue({
       matches: [
-        { kind: CopilotEntityKind.Candidate, id: "cand_1", label: "Ada", sublabel: null },
-        { kind: CopilotEntityKind.RoleAssessment, id: "ra_1", label: "Brief", sublabel: null },
+        {
+          kind: CopilotEntityKind.Candidate,
+          id: "cand_1",
+          label: "Ada",
+          sublabel: null,
+        },
+        {
+          kind: CopilotEntityKind.RoleAssessment,
+          id: "ra_1",
+          label: "Brief",
+          sublabel: null,
+        },
       ],
     });
 
@@ -303,7 +329,10 @@ describe("buildWorkspaceMcpServer", () => {
     const { body } = await callTool(CopilotToolName.ListRoles, {});
 
     expect(body.items).toEqual([
-      expect.objectContaining({ roleId: "role_1", appUrl: expect.stringContaining("role_1") }),
+      expect.objectContaining({
+        roleId: "role_1",
+        appUrl: expect.stringContaining("role_1"),
+      }),
     ]);
   });
 });

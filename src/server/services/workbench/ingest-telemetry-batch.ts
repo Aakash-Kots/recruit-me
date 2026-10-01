@@ -4,7 +4,6 @@ import {
   SessionEventSource,
 } from "@/lib/enums/workbench";
 import { toStoredPromptText } from "@/lib/helpers/harness/to-stored-prompt-text";
-import { shouldRecordWorkbenchPrompts } from "@/lib/helpers/workbench/should-record-workbench-prompts";
 import type {
   AgentTranscriptEntryInput,
   HarnessSessionInput,
@@ -19,8 +18,7 @@ import { ensureHarnessAgentSession } from "@/server/services/harness/ensure-harn
 import { recordRedactedOnDeviceNotes } from "@/server/services/harness/record-redacted-on-device-notes";
 import { recordAgentTranscript } from "@/server/services/workbench/record-agent-transcript";
 import { recordSessionEvents } from "@/server/services/workbench/record-session-events";
-import { recordWorkbenchPrompts } from "@/server/services/workbench/record-workbench-prompts";
-import { sendWorkbenchMetricsRollup } from "@/server/services/workbench/send-metrics-rollup";
+import { sendActivityMetricsRollup } from "@/server/services/workbench/send-activity-metrics-rollup";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -74,8 +72,8 @@ function remapEventSession(
     : { ...event, agentSessionId: ref.agentSessionId, worktreeId };
 }
 
-// The same redacted, capped string must land in the prompt event and its
-// transcript row so pair-prompts-to-transcript can match them by text.
+// The same redacted, capped string lands in the prompt event and its transcript
+// row, so the two never disagree about what the candidate typed.
 function prepareHarnessEvent(
   event: SessionEventInput,
   providerToDbId: ReadonlyMap<string, EnsuredSessionRef>,
@@ -183,21 +181,11 @@ export async function ingestTelemetryBatch({
       occurredAt: receivedAt,
       database: tx,
     });
-    // Prompt rows are materialized here, not scored: the judge runs once per
-    // session after submission, when the whole conversation is in.
-    if (
-      shouldRecordWorkbenchPrompts({
-        acceptedCount: result.acceptedCount,
-        events: preparedEvents,
-      })
-    ) {
-      await recordWorkbenchPrompts({ assessmentId, database: tx });
-    }
     return result;
   });
 
   if (ingest.acceptedCount > 0) {
-    const rollup = sendWorkbenchMetricsRollup({ assessmentId, receivedAt });
+    const rollup = sendActivityMetricsRollup({ assessmentId, receivedAt });
     if (!deferRollup) await rollup;
   }
 

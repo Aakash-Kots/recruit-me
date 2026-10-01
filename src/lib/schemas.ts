@@ -125,8 +125,6 @@ import {
   WORKBENCH_AGENT_TOKEN_MAX_CHARS,
   WORKBENCH_AGENT_TOKEN_MIN_CHARS,
   WORKBENCH_IPC_COMMAND_BASE64_MAX_CHARS,
-  WORKBENCH_PROMPT_SCORE_MAX,
-  WORKBENCH_PROMPT_SCORE_MIN,
   WORKBENCH_PROMPT_TEXT_MAX_CHARS,
   WORKBENCH_PROTOCOL_VERSION,
   WORKBENCH_REMOTE_BRANCH_REF_PREFIX,
@@ -2796,48 +2794,6 @@ export type ListCandidateWorkbenchTerminalCommandsInput = z.infer<
   typeof listCandidateWorkbenchTerminalCommandsSchema
 >;
 
-// The 1..5 range is a refinement, not a JSON Schema keyword: providers ignore
-// min/max, so the completion helper feeds the refinement back as a correction turn.
-/** The judge's verdict on one prompt: which one, four dimensions, an overall, and why. */
-export const workbenchPromptScoreSchema = z
-  .object({
-    /** The 1-based number on the <prompt> block being scored. */
-    promptNumber: z.number().int(),
-    specificity: z.number().int(),
-    context: z.number().int(),
-    decomposition: z.number().int(),
-    verification: z.number().int(),
-    /** Holistic, not the mean of the four. */
-    overall: z.number().int(),
-    rationale: z.string(),
-  })
-  .refine(
-    (score) =>
-      [
-        score.specificity,
-        score.context,
-        score.decomposition,
-        score.verification,
-        score.overall,
-      ].every(
-        (value) =>
-          value >= WORKBENCH_PROMPT_SCORE_MIN &&
-          value <= WORKBENCH_PROMPT_SCORE_MAX,
-      ),
-    {
-      error: `every score must be between ${WORKBENCH_PROMPT_SCORE_MIN} and ${WORKBENCH_PROMPT_SCORE_MAX}`,
-    },
-  );
-export type WorkbenchPromptScore = z.infer<typeof workbenchPromptScoreSchema>;
-
-/** One judge call's verdicts for every prompt in one agent session. */
-export const workbenchPromptScoreBatchSchema = z.object({
-  scores: z.array(workbenchPromptScoreSchema),
-});
-export type WorkbenchPromptScoreBatch = z.infer<
-  typeof workbenchPromptScoreBatchSchema
->;
-
 // /////////////////////////////////////////////
 /* Evidence refs */
 // /////////////////////////////////////////////
@@ -5449,20 +5405,12 @@ export type AssessmentFollowUpClosedEvent = z.infer<
   typeof assessmentFollowUpClosedEventSchema
 >;
 
-/** Payload for recomputing one assessment's workbench metrics rollup. */
-export const workbenchMetricsRollupEventSchema = z.object({
+/** Payload for recomputing one assessment's activity metrics rollup. */
+export const activityMetricsRollupEventSchema = z.object({
   assessmentId: z.string(),
 });
-export type WorkbenchMetricsRollupEvent = z.infer<
-  typeof workbenchMetricsRollupEventSchema
->;
-
-/** Payload for scoring a submitted assessment's prompts, session by session. */
-export const workbenchPromptsScoreEventSchema = z.object({
-  assessmentId: z.string(),
-});
-export type WorkbenchPromptsScoreEvent = z.infer<
-  typeof workbenchPromptsScoreEventSchema
+export type ActivityMetricsRollupEvent = z.infer<
+  typeof activityMetricsRollupEventSchema
 >;
 
 /** Payload for fanning one submission out into a run per pinned eval. */

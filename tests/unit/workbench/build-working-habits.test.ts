@@ -15,7 +15,6 @@ const NULL_HEAVY_METRICS: WorkbenchMetricsView = {
   promptCount: 0,
   medianPromptGapMs: null,
   medianPromptChars: null,
-  promptQualityMean: null,
   agentTurnCount: 0,
   interruptCount: 0,
   failedTurnCount: 0,

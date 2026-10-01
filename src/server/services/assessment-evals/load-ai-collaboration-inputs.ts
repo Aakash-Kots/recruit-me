@@ -29,7 +29,7 @@ import {
   roleAssessment,
   assessmentCodeEdit,
   assessmentSessionEvent,
-  assessmentWorkbenchMetrics,
+  assessmentActivityMetrics,
 } from "@/server/db/schema";
 
 // /////////////////////////////////////////////
@@ -100,10 +100,15 @@ async function loadSessionDigests({
       and(
         eq(assessmentAiCollaborationDigest.runId, runId),
         eq(assessmentAiCollaborationDigest.attempt, attempt),
-        eq(assessmentAiCollaborationDigest.scope, AiCollaborationDigestScope.Session),
+        eq(
+          assessmentAiCollaborationDigest.scope,
+          AiCollaborationDigestScope.Session,
+        ),
       ),
     );
-  const digestBySessionId = new Map(rows.map((row) => [row.agentSessionId, row.digest]));
+  const digestBySessionId = new Map(
+    rows.map((row) => [row.agentSessionId, row.digest]),
+  );
   return sessions.flatMap((session) => {
     const digest = digestBySessionId.get(session.agentSessionId);
     return digest === undefined ? [] : [{ ...session, digest }];
@@ -134,7 +139,9 @@ async function loadTurnFeatures({
     );
   // The one cast, as the reasoning slice makes it: ingest validated every
   // payload against the per-kind union the column type cannot narrow into.
-  return summarizeAiCollaborationTurns(rows as unknown as ReasoningSliceEvent[]);
+  return summarizeAiCollaborationTurns(
+    rows as unknown as ReasoningSliceEvent[],
+  );
 }
 
 /** Summarize the edit ledger an own-harness assessment captured. */
@@ -159,12 +166,14 @@ async function loadAgentEditRetention({
     .where(eq(assessmentCodeEdit.assessmentId, assessmentId));
 
   return summarizeAgentEditRetention({
-    rows: rows.map(({ origin, status, proposedAt, resolvedAt, createdAt, ...row }) => ({
-      ...row,
-      origin: toCodeEditOrigin(origin),
-      status: toCodeEditStatus(status),
-      occurredAt: resolvedAt ?? proposedAt ?? createdAt,
-    })),
+    rows: rows.map(
+      ({ origin, status, proposedAt, resolvedAt, createdAt, ...row }) => ({
+        ...row,
+        origin: toCodeEditOrigin(origin),
+        status: toCodeEditStatus(status),
+        occurredAt: resolvedAt ?? proposedAt ?? createdAt,
+      }),
+    ),
     disclosureVersion,
   });
 }
@@ -194,24 +203,27 @@ export async function loadAiCollaborationInputs({
         disclosureVersion: assessment.disclosureVersion,
       })
       .from(assessment)
-      .innerJoin(roleAssessment, eq(roleAssessment.id, assessment.roleAssessmentId))
+      .innerJoin(
+        roleAssessment,
+        eq(roleAssessment.id, assessment.roleAssessmentId),
+      )
       .where(eq(assessment.id, assessmentId))
       .limit(1),
     database
       .select({
-        interruptCount: assessmentWorkbenchMetrics.interruptCount,
-        failedTurnCount: assessmentWorkbenchMetrics.failedTurnCount,
-        diffReviewMs: assessmentWorkbenchMetrics.diffReviewMs,
-        reviewAfterTurnRate: assessmentWorkbenchMetrics.reviewAfterTurnRate,
-        subagentCount: assessmentWorkbenchMetrics.subagentCount,
-        permissionPromptCount: assessmentWorkbenchMetrics.permissionPromptCount,
-        compactionCount: assessmentWorkbenchMetrics.compactionCount,
-        planModePromptCount: assessmentWorkbenchMetrics.planModePromptCount,
-        rejectedEditCount: assessmentWorkbenchMetrics.rejectedEditCount,
-        modifiedEditCount: assessmentWorkbenchMetrics.modifiedEditCount,
+        interruptCount: assessmentActivityMetrics.interruptCount,
+        failedTurnCount: assessmentActivityMetrics.failedTurnCount,
+        diffReviewMs: assessmentActivityMetrics.diffReviewMs,
+        reviewAfterTurnRate: assessmentActivityMetrics.reviewAfterTurnRate,
+        subagentCount: assessmentActivityMetrics.subagentCount,
+        permissionPromptCount: assessmentActivityMetrics.permissionPromptCount,
+        compactionCount: assessmentActivityMetrics.compactionCount,
+        planModePromptCount: assessmentActivityMetrics.planModePromptCount,
+        rejectedEditCount: assessmentActivityMetrics.rejectedEditCount,
+        modifiedEditCount: assessmentActivityMetrics.modifiedEditCount,
       })
-      .from(assessmentWorkbenchMetrics)
-      .where(eq(assessmentWorkbenchMetrics.assessmentId, assessmentId))
+      .from(assessmentActivityMetrics)
+      .where(eq(assessmentActivityMetrics.assessmentId, assessmentId))
       .limit(1),
     loadSessionDigests({ runId, attempt, sessions, database }),
     loadTurnFeatures({ assessmentId, database }),
@@ -232,14 +244,21 @@ export async function loadAiCollaborationInputs({
     metrics: metrics ?? null,
     turnFeatures,
     editRetention: hasEditLedger
-      ? await loadAgentEditRetention({ assessmentId, disclosureVersion, database })
+      ? await loadAgentEditRetention({
+          assessmentId,
+          disclosureVersion,
+          database,
+        })
       : null,
     coverage: {
       ...sessionCounts,
       undigestedSessionCount: sessions.length - digests.length,
       undigestedWindowCount: digests.reduce(
         (total, session) =>
-          total + session.windowCount + session.omittedWindowCount - session.digestedWindowCount,
+          total +
+          session.windowCount +
+          session.omittedWindowCount -
+          session.digestedWindowCount,
         0,
       ),
     },

@@ -1,11 +1,9 @@
 import { AssessmentDisclosureVersion } from "@/lib/enums/assessments";
 import { WorkbenchDisclosureKind } from "@/lib/enums/workbench";
 import { pluralize } from "@/lib/helpers/common/pluralize";
-import { computePromptDimensionMeans } from "@/lib/helpers/workbench/compute-prompt-dimension-means";
 import type { AssessmentDashboard } from "@/lib/types/assessments";
 import type { WorkbenchMetricsView } from "@/lib/types/workbench";
 import { Card, CardContent } from "@/shadcn-components/card";
-import { PromptDimensionBars } from "@/shared-components/prompt-dimension-bars";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -42,25 +40,23 @@ function BehaviorLine({ metrics }: BehaviorLineProps) {
 
 // Renders nothing until the candidate has actually prompted or run the agent,
 // so an untouched assessment does not get a card of zeroes.
-/** How the candidate worked with AI on the focused assessment: prompt dimensions and habits. */
+/** How the candidate worked with AI on the focused assessment: their review and hands-on habits. */
 export async function CandidateWorkingSummary({
   dashboardPromise,
 }: CandidateWorkingSummaryProps) {
   const dashboard = await dashboardPromise;
-  if (dashboard.disclosureVersion === AssessmentDisclosureVersion.V1) return null;
+  if (dashboard.disclosureVersion === AssessmentDisclosureVersion.V1)
+    return null;
 
   const { workbench } = dashboard;
   if (workbench.kind !== WorkbenchDisclosureKind.Available) return null;
   const { metrics } = workbench;
   if (metrics.promptCount === 0 && metrics.agentTurnCount === 0) return null;
 
-  const dimensions = computePromptDimensionMeans(workbench.prompts);
-
   return (
     <Card>
       <CardContent className="flex flex-col gap-5">
         <h2 className="text-sm font-medium">How they worked</h2>
-        {dimensions === null ? null : <PromptDimensionBars dimensions={dimensions} />}
         <BehaviorLine metrics={metrics} />
         <p className="text-muted-foreground text-xs">
           Workbench signals — advisory. Observed behavior, not a score; you

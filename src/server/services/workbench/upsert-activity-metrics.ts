@@ -1,14 +1,14 @@
-import type { WorkbenchMetrics } from "@/lib/types/workbench";
+import type { ActivityMetrics } from "@/lib/types/workbench";
 import { db, type DbOrTransaction } from "@/server/db/client";
-import { assessmentWorkbenchMetrics } from "@/server/db/schema";
+import { assessmentActivityMetrics } from "@/server/db/schema";
 
 // /////////////////////////////////////////////
 /* Types */
 // /////////////////////////////////////////////
 
-type UpsertWorkbenchMetricsInput = {
+type UpsertActivityMetricsInput = {
   assessmentId: string;
-  metrics: WorkbenchMetrics;
+  metrics: ActivityMetrics;
   database?: DbOrTransaction;
 };
 
@@ -18,12 +18,12 @@ type UpsertWorkbenchMetricsInput = {
 
 // A full recompute overwrites the row wholesale, so every column is set on both
 // the insert and the conflict update; computedAt stamps when this recompute ran.
-/** Write an assessment's recomputed workbench rollup, replacing any prior row. */
-export async function upsertWorkbenchMetrics({
+/** Write an assessment's recomputed activity metrics rollup, replacing any prior row. */
+export async function upsertActivityMetrics({
   assessmentId,
   metrics,
   database = db,
-}: UpsertWorkbenchMetricsInput): Promise<void> {
+}: UpsertActivityMetricsInput): Promise<void> {
   const computedAt = new Date();
   const values = {
     assessmentId,
@@ -53,7 +53,6 @@ export async function upsertWorkbenchMetrics({
     rejectedEditCount: metrics.rejectedEditCount,
     modifiedEditCount: metrics.modifiedEditCount,
     workbenchCommitShare: metrics.workbenchCommitShare,
-    promptQualityMean: metrics.promptQualityMean,
     firstActivityAt: metrics.firstActivityAt,
     lastActivityAt: metrics.lastActivityAt,
     computedThroughReceivedAt: metrics.computedThroughReceivedAt,
@@ -61,10 +60,10 @@ export async function upsertWorkbenchMetrics({
   };
 
   await database
-    .insert(assessmentWorkbenchMetrics)
+    .insert(assessmentActivityMetrics)
     .values(values)
     .onConflictDoUpdate({
-      target: assessmentWorkbenchMetrics.assessmentId,
+      target: assessmentActivityMetrics.assessmentId,
       set: values,
     });
 }

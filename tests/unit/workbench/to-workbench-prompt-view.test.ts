@@ -1,18 +1,14 @@
 import { describe, expect, test } from "vitest";
-import { PromptScoreStatus } from "@/lib/enums/workbench";
 import { toWorkbenchPromptView } from "@/lib/helpers/workbench/to-workbench-prompt-view";
-import type {
-  PromptSubmittedPayload,
-  StoredWorkbenchPrompt,
-} from "@/lib/types/workbench";
+import type { PromptSubmittedPayload } from "@/lib/types/workbench";
 
 // /////////////////////////////////////////////
-/* Helpers */
+/* Constants */
 // /////////////////////////////////////////////
 
-const occurredAt = new Date("2026-09-12T10:00:00.000Z");
+const OCCURRED_AT = new Date("2026-09-12T10:00:00.000Z");
 
-const payload: PromptSubmittedPayload = {
+const PAYLOAD: PromptSubmittedPayload = {
   text: "add a test for the empty case",
   textTruncated: false,
   charCount: 29,
@@ -21,101 +17,43 @@ const payload: PromptSubmittedPayload = {
   pastedCharCount: 0,
 };
 
-const dimensions = {
-  specificity: 4,
-  context: 3,
-  decomposition: 5,
-  verification: 5,
-};
-
-function storedPrompt(
-  overrides: Partial<StoredWorkbenchPrompt>,
-): StoredWorkbenchPrompt {
-  return {
-    id: "ap_1",
-    sessionEventId: "ev_1",
-    agentSessionId: "as_1",
-    charCount: 29,
-    wordCount: 7,
-    msSincePreviousPrompt: 12_000,
-    msSincePreviousTurnEnd: 3_000,
-    scoreStatus: PromptScoreStatus.Pending,
-    qualityScore: null,
-    qualityDimensions: null,
-    qualityRationale: null,
-    ...overrides,
-  };
-}
-
 // /////////////////////////////////////////////
 /* Tests */
 // /////////////////////////////////////////////
 
 describe("toWorkbenchPromptView", () => {
-  test("a pending prompt carries its text and timing with no score", () => {
+  test("a prompt event carries its text, counts, and the gaps measured before it", () => {
     expect(
-      toWorkbenchPromptView({ prompt: storedPrompt({}), payload, occurredAt }),
+      toWorkbenchPromptView({
+        sessionEventId: "ev_1",
+        agentSessionId: "as_1",
+        payload: PAYLOAD,
+        occurredAt: OCCURRED_AT,
+        gaps: { msSincePreviousPrompt: 12_000, msSincePreviousTurnEnd: 3_000 },
+      }),
     ).toEqual({
-      id: "ap_1",
       sessionEventId: "ev_1",
       agentSessionId: "as_1",
-      occurredAt,
+      occurredAt: OCCURRED_AT,
       text: "add a test for the empty case",
       textTruncated: false,
       charCount: 29,
       wordCount: 7,
       msSincePreviousPrompt: 12_000,
       msSincePreviousTurnEnd: 3_000,
-      scoreStatus: PromptScoreStatus.Pending,
-      qualityScore: null,
-      qualityDimensions: null,
-      qualityRationale: null,
     });
   });
 
-  test("a scored prompt surfaces the score, dimensions, and rationale", () => {
+  test("a session's first prompt has no gaps", () => {
     const view = toWorkbenchPromptView({
-      prompt: storedPrompt({
-        scoreStatus: PromptScoreStatus.Scored,
-        qualityScore: 4,
-        qualityDimensions: dimensions,
-        qualityRationale: "Asks for proof on a narrow change.",
-      }),
-      payload,
-      occurredAt,
+      sessionEventId: "ev_1",
+      agentSessionId: "as_1",
+      payload: PAYLOAD,
+      occurredAt: OCCURRED_AT,
+      gaps: { msSincePreviousPrompt: null, msSincePreviousTurnEnd: null },
     });
 
-    expect(view.scoreStatus).toBe(PromptScoreStatus.Scored);
-    expect(view.qualityScore).toBe(4);
-    expect(view.qualityDimensions).toEqual(dimensions);
-    expect(view.qualityRationale).toBe("Asks for proof on a narrow change.");
-  });
-
-  test("a failed prompt hides any score fields left on the row", () => {
-    const view = toWorkbenchPromptView({
-      prompt: storedPrompt({
-        scoreStatus: PromptScoreStatus.Failed,
-        qualityScore: 5,
-        qualityDimensions: dimensions,
-        qualityRationale: "stale",
-      }),
-      payload,
-      occurredAt,
-    });
-
-    expect(view.scoreStatus).toBe(PromptScoreStatus.Failed);
-    expect(view.qualityScore).toBeNull();
-    expect(view.qualityDimensions).toBeNull();
-    expect(view.qualityRationale).toBeNull();
-  });
-
-  test("an unknown stored status reads as pending", () => {
-    expect(
-      toWorkbenchPromptView({
-        prompt: storedPrompt({ scoreStatus: "unknown" }),
-        payload,
-        occurredAt,
-      }).scoreStatus,
-    ).toBe(PromptScoreStatus.Pending);
+    expect(view.msSincePreviousPrompt).toBeNull();
+    expect(view.msSincePreviousTurnEnd).toBeNull();
   });
 });

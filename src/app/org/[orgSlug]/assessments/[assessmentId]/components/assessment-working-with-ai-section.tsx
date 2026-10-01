@@ -8,7 +8,6 @@ import {
   GitDiff,
   HandPalm,
   HandPointing,
-  HourglassMedium,
   MagnifyingGlass,
   MapTrifold,
   PencilSimpleLine,
@@ -25,7 +24,6 @@ import { AssessmentDetailBlock } from "@/app/org/[orgSlug]/assessments/[assessme
 import { InfoTooltip } from "@/app/org/[orgSlug]/assessments/[assessmentId]/components/info-tooltip";
 import { STATUS_TONE_TEXT_CLASSES } from "@/lib/constants/status";
 import {
-  WORKBENCH_PROMPT_SCORE_MAX,
   WORKING_HABIT_DESCRIPTIONS,
   WORKING_HABIT_LABELS,
 } from "@/lib/constants/workbench";
@@ -39,15 +37,10 @@ import { WorkingHabitKind, WorkingHabitStatKind } from "@/lib/enums/workbench";
 import { cn } from "@/lib/helpers/common/cn";
 import { pluralize } from "@/lib/helpers/common/pluralize";
 import { buildWorkingHabits } from "@/lib/helpers/workbench/build-working-habits";
-import { computePromptDimensionMeans } from "@/lib/helpers/workbench/compute-prompt-dimension-means";
-import { describePromptDimensions } from "@/lib/helpers/workbench/describe-prompt-dimensions";
 import { describeWorkingStyle } from "@/lib/helpers/workbench/describe-working-style";
-import { pickPromptExtremes } from "@/lib/helpers/workbench/pick-prompt-extremes";
 import type {
   AvailableWorkbenchDisclosure,
-  PromptQualityDimensionMeans,
   WorkbenchCoverageView,
-  WorkbenchPromptView,
   WorkingHabit,
   WorkingHabitStat,
 } from "@/lib/types/workbench";
@@ -55,8 +48,6 @@ import {
   GlassmorphicCard,
   GlassmorphicCardGrid,
 } from "@/shared-components/glassmorphic-card";
-import { ListBox } from "@/shared-components/list-box";
-import { PromptDimensionBars } from "@/shared-components/prompt-dimension-bars";
 import {
   Tooltip,
   TooltipContent,
@@ -76,7 +67,6 @@ type AssessmentWorkingWithAiCardProps = {
 
 type AssessmentWorkingWithAiDetailProps = {
   workbench: AvailableWorkbenchDisclosure;
-  isStillWorking: boolean;
 };
 
 type HabitChipProps = {
@@ -91,22 +81,12 @@ type CaptureFactsProps = {
   coverage: WorkbenchCoverageView;
 };
 
-type PromptQualityProps = {
-  dimensions: PromptQualityDimensionMeans | null;
-  isStillWorking: boolean;
-};
-
 type HabitCardProps = {
   habit: WorkingHabit;
 };
 
 type HabitStatRowProps = {
   stat: WorkingHabitStat;
-};
-
-type PromptExtremeCardProps = {
-  label: string;
-  prompt: WorkbenchPromptView;
 };
 
 // /////////////////////////////////////////////
@@ -142,32 +122,6 @@ const SHORT_SHA_LENGTH = 7;
 // /////////////////////////////////////////////
 /* Sub-components */
 // /////////////////////////////////////////////
-
-// Scoring runs once at submission, so an unscored section says when the bars
-// will arrive rather than showing empty ones.
-function PromptQuality({ dimensions, isStillWorking }: PromptQualityProps) {
-  return (
-    <ListBox>
-      <div className="flex flex-col gap-3 p-4">
-        {dimensions === null ? (
-          <p className="text-muted-foreground flex items-center gap-1.5 text-sm">
-            <HourglassMedium aria-hidden className="size-4 shrink-0" />
-            {isStillWorking
-              ? "Prompt quality is scored when they submit."
-              : "Prompt scoring has not finished yet."}
-          </p>
-        ) : (
-          <>
-            <p className="text-sm text-pretty">
-              {describePromptDimensions(dimensions)}
-            </p>
-            <PromptDimensionBars dimensions={dimensions} />
-          </>
-        )}
-      </div>
-    </ListBox>
-  );
-}
 
 // A failed turn is the one count that is itself a warning, so it alone takes a tone.
 function HabitStatRow({ stat }: HabitStatRowProps) {
@@ -316,27 +270,6 @@ function CaptureFacts({ coverage }: CaptureFactsProps) {
   );
 }
 
-function PromptExtremeCard({ label, prompt }: PromptExtremeCardProps) {
-  return (
-    <ListBox>
-      <div className="flex flex-col gap-2 p-4">
-        <div className="flex items-baseline justify-between gap-3">
-          <h3 className="text-muted-foreground text-xs">{label}</h3>
-          <span className="font-mono text-xs tabular-nums">
-            {prompt.qualityScore} / {WORKBENCH_PROMPT_SCORE_MAX}
-          </span>
-        </div>
-        <p className="line-clamp-3 text-sm text-pretty">{prompt.text}</p>
-        {prompt.qualityRationale === null ? null : (
-          <p className="text-muted-foreground text-xs text-pretty">
-            {prompt.qualityRationale}
-          </p>
-        )}
-      </div>
-    </ListBox>
-  );
-}
-
 // /////////////////////////////////////////////
 /* Component */
 // /////////////////////////////////////////////
@@ -364,10 +297,6 @@ export function AssessmentWorkingWithAiCard({
     );
   }
 
-  // The mean is the one number that grades the prompts; before scoring runs the
-  // count is the honest stand-in.
-  const { promptQualityMean, promptCount } = workbench.metrics;
-
   return (
     <AssessmentAnswerCard
       variant={AssessmentAnswerCardVariant.Content}
@@ -375,10 +304,7 @@ export function AssessmentWorkingWithAiCard({
       answer={describeWorkingStyle(workbench.metrics)}
       pill={{
         tone: StatusTone.Gray,
-        label:
-          promptQualityMean === null
-            ? pluralize(promptCount, "prompt")
-            : `${promptQualityMean.toFixed(1)} / ${WORKBENCH_PROMPT_SCORE_MAX}`,
+        label: pluralize(workbench.metrics.promptCount, "prompt"),
       }}
       footnote={<CaptureFootnote coverage={workbench.coverage} />}
     >
@@ -391,22 +317,12 @@ export function AssessmentWorkingWithAiCard({
   );
 }
 
-/** The working-with-AI sheet: prompt quality, each habit with its counts, the best and worst prompts, and capture. */
+/** The working-with-AI sheet: each habit with its counts, and capture. */
 export function AssessmentWorkingWithAiDetail({
   workbench,
-  isStillWorking,
 }: AssessmentWorkingWithAiDetailProps) {
-  const dimensions = computePromptDimensionMeans(workbench.prompts);
-  const extremes = pickPromptExtremes(workbench.prompts);
-
   return (
     <>
-      <AssessmentDetailBlock title="Prompt quality">
-        <PromptQuality
-          dimensions={dimensions}
-          isStillWorking={isStillWorking}
-        />
-      </AssessmentDetailBlock>
       <AssessmentDetailBlock title="Habits">
         <GlassmorphicCardGrid columns={2}>
           {buildWorkingHabits(workbench.metrics).map((habit) => (
@@ -414,20 +330,6 @@ export function AssessmentWorkingWithAiDetail({
           ))}
         </GlassmorphicCardGrid>
       </AssessmentDetailBlock>
-      {extremes === null ? null : (
-        <AssessmentDetailBlock title="Prompts at either end">
-          <div className="grid gap-3 sm:grid-cols-2">
-            <PromptExtremeCard
-              label="Strongest prompt"
-              prompt={extremes.strongest}
-            />
-            <PromptExtremeCard
-              label="Weakest prompt"
-              prompt={extremes.weakest}
-            />
-          </div>
-        </AssessmentDetailBlock>
-      )}
       <AssessmentDetailBlock title="Capture">
         <CaptureFacts coverage={workbench.coverage} />
       </AssessmentDetailBlock>

@@ -18,7 +18,7 @@ import type { SessionEventIngestResult } from "@/lib/types/workbench";
 import { getUser } from "@/server/auth";
 import { redis } from "@/server/redis";
 import { recordSessionEvents } from "@/server/services/workbench/record-session-events";
-import { sendWorkbenchMetricsRollup } from "@/server/services/workbench/send-metrics-rollup";
+import { sendActivityMetricsRollup } from "@/server/services/workbench/send-activity-metrics-rollup";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -144,7 +144,7 @@ export async function POST(
     });
     // After the write commits, so the triggered recompute sees this batch.
     if (result.acceptedCount > 0) {
-      await sendWorkbenchMetricsRollup({
+      await sendActivityMetricsRollup({
         assessmentId: parsed.data.assessmentId,
         receivedAt,
       });

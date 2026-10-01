@@ -1,11 +1,11 @@
-import { INNGEST_EVENT_WORKBENCH_METRICS_ROLLUP } from "@/lib/constants/inngest-events";
+import { INNGEST_EVENT_ACTIVITY_METRICS_ROLLUP } from "@/lib/constants/inngest-events";
 import { inngest } from "@/server/inngest";
 
 // /////////////////////////////////////////////
 /* Types */
 // /////////////////////////////////////////////
 
-type SendWorkbenchMetricsRollupInput = {
+type SendActivityMetricsRollupInput = {
   assessmentId: string;
   /** The batch's receive time, so a minute of activity collapses to one enqueue. */
   receivedAt: Date;
@@ -25,20 +25,22 @@ const MILLISECONDS_PER_MINUTE = 60_000;
 // the function's debounce then collapses a minute's bursts to one run. This runs
 // after the ingest transaction commits and must never fail it, so a transient
 // Inngest error is logged and swallowed — the next batch re-enqueues anyway.
-/** Enqueue an assessment's workbench metrics rollup after a telemetry batch commits. */
-export async function sendWorkbenchMetricsRollup({
+/** Enqueue an assessment's activity metrics rollup after a telemetry batch commits. */
+export async function sendActivityMetricsRollup({
   assessmentId,
   receivedAt,
-}: SendWorkbenchMetricsRollupInput): Promise<void> {
-  const minuteBucket = Math.floor(receivedAt.getTime() / MILLISECONDS_PER_MINUTE);
+}: SendActivityMetricsRollupInput): Promise<void> {
+  const minuteBucket = Math.floor(
+    receivedAt.getTime() / MILLISECONDS_PER_MINUTE,
+  );
   try {
     await inngest.send({
-      id: `workbench-metrics-rollup-${assessmentId}-${minuteBucket}`,
-      name: INNGEST_EVENT_WORKBENCH_METRICS_ROLLUP,
+      id: `activity-metrics-rollup-${assessmentId}-${minuteBucket}`,
+      name: INNGEST_EVENT_ACTIVITY_METRICS_ROLLUP,
       data: { assessmentId },
     });
   } catch (error) {
-    console.error("Failed to enqueue workbench metrics rollup", {
+    console.error("Failed to enqueue activity metrics rollup", {
       assessmentId,
       error,
     });

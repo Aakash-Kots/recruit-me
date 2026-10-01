@@ -32,7 +32,6 @@ import type {
   IdleTransitionKind,
   PreviewBindScope,
   PreviewPortTransitionKind,
-  PromptScoreStatus,
   SandboxPurpose,
   SessionEventSource,
   TelemetrySurface,
@@ -1101,7 +1100,11 @@ export type SessionEventIngestResult = {
 /** The authenticated origin of a telemetry batch, tagged by its event source. */
 export type SessionEventEmitter =
   | { source: SessionEventSource.Browser; userId: string; assessmentId: string }
-  | { source: SessionEventSource.Daemon; sandboxId: string; assessmentId: string }
+  | {
+      source: SessionEventSource.Daemon;
+      sandboxId: string;
+      assessmentId: string;
+    }
   | {
       source: SessionEventSource.Harness;
       assessmentId: string;
@@ -1332,12 +1335,6 @@ export type EventSourceRow = {
   kind: string;
 };
 
-/** What a telemetry write accepted, to decide whether it needs the 09b prompt write. */
-export type ShouldRecordWorkbenchPromptsInput = {
-  acceptedCount: number;
-  events: readonly SessionEventInput[];
-};
-
 /** Which sources reported at all, and which reported a heartbeat. */
 export type EventSourcePresence = {
   presentSources: SessionEventSource[];
@@ -1429,12 +1426,6 @@ type WithStoredTiming<T> = T extends unknown
 /** One stored session event as the rollup reads it back, timed by the server clock. */
 export type StoredSessionEvent = WithStoredTiming<SessionEventInput>;
 
-// Only the score matters to the rollup; the prompt's text and identity do not.
-/** One scored prompt as the rollup averages it. */
-export type ScoredPromptInput = {
-  qualityScore: number | null;
-};
-
 /** How many ledger edits across the assessment ended in one status. */
 export type CodeEditStatusCount = {
   status: CodeEditStatus;
@@ -1461,24 +1452,6 @@ export type AgentConfigChangedPayload = Extract<
   { kind: AssessmentSessionEventKind.AgentConfigChanged }
 >["payload"];
 
-/** The four advisory dimensions the prompt judge scores, 1..5 each. */
-export type PromptQualityDimensions = {
-  specificity: number;
-  context: number;
-  decomposition: number;
-  verification: number;
-};
-
-/** One of the four prompt-quality dimensions, named by its key. */
-export type PromptQualityDimensionKey = keyof PromptQualityDimensions;
-
-/** Each dimension's mean over an assessment's scored prompts, and the lowest of them. */
-export type PromptQualityDimensionMeans = {
-  means: PromptQualityDimensions;
-  weakest: PromptQualityDimensionKey;
-  scoredCount: number;
-};
-
 /** The events a prompt's timing gaps are measured against, all in one agent session. */
 export type ComputePromptGapsInput = {
   promptOccurredAt: Date;
@@ -1494,111 +1467,34 @@ export type PromptGaps = {
   msSincePreviousTurnEnd: number | null;
 };
 
-/** The ids of the prompt rows one telemetry batch materialized. */
-export type RecordWorkbenchPromptsResult = {
-  insertedPromptIds: string[];
-};
-
-/** A pending prompt row with the text and timing its event carried, before pairing. */
-export type PendingPromptCandidate = {
-  promptId: string;
-  text: string;
-  occurredAt: Date;
-  msSincePreviousPrompt: number | null;
-  msSincePreviousTurnEnd: number | null;
-};
-
-/** A user_prompt transcript row, the half of the pair that has an ordinal. */
-export type TranscriptUserPromptRow = {
-  ordinal: number;
-  text: string;
+/** One prompt_submitted or agent_turn_completed event, as the gap arithmetic reads it. */
+export type PromptTimingEvent = {
+  agentSessionId: string | null;
+  /** True for prompt_submitted; false for agent_turn_completed. */
+  isPrompt: boolean;
   occurredAt: Date;
 };
 
-/** The two streams one session's prompts arrive on, each in its own order. */
-export type PairPromptsToTranscriptInput = {
-  prompts: readonly PendingPromptCandidate[];
-  userPromptRows: readonly TranscriptUserPromptRow[];
+/** One agent session's prompt and turn-end times, any order. */
+export type SessionPromptTiming = {
+  promptOccurredAts: Date[];
+  turnCompletedAts: Date[];
 };
 
-/** A pending prompt paired to its transcript row and numbered for the judge. */
-export type ScorableWorkbenchPrompt = {
-  promptId: string;
-  /** 1-based, in conversation order: the number the judge cites back. */
-  promptNumber: number;
-  ordinal: number;
-  text: string;
-  msSincePreviousPrompt: number | null;
-  msSincePreviousTurnEnd: number | null;
-};
+/** Each agent session's prompt and turn-end times, keyed by session id. */
+export type PromptTimingBySession = ReadonlyMap<string, SessionPromptTiming>;
 
-/** One text-bearing transcript row as the judge sees it. */
-export type PromptScoreTranscriptEntry = {
-  ordinal: number;
-  role: AgentMessageRole;
-  text: string;
-};
-
-/** Everything the judge needs to score one session's prompts in their conversation. */
-export type PromptScoreSessionContext = {
-  assessmentId: string;
-  agentSessionId: string;
-  sessionTitle: string;
-  /** The brief's body, so the judge knows what the candidate is building. */
-  briefBody: string | null;
-  prompts: ScorableWorkbenchPrompt[];
-  /** The whole session, oldest first. */
-  transcript: PromptScoreTranscriptEntry[];
-};
-
-/** One render of a session for the judge, at one cap on assistant text. */
-export type RenderSessionTranscriptInput = {
-  transcript: readonly PromptScoreTranscriptEntry[];
-  prompts: readonly ScorableWorkbenchPrompt[];
-  assistantMaxChars: number;
-};
-
-/** A judge verdict resolved to the prompt row it names. */
-export type ScoredWorkbenchPrompt = {
-  promptId: string;
-  qualityScore: number;
-  qualityDimensions: PromptQualityDimensions;
-  qualityRationale: string;
-};
-
-/** How one session's scoring pass ended: how many rows scored, how many swept to failed. */
-export type WorkbenchPromptScoreBatchResult = {
-  scoredCount: number;
-  failedCount: number;
-};
-
-// The row shape the timeline mapper reads, named here because src/lib cannot
-// import the database's inferred row types.
-/** The columns of one stored prompt row that the timeline view is built from. */
-export type StoredWorkbenchPrompt = {
-  id: string;
+/** A prompt event and the gaps measured before it. */
+export type ToWorkbenchPromptViewInput = {
   sessionEventId: string;
   agentSessionId: string;
-  charCount: number;
-  wordCount: number;
-  msSincePreviousPrompt: number | null;
-  msSincePreviousTurnEnd: number | null;
-  scoreStatus: string;
-  qualityScore: number | null;
-  qualityDimensions: PromptQualityDimensions | null;
-  qualityRationale: string | null;
-};
-
-/** A prompt row beside the event it references. */
-export type ToWorkbenchPromptViewInput = {
-  prompt: StoredWorkbenchPrompt;
   payload: PromptSubmittedPayload;
   occurredAt: Date;
+  gaps: PromptGaps;
 };
 
-/** One prompt as the timeline renders it: the text from its event, timing, and the advisory score. */
+/** One prompt as the timeline renders it: the text from its event and its timing. */
 export type WorkbenchPromptView = {
-  id: string;
   sessionEventId: string;
   agentSessionId: string;
   occurredAt: Date;
@@ -1608,10 +1504,6 @@ export type WorkbenchPromptView = {
   wordCount: number;
   msSincePreviousPrompt: number | null;
   msSincePreviousTurnEnd: number | null;
-  scoreStatus: PromptScoreStatus;
-  qualityScore: number | null;
-  qualityDimensions: PromptQualityDimensions | null;
-  qualityRationale: string | null;
 };
 
 /** One agent session as the transcript viewer lists it; the transcript itself is paged separately. */
@@ -1665,10 +1557,9 @@ export type WorkbenchTerminalCommandPage = {
   totalCount: number;
 };
 
-/** Everything the workbench rollup computes from, and nothing it does not. */
-export type ComputeWorkbenchMetricsInput = {
+/** Everything the activity metrics rollup computes from, and nothing it does not. */
+export type ComputeActivityMetricsInput = {
   events: readonly StoredSessionEvent[];
-  prompts: readonly ScoredPromptInput[];
   /** The candidate's counted commit SHAs, for the workbench-pushed share. */
   countedCommitShas: readonly string[];
   /** Top-level sessions only; sub-agent sessions are counted apart. */
@@ -1688,15 +1579,15 @@ export type ComputeWorkbenchMetricsInput = {
 };
 
 /** What a recompute wrote and how many events it folded in, for the step's log. */
-export type RecomputeWorkbenchMetricsResult = {
+export type RecomputeActivityMetricsResult = {
   eventCount: number;
-  metrics: WorkbenchMetrics;
+  metrics: ActivityMetrics;
 };
 
 // Counts are 0 when nothing matched; anything with a denominator, a median, or an
 // extremum is null, because "did none" and "we have no data" are different answers.
-/** The computed workbench rollup: the metrics row minus its id and bookkeeping. */
-export type WorkbenchMetrics = {
+/** The computed activity metrics rollup: the metrics row minus its id and bookkeeping. */
+export type ActivityMetrics = {
   promptCount: number;
   medianPromptGapMs: number | null;
   medianPromptChars: number | null;
@@ -1726,8 +1617,6 @@ export type WorkbenchMetrics = {
   rejectedEditCount: number | null;
   modifiedEditCount: number | null;
   workbenchCommitShare: number | null;
-  /** Null until 09b scores prompts. */
-  promptQualityMean: number | null;
   firstActivityAt: Date | null;
   lastActivityAt: Date | null;
   /** The largest receivedAt folded in, the watermark a later rollup compares against. */
@@ -1741,7 +1630,6 @@ export type WorkbenchMetricsView = {
   promptCount: number;
   medianPromptGapMs: number | null;
   medianPromptChars: number | null;
-  promptQualityMean: number | null;
   agentTurnCount: number;
   interruptCount: number;
   failedTurnCount: number;
@@ -1782,7 +1670,7 @@ export type ResolveWorkbenchDisclosureInput = {
   audience: DashboardAudience;
   status: AssessmentStatus;
   /** The stored rollup, or null when none has been computed yet. */
-  metrics: WorkbenchMetrics | null;
+  metrics: ActivityMetrics | null;
   /** True when a metrics row, session event, or agent session exists, so activity precedes the first rollup. */
   hasActivity: boolean;
   prompts: WorkbenchPromptView[];
@@ -1854,12 +1742,6 @@ export type BuildReasoningSliceInput = {
 // /////////////////////////////////////////////
 /* Assessment detail readings */
 // /////////////////////////////////////////////
-
-/** The highest- and lowest-scored prompts of an assessment. */
-export type PromptExtremes = {
-  strongest: WorkbenchPromptView;
-  weakest: WorkbenchPromptView;
-};
 
 /** One working habit and the facts behind it. */
 export type WorkingHabit = {

@@ -234,8 +234,8 @@ export enum CopilotCompareKind {
   Candidate = "candidate",
 }
 
-// TS-only: a closed list of facts, so a model-made judgement (a prompt score, a
-// claim verdict) has no field to be asked for by and cannot land in a comparison.
+// TS-only: a closed list of facts, so a model-made judgement (a claim verdict)
+// has no field to be asked for by and cannot land in a comparison.
 /** One fact `compare` can put in a row. */
 export enum CopilotCompareField {
   Status = "status",

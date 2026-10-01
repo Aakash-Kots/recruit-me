@@ -1,6 +1,7 @@
 import type { InferSelectModel } from "drizzle-orm";
 import type {
   assessment,
+  assessmentActivityMetrics,
   assessmentAgentMessage,
   assessmentAgentSession,
   assessmentCheckRun,
@@ -13,11 +14,9 @@ import type {
   assessmentPullRequestReview,
   assessmentRepository,
   assessmentSandbox,
-  assessmentPrompt,
   assessmentRecording,
   assessmentRecordingCoverage,
   assessmentRecordingSegment,
-  assessmentWorkbenchMetrics,
   assessmentWorktree,
   candidateAgentCredential,
   candidateProfile,
@@ -102,8 +101,8 @@ export type AssessmentSandbox = InferSelectModel<typeof assessmentSandbox>;
 
 export type AssessmentWorktree = InferSelectModel<typeof assessmentWorktree>;
 
-export type AssessmentWorkbenchMetrics = InferSelectModel<
-  typeof assessmentWorkbenchMetrics
+export type AssessmentActivityMetrics = InferSelectModel<
+  typeof assessmentActivityMetrics
 >;
 
 export type AssessmentAgentSession = InferSelectModel<
@@ -119,8 +118,6 @@ export type CopilotThread = InferSelectModel<typeof copilotThread>;
 export type CopilotMessage = InferSelectModel<typeof copilotMessage>;
 
 export type CopilotAction = InferSelectModel<typeof copilotAction>;
-
-export type AssessmentPrompt = InferSelectModel<typeof assessmentPrompt>;
 
 export type AssessmentCommit = InferSelectModel<typeof assessmentCommit>;
 
@@ -178,4 +175,3 @@ export type RoleCandidate = InferSelectModel<typeof roleCandidate>;
 export type RoleAssessment = InferSelectModel<typeof roleAssessment>;
 
 export type RoleCandidateNote = InferSelectModel<typeof roleCandidateNote>;
-
