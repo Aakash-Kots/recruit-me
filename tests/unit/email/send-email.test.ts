@@ -8,7 +8,7 @@ const { mockEnv, sendMock } = vi.hoisted(() => ({
   mockEnv: {
     RESEND_API_KEY: undefined as string | undefined,
     BETTER_AUTH_URL: "http://localhost:3000",
-    EMAIL_FROM: "Kismet <onboarding@resend.dev>",
+    EMAIL_FROM: "Telos <onboarding@resend.dev>",
   },
   sendMock: vi.fn(),
 }));
@@ -76,7 +76,7 @@ describe("sendEmail", () => {
   test("no key on a public origin throws and neither sends nor prints", async () => {
     Object.assign(mockEnv, {
       RESEND_API_KEY: undefined,
-      BETTER_AUTH_URL: "https://kismet.example",
+      BETTER_AUTH_URL: "https://telos.example",
     });
 
     await expect(sendEmail(INPUT)).rejects.toThrow(EmailNotConfiguredError);

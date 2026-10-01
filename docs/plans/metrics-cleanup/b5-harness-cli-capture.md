@@ -6,7 +6,7 @@ Part of [README](README.md) · Track: Bugs · Parallel-safe with: P1, P2, P4, B1
 
 ## Context
 
-`harness-cli/` (`@kismet/cli`) was own-harness PR 03's capture path. It installs command hooks in a clone, maps each Claude Code hook **on the candidate's machine**, spools the mapped events and pushes them to `/api/harness/telemetry` with a Push token. Everything else has moved on without it:
+`harness-cli/` (`@telos/cli`) was own-harness PR 03's capture path. It installs command hooks in a clone, maps each Claude Code hook **on the candidate's machine**, spools the mapped events and pushes them to `/api/harness/telemetry` with a Push token. Everything else has moved on without it:
 - 08a moved Claude Code capture into committed settings with a Repo token.
 - 08b added sub-agents and the full hook set (V5).
 - 08c added the edit ledger (V6).
@@ -15,9 +15,9 @@ Part of [README](README.md) · Track: Bugs · Parallel-safe with: P1, P2, P4, B1
 Each of those lives on the hook route, `/hooks/claude-code`, and none of it reaches the CLI.
 
 **It has never shipped.**
-- `npm view @kismet/cli` returns 404.
+- `npm view @telos/cli` returns 404.
 - There are no `cli-v*` tags, so `.github/workflows/publish-cli.yml` has never run.
-- So the dashboard's `npx @kismet/cli connect …` line and every installed `npx -y @kismet/cli hook` command fail today.
+- So the dashboard's `npx @telos/cli connect …` line and every installed `npx -y @telos/cli hook` command fail today.
 - No candidate has CLI-captured data.
 
 **It can still double-capture once published.** `connect` never asks the server anything. On a committed-capture repo it installs `.claude/settings.local.json` hooks alongside the committed `.claude/settings.json`. Claude Code runs both, so every turn arrives twice: once on the hook route under the Repo token, and once on `/telemetry` under the Push token.
@@ -33,7 +33,7 @@ The hook route already drops Push-token deliveries on committed repos (`server/r
 | 3 | The hook table is a hand copy that has drifted | **True** | `harness-cli/settings/write-hook-settings.ts:40-50` `EVENT_TIMEOUT_SECONDS` lists 7 events: SessionStart, UserPromptSubmit, PostToolUse, PostToolUseFailure, Stop, StopFailure and SessionEnd. It isn't derived from `HARNESS_CLAUDE_HOOK_EVENTS` (`src/lib/constants/harness.ts:73`), unlike the one-liner (`server/lib/helpers/harness/render-claude-setup-script.ts:35-48`) and committed settings (`render-committed-claude-settings.ts:64-66`). |
 | 4 | `connect` doesn't check for committed capture | **True** | `harness-cli/commands/connect.ts:26-71` decodes the token unverified and goes straight to `writeConnection` → `writeInstalledAssessment` → `writeHookSettings`. The 08a doc promised "`connect` reads `/me` and refuses", but that was never built. |
 | 5 | `status` doesn't show the last push | **True, and worse** | `readStatus` (`harness-cli/runtime/status.ts:27-44`) has no caller. `runStatus` prints the fresh `flushSpool` result. `flushSpool` (`harness-cli/spool/flush-spool.ts:101-190`) starts from an all-null record and **always** calls `writeStatus` at 188, even with an empty spool. So `status` prints "never / no response" and **overwrites** the persisted `status.json` with it. `disconnect` does the same. |
-| 6 | The install marker isn't git-excluded | **True** | `installMarkerRelativePath` (`harness-cli/settings/install-marker.ts:49-51`) has no caller. `.claude/kismet-harness.json` shows up in `git status` and can be committed. |
+| 6 | The install marker isn't git-excluded | **True** | `installMarkerRelativePath` (`harness-cli/settings/install-marker.ts:49-51`) has no caller. `.claude/telos-harness.json` shows up in `git status` and can be committed. |
 | 7 | `connect` crashes in a git worktree | **True** | `gitExclude` (`harness-cli/settings/write-hook-settings.ts:91-100`) checks `pathExists(".git")`, which is true for a worktree's `.git` **file**. `mkdir(".git/info", { recursive: true })` then throws `ENOTDIR` (reproduced with node). The settings file was already written at 122, so `connect` exits non-zero after the connection, marker and hooks are all installed. The one-liner uses `[ -d .git ]` (`render-claude-setup-script.ts:101-104`) and skips cleanly. |
 
 ## Depends on
@@ -108,7 +108,7 @@ export function stripCommittedAgentChannel(
 
 #### Option A — retire harness-cli capture (recommended)
 
-Delete the capture half of the package. The package itself stays: `@kismet/cli` is the home of `login` and `submit` (candidate-cli 03/04).
+Delete the capture half of the package. The package itself stays: `@telos/cli` is the home of `login` and `submit` (candidate-cli 03/04).
 
 **Deleted:**
 
@@ -123,7 +123,7 @@ Delete the capture half of the package. The package itself stays: `@kismet/cli` 
 | `harness-cli/__tests__/hook.test.ts`, `enrichment.test.ts`, `spool.test.ts` | their tests |
 
 - **Kept for 03:** `runtime/origins.ts`, `runtime/paths.ts`, `runtime/read-text-file.ts`, and `origins.test.ts` / `read-text-file.test.ts`. Their only callers are deleted above. So Part 2A **lands in the same stack as candidate-cli 03**, which gives them live callers (`resolveApiOrigin`, credentials next to `paths.ts`). If 03 isn't scheduled, delete them too, per the no-dead-code rule, and 03 restores them from history.
-- **`harness-cli/main.ts`** loses the four `HarnessCommand` cases. Until 03 lands it answers `--version` and prints usage. `harness:check` (`package.json:19`) still passes, since it runs `node dist/kismet.js --version`.
+- **`harness-cli/main.ts`** loses the four `HarnessCommand` cases. Until 03 lands it answers `--version` and prints usage. `harness:check` (`package.json:19`) still passes, since it runs `node dist/telos.js --version`.
 - **`harness-cli/README.md`:** delete "Commands" rows for connect/status/disconnect, "What capture sends" and "Local state". Keep Install, `--version` and Releasing.
 - **Dashboard:** delete `toCliCommand` (113–117), its comment, and the `CopyableCommand` at 193–196 in `own-harness-section.tsx`. The one-liner and the manual hook config remain as the non-committed paths.
 
@@ -134,7 +134,7 @@ Delete the capture half of the package. The package itself stays: `@kismet/cli` 
 - **04 §6 (134):** `status` is server-only.
 - **02 (37)** describes the `npx -y … hook` command, which is historical. Add a one-line note pointing here.
 
-**npm deprecation:** none needed. Nothing was published (404, no tags). If a capture build *were* on the registry, the step would be `npm deprecate @kismet/cli@"<=0.1.0" "Capture moved to committed settings; upgrade for login/submit."` The first publish becomes the 03/04 build.
+**npm deprecation:** none needed. Nothing was published (404, no tags). If a capture build *were* on the registry, the step would be `npm deprecate @telos/cli@"<=0.1.0" "Capture moved to committed settings; upgrade for login/submit."` The first publish becomes the 03/04 build.
 
 **Server routes and tokens:** nothing dies. `/telemetry`, `/me`, Push tokens and `/setup/exchange` all serve the extension and the one-liner.
 
@@ -187,7 +187,7 @@ B needs everything below, plus a first npm publish. Reaching hook-route parity f
    - `gitExclude` resolves the exclude file with `git rev-parse --git-path info/exclude` (`execFile`, 2 s timeout, cwd). That works for plain clones, worktrees and submodules.
    - If git is missing, it skips.
    - It runs **before** `writeFile`, so a failure leaves nothing half-installed.
-8. **Enrichment.** Stop-turn token usage needs a new optional body field on the hook route: a Kismet extension to `claudeHookEventSchema`, filled in by the CLI from the local transcript. That is a server contract change and should be decided on its own.
+8. **Enrichment.** Stop-turn token usage needs a new optional body field on the hook route: a Telos extension to `claudeHookEventSchema`, filled in by the CLI from the local transcript. That is a server contract change and should be decided on its own.
 9. **Publish.** Tag `cli-v0.2.0` and run the first manual publish (candidate-cli 02).
 
 Cost: roughly 15 CLI files, 4 shared helpers or schemas, 2 server files and a publish. The result is a second installer for the same hooks committed settings already install, used only on non-committed assessments. The one-liner covers those today.
@@ -234,7 +234,7 @@ None in either part. Option A leaves the `redacted_on_device` note kind in place
 2. **`tests/unit/harness/authenticate-harness.test.ts`** is unchanged. It already pins `isCaptureCommitted`.
 3. **Option A:**
    - `bun run harness:check` passes with the remaining tests.
-   - `grep -rn "@kismet/cli connect\|runHook\|flushSpool" src server harness-cli` returns nothing.
+   - `grep -rn "@telos/cli connect\|runHook\|flushSpool" src server harness-cli` returns nothing.
 4. **Option B:** new `harness-cli/__tests__` cases:
    - connect refuses on a committed marker;
    - `gitExclude` in a `git worktree add` directory;

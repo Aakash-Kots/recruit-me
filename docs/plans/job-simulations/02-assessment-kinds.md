@@ -101,7 +101,7 @@ export const ASSESSMENT_KIND_POLICIES: Record<AssessmentKind, AssessmentKindPoli
   },
   [AssessmentKind.Simulation]: {
     label: "Job simulation",
-    description: "A live role-play the candidate takes inside Kismet.",
+    description: "A live role-play the candidate takes inside Telos.",
     requiresGithub: false,
     formats: [AssessmentFormat.Timed],
     evals: [CustomerConversation],            // added in 10; empty until then

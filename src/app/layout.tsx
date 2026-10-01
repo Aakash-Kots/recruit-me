@@ -22,7 +22,7 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Kismet",
+  title: "Telos",
   description: "A recruiter-focused tool for evaluating software candidates.",
 };
 

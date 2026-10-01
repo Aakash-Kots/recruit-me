@@ -6,7 +6,7 @@ Series: [README](README.md)
 
 The whole series rests on one assumption: a voice model can play an upset customer convincingly, in real time, through our own server, cheaply enough to put in front of candidates.
 
-Nothing in Kismet does real-time audio today. There is no STT, no TTS, no WebRTC and no Gemini Live code. The only audio pieces are the mic level meter (`use-audio-level.ts`, `mic-level-meter.tsx`) and the chime (`play-chime.ts`).
+Nothing in Telos does real-time audio today. There is no STT, no TTS, no WebRTC and no Gemini Live code. The only audio pieces are the mic level meter (`use-audio-level.ts`, `mic-level-meter.tsx`) and the chime (`play-chime.ts`).
 
 Before we design schemas and screens around the assumption, we test it. This doc is a **throwaway, dev-only voice lab** with explicit go/no-go criteria. Its output is a filled-in **Findings** section in this doc, not a feature.
 

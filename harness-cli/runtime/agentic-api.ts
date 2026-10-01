@@ -58,7 +58,7 @@ const DEFAULT_RETRY_AFTER_MS = 5_000;
 
 function toHeaders(request: AgenticApiRequest): Record<string, string> {
   return {
-    [AGENTIC_CLI_VERSION_HEADER]: process.env.KISMET_CLI_VERSION ?? "dev",
+    [AGENTIC_CLI_VERSION_HEADER]: process.env.TELOS_CLI_VERSION ?? "dev",
     ...(request.deviceToken
       ? { Authorization: `Bearer ${request.deviceToken}` }
       : {}),

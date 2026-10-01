@@ -21,7 +21,7 @@ import {
 /* Constants */
 // /////////////////////////////////////////////
 
-const COMMAND = "kismet profile hook";
+const COMMAND = "telos profile hook";
 
 const originalEnv = { ...process.env };
 
@@ -34,7 +34,7 @@ describe("mergeUserSettings", () => {
   let settingsFile = "";
 
   beforeEach(async () => {
-    tempDir = await mkdtemp(join(tmpdir(), "kismet-profile-settings-"));
+    tempDir = await mkdtemp(join(tmpdir(), "telos-profile-settings-"));
     settingsFile = join(tempDir, "settings.json");
   });
 
@@ -102,7 +102,7 @@ describe("addUserHooks and removeUserHooks", () => {
   let settingsFile = "";
 
   beforeEach(async () => {
-    tempDir = await mkdtemp(join(tmpdir(), "kismet-profile-hooks-"));
+    tempDir = await mkdtemp(join(tmpdir(), "telos-profile-hooks-"));
     settingsFile = join(tempDir, "settings.json");
   });
 
@@ -200,11 +200,11 @@ describe("addUserHooks and removeUserHooks", () => {
   });
 
   test("a published build runs the pinned npx command, a checkout runs its own entrypoint", () => {
-    delete process.env.KISMET_CLI_VERSION;
+    delete process.env.TELOS_CLI_VERSION;
     expect(profileHookCommand()).toBe(
       `${JSON.stringify(process.execPath)} ${JSON.stringify(join(import.meta.dir, "../main.ts"))} profile hook`,
     );
-    process.env.KISMET_CLI_VERSION = "0.3.0";
+    process.env.TELOS_CLI_VERSION = "0.3.0";
     expect(profileHookCommand()).toBe(AGENTIC_HOOK_COMMAND);
   });
 });

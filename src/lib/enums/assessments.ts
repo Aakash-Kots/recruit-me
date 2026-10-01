@@ -104,7 +104,7 @@ export enum AssessmentDisclosureVersion {
 }
 
 // Mirrors the `assessment_kind` pgEnum in schema.ts.
-/** What an assessment is: a repo the candidate codes in, or a role-play inside Kismet. */
+/** What an assessment is: a repo the candidate codes in, or a role-play inside Telos. */
 export enum AssessmentKind {
   Code = "code",
   Simulation = "simulation",

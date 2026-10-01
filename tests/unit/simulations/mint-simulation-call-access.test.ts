@@ -42,7 +42,7 @@ import { COMPLETE_VOICE_CALL_EXERCISE } from "../roles/_build-role-assessment-ro
 const { findAssessmentForCandidateMock, TEST_ENV } = vi.hoisted(() => ({
   findAssessmentForCandidateMock: vi.fn(),
   TEST_ENV: {
-    NEXT_PUBLIC_API_URL: "https://api.kismet.test",
+    NEXT_PUBLIC_API_URL: "https://api.telos.test",
     BETTER_AUTH_SECRET: "test-better-auth-secret",
   },
 }));
@@ -82,7 +82,7 @@ const ASSESSMENT_ID = "asm_simulation";
 const ORGANIZATION_ID = "org_1";
 const ROLE_ASSESSMENT_ID = "ra_1";
 const EXERCISE_ID = COMPLETE_VOICE_CALL_EXERCISE.id;
-const EXPECTED_WS_URL = "wss://api.kismet.test/api/simulations/call";
+const EXPECTED_WS_URL = "wss://api.telos.test/api/simulations/call";
 
 const IN_PROGRESS_SIMULATION = {
   id: ASSESSMENT_ID,

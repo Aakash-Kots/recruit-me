@@ -75,7 +75,7 @@ export function renderSnapshotScript({
   ).join("|");
 
   return `#!/bin/sh
-# Kismet assessment capture: diffs this repository's working tree when you
+# Telos assessment capture: diffs this repository's working tree when you
 # send a prompt and when the agent finishes. See the assessment page for what is
 # collected. It uses a private git index, so your index, branches and status are
 # never touched.
@@ -102,7 +102,7 @@ toplevel=$(pwd -P) || exit 0
 gitdir=$(git rev-parse --absolute-git-dir) || exit 0
 common=$(git rev-parse --git-common-dir) || exit 0
 common=$(cd "$common" && pwd -P) || exit 0
-state="$gitdir/kismet"
+state="$gitdir/telos"
 mkdir -p "$state" || exit 0
 
 lock="$state/lock"
@@ -118,7 +118,7 @@ until mkdir "$lock"; do
 done
 tmp=
 trap 'rm -rf "$lock" "$tmp"' EXIT
-tmp=$(mktemp -d "\${TMPDIR:-/tmp}/kismet.XXXXXX") || exit 0
+tmp=$(mktemp -d "\${TMPDIR:-/tmp}/telos.XXXXXX") || exit 0
 head -c ${EVENT_MAX_BYTES} > "$tmp/event" || exit 0
 
 index="$state/index"

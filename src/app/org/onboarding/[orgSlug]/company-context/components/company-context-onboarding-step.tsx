@@ -45,7 +45,7 @@ function CompanyContextHeading({ organizationName }: CompanyContextHeadingProps)
   return (
     <div className="flex flex-col items-center gap-3 text-center">
       <h1 className="text-3xl font-semibold tracking-tight text-balance sm:text-4xl">
-        Teach Kismet about {organizationName}
+        Teach Telos about {organizationName}
       </h1>
       <p className="text-muted-foreground max-w-lg text-base text-pretty">
         Handbooks, engineering standards and roadmaps ground the copilot and

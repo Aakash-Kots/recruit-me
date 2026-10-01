@@ -56,7 +56,7 @@ const EVENT_TIMEOUT_SECONDS: Partial<Record<ClaudeHookEventName, number>> = {
 // The push token stays out of the command and in the 0600 connection file; the
 // hook resolves it from the assessment id, which is not a secret.
 function buildCommandSettings(assessmentId: string): string {
-  const command = `npx -y @kismet/cli hook --assessment ${assessmentId}`;
+  const command = `npx -y @telos/cli hook --assessment ${assessmentId}`;
   const hooks = Object.fromEntries(
     Object.entries(EVENT_TIMEOUT_SECONDS).map(([event, timeout]) => [
       event,

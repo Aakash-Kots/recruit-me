@@ -198,7 +198,7 @@ This is why the SDK lives in a sandbox bundle and not in `src/`. The repo's rule
 
 ### Sandbox and runner
 
-- **Template `kismet-reviewer`,** built by `reviewer-runner/e2b/build-template.ts`, modelled on `sandbox-daemon/e2b/build-template.ts`.
+- **Template `telos-reviewer`,** built by `reviewer-runner/e2b/build-template.ts`, modelled on `sandbox-daemon/e2b/build-template.ts`.
   - It includes git, Node, Python, Go and bun.
   - It includes the pinned `@anthropic-ai/claude-agent-sdk` with its os/cpu-gated native linux binary. Without the binary, turns hang silently.
   - It runs no daemon.

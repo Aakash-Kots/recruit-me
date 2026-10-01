@@ -19,7 +19,7 @@ type LoginPageProps = {
 // /////////////////////////////////////////////
 
 export const metadata: Metadata = {
-  title: "Sign in · Kismet",
+  title: "Sign in · Telos",
 };
 
 // /////////////////////////////////////////////

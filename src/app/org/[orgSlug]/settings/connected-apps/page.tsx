@@ -14,7 +14,7 @@ type ConnectedAppsPageProps = {
 // /////////////////////////////////////////////
 
 export const metadata: Metadata = {
-  title: "Connected apps · Settings · Kismet",
+  title: "Connected apps · Settings · Telos",
 };
 
 // /////////////////////////////////////////////

@@ -111,7 +111,7 @@ Format, time limit, source commit, grader-only paths, requirements and reviewers
 | `assessment-invitations/07` reminders | Timed assessments need a "you haven't started yet" reminder in addition to 07's deadline reminders. |
 | `business-platform/08` PR model review | Superseded by 05 in this series. Its citation contract, injection posture, diff preparation and advisory copy carry over. Its PR trigger, table shapes and candidate visibility do not. |
 | `assessment-invitations/02c` | Its `expired` outcome for take-homes at the deadline is replaced by auto-collect of the last pushed commit, even if nothing was pushed. `expired` remains only for "never accepted" and "never started". |
-| `candidate-cli/04` submit | `kismet submit` and auto-collect share one "collect" path. `kismet time` (listed under "Beyond v1") becomes the terminal countdown. |
+| `candidate-cli/04` submit | `telos submit` and auto-collect share one "collect" path. `telos time` (listed under "Beyond v1") becomes the terminal countdown. |
 | `own-harness/*` | Timed assessments pair naturally with instrumented environments. The workbench environment is out of scope for timed in the MVP. |
 
 ## Schema overview (all areas)

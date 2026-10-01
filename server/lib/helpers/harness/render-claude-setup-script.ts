@@ -73,12 +73,12 @@ SETTINGS_FILE="$SETTINGS_DIR/settings.local.json"
 EXCHANGE=$(curl -fsS -X POST "$API_ORIGIN/api/harness/setup/exchange" \\
   -H 'Content-Type: application/json' \\
   -d "{\\"token\\":\\"$SETUP_TOKEN\\"}") || {
-  echo 'kismet: could not reach the harness to exchange the setup token.' >&2
+  echo 'telos: could not reach the harness to exchange the setup token.' >&2
   exit 1
 }
 PUSH_TOKEN=$(printf '%s' "$EXCHANGE" | sed -n 's/.*"pushToken":"\\([^"]*\\)".*/\\1/p')
 if [ -z "$PUSH_TOKEN" ]; then
-  echo 'kismet: this setup link is invalid or expired. Reopen the connect card for a fresh one.' >&2
+  echo 'telos: this setup link is invalid or expired. Reopen the connect card for a fresh one.' >&2
   exit 1
 fi
 
@@ -89,8 +89,8 @@ HOOK_SETTINGS_EOF
 }
 
 if [ -e "$SETTINGS_FILE" ]; then
-  echo "kismet: $SETTINGS_FILE already exists; not overwriting it." >&2
-  echo 'kismet: add the hooks below to it by hand (substitute the printed token):' >&2
+  echo "telos: $SETTINGS_FILE already exists; not overwriting it." >&2
+  echo 'telos: add the hooks below to it by hand (substitute the printed token):' >&2
   PUSH_TOKEN="$PUSH_TOKEN" HOOK_URL="$HOOK_URL" emit_settings >&2
   exit 1
 fi
@@ -105,7 +105,7 @@ if [ -d .git ]; then
   fi
 fi
 
-echo 'kismet: connected. Start \`claude\` in this directory and your activity is captured.'
-echo "kismet: to disconnect, delete $SETTINGS_FILE."
+echo 'telos: connected. Start \`claude\` in this directory and your activity is captured.'
+echo "telos: to disconnect, delete $SETTINGS_FILE."
 `;
 }

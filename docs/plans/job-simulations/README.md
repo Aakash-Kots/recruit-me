@@ -6,7 +6,7 @@ Docs are split by concern, not by PR, and are in build order. PRs group a few do
 
 ## Why
 
-Kismet assesses engineers by what they build. Most of the hiring our customers do is not engineering: support, success, sales, operations. The incumbents for those roles (SHL, Harver, Vervoe, HireVue's Virtual Job Tryout) run **scripted** simulations, either pick-the-best-reply chats or pre-recorded calls answered by clicking. The new entrants (TestGorilla's AI job simulations, the AI interviewers like micro1, Alex and Ribbon) have a talking AI but **no workspace around it**.
+Telos assesses engineers by what they build. Most of the hiring our customers do is not engineering: support, success, sales, operations. The incumbents for those roles (SHL, Harver, Vervoe, HireVue's Virtual Job Tryout) run **scripted** simulations, either pick-the-best-reply chats or pre-recorded calls answered by clicking. The new entrants (TestGorilla's AI job simulations, the AI interviewers like micro1, Alex and Ribbon) have a talking AI but **no workspace around it**.
 
 Nobody does the obvious thing well: a customer who **reacts to what the candidate actually says**, inside a realistic workspace, with everything captured and a replayable, evidence-cited report. That product is what this series builds, starting with the smallest honest slice.
 
@@ -55,7 +55,7 @@ The case brief is the one exception, and it is part of the call, not a second ta
 3. **The server owns the call.** Audio goes through our relay, not browser-direct to Google. The persona prompt never reaches the browser, the transcript is written by the server (so the candidate cannot forge what gets scored), and caps and deadlines are enforced where the candidate can't touch them.
 4. **The browser owns the recording.** Only the browser knows what the candidate actually *saw* and *heard* (playback is buffered, and barge-in truncates it), so the screen, the camera and the mixed call audio are recorded client-side through the existing segmented recorder, as one work-session take.
 5. **Score the words, never the voice or the face.** The eval reads the transcript only. No accent, tone, emotion, face or fluency scoring (EU AI Act emotion ban, Illinois AI Video Interview Act and BIPA, California FEHA regulations). The screen and camera are for the hiring team to watch, and are never sent to a model. The persona reacts to *what is said*, not to how the candidate sounds.
-6. **Evals are advisory.** As everywhere in Kismet: scores recommend, a person decides, no auto-reject.
+6. **Evals are advisory.** As everywhere in Telos: scores recommend, a person decides, no auto-reject.
 7. **Provider behind a seam.** Gemini Live first (we already hold a paid Gemini key and client). OpenAI Realtime or ElevenLabs can replace it behind the relay's provider adapter without touching the browser protocol.
 
 ## Docs
@@ -139,7 +139,7 @@ Chat, email reply, ticket queue / mock helpdesk, multi-exercise sequences, the A
 ## Glossary
 
 - **Kind:** what an assessment *is*: `code` or `simulation`. Distinct from *format* (take-home or timed, the clock policy) and *environment* (where code is written, which is code-only).
-- **Simulation:** an assessment made of exercises the candidate completes inside Kismet's own candidate page.
+- **Simulation:** an assessment made of exercises the candidate completes inside Telos's own candidate page.
 - **Exercise:** one typed task inside a simulation. v1 has one type, `voice_call`. Later types include `chat`, `email_reply` and `ticket_queue`.
 - **Scenario:** the content of a `voice_call` exercise: the candidate brief, persona, hidden facts, resolution, must-dos, voice and call cap.
 - **Persona:** the character the voice model plays (v1: a customer).

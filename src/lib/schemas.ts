@@ -4733,7 +4733,7 @@ export type AgenticSetupTokenPayload = z.infer<
   typeof agenticSetupTokenPayloadSchema
 >;
 
-/** The setup token `kismet profile connect` exchanges, and the machine it describes. */
+/** The setup token `telos profile connect` exchanges, and the machine it describes. */
 export const agenticDeviceExchangeSchema = z.object({
   setupToken: z.string().min(1),
   hostname: z.string().trim().min(1).max(AGENTIC_DEVICE_HOSTNAME_MAX_LENGTH),
@@ -4964,7 +4964,7 @@ export type AgenticRangeUpload = z.infer<typeof agenticRangeUploadSchema>;
 // Narrower than `claudeHookEventSchema` and loose, so a field Claude Code adds
 // or drops never costs a capture. The session's id and working directory are
 // read from the transcript itself, the way a backfill reads them.
-/** The part of a Claude Code hook payload `kismet profile hook` reads. */
+/** The part of a Claude Code hook payload `telos profile hook` reads. */
 export const agenticProfileHookInputSchema = z.looseObject({
   hook_event_name: z.enum([
     ClaudeHookEventName.Stop,

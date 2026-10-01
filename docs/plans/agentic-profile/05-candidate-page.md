@@ -18,7 +18,7 @@ There is nothing to *view* yet: no digests, no profile, no recruiter surface. Th
 
 - **[01](01-connection-and-devices.md):** `mintAgenticSetupToken`, `listAgenticDevices`, `revokeAgenticDevice`.
 - **[03](03-ingest-and-storage.md):** `listAgenticProjects`, `setAgenticProjectStatus`, `deleteAllAgenticData` (§4), and the storage layout the seed script writes to (§3).
-- **Not [04](04-cli-profile-commands.md).** The page only prints the command, built from `AGENTIC_CONNECT_COMMAND` (`npx @kismet/cli profile connect`) in `src/lib/constants/agentic-profile.ts`. The command does nothing until PR 3a ships `profile` and the CLI is published; until then the token is exchanged by hand, or the CLI runs from source (Verification).
+- **Not [04](04-cli-profile-commands.md).** The page only prints the command, built from `AGENTIC_CONNECT_COMMAND` (`npx @telos/cli profile connect`) in `src/lib/constants/agentic-profile.ts`. The command does nothing until PR 3a ships `profile` and the CLI is published; until then the token is exchanged by hand, or the CLI runs from source (Verification).
 - **The candidate shell:**
   - pages under `src/app/dashboard/(shell)/`, with `github/` (`page.tsx`, `components/github-panel.tsx`, `github-link-card.tsx`) as the nearest example of a "connect an external thing" page;
   - the nav in `CANDIDATE_NAV_GROUPS` (`src/lib/constants/app-shell.ts`), with icons mapped from `AppNavIcon` (`src/lib/enums/app-shell.ts`) in `src/shared-components/app-sidebar.tsx`;
@@ -60,7 +60,7 @@ Two states, as a discriminated union prop (`{ mode: "consent" } | { mode: "comma
   | Project name and git remote | |
 
   Below it: "Shell commands can mention internal hostnames or URLs. Exclude any project you're not comfortable with." Then a required checkbox ("I understand and want to connect this machine") and **Generate command** (`PrimaryCtaButton`, `cursor-pointer`), disabled until it is ticked.
-- **Command.** A monospace block with a copy button: `npx @kismet/cli profile connect <token>`. A countdown to expiry, and **Regenerate** when it runs out. A single line under it: "Run it in a terminal on the machine where you use Claude Code."
+- **Command.** A monospace block with a copy button: `npx @telos/cli profile connect <token>`. A countdown to expiry, and **Regenerate** when it runs out. A single line under it: "Run it in a terminal on the machine where you use Claude Code."
 
 The server action `createAgenticConnectCommand` mints the token with the current `AgenticCaptureConsentVersion` and returns the full command. It is not optimistic: the UI needs the token back. When `WORKBENCH_API_PUBLIC_URL` is set, the command ends with `--api <origin>`, as the harness connect command does, so a command copied in dev reaches the dev Hono server rather than the origin baked into the CLI.
 
@@ -117,7 +117,7 @@ It writes, for the candidate profile of the account with that email:
 Marking and reset:
 
 - Seeded devices have a `setup_nonce` starting `seed:`.
-- Seeded project keys come from a fixed list in the script: `github.com/kismet-seed/<repo>`, plus a `local:` key hashed from a fixed string.
+- Seeded project keys come from a fixed list in the script: `github.com/telos-seed/<repo>`, plus a `local:` key hashed from a fixed string.
 - Reset removes seeded projects through `deleteAgenticProjectData` (storage first, then rows), deletes those project rows, and deletes the seeded devices. It never touches the candidate's real rows. **Delete all** on the page removes everything, seeded or not.
 
 ## 5. Opt-in follow-ups (PR 3a)
@@ -125,7 +125,7 @@ Marking and reset:
 PR 1 shipped when a `pending` project could already hold sessions. Under the [opt-in rule](03-ingest-and-storage.md#opt-in-rule) it never does, so PR 3a adjusts the page and the seed script to match:
 
 - **Pending rows** show "Nothing uploaded yet" in `ProjectActivity` instead of "0 sessions · 0 prompts".
-- **Keep** stays optimistic, with the toast "Sessions upload from this machine's next Claude Code turn in this project, or run `kismet profile sync`."
+- **Keep** stays optimistic, with the toast "Sessions upload from this machine's next Claude Code turn in this project, or run `telos profile sync`."
 - **Exclude on a pending row** skips the delete wording: "Stop capturing {project}? Nothing from it was uploaded." with **Exclude** as the confirm label.
 - **Consent card:** under the shell-command caveat, add "A repository you open for the first time only sends its name, so you can choose here. Nothing from it uploads until you press Keep."
 - **Seed script:** the two `pending` projects get no sessions and no storage objects; the `live` sessions move to `included` projects.
@@ -165,7 +165,7 @@ PR 1 shipped when a `pending` project could already hold sessions. Under the [op
    - running the copied command shows the device on reload, and a backfill shows its projects as `included`;
    - a Claude Code session in a new repo shows up as `pending` with "Nothing uploaded yet", and **Keep** followed by one more turn fills in its sessions;
    - the next hook in an excluded repo gets 410;
-   - after **Revoke**, `kismet profile status` reports revoked.
+   - after **Revoke**, `telos profile status` reports revoked.
 
 ## Open questions
 

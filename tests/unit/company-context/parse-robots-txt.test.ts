@@ -7,7 +7,7 @@ import type { RobotsPolicy } from "@/lib/schemas";
 /* Constants */
 // /////////////////////////////////////////////
 
-const TOKEN = "KismetContextBot";
+const TOKEN = "TelosContextBot";
 
 // /////////////////////////////////////////////
 /* Helpers */
@@ -40,7 +40,7 @@ describe("parseRobotsTxt", () => {
 
   test("prefers our named group over * and matches it case-insensitively", () => {
     const policy = parseRobotsTxt({
-      body: "User-agent: *\nDisallow: /\n\nUser-agent: kismetcontextbot\nAllow: /\nCrawl-delay: 2.5\n",
+      body: "User-agent: *\nDisallow: /\n\nUser-agent: teloscontextbot\nAllow: /\nCrawl-delay: 2.5\n",
       userAgentToken: TOKEN,
     });
     expect(policy.rules).toEqual([{ isAllow: true, pattern: "/" }]);

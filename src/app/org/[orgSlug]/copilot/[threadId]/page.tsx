@@ -14,7 +14,7 @@ type CopilotThreadPageProps = {
 /* Constants */
 // /////////////////////////////////////////////
 
-export const metadata: Metadata = { title: "Copilot · Kismet" };
+export const metadata: Metadata = { title: "Copilot · Telos" };
 
 // /////////////////////////////////////////////
 /* Page */

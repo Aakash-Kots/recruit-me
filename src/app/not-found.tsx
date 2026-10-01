@@ -9,7 +9,7 @@ import { PrimaryCtaButton } from "@/shared-components/primary-cta-button";
 /* Constants */
 // /////////////////////////////////////////////
 
-export const metadata: Metadata = { title: "Page not found · Kismet" };
+export const metadata: Metadata = { title: "Page not found · Telos" };
 
 // /////////////////////////////////////////////
 /* Component */

@@ -60,7 +60,7 @@ const agenticCaptureRateLimiter = new RateLimiterMemory({
 
 // Auth is per-route, not `.use("*")`: the exchange carries its setup token in
 // the body and must stay reachable before a device token exists.
-/** The API `kismet profile` connects a candidate's machine through. */
+/** The API `telos profile` connects a candidate's machine through. */
 export const agenticProfileRoutes = new Hono<AgenticCaptureAuthEnv>()
   .post(
     "/devices/exchange",

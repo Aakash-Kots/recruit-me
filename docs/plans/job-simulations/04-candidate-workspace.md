@@ -114,7 +114,7 @@ A full-screen candidate layout, the same chrome family as the code work screen. 
 
 ```text
 ┌──────────────────────────────────────────────────────────────────────────────┐
-│ Kismet · Double-charged subscription           ⏱ 17:42   ● REC 02:18         │  ← assessment-work-bar (TimerPill; RecordingIndicator)
+│ Telos · Double-charged subscription           ⏱ 17:42   ● REC 02:18         │  ← assessment-work-bar (TimerPill; RecordingIndicator)
 ├──────────────────────────────┬───────────────────────────────────────────────┤
 │ CASE NOTES                   │                                               │
 │ You're a Tier 1 agent at …   │              Dana Ortiz                        │

@@ -7,7 +7,7 @@ import { join } from "node:path";
 
 // A tiny, non-secret marker beside the hooks, so `status` and `disconnect` know
 // which assessment a clone is connected to without parsing the settings file.
-const MARKER_RELATIVE = join(".claude", "kismet-harness.json");
+const MARKER_RELATIVE = join(".claude", "telos-harness.json");
 
 // /////////////////////////////////////////////
 /* Marker */

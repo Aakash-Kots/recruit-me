@@ -1,6 +1,6 @@
-import Link from "next/link";
 import { LANDING_NAV_LINKS } from "@/lib/constants/landing";
 import { AppRoute } from "@/lib/enums/routes";
+import { buildAppUrl } from "@/lib/helpers/routes/build-app-url";
 import { BrandMark } from "@/shared-components/brand-mark";
 
 // /////////////////////////////////////////////
@@ -29,12 +29,12 @@ export function LandingFooter() {
           ))}
         </div>
 
-        <Link
-          href={AppRoute.Login}
+        <a
+          href={buildAppUrl(AppRoute.Login)}
           className="hover:text-foreground cursor-pointer transition-colors"
         >
           Sign in
-        </Link>
+        </a>
       </div>
     </footer>
   );

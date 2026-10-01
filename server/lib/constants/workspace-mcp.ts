@@ -10,4 +10,4 @@ export const OAUTH_ISSUER_PATH = "/api/auth";
 export const OAUTH_JWKS_PATH = "/api/auth/jwks";
 
 /** How the workspace MCP server names itself to hosts during initialization. */
-export const WORKSPACE_MCP_SERVER_INFO = { name: "kismet", version: "1.0.0" };
+export const WORKSPACE_MCP_SERVER_INFO = { name: "telos", version: "1.0.0" };

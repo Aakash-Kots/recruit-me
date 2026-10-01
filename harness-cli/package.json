@@ -1,10 +1,10 @@
 {
-  "name": "@kismet/cli",
+  "name": "@telos/cli",
   "version": "0.3.0",
-  "description": "Capture Kismet assessments and build your Agentic profile from your terminal.",
+  "description": "Capture Telos assessments and build your Agentic profile from your terminal.",
   "type": "module",
   "bin": {
-    "kismet": "./dist/kismet.js"
+    "telos": "./dist/telos.js"
   },
   "files": ["dist", "README.md"],
   "engines": {

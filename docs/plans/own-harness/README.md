@@ -96,7 +96,7 @@ Every schema change edits `src/server/db/schema.ts` and the twin TS enum in `src
 |---|---|---|---|
 | 01 | [01-push-substrate.md](01-push-substrate.md) | Own-harness environment, disclosure V3, harness source, push token, `/api/harness` ingest, agent-session upsert, pipeline gates, provenance-aware metrics | — |
 | 02 | [02-claude-code-hooks.md](02-claude-code-hooks.md) | Zero-install Claude Code capture through http hooks and a server-side mapper | 01 |
-| 03 | [03-capture-cli.md](03-capture-cli.md) | Optional `npx @kismet/cli` CLI: offline spool, on-device redaction, transcript enrichment | 01, 02 |
+| 03 | [03-capture-cli.md](03-capture-cli.md) | Optional `npx @telos/cli` CLI: offline spool, on-device redaction, transcript enrichment | 01, 02 |
 | 04 | [04-editor-extension.md](04-editor-extension.md) | Optional VS Code-family extension for human behavioral signal | 01 |
 | 05 | [05-other-harnesses.md](05-other-harnesses.md) | Copilot, Cursor, Codex and Gemini hook adapters; gateway recorded as rejected | 01, 02 |
 | 06 | [06-recruiter-provenance.md](06-recruiter-provenance.md) | Provenance labels, coverage notes, absent-metric reasons, candidate connection status | 01 (grows with 02–05) |

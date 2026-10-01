@@ -1,5 +1,5 @@
 {
-  "name": "kismet-sandbox-daemon",
+  "name": "telos-sandbox-daemon",
   "version": "0.2.0",
   "private": true,
   "type": "module",

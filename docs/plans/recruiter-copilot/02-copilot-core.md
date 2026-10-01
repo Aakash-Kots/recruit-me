@@ -212,7 +212,7 @@ src/app/org/[orgSlug]/copilot/
     copilot-tool-card.tsx           moved from assessment-chat-tool-card.tsx; TOOL_LABELS gains search_workspace
 ```
 
-Metadata is `"Copilot · Kismet"`. The breadcrumb trail is `[{ label: "Copilot", href: null }]`.
+Metadata is `"Copilot · Telos"`. The breadcrumb trail is `[{ label: "Copilot", href: null }]`.
 
 **Layout.**
 - The panel root is `flex h-[calc(100svh-3.25rem)] flex-col`, where 3.25rem is the shell header's `h-13`.

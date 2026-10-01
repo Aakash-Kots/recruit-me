@@ -13,7 +13,7 @@ type RoleCandidatePageProps = {
 /* Constants */
 // /////////////////////////////////////////////
 
-export const metadata: Metadata = { title: "Candidate · Kismet" };
+export const metadata: Metadata = { title: "Candidate · Telos" };
 
 // /////////////////////////////////////////////
 /* Page */

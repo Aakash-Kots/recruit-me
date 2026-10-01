@@ -57,7 +57,7 @@ export async function chooseProjects({ connection, scan }: ChooseProjectsInput):
       );
     } else if (status === null) {
       console.log(
-        `  ${project.displayName}: could not be announced; run \`kismet profile sync --choose\` to retry.`,
+        `  ${project.displayName}: could not be announced; run \`telos profile sync --choose\` to retry.`,
       );
     }
   }

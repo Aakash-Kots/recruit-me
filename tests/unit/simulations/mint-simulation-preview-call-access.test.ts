@@ -41,7 +41,7 @@ const {
   assertOrganizationRoleMock: vi.fn(),
   lockRoleAssessmentForOrganizationMock: vi.fn(),
   TEST_ENV: {
-    NEXT_PUBLIC_API_URL: "https://api.kismet.test",
+    NEXT_PUBLIC_API_URL: "https://api.telos.test",
     BETTER_AUTH_SECRET: "test-better-auth-secret",
   },
 }));
@@ -140,7 +140,7 @@ describe("mintSimulationPreviewCallAccess", () => {
     const access = await result;
     expect(access).toEqual({
       conversationId: PREVIEW_CONVERSATION_ID,
-      wsUrl: "wss://api.kismet.test/api/simulations/call",
+      wsUrl: "wss://api.telos.test/api/simulations/call",
       token: expect.any(String),
     });
     await expect(

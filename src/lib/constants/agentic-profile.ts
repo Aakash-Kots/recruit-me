@@ -40,7 +40,7 @@ export const AGENTIC_DEVICE_PLATFORM_MAX_LENGTH = 32;
 export const AGENTIC_CLI_VERSION_MAX_LENGTH = 64;
 
 /** The header the CLI reports its own version in on every authenticated request. */
-export const AGENTIC_CLI_VERSION_HEADER = "X-Kismet-Cli-Version";
+export const AGENTIC_CLI_VERSION_HEADER = "X-Telos-Cli-Version";
 
 /** The Storage folder every candidate's condensed transcripts live under. */
 export const AGENTIC_TRANSCRIPT_STORAGE_PREFIX = "agentic-transcripts";
@@ -59,7 +59,7 @@ export const AGENTIC_CONNECT_POLL_INTERVAL_MS = 4_000;
 export const AGENTIC_PROFILE_TAB_SEARCH_PARAM = "tab";
 
 /** The CLI command the candidate page prints, before the setup token and origin. */
-export const AGENTIC_CONNECT_COMMAND = "npx @kismet/cli profile connect";
+export const AGENTIC_CONNECT_COMMAND = "npx @telos/cli profile connect";
 
 // The page's consent columns; the CLI README repeats them word for word.
 /** What leaves the candidate's machine once a device is connected. */
@@ -138,7 +138,7 @@ export const AGENTIC_PROJECT_FIELD_MAX_CHARS = 512;
 
 // Claude Code deletes transcripts after 30 days by default; a year keeps a
 // pending project's history on disk while the candidate decides.
-/** The `cleanupPeriodDays` `kismet profile connect` offers to set. */
+/** The `cleanupPeriodDays` `telos profile connect` offers to set. */
 export const AGENTIC_CLEANUP_PERIOD_DAYS = 365;
 
 // Followed by the SHA-256 of the repo root, so the root itself never leaves the machine.
@@ -146,8 +146,8 @@ export const AGENTIC_CLEANUP_PERIOD_DAYS = 365;
 export const AGENTIC_LOCAL_PROJECT_KEY_PREFIX = "local:";
 
 // A hook runs after every turn, so it spends at most this long uploading and
-// leaves the rest to the next hook or `kismet profile sync`.
-/** How long one `kismet profile hook` run may spend announcing and uploading. */
+// leaves the rest to the next hook or `telos profile sync`.
+/** How long one `telos profile hook` run may spend announcing and uploading. */
 export const AGENTIC_HOOK_TIME_BUDGET_MS = 8_000;
 
 // Well past the budget, because `npx` resolves the package before the budget's
@@ -163,9 +163,9 @@ export const AGENTIC_HOOK_LOCK_WAIT_MS = 2_000;
 // Pinned to the major version so a breaking release can't break capture
 // silently. The exact string is the entry's identity for re-runs and removal.
 /** The command the published CLI writes into the Claude Code user settings for live capture. */
-export const AGENTIC_HOOK_COMMAND = "npx -y @kismet/cli@0 profile hook";
+export const AGENTIC_HOOK_COMMAND = "npx -y @telos/cli@0 profile hook";
 
-/** The Claude Code events `kismet profile connect` registers the profile hook for. */
+/** The Claude Code events `telos profile connect` registers the profile hook for. */
 export const AGENTIC_HOOK_EVENTS: readonly ClaudeHookEventName[] = [
   ClaudeHookEventName.Stop,
   ClaudeHookEventName.SubagentStop,

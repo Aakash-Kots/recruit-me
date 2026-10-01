@@ -31,7 +31,7 @@ export type AuthenticatedAgenticDevice = {
   candidateEmail: string;
 };
 
-/** What `GET /api/agentic-profile/me` returns, for `kismet profile status`. */
+/** What `GET /api/agentic-profile/me` returns, for `telos profile status`. */
 export type AgenticDeviceIdentity = {
   deviceId: string;
   candidateEmail: string;

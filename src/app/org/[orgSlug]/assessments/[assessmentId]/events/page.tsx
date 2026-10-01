@@ -15,7 +15,7 @@ type SessionEventsPageProps = {
 /* Constants */
 // /////////////////////////////////////////////
 
-export const metadata: Metadata = { title: "Workbench events · Kismet" };
+export const metadata: Metadata = { title: "Workbench events · Telos" };
 
 // /////////////////////////////////////////////
 /* Page */

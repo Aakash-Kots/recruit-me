@@ -417,7 +417,7 @@ Business, `src/app/org/[orgSlug]/briefs/[briefId]/components/`:
 
 - **`invite-candidate-form.tsx`** (client; shadcn `dialog`). Trigger: "Invite by email" (Phosphor `EnvelopeSimple`, `cursor-pointer`), in `BriefEditorPanel`'s header beside `BriefStatusControl`, only when the brief is `active`. Fields:
   - Email (required).
-  - Name (optional; the hint says it is used only for someone new to Kismet).
+  - Name (optional; the hint says it is used only for someone new to Telos).
   - Pipeline `Select` (required), preselected to `defaultPipelineId`.
   - **Invitation expires by** and optional **Due date**, the same inputs, defaults, rounding preview and validation as `02`'s issue form.
   - The zone from `02`'s `useLocalTimeZone()`, sent as `timeZone`; submit stays disabled while it is `null`, as on `02`'s form.

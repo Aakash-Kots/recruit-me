@@ -25,7 +25,7 @@ type WorkbenchLayoutProps = {
 /* Constants */
 // /////////////////////////////////////////////
 
-export const metadata: Metadata = { title: "Workbench · Kismet" };
+export const metadata: Metadata = { title: "Workbench · Telos" };
 
 // /////////////////////////////////////////////
 /* Component */

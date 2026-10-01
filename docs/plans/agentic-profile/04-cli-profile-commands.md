@@ -1,4 +1,4 @@
-# 04 — CLI: `kismet profile`
+# 04 — CLI: `telos profile`
 
 > **Split across two PRs** ([README → PR plan](README.md#pr-plan)):
 > - **PR 3a (backfill):** §1–3 and §6, with [03](03-ingest-and-storage.md) §2, the routes. `connect` stops after step 7 (keep history); the user-level settings merge (§4) ships with `cleanupPeriodDays` only.
@@ -9,7 +9,7 @@
 One command connects a machine, uploads its history and keeps capturing. After this piece:
 
 ```text
-npx @kismet/cli profile connect <setup-token>
+npx @telos/cli profile connect <setup-token>
 ```
 
 1. exchanges the setup token for a device token ([01](01-connection-and-devices.md));
@@ -25,12 +25,12 @@ It also adds `profile hook`, `profile sync`, `profile status` and `profile disco
 ## Depends on
 
 - **01, 02, 03.**
-- **The package**, `@kismet/cli` at `harness-cli/`: Node ≥20, no runtime dependencies, bin `kismet`, bundled by `harness-cli/build.ts`, dispatching in `harness-cli/main.ts` on `HarnessCommand`.
+- **The package**, `@telos/cli` at `harness-cli/`: Node ≥20, no runtime dependencies, bin `telos`, bundled by `harness-cli/build.ts`, dispatching in `harness-cli/main.ts` on `HarnessCommand`.
 - **Existing runtime helpers:** `runtime/paths.ts` (XDG config and state homes), `runtime/read-stdin.ts`, `runtime/read-text-file.ts`, `runtime/origins.ts` (baked-in API origin, `--api` override).
 - **Existing settings code:** `settings/write-hook-settings.ts` writes **project-level** `.claude/settings.local.json` only and refuses to merge. User-level settings need a real merge, which is new code, not an extension of it.
 - **Assessment markers**, so profile capture never double-captures an assessment:
   - `HARNESS_COMMITTED_SETTINGS_MARKER` in `.claude/settings.json` (`src/lib/constants/harness.ts:233`);
-  - `.claude/kismet-harness.json` (`harness-cli/settings/install-marker.ts`).
+  - `.claude/telos-harness.json` (`harness-cli/settings/install-marker.ts`).
 
 ---
 
@@ -52,8 +52,8 @@ A `profilePaths()` helper beside `assessmentPaths()` in `runtime/paths.ts`:
 
 | Path | Holds |
 |---|---|
-| `$XDG_CONFIG_HOME/kismet/profile.json` (mode 0600) | `{ deviceToken, deviceId, apiOrigin, candidateEmail, connectedAt }` |
-| `$XDG_STATE_HOME/kismet/profile/offsets.json` | transcript file path → acknowledged source offset |
+| `$XDG_CONFIG_HOME/telos/profile.json` (mode 0600) | `{ deviceToken, deviceId, apiOrigin, candidateEmail, connectedAt }` |
+| `$XDG_STATE_HOME/telos/profile/offsets.json` | transcript file path → acknowledged source offset |
 | `…/profile/projects.json` | project key → `{ status, backlogComplete }`. `status` is `included`, `pending` or `excluded` (the local mirror of the server's, updated from every announcement, 403 and 410), or `declined`, which is local only: unticked in the checklist, never announced, never uploaded. `backlogComplete` is false until every on-disk session of an included project has caught up |
 | `…/profile/settings-changes.json` | exactly what `connect` added to `~/.claude/settings.json`, and the prior `cleanupPeriodDays` |
 | `…/profile/lock` | advisory lock, so concurrent hooks and syncs don't race the same offsets. Taken per range (one read, condense and request), not per transcript or `sync`, so no holder outlives the 5-minute stale threshold. A stolen lock only costs a redundant upload, because the server's offset is the authority. It reuses the assessment spool's lockfile, generalised to `runtime/file-lock.ts` |
@@ -89,7 +89,7 @@ A `profilePaths()` helper beside `assessmentPaths()` in `runtime/paths.ts`:
    - **A condensed body over the route limit** is cut at the newline nearest the middle and tried again.
    - **A range the server refuses** (400 or 413) is sent again with `records: []`, so its bytes are consumed and the session never sticks; the skip is written to `status.json`'s last error.
    - **Stopping.** A transcript that still fails after its retries stops the whole run (usually the network; a re-run resumes). A 401 stops everything; a 403 or 410 stops only that repository.
-   - All requests go through `runtime/agentic-api.ts`: bearer token, `X-Kismet-Cli-Version`, a timeout, and an optional gzipped body.
+   - All requests go through `runtime/agentic-api.ts`: bearer token, `X-Telos-Cli-Version`, a timeout, and an optional gzipped body.
 7. **Keep history.** Explain that Claude Code deletes transcripts after 30 days, then ask to set `cleanupPeriodDays` to `AGENTIC_CLEANUP_PERIOD_DAYS` (365) in `~/.claude/settings.json`. Record the previous value in `settings-changes.json`. `--keep-history` answers yes without a TTY.
    Raising it is what makes waiting safe: a project announced as `pending` keeps its transcripts on disk until the candidate decides.
 8. **Live capture (PR 3b).** Ask to install the hooks (section 4), explaining that sessions in included projects upload as they happen, and that a repository opened for the first time only sends its name for review on the page. `--hooks` answers yes without a TTY.
@@ -100,18 +100,18 @@ A `profilePaths()` helper beside `assessmentPaths()` in `runtime/paths.ts`:
 `settings/merge-user-settings.ts` is new. It is the only code that writes `~/.claude/settings.json`.
 
 - **Read and parse.** A missing file starts from `{}`. If the file does not parse as JSON (comments, trailing commas, a half-edited file), write nothing, print the exact snippet to add by hand, and continue.
-- **Back up** to `settings.json.kismet-backup-<timestamp>` before the first write.
+- **Back up** to `settings.json.telos-backup-<timestamp>` before the first write.
 - **Record what changed** in `settings-changes.json` (the previous `cleanupPeriodDays`, and in PR 3b each hook entry added), so `disconnect` reverts exactly that and nothing else.
 - **Add** (PR 3b) one entry per event, never touching existing hooks:
 
   ```json
-  { "hooks": [{ "type": "command", "command": "npx -y @kismet/cli@0 profile hook", "async": true, "timeout": 10 }] }
+  { "hooks": [{ "type": "command", "command": "npx -y @telos/cli@0 profile hook", "async": true, "timeout": 10 }] }
   ```
 
   for `Stop`, `SubagentStop` and `SessionEnd`. *As built, `timeout` is 30:* the 8 s budget starts when the process does, and `npx` can spend seconds resolving the package first, so a 10 s kill could land while the lock is held. The hooks are async, so the timeout never delays a turn. Each event gets a new group of its own; an existing group is never edited. The command is pinned to the major version so a breaking release can't break capture silently. The exact command string is the identity: re-running `connect` adds nothing twice, and `disconnect` removes only entries whose command matches.
 - *As built, `settings-changes.json` records* whether `cleanupPeriodDays` was raised, the command added, the event arrays and whether the `hooks` key it created. Removal takes our entries out of every group, drops a group left empty, and deletes an event array or the `hooks` key only if connect created it and it is now empty. A file written by 3a reads as "raised, no hooks".
 - **Write atomically**: write a temp file in the same directory, then rename. Keep the original file mode.
-- **Dev builds.** When the CLI runs from source (`KISMET_CLI_VERSION` unset), the hook command is `"<bun path>" "<absolute path>/harness-cli/main.ts" profile hook`, so live capture can be tested end to end before a publish. The recorded command is still the identity. If a reconnect finds a different recorded command (a checkout, then the published CLI), it removes the old entries first.
+- **Dev builds.** When the CLI runs from source (`TELOS_CLI_VERSION` unset), the hook command is `"<bun path>" "<absolute path>/harness-cli/main.ts" profile hook`, so live capture can be tested end to end before a publish. The recorded command is still the identity. If a reconnect finds a different recorded command (a checkout, then the published CLI), it removes the old entries first.
 - **Managed settings** (PR 3b). Read `/Library/Application Support/ClaudeCode/managed-settings.json` (macOS) or `/etc/claude-code/managed-settings.json` (Linux). If `allowManagedHooksOnly` is true, say that the organisation's Claude Code policy blocks user hooks, skip the install, and point to `profile sync` for manual catch-up.
 
 ## 5. `profile hook` (PR 3b)

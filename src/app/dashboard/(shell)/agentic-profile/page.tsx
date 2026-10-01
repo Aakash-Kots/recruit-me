@@ -15,7 +15,7 @@ type AgenticProfilePageProps = {
 /* Constants */
 // /////////////////////////////////////////////
 
-export const metadata: Metadata = { title: "Agentic profile · Kismet" };
+export const metadata: Metadata = { title: "Agentic profile · Telos" };
 
 // /////////////////////////////////////////////
 /* Component */

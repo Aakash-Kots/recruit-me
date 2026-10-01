@@ -1,10 +1,10 @@
 {
-  "name": "kismet-harness",
-  "displayName": "Kismet: assessment activity",
-  "description": "Reports your editor presence, saves, terminal commands and diff review for a Kismet own-harness assessment. Captures no agent traffic.",
+  "name": "telos-harness",
+  "displayName": "Telos: assessment activity",
+  "description": "Reports your editor presence, saves, terminal commands and diff review for a Telos own-harness assessment. Captures no agent traffic.",
   "version": "0.1.0",
   "type": "module",
-  "publisher": "kismet",
+  "publisher": "telos",
   "private": true,
   "engines": {
     "vscode": "^1.93.0"
@@ -15,16 +15,16 @@
   "contributes": {
     "commands": [
       {
-        "command": "kismet.connect",
-        "title": "Kismet: Connect assessment"
+        "command": "telos.connect",
+        "title": "Telos: Connect assessment"
       },
       {
-        "command": "kismet.disconnect",
-        "title": "Kismet: Disconnect assessment"
+        "command": "telos.disconnect",
+        "title": "Telos: Disconnect assessment"
       },
       {
-        "command": "kismet.showStatus",
-        "title": "Kismet: Show capture status"
+        "command": "telos.showStatus",
+        "title": "Telos: Show capture status"
       }
     ]
   },

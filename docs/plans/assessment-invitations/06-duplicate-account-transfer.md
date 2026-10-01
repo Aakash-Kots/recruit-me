@@ -2,7 +2,7 @@
 
 ## Goal
 
-A guest (B) who tries to connect a GitHub account that already belongs to another Kismet user (A) can move everything B was invited to into A, in one click and one GitHub round trip. The magic link proved B's inbox; GitHub sign-in proves A. The transfer moves B's leads (merging into A's existing lead in the same pipeline) and assessments to A's profile, cancels B's copy of any brief A already has open, records the invited address as a verified `candidate_email_alias` of A, and deletes B, all in one transaction. Later invitations to that address resolve to A (`email_alias`), and the company's timeline shows "Linked to an existing Kismet account".
+A guest (B) who tries to connect a GitHub account that already belongs to another Telos user (A) can move everything B was invited to into A, in one click and one GitHub round trip. The magic link proved B's inbox; GitHub sign-in proves A. The transfer moves B's leads (merging into A's existing lead in the same pipeline) and assessments to A's profile, cancels B's copy of any brief A already has open, records the invited address as a verified `candidate_email_alias` of A, and deletes B, all in one transaction. Later invitations to that address resolve to A (`email_alias`), and the company's timeline shows "Linked to an existing Telos account".
 
 This PR implements README sections "Duplicate accounts" and the `invited → cancelled` transfer trigger, the alias delivery rule, the "A's own email is verified" guard, invariant 10, and keeps invariants 9, 12, 13 and 14.
 
@@ -41,7 +41,7 @@ This PR implements README sections "Duplicate accounts" and the `invited → can
 
 `05`'s `connect_github` view links GitHub with `errorCallbackURL` back to the assessment page; Better Auth appends `error=account_already_linked_to_different_user` (`api/routes/callback.mjs:109`). When the page's `error` param is `OAuthCallbackError.AccountAlreadyLinked` and the viewer is a guest, `05`'s `GithubAccountConflictNotice` renders `AccountTransferPrompt` under its message:
 
-> That GitHub account is already connected to another Kismet account.
+> That GitHub account is already connected to another Telos account.
 > **Sign in with GitHub to move this assessment** — everything sent to *x@example.com* moves to that account and this guest account is removed.
 
 The prompt is its own client component rather than `GithubAuthButton`: the button starts OAuth immediately, and transfer must write the token first and must not start OAuth when that write fails.
@@ -215,10 +215,10 @@ The param is untrusted, but it only chooses among rows this transfer just moved.
 | No row for the hash | `AccountTransferTokenInvalidError` | `no_cookie` | same |
 | `expiresAt ≤ now` | `AccountTransferTokenExpiredError` | `expired` | "That transfer expired after 15 minutes. Sign out, use Email me a sign-in link with your invited address, and start again." |
 | `usedAt` set, or B already gone | `AccountTransferTokenUsedError` | `used` | "This invitation has already been moved to your account." |
-| Current user is B | `AccountTransferSameUserError` | `same_user` | "You're still signed in to the invited account. Sign in with the GitHub account that's already on Kismet." |
+| Current user is B | `AccountTransferSameUserError` | `same_user` | "You're still signed in to the invited account. Sign in with the GitHub account that's already on Telos." |
 | B has an account or membership | `AccountTransferSourceNotGuestError` | `not_guest` | "The invited account now has its own sign-in, so it can't be merged. Sign in to it directly." |
-| A's `user.emailVerified` is false | `AccountTransferTargetEmailUnverifiedError` | `target_email_unverified` | "Verify the email on your Kismet account before we move this invitation. We'll send a link to *a@example.com*; it brings you straight back here." + **Verify your email** + **Try again** (cookie kept) |
-| A has no GitHub account | `AccountTransferTargetNotReadyError` | `target_not_ready` | "Sign in with the GitHub account that's already on Kismet, then start again." |
+| A's `user.emailVerified` is false | `AccountTransferTargetEmailUnverifiedError` | `target_email_unverified` | "Verify the email on your Telos account before we move this invitation. We'll send a link to *a@example.com*; it brings you straight back here." + **Verify your email** + **Try again** (cookie kept) |
+| A has no GitHub account | `AccountTransferTargetNotReadyError` | `target_not_ready` | "Sign in with the GitHub account that's already on Telos, then start again." |
 | A conflict is closing: B's copy is `invited` past `expiresAt`, or A's copy is `invited` past `expiresAt` or `accepted` / `in_progress` past an enforced `dueAt` (claim hold included), none yet written `expired` | `AccountTransferConflictClosingError` | `conflict_closing` | "One of these assessments is closing right now. Try again in a few minutes." + **Try again** (same URL; cookie kept) |
 | GitHub sign-in failed | — (Better Auth `errorCallbackURL`) | `github_failed` | "GitHub sign-in didn't finish. Nothing was moved." |
 | Anything else | — | `failed` | `AUTH_FALLBACK_ERROR_MESSAGE` |
@@ -260,7 +260,7 @@ Visibility: `email_alias` is visible always (README table), because the alias wa
 
 ## Company timeline
 
-`assessment_invitation.accountTransferredAt` is the only new fact. `08-assessment-progress.md`'s stage builder renders it as **Linked to an existing Kismet account**, dated at that timestamp. For a copy cancelled by the transfer, the entries read "Linked…" and then "Cancelled", and A's open copy carries the progress from then on. Candidate names on company lists follow `user.name` through the profile join (`readAssessmentSummaries`), so they show A's name without any write. A bookmarked URL for a merged `L_B` becomes a lead-not-found. The assessment itself still opens from the brief and from `L_A`.
+`assessment_invitation.accountTransferredAt` is the only new fact. `08-assessment-progress.md`'s stage builder renders it as **Linked to an existing Telos account**, dated at that timestamp. For a copy cancelled by the transfer, the entries read "Linked…" and then "Cancelled", and A's open copy carries the progress from then on. Candidate names on company lists follow `user.name` through the profile join (`readAssessmentSummaries`), so they show A's name without any write. A bookmarked URL for a merged `L_B` becomes a lead-not-found. The assessment itself still opens from the brief and from `L_A`.
 
 ---
 
@@ -413,7 +413,7 @@ src/app/dashboard/(shell)/assessments/
 ```
 
 - The prompt renders only in `05`'s `connect_github` view when `error = account_already_linked_to_different_user`. The button has a Phosphor `GithubLogo`, `cursor-pointer`, a spinner while redirecting, and an inline error on action failure (nothing is started).
-- The banner reads `ACCOUNT_TRANSFER_OUTCOME_MESSAGES[outcome]`. `linked` is a success Alert on the assessment page: "This assessment is now on your Kismet account." `conflict_closing` adds a **Try again** link to `AppRoute.AssessmentTransfer` with the same `assessment` param, whichever side of the conflict is closing.
+- The banner reads `ACCOUNT_TRANSFER_OUTCOME_MESSAGES[outcome]`. `linked` is a success Alert on the assessment page: "This assessment is now on your Telos account." `conflict_closing` adds a **Try again** link to `AppRoute.AssessmentTransfer` with the same `assessment` param, whichever side of the conflict is closing.
 - `target_email_unverified` shows the signed-in user's email (read on the server, not from the URL) and two controls:
   - **Verify your email**: a client button calling `requestAccountTransferVerificationLink`. On `ok` it swaps to "Check *a@example.com* for a sign-in link. It brings you back here to finish." On error it shows `03`'s rate-limit message inline.
   - **Try again**: the same link as for `conflict_closing`.
@@ -509,7 +509,7 @@ src/app/dashboard/(shell)/assessments/
 8. Conflict: A has K open. B is invited to K via another pipeline. After transfer, B's copy is `cancelled`, owned by A, with `accountTransferredAt` set, and the redirect goes to A's copy. Only one open K exists for A. The Inngest dev server shows `assessment/invitation.closed` for B's copy, and its pending invitation expiry run shows Cancelled (or, with the send blocked in a dev build, wakes later and returns `Stale`). A moved, non-conflicting `invited` copy's expiry run is still scheduled with its original `deadlineAt`.
 9. Company sends K2 to `x@example.com` ⇒ resolution `email_alias`, assessment on A. The email arrives at `x@example.com`, and its link signs in as A.
 10. Expired token: set `expiresAt` in the past before returning from GitHub ⇒ `expired`, nothing moved, B still exists.
-11. Same user: start the transfer, then authorize a GitHub account with no Kismet user whose email is B's ⇒ Better Auth links it to B ⇒ `same_user`, nothing moved.
+11. Same user: start the transfer, then authorize a GitHub account with no Telos user whose email is B's ⇒ Better Auth links it to B ⇒ `same_user`, nothing moved.
 12. Not a guest: start the transfer, set a password on B in another tab (`05`), then finish ⇒ `not_guest`.
 13. Closing, B's side. Following `02`'s Verification, Manual deadline tests, set the conflicting B copy's `expires_at` to a whole-second instant just past (hand edits orphan its pending job), then run `bun run ops:send-deadline-jobs --assessment=<id>`. Before `expires_at + 2 minutes`, finish the transfer ⇒ `conflict_closing`, cookie kept, nothing moved. After the invitation expiry job runs, click **Try again** ⇒ linked, with B's copy `expired` and moved to A, and no `invitation.closed` sent (nothing was cancelled).
 14. Two tabs: open the same `/assessments/transfer` URL in two tabs at once ⇒ one `linked`, one `used`.

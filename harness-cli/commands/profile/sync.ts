@@ -28,7 +28,7 @@ type RunProfileSyncInput = {
 // /////////////////////////////////////////////
 
 const REVOKED_MESSAGE =
-  "kismet: this machine was disconnected. Generate a new command on the Agentic profile page.";
+  "telos: this machine was disconnected. Generate a new command on the Agentic profile page.";
 
 // /////////////////////////////////////////////
 /* Command */
@@ -40,7 +40,7 @@ const REVOKED_MESSAGE =
 export async function runProfileSync({ choose }: RunProfileSyncInput): Promise<number> {
   const connection = await readProfileConnection();
   if (connection === null) {
-    console.error("kismet: not connected. Run `kismet profile connect <token>` first.");
+    console.error("telos: not connected. Run `telos profile connect <token>` first.");
     return 1;
   }
   if ((await readProfileStatus()).revoked) {
@@ -48,7 +48,7 @@ export async function runProfileSync({ choose }: RunProfileSyncInput): Promise<n
     return 1;
   }
   if (choose && !process.stdin.isTTY) {
-    console.error("kismet: --choose needs a terminal.");
+    console.error("telos: --choose needs a terminal.");
     return 1;
   }
 
@@ -62,8 +62,8 @@ export async function runProfileSync({ choose }: RunProfileSyncInput): Promise<n
   const undecided = scan.repositories.filter(({ project }) => !projects[project.projectKey]);
   if (undecided.length > 0) {
     console.log(
-      `kismet: ${undecided.length} new ${undecided.length === 1 ? "repository" : "repositories"} found; ` +
-        "run `kismet profile sync --choose` to choose which to upload.",
+      `telos: ${undecided.length} new ${undecided.length === 1 ? "repository" : "repositories"} found; ` +
+        "run `telos profile sync --choose` to choose which to upload.",
     );
   }
 
@@ -89,9 +89,9 @@ export async function runProfileSync({ choose }: RunProfileSyncInput): Promise<n
     console.error(REVOKED_MESSAGE);
     return 1;
   }
-  console.log(`kismet: ${pluralize(summary.caughtUpCount, "transcript")} up to date.`);
+  console.log(`telos: ${pluralize(summary.caughtUpCount, "transcript")} up to date.`);
   if (summary.failed) {
-    console.error("kismet: some uploads failed; run `kismet profile sync` again to resume.");
+    console.error("telos: some uploads failed; run `telos profile sync` again to resume.");
     return 1;
   }
   return 0;

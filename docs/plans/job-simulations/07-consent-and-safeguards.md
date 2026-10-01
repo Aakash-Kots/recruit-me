@@ -4,7 +4,7 @@ Series: [README](README.md)
 
 ## Context
 
-A simulation call is, legally and ethically, the most sensitive thing Kismet does:
+A simulation call is, legally and ethically, the most sensitive thing Telos does:
 
 - A candidate's **voice** is streamed to a third-party model **live**.
 - It is recorded.

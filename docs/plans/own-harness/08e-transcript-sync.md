@@ -18,7 +18,7 @@ What it does **not** ship:
 
 ## Depends on
 
-- **[08d](08d-working-tree-snapshots.md):** the committed script, its `$gitdir/kismet/` state directory, the Git Data API commit, and the multipart upload pattern.
+- **[08d](08d-working-tree-snapshots.md):** the committed script, its `$gitdir/telos/` state directory, the Git Data API commit, and the multipart upload pattern.
 - **[08b](08b-full-hook-set-and-subagents.md):** the sub-agent sessions that `agent_transcript_path` uploads land on, and the nullable `cache_read_tokens`/`cache_creation_tokens`/`model` columns. Without 08b, sub-agent transcripts are skipped.
 - **03:** the transcript enrichment parser in `harness-cli/transcript/read-turn-enrichment.ts`.
 
@@ -38,7 +38,7 @@ What it does **not** ship:
 
 The committed script gains a `transcript` mode, run by async command hooks on `Stop`, `SubagentStop` and `SessionEnd`:
 - It extracts `transcript_path` (or `agent_transcript_path`) from the hook JSON with a fixed `sed` expression. Paths with an escaped quote simply fail the match and skip.
-- It uploads the byte range past the offset stored in `$gitdir/kismet/transcripts/<session>.offset`, capped at 5 MB per call.
+- It uploads the byte range past the offset stored in `$gitdir/telos/transcripts/<session>.offset`, capped at 5 MB per call.
 - It advances the offset only after a 2xx.
 
 The transcript is written asynchronously and can lag the hook, so the next call picks up the remainder, and `SessionEnd` flushes.

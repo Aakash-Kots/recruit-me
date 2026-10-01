@@ -15,7 +15,7 @@ type SearchPageProps = {
 /* Metadata */
 // /////////////////////////////////////////////
 
-export const metadata: Metadata = { title: "Search · Kismet" };
+export const metadata: Metadata = { title: "Search · Telos" };
 
 // /////////////////////////////////////////////
 /* Page */

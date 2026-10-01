@@ -138,7 +138,7 @@ function buildSetupHeadline({
     case OverviewSetupStepKey.SendAssessment:
       return `Let's find a candidate for ${roleName}`;
     case OverviewSetupStepKey.AddCompanyContext:
-      return `Let's teach Kismet about ${organizationName}`;
+      return `Let's teach Telos about ${organizationName}`;
     case OverviewSetupStepKey.CreateRole:
     case undefined:
       return `Let's get ${organizationName} hiring`;

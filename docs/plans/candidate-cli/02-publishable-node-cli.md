@@ -4,10 +4,10 @@
 
 Make `harness-cli/` something a candidate can actually install and run anywhere. After this PR:
 
-- the package is `@kismet/cli` with the bin `kismet`;
+- the package is `@telos/cli` with the bin `telos`;
 - the bundle runs on plain Node 20+;
 - the production API and web origins are baked in at build, so no `--api` flag is needed;
-- `kismet --version` works;
+- `telos --version` works;
 - there's a README;
 - a tag-triggered GitHub Actions workflow publishes it publicly to npm with provenance.
 
@@ -30,15 +30,15 @@ Nothing in this series. Existing anchors:
 
 ### 1. Rename
 
-The package name changes from `@kismet/harness` to `@kismet/cli`, and the bin from `kismet-harness` to `kismet`. Nothing has been published, so there's no backward-compatibility cost. The directory keeps its `harness-cli/` name, so this PR doesn't churn every import path, check script, tsconfig exclude and memory reference. The package name is what candidates see.
+The package name changes from `@telos/harness` to `@telos/cli`, and the bin from `telos-harness` to `telos`. Nothing has been published, so there's no backward-compatibility cost. The directory keeps its `harness-cli/` name, so this PR doesn't churn every import path, check script, tsconfig exclude and memory reference. The package name is what candidates see.
 
 These places print or write the old name and are updated:
 
-- `settings/write-hook-settings.ts:59`: the hook command becomes `npx -y @kismet/cli hook --assessment ${assessmentId}`. `-y` stops npx from prompting inside a non-interactive hook. The hook stays `async: true`, so npx's resolution time never blocks a turn.
+- `settings/write-hook-settings.ts:59`: the hook command becomes `npx -y @telos/cli hook --assessment ${assessmentId}`. `-y` stops npx from prompting inside a non-interactive hook. The hook stays `async: true`, so npx's resolution time never blocks a turn.
 - `commands/connect.ts:30,74`: usage and the disconnect hint.
 - `main.ts:84`: usage.
 - `build.ts:17`: comment.
-- `own-harness-section.tsx:116`: the copyable connect command becomes `npx @kismet/cli connect <token>`. `--api` is dropped once the origin is baked in (§3), and still passed in development.
+- `own-harness-section.tsx:116`: the copyable connect command becomes `npx @telos/cli connect <token>`. `--api` is dropped once the origin is baked in (§3), and still passed in development.
 - `docs/plans/own-harness/README.md:99`: the PR index line.
 
 ### 2. Node port
@@ -57,29 +57,29 @@ The file-read-or-absent pattern repeats five times, so it's deduplicated into on
 
 `build.ts` changes:
 
-- `target: "node"`, `banner: "#!/usr/bin/env node"`, and `naming: "kismet.js"`, so the output is `dist/kismet.js`.
+- `target: "node"`, `banner: "#!/usr/bin/env node"`, and `naming: "telos.js"`, so the output is `dist/telos.js`.
 - The `define` gains two origins alongside the version:
-  - `process.env.KISMET_API_ORIGIN`, from the build-time env `KISMET_BUILD_API_ORIGIN`
-  - `process.env.KISMET_WEB_ORIGIN`, from the build-time env `KISMET_BUILD_WEB_ORIGIN`
+  - `process.env.TELOS_API_ORIGIN`, from the build-time env `TELOS_BUILD_API_ORIGIN`
+  - `process.env.TELOS_WEB_ORIGIN`, from the build-time env `TELOS_BUILD_WEB_ORIGIN`
 - If either build-time value is missing, the build **fails** when `CI=true`. Otherwise it defaults to `http://localhost:4000` / `http://localhost:3000`.
 
 A new `runtime/origins.ts` resolves which origin to use at runtime, in this order:
 
 1. the `--api` / `--web` flag
-2. the `KISMET_API_URL` / `KISMET_WEB_URL` env var, for tunnels and local stacks
+2. the `TELOS_API_URL` / `TELOS_WEB_URL` env var, for tunnels and local stacks
 3. the baked-in value
 
 `connect` keeps storing the resolved API origin in the connection file, so a stored connection keeps working if the defaults change.
 
-`HARNESS_CLI_VERSION` is renamed to `KISMET_CLI_VERSION`. `main.ts` gains `--version` / `-v`, which prints it; today it's defined and never read.
+`HARNESS_CLI_VERSION` is renamed to `TELOS_CLI_VERSION`. `main.ts` gains `--version` / `-v`, which prints it; today it's defined and never read.
 
 ### 4. package.json
 
 ```jsonc
 {
-  "name": "@kismet/cli",
-  "description": "Submit and capture kismet assessments from your terminal.",
-  "bin": { "kismet": "./dist/kismet.js" },
+  "name": "@telos/cli",
+  "description": "Submit and capture telos assessments from your terminal.",
+  "bin": { "telos": "./dist/telos.js" },
   "files": ["dist", "README.md"],
   "engines": { "node": ">=20" },
   "publishConfig": { "access": "public", "provenance": true },
@@ -95,21 +95,21 @@ The repository can stay private. npm provenance requires a public repository, so
 
 `harness-cli/README.md` is what candidates read on npmjs.com. It covers:
 
-- **Install:** `npx @kismet/cli <command>`, or `npm i -g @kismet/cli`.
+- **Install:** `npx @telos/cli <command>`, or `npm i -g @telos/cli`.
 - **Commands**, filled in as 03 and 04 land.
 - **What capture sends**, linking to the disclosure the candidate accepted.
-- **Where local state lives** (`~/.config/kismet`, `~/.local/state/kismet`) and how to remove it.
+- **Where local state lives** (`~/.config/telos`, `~/.local/state/telos`) and how to remove it.
 
 ### 6. Checks and release
 
-- **`harness:check`** (root `package.json:19`) appends `&& node dist/kismet.js --version`, so every `bun run check` proves the bundle starts under Node.
+- **`harness:check`** (root `package.json:19`) appends `&& node dist/telos.js --version`, so every `bun run check` proves the bundle starts under Node.
 - **New `.github/workflows/publish-cli.yml`:**
   - trigger: `push` of tags `cli-v*`
   - permissions: `contents: read`, `id-token: write`
   - steps:
     1. `oven-sh/setup-bun` and `actions/setup-node` (registry `https://registry.npmjs.org`)
     2. check that the tag version equals `harness-cli/package.json` `version`
-    3. `bun run harness:check` with `CI=true` and the two `KISMET_BUILD_*_ORIGIN` values from repository variables
+    3. `bun run harness:check` with `CI=true` and the two `TELOS_BUILD_*_ORIGIN` values from repository variables
     4. `npm publish` from `harness-cli/`
   - auth is npm trusted publishing (OIDC), falling back to `NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}`.
 - **Release steps** go in the README's maintainer section: bump the version, tag `cli-vX.Y.Z`, push the tag.
@@ -123,7 +123,7 @@ None.
 | File | Change |
 |---|---|
 | `harness-cli/package.json` | rename, bin, engines, publishConfig, metadata, `prepublishOnly` |
-| `harness-cli/build.ts` | node target and shebang, `kismet.js`, origin + version defines, CI guard |
+| `harness-cli/build.ts` | node target and shebang, `telos.js`, origin + version defines, CI guard |
 | `harness-cli/main.ts` | `--version`; usage text |
 | `harness-cli/runtime/origins.ts` | **new**: flag > env > baked origin |
 | `harness-cli/runtime/read-text-file.ts` | **new**: `node:fs` read-or-null |
@@ -147,16 +147,16 @@ None.
 
 - **Standalone binaries via `bun build --compile`.** No runtime is needed, but it means per-platform artifacts, signing and notarization on macOS, and an install script. Worth revisiting if Node-less candidates turn out to be common.
 - **Keeping it Bun-only.** Every candidate would install a second runtime just to submit.
-- **An unscoped `kismet` package.** The name is likely taken or squattable. A scope also groups future packages.
+- **An unscoped `telos` package.** The name is likely taken or squattable. A scope also groups future packages.
 
 ## Verification
 
-1. `bun run check` passes. `harness:check` now includes `node dist/kismet.js --version`.
+1. `bun run check` passes. `harness:check` now includes `node dist/telos.js --version`.
 2. `bun test` in `harness-cli/`: the existing suites pass unchanged after the port. There are new tests for `readTextFile` (present, absent, other errors rethrown), `readStdin`, and `resolveOrigins` precedence.
 3. **Manual:**
    1. `cd harness-cli && bun run build.ts && npm pack` produces a tarball containing only `dist/` and `README.md`.
-   2. In a scratch directory, `npx ./kismet-cli-0.1.0.tgz --version` works under Node.
-   3. Against your running stack, connect a clone, run a Claude turn, and confirm the `npx -y @kismet/cli hook` hooks still push. This needs the package installed locally or published to a test tag.
+   2. In a scratch directory, `npx ./telos-cli-0.1.0.tgz --version` works under Node.
+   3. Against your running stack, connect a clone, run a Claude turn, and confirm the `npx -y @telos/cli hook` hooks still push. This needs the package installed locally or published to a test tag.
 
 ## Open questions
 

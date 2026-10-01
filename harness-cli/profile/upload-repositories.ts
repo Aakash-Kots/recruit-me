@@ -105,7 +105,7 @@ function describeStop(outcome: TranscriptUploadOutcome): string {
     case TranscriptUploadOutcome.Failed:
     case TranscriptUploadOutcome.Deferred:
     case TranscriptUploadOutcome.CaughtUp:
-      return "upload failed; run `kismet profile sync` to resume.";
+      return "upload failed; run `telos profile sync` to resume.";
   }
 }
 

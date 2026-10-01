@@ -49,7 +49,7 @@ The candidate reads a customer email thread (optionally the transcript of an ear
 
 A small simulated helpdesk: a queue of 3–6 tickets with different urgency, a customer record panel, a knowledge base the candidate searches, and macros.
 
-- This is the "workspace" in its fullest sense, and where Kismet's differentiation is strongest.
+- This is the "workspace" in its fullest sense, and where Telos's differentiation is strongest.
 - **Workspace state** is a per-attempt server-side document (`simulation_workspace_state`: tickets, statuses, notes, KB search log) plus append-only `simulation_workspace_event`s (opened ticket, searched KB, applied macro, set priority, replied).
 - **Evidence.** `W:<event ordinal>` keys. The judge sees the *process*: triage order and KB use, not only outputs.
 - **Combined with voice.** A call arrives *while* the candidate works the queue. The relay's `injectContext` tells the persona what the agent just did ("[call note] The agent has opened your account record"), so the caller can react ("Can you see the two charges?"). This is the reason the relay sits server-side (06). Workspace events go to the hub through Redis pub/sub.
@@ -98,7 +98,7 @@ Gemini Live supports ~99 languages.
 
 ### 9. Scenario library and sharing
 
-- A curated Kismet library of reviewed scenarios by role and industry, beyond the three starters.
+- A curated Telos library of reviewed scenarios by role and industry, beyond the three starters.
 - Org-private libraries, cloned into role assessments.
 - Library scenarios carry calibration results, so orgs get a scored-and-checked starting point.
 
