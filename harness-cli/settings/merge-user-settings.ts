@@ -125,7 +125,7 @@ async function writeUserSettings({
   const backupFile =
     previousText === null
       ? null
-      : `${settingsFile}.kismet-backup-${new Date().toISOString().replace(/[:.]/g, "-")}`;
+      : `${settingsFile}.telos-backup-${new Date().toISOString().replace(/[:.]/g, "-")}`;
   const mode = previousText === null ? undefined : (await stat(settingsFile)).mode & 0o777;
   if (backupFile !== null) await copyFile(settingsFile, backupFile);
   await writeFileAtomic({
@@ -327,7 +327,7 @@ export async function readManagedHooksOnly(managedSettingsFile: string | null): 
 // publish. Either string is the entry's identity.
 /** The command the profile hook entries run on this machine. */
 export function profileHookCommand(): string {
-  if (process.env.KISMET_CLI_VERSION) return AGENTIC_HOOK_COMMAND;
+  if (process.env.TELOS_CLI_VERSION) return AGENTIC_HOOK_COMMAND;
   const entrypoint = fileURLToPath(new URL("../main.ts", import.meta.url));
   return `${JSON.stringify(process.execPath)} ${JSON.stringify(entrypoint)} profile hook`;
 }

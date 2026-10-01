@@ -1,7 +1,7 @@
-import Link from "next/link";
 import { ArrowRight, EnvelopeOpen } from "@phosphor-icons/react/ssr";
 import { GLASS_SURFACE_CLASSES } from "@/lib/constants/glass";
 import { AppRoute } from "@/lib/enums/routes";
+import { buildAppUrl } from "@/lib/helpers/routes/build-app-url";
 import { cn } from "@/lib/helpers/common/cn";
 import { BlurFade } from "@/shadcn-components/blur-fade";
 import { Button } from "@/shadcn-components/button";
@@ -35,10 +35,10 @@ export function CandidateStrip() {
             </p>
           </div>
           <Button variant="outline" asChild>
-            <Link href={AppRoute.Assessments}>
+            <a href={buildAppUrl(AppRoute.Assessments)}>
               Open my assessments
               <ArrowRight className="size-4" />
-            </Link>
+            </a>
           </Button>
         </div>
       </BlurFade>

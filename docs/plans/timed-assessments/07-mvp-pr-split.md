@@ -334,7 +334,7 @@ Implements [06](06-evals.md) §5 (infrastructure). Detailed in [mvp/r4a-runnabil
   - runs `query()` with `cwd: /review/repo`, the allowed tools, `maxTurns`, and `ANTHROPIC_BASE_URL` + the run token from per-command envs;
   - records commands to `/review/out/commands.jsonl` through hooks;
   - writes `/review/out/report.json`.
-- `reviewer-runner/e2b/build-template.ts` builds `kismet-reviewer`:
+- `reviewer-runner/e2b/build-template.ts` builds `telos-reviewer`:
   - git, Node, Python, Go, bun;
   - the SDK with its native linux binary;
   - `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1`.
@@ -386,6 +386,6 @@ See [analytics/README.md](analytics/README.md) for the shared rules, and the per
 
 - 02c for take-homes: deadline enforcement, the 7-day re-arming hop, the backfill.
 - 03 source snapshots and grader-only paths. 04 requirements. 05 test runners, custom reviewers, model choice.
-- `kismet start` / `kismet time` in the CLI.
+- `telos start` / `telos time` in the CLI.
 - "Accepted but not started" reminders (`assessment-invitations/07`).
 - The eval calibration harness (`eval:assessment-evals`) and a per-org monthly eval budget.

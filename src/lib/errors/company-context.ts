@@ -110,7 +110,7 @@ export class CompanySourceRateLimitedError extends AppError {
 /** The site's robots.txt disallows our crawler from reading the seed URL. */
 export class UrlSourceDisallowedByRobotsError extends AppError {
   constructor(
-    message = "This site's robots.txt does not allow KismetContextBot to read this page",
+    message = "This site's robots.txt does not allow TelosContextBot to read this page",
   ) {
     super("URL_SOURCE_DISALLOWED_BY_ROBOTS", message);
   }

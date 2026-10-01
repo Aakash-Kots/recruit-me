@@ -11,7 +11,7 @@ function buildNode(
 ): GithubRepositoryNode {
   return {
     databaseId: 1352900238,
-    name: "kismet",
+    name: "telos",
     owner: { login: "Aakash-Kots" },
     description: null,
     isFork: false,
@@ -40,7 +40,7 @@ describe("toIngestedRepository", () => {
     const repository = toIngestedRepository(buildNode());
 
     expect(repository.ownerLogin).toBe("Aakash-Kots");
-    expect(repository.name).toBe("kismet");
+    expect(repository.name).toBe("telos");
   });
 
   test("the numeric id becomes the stable string key", () => {

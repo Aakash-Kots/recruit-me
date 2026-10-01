@@ -31,7 +31,7 @@ const { databaseHolder, assertOrganizationMemberMock } = vi.hoisted(() => ({
 vi.mock("@/env", () => ({
   env: {
     BETTER_AUTH_SECRET: "simulation-call-test-secret",
-    NEXT_PUBLIC_API_URL: "https://api.kismet.test",
+    NEXT_PUBLIC_API_URL: "https://api.telos.test",
   },
 }));
 vi.mock("@/server/db/client", () => ({
@@ -129,7 +129,7 @@ describe("signSimulationCallAccess", () => {
 
     expect(access.conversationId).toBe(CONVERSATION_ID);
     expect(access.wsUrl).toBe(
-      `wss://api.kismet.test${SIMULATION_CALL_WS_PATH}`,
+      `wss://api.telos.test${SIMULATION_CALL_WS_PATH}`,
     );
     await expect(
       verifyHmacToken({

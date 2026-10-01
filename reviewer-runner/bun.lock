@@ -3,7 +3,7 @@
   "configVersion": 1,
   "workspaces": {
     "": {
-      "name": "kismet-reviewer-runner",
+      "name": "telos-reviewer-runner",
       "dependencies": {
         "@opencode-ai/sdk": "1.18.33",
       },

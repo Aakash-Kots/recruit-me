@@ -8,13 +8,13 @@ import type { ThemeRegistration } from "shiki/core";
 export const PLAIN_TEXT_LANGUAGE = "text";
 
 /** The theme's name, as highlighting calls refer to it. */
-export const KISMET_SYNTAX_THEME_NAME = "kismet";
+export const TELOS_SYNTAX_THEME_NAME = "telos";
 
 // Colours are the `--cm-*` palette from globals.css rather than literals, so one
 // theme follows light and dark mode, and read code matches the editor's.
 /** TextMate scopes mapped onto the app's syntax palette. */
-export const KISMET_SYNTAX_THEME: ThemeRegistration = {
-  name: KISMET_SYNTAX_THEME_NAME,
+export const TELOS_SYNTAX_THEME: ThemeRegistration = {
+  name: TELOS_SYNTAX_THEME_NAME,
   type: "light",
   fg: "var(--foreground)",
   bg: "transparent",

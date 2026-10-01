@@ -67,7 +67,7 @@ export function buildSlotConfig({ systemFile, maxSteps, model }: BuildSlotConfig
     provider: {
       [CODE_REVIEW_OPENCODE_PROVIDER]: {
         npm: "@ai-sdk/openai-compatible",
-        name: "Kismet proxy",
+        name: "Telos proxy",
         options: {
           baseURL: "{env:REVIEW_PROXY_URL}",
           apiKey: "{env:REVIEW_RUN_TOKEN}",

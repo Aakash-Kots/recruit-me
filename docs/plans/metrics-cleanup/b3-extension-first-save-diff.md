@@ -59,8 +59,8 @@ Nothing. The fix is self-contained in `vscode-extension/`. It needs a new extens
 
   This PR copies that pattern.
 - **Package:**
-  - `vscode-extension/package.json` is `kismet-harness` 0.1.0, publisher `kismet`, with `"package": "vsce package"`.
-  - `build.ts` stamps `KISMET_EXTENSION_VERSION` from the package version.
+  - `vscode-extension/package.json` is `telos-harness` 0.1.0, publisher `telos`, with `"package": "vsce package"`.
+  - `build.ts` stamps `TELOS_EXTENSION_VERSION` from the package version.
   - Marketplace publish is still unverified (own-harness 04), so few or no candidates run a published build.
 
 ## Change
@@ -140,7 +140,7 @@ async function readSaveBaseline(uri: vscode.Uri): Promise<string | null> {
 
 ### 3. Version bump
 
-`vscode-extension/package.json` goes to `0.1.1`. The build stamps it into `KISMET_EXTENSION_VERSION`, so the server logs show which build sent an event.
+`vscode-extension/package.json` goes to `0.1.1`. The build stamps it into `TELOS_EXTENSION_VERSION`, so the server logs show which build sent an event.
 
 ### Historical rows
 
@@ -183,8 +183,8 @@ None.
    The existing case at 113 stays green.
 2. **`bun run ext:check`**, then **`bun run check`**.
 3. **Manual (ask the user; agents never start servers or install extensions):**
-   - [ ] `cd vscode-extension && bun run build && bunx vsce package` produces `kismet-harness-0.1.1.vsix`.
-   - [ ] Install it with `code --install-extension kismet-harness-0.1.1.vsix`, or "Install from VSIX…" in Cursor or Windsurf, then reload the window.
+   - [ ] `cd vscode-extension && bun run build && bunx vsce package` produces `telos-harness-0.1.1.vsix`.
+   - [ ] Install it with `code --install-extension telos-harness-0.1.1.vsix`, or "Install from VSIX…" in Cursor or Windsurf, then reload the window.
    - [ ] With the stack running, connect it to an own-harness assessment. Open an existing 100+ line file, change one line and save. The org events page shows `file_saved` with `+1/−1`, not `+100/−0`.
    - [ ] Reload the window and repeat on the same file. It still shows `+1/−1`.
    - [ ] Let Claude Code edit a file, then change one other line by hand and save. It shows `+1/−1`, and the agent's lines aren't counted.

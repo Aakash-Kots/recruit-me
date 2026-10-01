@@ -22,7 +22,7 @@ export type FileLockInput = {
 /** Thrown when another process held the lock past the acquire timeout. */
 export class FileLockTimeoutError extends Error {
   constructor(lockFile: string) {
-    super(`Timed out acquiring the Kismet lock ${lockFile}.`);
+    super(`Timed out acquiring the Telos lock ${lockFile}.`);
     this.name = "FileLockTimeoutError";
   }
 }

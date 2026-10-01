@@ -218,8 +218,8 @@ export function AddUrlSourceDialog({
           <DialogTitle>Add a website</DialogTitle>
           <DialogDescription>
             {placement === CompanyContextEditorPlacement.Onboarding
-              ? "Paste your website or engineering blog. Kismet reads its public pages and re-reads them daily."
-              : "Kismet reads the public pages and re-reads them daily. Pages that need JavaScript to show text can't be read."}
+              ? "Paste your website or engineering blog. Telos reads its public pages and re-reads them daily."
+              : "Telos reads the public pages and re-reads them daily. Pages that need JavaScript to show text can't be read."}
           </DialogDescription>
         </DialogHeader>
         <AddUrlSourceForm organizationId={organizationId} onSubmit={onSubmit} />

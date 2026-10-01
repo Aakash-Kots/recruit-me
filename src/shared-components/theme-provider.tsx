@@ -15,7 +15,7 @@ type ThemeProviderProps = {
 /* Constants */
 // /////////////////////////////////////////////
 
-const THEME_STORAGE_KEY = "kismet-theme";
+const THEME_STORAGE_KEY = "telos-theme";
 
 // /////////////////////////////////////////////
 /* Component */

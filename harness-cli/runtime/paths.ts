@@ -51,7 +51,7 @@ export type ClaudeUserPaths = {
 /* Constants */
 // /////////////////////////////////////////////
 
-const APP_DIR = "kismet";
+const APP_DIR = "telos";
 
 // /////////////////////////////////////////////
 /* Helpers */

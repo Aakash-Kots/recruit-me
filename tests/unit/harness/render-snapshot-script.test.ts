@@ -136,8 +136,8 @@ beforeAll(async () => {
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   const { port } = server.address() as AddressInfo;
 
-  root = mkdtempSync(join(tmpdir(), "kismet-snapshot-"));
-  scriptPath = join(root, "kismet-snapshot.sh");
+  root = mkdtempSync(join(tmpdir(), "telos-snapshot-"));
+  scriptPath = join(root, "telos-snapshot.sh");
   writeFileSync(
     scriptPath,
     renderSnapshotScript({
@@ -280,7 +280,7 @@ describe("renderSnapshotScript", () => {
 
   test("breaks a lock a killed run left behind", async () => {
     const clone = createClone("stale-lock");
-    const lock = join(clone, ".git", "kismet", "lock");
+    const lock = join(clone, ".git", "telos", "lock");
     mkdirSync(lock, { recursive: true });
     const twoMinutesAgo = new Date(Date.now() - 2 * 60 * 1000);
     utimesSync(lock, twoMinutesAgo, twoMinutesAgo);

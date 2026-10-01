@@ -48,11 +48,11 @@ export async function runDisconnect({
 
   if (!removal.removed) {
     console.log(
-      `kismet: disconnected. ${removal.settingsFile} was edited after connect; ` +
-        "remove the Kismet hook block from it by hand.",
+      `telos: disconnected. ${removal.settingsFile} was edited after connect; ` +
+        "remove the Telos hook block from it by hand.",
     );
     return 0;
   }
-  console.log("kismet: disconnected. Hooks removed and stored token deleted.");
+  console.log("telos: disconnected. Hooks removed and stored token deleted.");
   return 0;
 }

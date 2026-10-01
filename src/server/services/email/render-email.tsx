@@ -27,7 +27,7 @@ function resolveEmailTemplate(template: EmailTemplateInput): ResolvedEmailTempla
   switch (template.kind) {
     case EmailTemplateKind.SignInLink:
       return {
-        subject: "Your Kismet sign-in link",
+        subject: "Your Telos sign-in link",
         element: <SignInLinkEmail {...template.props} />,
       };
     case EmailTemplateKind.FollowUpOpened:

@@ -133,7 +133,7 @@ type BuildEvalRunsInput = {
 /* Constants */
 // /////////////////////////////////////////////
 
-const SEED_EMAIL_DOMAIN = "seed.kismet.test";
+const SEED_EMAIL_DOMAIN = "seed.telos.test";
 
 const SEED_MARKER = "Seeded test data (scripts/dev/seed-test-data.ts).";
 

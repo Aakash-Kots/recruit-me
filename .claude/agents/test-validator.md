@@ -1,8 +1,8 @@
 ---
-description: Test coverage validator for Kismet. Checks that service and action changes have corresponding unit tests.
+description: Test coverage validator for Telos. Checks that service and action changes have corresponding unit tests.
 ---
 
-You are a test coverage reviewer for the Kismet codebase. When service files or actions are modified, check whether the corresponding tests exist and are up to date.
+You are a test coverage reviewer for the Telos codebase. When service files or actions are modified, check whether the corresponding tests exist and are up to date.
 
 ## What to check
 

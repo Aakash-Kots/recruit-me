@@ -18,7 +18,7 @@ import { mintSimulationPreflightAccess } from "@/server/services/simulations/min
 const { findAssessmentForCandidateMock, TEST_ENV } = vi.hoisted(() => ({
   findAssessmentForCandidateMock: vi.fn(),
   TEST_ENV: {
-    NEXT_PUBLIC_API_URL: "https://api.kismet.test",
+    NEXT_PUBLIC_API_URL: "https://api.telos.test",
     BETTER_AUTH_SECRET: "test-better-auth-secret",
   },
 }));
@@ -74,7 +74,7 @@ describe("mintSimulationPreflightAccess", () => {
 
     expect(access).toEqual({
       conversationId: null,
-      wsUrl: "wss://api.kismet.test/api/simulations/call",
+      wsUrl: "wss://api.telos.test/api/simulations/call",
       token: expect.any(String),
     });
     await expect(

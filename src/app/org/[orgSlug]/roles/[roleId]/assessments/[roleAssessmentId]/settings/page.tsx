@@ -15,7 +15,7 @@ type RoleAssessmentSettingsPageProps = {
 /* Constants */
 // /////////////////////////////////////////////
 
-export const metadata: Metadata = { title: "Assessment settings · Kismet" };
+export const metadata: Metadata = { title: "Assessment settings · Telos" };
 
 // /////////////////////////////////////////////
 /* Page */

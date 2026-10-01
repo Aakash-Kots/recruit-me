@@ -21,7 +21,7 @@ const EXPECTED_METADATA = {
   authorization_servers: ["https://app.test/api/auth"],
   scopes_supported: expect.arrayContaining(["workspace:read"]),
   bearer_methods_supported: ["header"],
-  resource_name: "kismet",
+  resource_name: "telos",
 };
 
 // /////////////////////////////////////////////

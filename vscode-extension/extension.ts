@@ -54,7 +54,7 @@ type ExtensionConnection = {
 // /////////////////////////////////////////////
 
 // One key holds the whole connection so a disconnect is a single delete.
-const CONNECTION_SECRET_KEY = "kismet.connection";
+const CONNECTION_SECRET_KEY = "telos.connection";
 
 const TELEMETRY_ROUTE = "/api/harness/telemetry";
 const IDENTITY_ROUTE = "/api/harness/me";
@@ -363,7 +363,7 @@ export function activate(context: vscode.ExtensionContext): void {
     vscode.StatusBarAlignment.Right,
     0,
   );
-  statusBar.command = "kismet.showStatus";
+  statusBar.command = "telos.showStatus";
   context.subscriptions.push(statusBar);
 
   const renderStatus = (assessmentId: string | null): void => {
@@ -372,7 +372,7 @@ export function activate(context: vscode.ExtensionContext): void {
       return;
     }
     const sent = session === null ? 0 : session.sentCount();
-    statusBar.text = `$(pulse) Kismet ${sent}`;
+    statusBar.text = `$(pulse) Telos ${sent}`;
     statusBar.tooltip = `Capturing editor activity for assessment ${assessmentId}.`;
     statusBar.show();
   };
@@ -396,7 +396,7 @@ export function activate(context: vscode.ExtensionContext): void {
 
   const connect = async (): Promise<void> => {
     const token = await vscode.window.showInputBox({
-      title: "Kismet: push token",
+      title: "Telos: push token",
       prompt: "Paste the push token from the assessment page.",
       password: true,
       ignoreFocusOut: true,
@@ -412,7 +412,7 @@ export function activate(context: vscode.ExtensionContext): void {
     }
 
     const apiOrigin = await vscode.window.showInputBox({
-      title: "Kismet: ingest origin",
+      title: "Telos: ingest origin",
       prompt: "Paste the ingest origin shown beside the token.",
       ignoreFocusOut: true,
     });
@@ -431,7 +431,7 @@ export function activate(context: vscode.ExtensionContext): void {
     await session?.stop();
     beginSession(connection);
     void vscode.window.showInformationMessage(
-      "Kismet: connected. Your editor activity is captured while this window is open.",
+      "Telos: connected. Your editor activity is captured while this window is open.",
     );
   };
 
@@ -440,14 +440,14 @@ export function activate(context: vscode.ExtensionContext): void {
     await session?.stop();
     session = null;
     renderStatus(null);
-    void vscode.window.showInformationMessage("Kismet: disconnected.");
+    void vscode.window.showInformationMessage("Telos: disconnected.");
   };
 
   const showStatus = async (): Promise<void> => {
     const connection = await readConnection();
     if (connection === null) {
       const choice = await vscode.window.showInformationMessage(
-        "Kismet: not connected.",
+        "Telos: not connected.",
         "Connect",
         "Open Marketplace",
       );
@@ -462,7 +462,7 @@ export function activate(context: vscode.ExtensionContext): void {
     const lastFlush = session?.lastFlushAt() ?? null;
     const sent = session?.sentCount() ?? 0;
     const choice = await vscode.window.showInformationMessage(
-      `Kismet: connected to ${connection.assessmentId}. ${sent} events sent` +
+      `Telos: connected to ${connection.assessmentId}. ${sent} events sent` +
         (lastFlush === null ? "." : `, last at ${lastFlush.toLocaleTimeString()}.`),
       "Disconnect",
     );
@@ -470,9 +470,9 @@ export function activate(context: vscode.ExtensionContext): void {
   };
 
   context.subscriptions.push(
-    vscode.commands.registerCommand("kismet.connect", () => void connect()),
-    vscode.commands.registerCommand("kismet.disconnect", () => void disconnect()),
-    vscode.commands.registerCommand("kismet.showStatus", () => void showStatus()),
+    vscode.commands.registerCommand("telos.connect", () => void connect()),
+    vscode.commands.registerCommand("telos.disconnect", () => void disconnect()),
+    vscode.commands.registerCommand("telos.showStatus", () => void showStatus()),
   );
 
   void readConnection().then((connection) => {

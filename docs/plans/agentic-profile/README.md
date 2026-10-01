@@ -26,7 +26,7 @@ These are design documents, and no application code ships with them. The docs ar
 
 | Decision | Chosen |
 |---|---|
-| How a machine connects | **Copy a command.** The dashboard mints a 10-minute, single-use setup token and shows `npx @kismet/cli profile connect <token>`. The CLI exchanges it for a revocable device token |
+| How a machine connects | **Copy a command.** The dashboard mints a 10-minute, single-use setup token and shows `npx @telos/cli profile connect <token>`. The CLI exchanges it for a revocable device token |
 | What leaves the machine | **Condensed transcripts only.** Prompts, assistant text, tool names and redacted tool inputs, token usage. Tool outputs, file contents, edit bodies, images and thinking text never leave the device |
 | Who decides what is captured | **The candidate, per project, opt-in.** Backfill uploads only projects they tick, and nothing is pre-ticked. A project first seen by live capture sends its name only and waits as `pending`; its transcripts stay on the machine until the candidate presses **Keep**, then the backlog uploads. Excluding a project deletes its data and stops future uploads (revised 2026-09-29: live capture previously uploaded new projects before review) |
 | Where it lives | **A new domain**, not nullable `assessment_id` on the assessment tables (idea 06). The two share pure helpers, not tables |
@@ -40,7 +40,7 @@ Candidate machine                               Next.js :3000                   
 ┌──────────────────────────────────────┐       ┌───────────────────────────┐     ┌────────────────────────────────────┐
 │                                      │       │ /dashboard/agentic-profile│     │ /api/agentic-profile                │
 │                                      │       │  consent + "Generate"     │     │  POST /devices/exchange  (setup tok)│
-│ kismet profile connect <token> ──┼───────┼──► (setup token, 10 min)  │     │  GET  /me                (device)   │
+│ telos profile connect <token> ──┼───────┼──► (setup token, 10 min)  │     │  GET  /me                (device)   │
 │   exchange ──────────────────────────┼───────┼───────────────────────────┼───► │  DELETE /devices/current (device)   │
 │   scan ~/.claude/projects            │       │  devices / projects /     │     │  POST /projects          (device)   │
 │                                      │       │  keep /                   │     │  POST /sessions/ranges   (device)   │
@@ -50,7 +50,7 @@ Candidate machine                               Next.js :3000                   
 │   ~/.claude/settings.json            │       └───────────────────────────┘     └────────────────────────────────────┘
 │                                      │
 │ claude (any repo) ── Stop/SubagentStop/SessionEnd (async)
-│   └─ kismet profile hook ── new or pending repo: announce name only
+│   └─ telos profile hook ── new or pending repo: announce name only
 │                             ── included repo: read past offset, condense, POST range
 └──────────────────────────────────────┘
 ```
@@ -75,7 +75,7 @@ The web app never calls Hono (CLAUDE.md topology). The dashboard page reads and 
 | 01 | [01-connection-and-devices.md](01-connection-and-devices.md) | Setup token, device token, `agentic_capture_device`, auth middleware, revoke | PR 1 |
 | 02 | [02-transcript-condensing.md](02-transcript-condensing.md) | The pure transcript parser (the split 08e planned) and the condenser: condensed format v1 | PR 2 |
 | 03 | [03-ingest-and-storage.md](03-ingest-and-storage.md) | Projects and sessions tables, the opt-in rule, project announcement and range upload, storage layout, exclusion and deletion | PR 1 (§1, §3, §4), PR 3a (§2) |
-| 04 | [04-cli-profile-commands.md](04-cli-profile-commands.md) | `kismet profile connect / hook / sync / status / disconnect`, backfill, user-level settings merge | PR 3a (§1–3, §6), PR 3b (§4 hooks, §5) |
+| 04 | [04-cli-profile-commands.md](04-cli-profile-commands.md) | `telos profile connect / hook / sync / status / disconnect`, backfill, user-level settings merge | PR 3a (§1–3, §6), PR 3b (§4 hooks, §5) |
 | 05 | [05-candidate-page.md](05-candidate-page.md) | `/dashboard/agentic-profile`: consent, connect command, devices, projects, delete, seed data | PR 1 (§5: PR 3a) |
 
 ---
@@ -92,7 +92,7 @@ The candidate page ships first, so the UI can be exercised long before any trans
 | **3b. Live capture** | [04](04-cli-profile-commands.md) §4 (the hook entries in the user-level settings merge) and §5 (`profile hook`) | PR 3a | Bun tests; manual: a Claude Code turn in an included repo advances its offset, and a new repo appears as `pending` |
 
 - **One migration.** PR 1 adds all three tables and all three pgEnums, so the user runs `db:generate` and `db:migrate` once for the whole series.
-- **The printed command is inert until PR 3a is published.** The page shows `npx @kismet/cli profile connect <token>` from PR 1, but `profile` only exists once PR 3a ships and the CLI is published to npm by hand. Until then the CLI runs from source (`bun run harness-cli/main.ts profile connect <token> --api <origin>`).
+- **The printed command is inert until PR 3a is published.** The page shows `npx @telos/cli profile connect <token>` from PR 1, but `profile` only exists once PR 3a ships and the CLI is published to npm by hand. Until then the CLI runs from source (`bun run harness-cli/main.ts profile connect <token> --api <origin>`).
 - **PR 3 is split in two (user's decision, 2026-09-29).** 3a is backfill: the routes, `connect`, `sync`, `status`, `disconnect`, and the `cleanupPeriodDays` raise. Backfill alone saves history from the 30-day cleanup. 3b is live capture: `profile hook` and the hook entries in `~/.claude/settings.json`. The user-level settings merge ships in 3a, because it raises `cleanupPeriodDays`, and is built as a recorded change set so that 3b only adds hook entries to it.
 
 ---
@@ -131,7 +131,7 @@ Each is its own future doc:
 - **Recruiter visibility**: summaries and facets only, never prompts (an idea 06 decision). Needs an employer-blocking rule so a candidate is never shown to their current employer.
 - **Provenance rungs**: label signals *imported*, *live-captured* or *corroborated* (a session whose remote and time window match commits read from GitHub).
 - **Other harnesses**: Codex, Cursor and Gemini transcripts through the same condenser shape.
-- **Device login**: swap the copied command for `kismet login` once `candidate-cli/03-device-login.md` ships; the device table stays.
+- **Device login**: swap the copied command for `telos login` once `candidate-cli/03-device-login.md` ships; the device table stays.
 - **Assessment sessions** promoted into the profile with consent.
 
 ---

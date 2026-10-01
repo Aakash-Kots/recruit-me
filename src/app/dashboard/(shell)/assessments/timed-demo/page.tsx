@@ -20,7 +20,7 @@ type TimedAssessmentDemoPageProps = {
 // /////////////////////////////////////////////
 
 export const metadata: Metadata = {
-  title: "Timed assessment demo · Kismet",
+  title: "Timed assessment demo · Telos",
 };
 
 // /////////////////////////////////////////////

@@ -4,8 +4,8 @@ import { type BundledLanguage, bundledLanguages } from "shiki/langs";
 import {
   BLOCK_COMMENT_CONTEXT,
   BLOCK_COMMENT_LANGUAGES,
-  KISMET_SYNTAX_THEME,
-  KISMET_SYNTAX_THEME_NAME,
+  TELOS_SYNTAX_THEME,
+  TELOS_SYNTAX_THEME_NAME,
 } from "@/lib/constants/code-highlighting";
 import type {
   HighlightCodeInput,
@@ -40,7 +40,7 @@ export async function highlightCode({
   }
 
   highlighter ??= createHighlighterCore({
-    themes: [KISMET_SYNTAX_THEME],
+    themes: [TELOS_SYNTAX_THEME],
     langs: [],
     // Pinned below ES2024: JavaScriptCore (Safari, Bun) mis-tokenises TSX with `v`-flag
     // regexes, running whole lines together; ES2018 matches Oniguruma in both engines.
@@ -55,7 +55,7 @@ export async function highlightCode({
     BLOCK_COMMENT_LANGUAGES.has(language) && code.trimStart().startsWith("*");
   const { tokens } = loaded.codeToTokens(code, {
     lang: language,
-    theme: KISMET_SYNTAX_THEME_NAME,
+    theme: TELOS_SYNTAX_THEME_NAME,
     grammarContextCode: startsInsideBlockComment
       ? BLOCK_COMMENT_CONTEXT
       : undefined,

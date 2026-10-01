@@ -1,4 +1,4 @@
-Review the changed files in the current branch against the Kismet coding conventions. Output a structured list of issues grouped by file, with file:line references.
+Review the changed files in the current branch against the Telos coding conventions. Output a structured list of issues grouped by file, with file:line references.
 
 Get the diff with `git diff main...HEAD`.
 

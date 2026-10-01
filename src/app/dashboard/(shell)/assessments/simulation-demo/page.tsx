@@ -21,7 +21,7 @@ type SimulationAssessmentDemoPageProps = {
 // /////////////////////////////////////////////
 
 export const metadata: Metadata = {
-  title: "Job simulation demo · Kismet",
+  title: "Job simulation demo · Telos",
 };
 
 // /////////////////////////////////////////////

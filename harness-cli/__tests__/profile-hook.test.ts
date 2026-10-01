@@ -66,7 +66,7 @@ const PROJECT_KEY = "github.com/acme/acme-app";
 const CONNECTION: ProfileConnection = {
   deviceToken: "rmp_test",
   deviceId: "device-1",
-  apiOrigin: "http://kismet.test",
+  apiOrigin: "http://telos.test",
   candidateEmail: "dev@example.com",
   connectedAt: "2026-09-29T00:00:00.000Z",
 };
@@ -169,7 +169,7 @@ describe("handleProfileHook", () => {
   }
 
   beforeEach(async () => {
-    tempDir = await mkdtemp(join(tmpdir(), "kismet-profile-hook-"));
+    tempDir = await mkdtemp(join(tmpdir(), "telos-profile-hook-"));
     homeDir = join(tempDir, "home");
     projectsDir = join(tempDir, "claude", "projects");
     repository = join(homeDir, "acme-app");

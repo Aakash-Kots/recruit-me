@@ -159,7 +159,7 @@ Every other view (`verify_email`, `invitation_closed`, `deadline_passed`, `decli
 
 **Error notice.** `page.tsx` passes `searchParams.error` down. In `connect_github` only, `GithubConnectErrorNotice` renders:
 
-- `error === OAuthCallbackError.AccountAlreadyLinked` → `GithubAccountConflictNotice` (own file, props `{ assessmentId }`): "That GitHub account already belongs to another Kismet account, so it can't be connected here too. Connect a different GitHub account, or ask the company to send the invitation to the email you use on that account." `06-duplicate-account-transfer.md` adds **Sign in with GitHub to move this assessment** inside this component, extending its props with what the prompt needs (whether the viewer is a guest, the invited address).
+- `error === OAuthCallbackError.AccountAlreadyLinked` → `GithubAccountConflictNotice` (own file, props `{ assessmentId }`): "That GitHub account already belongs to another Telos account, so it can't be connected here too. Connect a different GitHub account, or ask the company to send the invitation to the email you use on that account." `06-duplicate-account-transfer.md` adds **Sign in with GitHub to move this assessment** inside this component, extending its props with what the prompt needs (whether the viewer is a guest, the invited address).
 - any other code → `resolveOAuthErrorMessage(error)` in a destructive `Alert`.
 
 Once the view leaves `connect_github`, the stale `?error=` is ignored.

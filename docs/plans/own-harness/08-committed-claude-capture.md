@@ -172,7 +172,7 @@ One generator, `renderCommittedClaudeSettings` (08a), and one event table, `HARN
 | 08a | `$comment` marker, `disableAllHooks: false`, `allowedHttpHookUrls`; `SessionStart` (command) plus the doc-02 http hooks | 1 |
 | 08b | every other registered event in 08b's table, except `PreToolUse` | bumped |
 | 08c | `PreToolUse` on `Edit\|MultiEdit\|Write\|NotebookEdit` | bumped |
-| 08d | `.claude/hooks/kismet-snapshot.sh`; synchronous command hooks on `UserPromptSubmit` and `Stop`; the commit moves to the Git Data API | bumped |
+| 08d | `.claude/hooks/telos-snapshot.sh`; synchronous command hooks on `UserPromptSubmit` and `Stop`; the commit moves to the Git Data API | bumped |
 | 08e | `transcript` mode in the script; async command hooks on `Stop`, `SubagentStop`, `SessionEnd` | bumped |
 | 08f | an `env` block, only when the brief has `captureOtel` | bumped |
 

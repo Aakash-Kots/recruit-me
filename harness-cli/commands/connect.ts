@@ -28,7 +28,7 @@ export async function runConnect({
   apiOrigin,
 }: RunConnectInput): Promise<number> {
   if (token === undefined) {
-    console.error("Usage: kismet connect <push-token> [--api <origin>]");
+    console.error("Usage: telos connect <push-token> [--api <origin>]");
     return 1;
   }
 
@@ -63,9 +63,9 @@ export async function runConnect({
   }
 
   console.log(
-    "kismet: connected. Start `claude` in this directory and your activity " +
+    "telos: connected. Start `claude` in this directory and your activity " +
       "is captured on-device and pushed here.",
   );
-  console.log("kismet: to disconnect, run `npx @kismet/cli disconnect`.");
+  console.log("telos: to disconnect, run `npx @telos/cli disconnect`.");
   return 0;
 }

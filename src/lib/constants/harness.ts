@@ -231,7 +231,7 @@ export const HARNESS_REPO_TOKEN_GRACE_MS = 7 * 24 * 60 * 60 * 1000;
 // written by provisioning, so a replay leaves it alone.
 /** The `$comment` provisioning writes into the committed Claude settings file. */
 export const HARNESS_COMMITTED_SETTINGS_MARKER =
-  "Kismet assessment capture v1 — start claude at the repository root; see the assessment page for what is collected";
+  "Telos assessment capture v1 — start claude at the repository root; see the assessment page for what is collected";
 
 // Bumped by every PR that changes what the committed file registers, so a later
 // reader can tell which repositories carry which hook set.
@@ -321,7 +321,7 @@ export const HARNESS_SNAPSHOT_SINCE_DISCLOSURE_VERSION =
   AssessmentDisclosureVersion.V7;
 
 /** Where provisioning commits the working-tree snapshot script the Claude hooks run. */
-export const HARNESS_SNAPSHOT_SCRIPT_PATH = ".claude/hooks/kismet-snapshot.sh";
+export const HARNESS_SNAPSHOT_SCRIPT_PATH = ".claude/hooks/telos-snapshot.sh";
 
 // The hook is synchronous so the snapshot is exact at the turn boundary; the
 // upload is backgrounded, so this only bounds the local git work.
@@ -374,4 +374,4 @@ export const HARNESS_RECENT_AGENT_WRITES_WINDOW_MS = 5 * 60 * 1000;
 // shared so the dashboard link and the extension's own "open Marketplace" agree.
 /** The Marketplace listing for the VS Code-family editor extension. */
 export const HARNESS_EXTENSION_MARKETPLACE_URL =
-  "https://marketplace.visualstudio.com/items?itemName=kismet.kismet-harness";
+  "https://marketplace.visualstudio.com/items?itemName=telos.telos-harness";

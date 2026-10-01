@@ -53,9 +53,9 @@ type ProfileCommandInput = {
 
 // The token comes before any flag: a bare flag takes the next token as its value.
 const USAGE = [
-  "Usage: kismet <connect|status|disconnect> [--assessment <id>] [--api <origin>] [--version]",
-  "       kismet profile connect <token> [--api <origin>] [--keep-history] [--hooks]",
-  "       kismet profile <sync [--choose]|status|disconnect|hook>",
+  "Usage: telos <connect|status|disconnect> [--assessment <id>] [--api <origin>] [--version]",
+  "       telos profile connect <token> [--api <origin>] [--keep-history] [--hooks]",
+  "       telos profile <sync [--choose]|status|disconnect|hook>",
 ].join("\n");
 
 // /////////////////////////////////////////////
@@ -129,7 +129,7 @@ async function main(): Promise<number> {
   const [command, ...rest] = positionals;
 
   if (flags.version !== undefined || command === "-v") {
-    console.log(process.env.KISMET_CLI_VERSION ?? "dev");
+    console.log(process.env.TELOS_CLI_VERSION ?? "dev");
     return 0;
   }
 

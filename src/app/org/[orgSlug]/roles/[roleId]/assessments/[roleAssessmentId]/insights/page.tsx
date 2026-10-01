@@ -20,7 +20,7 @@ type RoleAssessmentInsightsPageProps = {
 /* Constants */
 // /////////////////////////////////////////////
 
-export const metadata: Metadata = { title: "Assessment insights · Kismet" };
+export const metadata: Metadata = { title: "Assessment insights · Telos" };
 
 // /////////////////////////////////////////////
 /* Page */

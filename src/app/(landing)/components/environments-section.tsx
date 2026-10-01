@@ -152,7 +152,7 @@ function EditorStatusBar() {
       </span>
       <span className="text-primary flex items-center gap-1.5">
         <span className="bg-primary size-1.5 animate-pulse rounded-full motion-reduce:animate-none" />
-        Kismet · reporting
+        Telos · reporting
       </span>
     </div>
   );
@@ -181,7 +181,7 @@ function ClaudeCodeTerminal() {
       </TypingAnimation>
       <TypingAnimation duration={40}>$ cd assess-priya && claude</TypingAnimation>
       <TypingAnimation duration={20} className="text-primary">
-        ● Kismet capture active: prompts, edits, sub-agents
+        ● Telos capture active: prompts, edits, sub-agents
       </TypingAnimation>
       <TypingAnimation duration={30} className="text-muted-foreground">
         &gt; Add cursor pagination to /orders
@@ -249,7 +249,7 @@ export function EnvironmentsSection() {
             <EnvironmentCard
               Icon={Code}
               title="Cursor or VS Code"
-              body="The Kismet extension reports what they do by hand: saves, terminal commands, and how they review each diff. Keystrokes never leave the editor."
+              body="The Telos extension reports what they do by hand: saves, terminal commands, and how they review each diff. Keystrokes never leave the editor."
               chips={["saves", "terminal commands", "diff review"]}
               visual={<EditorMock />}
             />

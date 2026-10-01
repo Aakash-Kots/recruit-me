@@ -71,7 +71,7 @@ describe("scanTranscripts", () => {
   let scan: TranscriptScan;
 
   beforeAll(async () => {
-    tempDir = await mkdtemp(join(tmpdir(), "kismet-profile-scan-"));
+    tempDir = await mkdtemp(join(tmpdir(), "telos-profile-scan-"));
     const homeDir = join(tempDir, "home");
     const projectsDir = join(tempDir, "claude", "projects");
     const remoteRepository = join(tempDir, "side-project");

@@ -1,9 +1,9 @@
-import Link from "next/link";
 import { ArrowRight, Sparkle } from "@phosphor-icons/react/ssr";
 import { HeroSessionFrame } from "@/app/(landing)/components/hero-session-frame";
 import { LANDING_HERO_STATS } from "@/lib/constants/landing";
 import { LandingSectionId } from "@/lib/enums/landing";
 import { AppRoute } from "@/lib/enums/routes";
+import { buildAppUrl } from "@/lib/helpers/routes/build-app-url";
 import { AnimatedGridPattern } from "@/shadcn-components/animated-grid-pattern";
 import { AnimatedShinyText } from "@/shadcn-components/animated-shiny-text";
 import { BlurFade } from "@/shadcn-components/blur-fade";
@@ -75,7 +75,7 @@ export function HeroSection() {
 
         <BlurFade delay={0.25}>
           <p className="text-muted-foreground mt-6 max-w-2xl text-lg text-pretty">
-            Every candidate uses an agent now. Kismet sends a real
+            Every candidate uses an agent now. Telos sends a real
             assessment in a private repo, captures how they drive the agent
             (prompts, edits, commits), and returns evals where every score
             cites the lines it rests on.
@@ -85,13 +85,13 @@ export function HeroSection() {
         <BlurFade delay={0.35}>
           <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
             <PrimaryCtaButton size="lg" asChild>
-              <Link href={AppRoute.Signup}>Start hiring</Link>
+              <a href={buildAppUrl(AppRoute.Signup)}>Start hiring</a>
             </PrimaryCtaButton>
             <Button size="lg" variant="outline" asChild>
-              <Link href={AppRoute.Assessments}>
+              <a href={buildAppUrl(AppRoute.Assessments)}>
                 Invited to an assessment?
                 <ArrowRight className="size-4" />
-              </Link>
+              </a>
             </Button>
           </div>
         </BlurFade>

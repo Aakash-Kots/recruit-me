@@ -339,7 +339,7 @@ function RecordRow({ label, at, children }: RecordRowProps) {
   );
 }
 
-function KismetPane({ example, frame }: ScenePaneProps) {
+function TelosPane({ example, frame }: ScenePaneProps) {
   return (
     <PaneFrame
       icon={
@@ -347,7 +347,7 @@ function KismetPane({ example, frame }: ScenePaneProps) {
           k/
         </span>
       }
-      title="Kismet"
+      title="Telos"
       caption="only you"
     >
       <PaneBody frame={frame}>
@@ -418,7 +418,7 @@ function RedactionSeam({ isSent }: RedactionSeamProps) {
 // The scene shows the promise happening: a secret becoming [redacted] and
 // output folding away before the record crosses. The exact list sits behind the
 // link so the consent step fits on one screen without hiding what is collected.
-/** A Claude Code turn redacted on the machine and condensed into what Kismet receives, with a link to the full shared-data list. */
+/** A Claude Code turn redacted on the machine and condensed into what Telos receives, with a link to the full shared-data list. */
 export function AgenticSecureTransfer() {
   const sceneRef = useRef<HTMLDivElement>(null);
   const isInView = useInView(sceneRef);
@@ -448,7 +448,7 @@ export function AgenticSecureTransfer() {
         <p className="sr-only">
           Before anything is uploaded, your machine redacts secrets from your
           prompts and drops command output and file contents. Only you can see
-          what reaches Kismet.
+          what reaches Telos.
         </p>
         <div
           ref={sceneRef}
@@ -457,7 +457,7 @@ export function AgenticSecureTransfer() {
         >
           <MachinePane example={example} frame={frame} />
           <RedactionSeam isSent={frame.isSent} />
-          <KismetPane example={example} frame={frame} />
+          <TelosPane example={example} frame={frame} />
         </div>
         <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-xs">
           <span className="text-muted-foreground flex items-center gap-1.5">

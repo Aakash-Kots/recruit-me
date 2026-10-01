@@ -5,7 +5,7 @@ import { ResumePanel } from "@/app/dashboard/(shell)/resume/components/resume-pa
 /* Constants */
 // /////////////////////////////////////////////
 
-export const metadata: Metadata = { title: "Resume · Kismet" };
+export const metadata: Metadata = { title: "Resume · Telos" };
 
 // /////////////////////////////////////////////
 /* Component */

@@ -6,7 +6,7 @@ import packageJson from "./package.json" with { type: "json" };
 // /////////////////////////////////////////////
 
 const CLI_ROOT = import.meta.dir;
-const OUT_FILE = join(CLI_ROOT, "dist/kismet.js");
+const OUT_FILE = join(CLI_ROOT, "dist/telos.js");
 const LOCAL_API_ORIGIN = "http://localhost:4000";
 
 // /////////////////////////////////////////////
@@ -15,14 +15,14 @@ const LOCAL_API_ORIGIN = "http://localhost:4000";
 
 // A CI build is a release candidate, so a missing origin fails loudly rather than
 // publishing a CLI that points candidates at localhost.
-const bakedApiOrigin = process.env.KISMET_BUILD_API_ORIGIN;
+const bakedApiOrigin = process.env.TELOS_BUILD_API_ORIGIN;
 if (!bakedApiOrigin && process.env.CI === "true") {
-  throw new Error("KISMET_BUILD_API_ORIGIN is required for a CI build.");
+  throw new Error("TELOS_BUILD_API_ORIGIN is required for a CI build.");
 }
 
 // One self-contained file with no `external`: `@/lib` and every dependency it
 // pulls (zod, the mapper, redaction) inline, so the published package has no
-// `../src` at runtime and `npx @kismet/cli` resolves this bundle alone.
+// `../src` at runtime and `npx @telos/cli` resolves this bundle alone.
 const revision = Bun.spawnSync(["git", "rev-parse", "--short", "HEAD"], {
   cwd: CLI_ROOT,
 });
@@ -33,17 +33,17 @@ const shortSha = revision.success
 const result = await Bun.build({
   entrypoints: [join(CLI_ROOT, "main.ts")],
   outdir: join(CLI_ROOT, "dist"),
-  naming: "kismet.js",
+  naming: "telos.js",
   target: "node",
   // The published file is a bin, so it needs a shebang to run directly under npx.
   banner: "#!/usr/bin/env node",
   // Inlined so the CLI reports its build and reaches its API without reading any
   // file at runtime.
   define: {
-    "process.env.KISMET_CLI_VERSION": JSON.stringify(
+    "process.env.TELOS_CLI_VERSION": JSON.stringify(
       `${packageJson.version}+${shortSha}`,
     ),
-    "process.env.KISMET_API_ORIGIN": JSON.stringify(
+    "process.env.TELOS_API_ORIGIN": JSON.stringify(
       bakedApiOrigin || LOCAL_API_ORIGIN,
     ),
   },
@@ -51,7 +51,7 @@ const result = await Bun.build({
 
 if (!result.success) {
   for (const log of result.logs) console.error(log);
-  throw new Error("The Kismet CLI bundle failed to build.");
+  throw new Error("The Telos CLI bundle failed to build.");
 }
 
 const size = Bun.file(OUT_FILE).size;

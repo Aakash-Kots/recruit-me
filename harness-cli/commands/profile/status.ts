@@ -36,7 +36,7 @@ const STATUS_UNAUTHORIZED = 401;
 export async function runProfileStatus(): Promise<number> {
   const connection = await readProfileConnection();
   if (connection === null) {
-    console.log("kismet: not connected. Run `kismet profile connect <token>` to connect.");
+    console.log("telos: not connected. Run `telos profile connect <token>` to connect.");
     return 0;
   }
 
@@ -65,7 +65,7 @@ export async function runProfileStatus(): Promise<number> {
       scanTranscripts({ projectsDir, homeDir: homedir() }),
     ]);
   const connectionLine = status.revoked
-    ? "revoked on the Agentic profile page; run `kismet profile connect` with a new command"
+    ? "revoked on the Agentic profile page; run `telos profile connect` with a new command"
     : response?.status === STATUS_OK
       ? `connected (consent ${consentVersion ?? "unknown"})`
       : `could not reach ${connection.apiOrigin}`;

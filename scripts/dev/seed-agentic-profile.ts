@@ -54,7 +54,7 @@ type SeedSession = {
 };
 
 type SeedProject = {
-  /** The repo under github.com/kismet-seed/; null for the `local:` project. */
+  /** The repo under github.com/telos-seed/; null for the `local:` project. */
   repo: string | null;
   displayName: string;
   status: AgenticCaptureProjectStatus;
@@ -92,9 +92,9 @@ type SeedProjectsInput = {
 
 const SEED_NONCE_PREFIX = "seed:";
 
-const SEED_REMOTE_HOST = "github.com/kismet-seed";
+const SEED_REMOTE_HOST = "github.com/telos-seed";
 
-const SEED_LOCAL_PROJECT_KEY = `local:${createHash("sha256").update("kismet-seed/scratch").digest("hex")}`;
+const SEED_LOCAL_PROJECT_KEY = `local:${createHash("sha256").update("telos-seed/scratch").digest("hex")}`;
 
 const SEED_PLACEHOLDER_BODY = new TextEncoder().encode('{"seed":true}\n');
 
@@ -142,20 +142,20 @@ const SEED_DEVICES: SeedDevice[] = [
 const SEED_PROJECTS: SeedProject[] = [
   {
     repo: "payments-api",
-    displayName: "kismet-seed/payments-api",
+    displayName: "telos-seed/payments-api",
     // Pending projects were only announced: their transcripts wait on the machine until Keep.
     status: AgenticCaptureProjectStatus.Pending,
     sessions: [],
   },
   {
     repo: "infra-scripts",
-    displayName: "kismet-seed/infra-scripts",
+    displayName: "telos-seed/infra-scripts",
     status: AgenticCaptureProjectStatus.Pending,
     sessions: [],
   },
   {
     repo: "web-dashboard",
-    displayName: "kismet-seed/web-dashboard",
+    displayName: "telos-seed/web-dashboard",
     status: AgenticCaptureProjectStatus.Included,
     sessions: [
       {
@@ -211,7 +211,7 @@ const SEED_PROJECTS: SeedProject[] = [
   },
   {
     repo: "cli-tools",
-    displayName: "kismet-seed/cli-tools",
+    displayName: "telos-seed/cli-tools",
     status: AgenticCaptureProjectStatus.Included,
     sessions: [
       {
@@ -239,7 +239,7 @@ const SEED_PROJECTS: SeedProject[] = [
   },
   {
     repo: "ml-experiments",
-    displayName: "kismet-seed/ml-experiments",
+    displayName: "telos-seed/ml-experiments",
     status: AgenticCaptureProjectStatus.Included,
     sessions: [
       {
@@ -253,7 +253,7 @@ const SEED_PROJECTS: SeedProject[] = [
   },
   {
     repo: "client-work",
-    displayName: "kismet-seed/client-work",
+    displayName: "telos-seed/client-work",
     status: AgenticCaptureProjectStatus.Excluded,
     sessions: [],
   },

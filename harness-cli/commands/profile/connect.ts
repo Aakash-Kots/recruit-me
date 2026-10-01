@@ -80,7 +80,7 @@ async function exchangeSetupToken({
     setupToken: token,
     hostname: hostname() || "unknown",
     platform: process.platform,
-    cliVersion: process.env.KISMET_CLI_VERSION ?? "dev",
+    cliVersion: process.env.TELOS_CLI_VERSION ?? "dev",
   };
   const response = await callAgenticApi({
     apiOrigin,
@@ -89,7 +89,7 @@ async function exchangeSetupToken({
     body: exchange,
   }).catch(() => null);
   if (response === null) {
-    console.error(`kismet: could not reach ${apiOrigin}. Check your connection and try again.`);
+    console.error(`telos: could not reach ${apiOrigin}. Check your connection and try again.`);
     return null;
   }
   const grant = readRecord(response.body, "data");
@@ -98,7 +98,7 @@ async function exchangeSetupToken({
   const candidateEmail = readString(grant, "candidateEmail");
   if (response.status !== STATUS_OK || !deviceToken || !deviceId || !candidateEmail) {
     console.error(
-      "kismet: that command has expired or was already used. Generate a new one on the Agentic profile page.",
+      "telos: that command has expired or was already used. Generate a new one on the Agentic profile page.",
     );
     return null;
   }
@@ -167,7 +167,7 @@ async function offerKeepHistory(keepHistory: boolean): Promise<void> {
     `Keep them for ${AGENTIC_CLEANUP_PERIOD_DAYS} days (sets cleanupPeriodDays in ${settingsFile})?`;
   if (!keepHistory) {
     if (!process.stdin.isTTY) {
-      console.log("kismet: pass --keep-history to keep Claude Code transcripts for a year.");
+      console.log("telos: pass --keep-history to keep Claude Code transcripts for a year.");
       return;
     }
     if (!(await askYesNo(question))) return;
@@ -190,14 +190,14 @@ async function offerKeepHistory(keepHistory: boolean): Promise<void> {
           backupFile: changes.backupFile ?? result.backupFile,
         });
       }
-      console.log(`kismet: Claude Code now keeps transcripts for ${AGENTIC_CLEANUP_PERIOD_DAYS} days.`);
+      console.log(`telos: Claude Code now keeps transcripts for ${AGENTIC_CLEANUP_PERIOD_DAYS} days.`);
       return;
     }
     case SettingsMergeOutcome.AlreadySet:
       return;
     case SettingsMergeOutcome.Unparseable:
       console.log(
-        `kismet: ${settingsFile} is not plain JSON, so it was left untouched. Add this line to it by hand:\n  ${result.snippet}`,
+        `telos: ${settingsFile} is not plain JSON, so it was left untouched. Add this line to it by hand:\n  ${result.snippet}`,
       );
       return;
   }
@@ -208,8 +208,8 @@ async function offerKeepHistory(keepHistory: boolean): Promise<void> {
 async function offerLiveCapture(hooks: boolean): Promise<void> {
   if (await readManagedHooksOnly(claudeManagedSettingsFile())) {
     console.log(
-      "kismet: your organisation's Claude Code policy blocks user hooks, so live capture is off. " +
-        "Run `kismet profile sync` to upload new sessions.",
+      "telos: your organisation's Claude Code policy blocks user hooks, so live capture is off. " +
+        "Run `telos profile sync` to upload new sessions.",
     );
     return;
   }
@@ -217,7 +217,7 @@ async function offerLiveCapture(hooks: boolean): Promise<void> {
   const command = profileHookCommand();
   if (!hooks && !(await readUserHookInstalled(settingsFile, command))) {
     if (!process.stdin.isTTY) {
-      console.log("kismet: pass --hooks to upload new sessions after each Claude Code turn.");
+      console.log("telos: pass --hooks to upload new sessions after each Claude Code turn.");
       return;
     }
     const question =
@@ -247,7 +247,7 @@ async function offerLiveCapture(hooks: boolean): Promise<void> {
         createdHookEvents: [...new Set([...changes.createdHookEvents, ...result.createdHookEvents])],
         createdHooksKey: changes.createdHooksKey || result.createdHooksKey,
       });
-      console.log("kismet: live capture is on. Included projects upload after each Claude Code turn.");
+      console.log("telos: live capture is on. Included projects upload after each Claude Code turn.");
       return;
     case SettingsMergeOutcome.AlreadySet:
       if (changes.hookCommand !== command) {
@@ -256,7 +256,7 @@ async function offerLiveCapture(hooks: boolean): Promise<void> {
       return;
     case SettingsMergeOutcome.Unparseable:
       console.log(
-        `kismet: ${settingsFile} is not plain JSON, so it was left untouched. Merge this into it by hand:\n${result.snippet}`,
+        `telos: ${settingsFile} is not plain JSON, so it was left untouched. Merge this into it by hand:\n${result.snippet}`,
       );
       return;
   }
@@ -276,7 +276,7 @@ export async function runProfileConnect({
   hooks,
 }: RunProfileConnectInput): Promise<number> {
   if (token === undefined) {
-    console.error("Usage: kismet profile connect <token> [--api <origin>] [--keep-history] [--hooks]");
+    console.error("Usage: telos profile connect <token> [--api <origin>] [--keep-history] [--hooks]");
     return 1;
   }
   const connection = await exchangeSetupToken({ token, apiOrigin: resolveApiOrigin(apiOrigin) });
@@ -284,7 +284,7 @@ export async function runProfileConnect({
   await storeConnection(connection);
   // A fresh token supersedes a revoked one, which would otherwise stop every upload.
   await withProfileLock(() => updateProfileStatus({ revoked: false, lastError: null }));
-  console.log(`kismet: connected as ${connection.candidateEmail}.`);
+  console.log(`telos: connected as ${connection.candidateEmail}.`);
 
   const homeDir = homedir();
   const scan = await scanTranscripts({ projectsDir: claudeUserPaths().projectsDir, homeDir });
@@ -293,7 +293,7 @@ export async function runProfileConnect({
   if (process.stdin.isTTY && scan.repositories.length > 0) {
     await chooseProjects({ connection, scan });
   } else if (scan.repositories.length > 0) {
-    console.log("kismet: no terminal, so no repositories were chosen. Run `kismet profile sync --choose` in a terminal.");
+    console.log("telos: no terminal, so no repositories were chosen. Run `telos profile sync --choose` in a terminal.");
   }
 
   await printUploadPreview(scan.repositories);
@@ -303,18 +303,18 @@ export async function runProfileConnect({
     homeDir,
   });
   if (summary.revoked) {
-    console.error("kismet: this machine was disconnected. Generate a new command on the Agentic profile page.");
+    console.error("telos: this machine was disconnected. Generate a new command on the Agentic profile page.");
     return 1;
   }
 
   await offerKeepHistory(keepHistory);
   await offerLiveCapture(hooks);
   console.log(
-    `\nkismet: uploaded ${pluralize(summary.caughtUpCount, "transcript")}. ` +
+    `\ntelos: uploaded ${pluralize(summary.caughtUpCount, "transcript")}. ` +
       "Review your projects on the Agentic profile page.",
   );
   if (summary.failed) {
-    console.error("kismet: some uploads failed; run `kismet profile sync` to resume.");
+    console.error("telos: some uploads failed; run `telos profile sync` to resume.");
     return 1;
   }
   return 0;

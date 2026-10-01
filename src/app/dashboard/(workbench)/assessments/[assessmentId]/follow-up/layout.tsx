@@ -20,7 +20,7 @@ type FollowUpLayoutProps = {
 /* Constants */
 // /////////////////////////////////////////////
 
-export const metadata: Metadata = { title: "Follow-up · Kismet" };
+export const metadata: Metadata = { title: "Follow-up · Telos" };
 
 // /////////////////////////////////////////////
 /* Component */

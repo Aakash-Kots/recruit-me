@@ -13,7 +13,7 @@ type SettingsPageProps = {
 /* Constants */
 // /////////////////////////////////////////////
 
-export const metadata: Metadata = { title: "Settings · Kismet" };
+export const metadata: Metadata = { title: "Settings · Telos" };
 
 // /////////////////////////////////////////////
 /* Page */

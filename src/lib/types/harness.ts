@@ -160,7 +160,7 @@ export type ClaudeHookMatcherGroup = {
   hooks: ClaudeHookHandler[];
 };
 
-/** The capture keys Kismet writes into a Claude Code settings file. */
+/** The capture keys Telos writes into a Claude Code settings file. */
 export type ClaudeCaptureSettings = {
   $comment?: string;
   disableAllHooks?: boolean;

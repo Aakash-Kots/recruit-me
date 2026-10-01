@@ -13,7 +13,7 @@ type AssessmentPageProps = {
 /* Constants */
 // /////////////////////////////////////////////
 
-export const metadata: Metadata = { title: "Assessment · Kismet" };
+export const metadata: Metadata = { title: "Assessment · Telos" };
 
 // /////////////////////////////////////////////
 /* Page */

@@ -10,7 +10,7 @@ Send an assessment to anyone with an email address, and get them from the invita
 
 > **Candidate sourcing is external to the platform; completing the assessment happens on the platform.**
 
-A company finds candidates wherever it finds them: a referral, a job board, a cold email, a founder's contacts. Today it can only send an assessment to someone who already has a Kismet account and has been added as a lead from search. That puts the platform in front of the step it has no claim to — sourcing — and leaves the step it is built for — witnessing the work — unreachable for most of the people a company wants to assess.
+A company finds candidates wherever it finds them: a referral, a job board, a cold email, a founder's contacts. Today it can only send an assessment to someone who already has a Telos account and has been added as a lead from search. That puts the platform in front of the step it has no claim to — sourcing — and leaves the step it is built for — witnessing the work — unreachable for most of the people a company wants to assess.
 
 The fix is to invert the order. The company brings the email; the platform does the rest: an account for that email, a link that signs the candidate in and lands on the assessment, and GitHub asked for only when the work is about to start.
 

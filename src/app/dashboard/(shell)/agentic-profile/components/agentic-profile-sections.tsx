@@ -41,7 +41,7 @@ type AgenticProfileState = {
 
 // A kept project's backlog is still on the candidate's machine, so nothing fills in until it uploads.
 const KEPT_PROJECT_TOAST =
-  "Sessions upload from this machine's next Claude Code turn in this project, or run `kismet profile sync`.";
+  "Sessions upload from this machine's next Claude Code turn in this project, or run `telos profile sync`.";
 
 // /////////////////////////////////////////////
 /* Helpers */

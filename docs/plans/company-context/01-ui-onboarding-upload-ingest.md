@@ -676,19 +676,19 @@ export function resolveNextOnboardingRoute(input: ResolveNextOnboardingRouteInpu
 **The page**
 
 - **Gate.** `requireWorkspaceRole(orgSlug, ORGANIZATION_MANAGER_ROLES, buildOrgRoute({ slug }))`. The creator is always the owner. A member who follows the URL lands on the overview.
-- **Shell.** `OnboardingFrame` (`max-w-2xl`, brand mark, theme toggle, sign-out), with a heading ("Teach Kismet about {name}"), one line on what the context is used for, and `CompanyContextSourcesEditor`.
+- **Shell.** `OnboardingFrame` (`max-w-2xl`, brand mark, theme toggle, sign-out), with a heading ("Teach Telos about {name}"), one line on what the context is used for, and `CompanyContextSourcesEditor`.
 - **Footer.**
   - A ghost "Skip for now" link and a `PrimaryCtaButton` "Continue". Continue is labelled "Skip" until one document exists.
   - Both navigate to `resolveNextOnboardingRoute({ slug, currentStep: OrgOnboardingStep.CompanyContext })`.
   - While a browser PUT is still in flight, Continue shows "Finishing upload…" and navigates only when the in-flight files are confirmed. Leaving mid-PUT would strand a `pending` row.
   - Once confirmed, processing continues in Inngest after the user leaves.
 - **No tour here.** `OnboardingTourHost` mounts only inside `AppShell`, so the guided tour doesn't run on this page. Nothing is lost: the tour's first step fires on the overview the user lands on next.
-- **`metadata` title:** "Company context · Set up · Kismet".
+- **`metadata` title:** "Company context · Set up · Telos".
 - **`loading.tsx`**: `OnboardingFrame` with the heading lines, a dropzone-shaped block and two footer buttons, with `aria-busy`, sr-only "Loading" and `aria-hidden` + `motion-reduce:animate-none` skeletons, as `src/app/org/new/loading.tsx` does.
 
 ### 8c. Settings tab
 
-- **Page files:** `src/app/org/[orgSlug]/settings/company-context/page.tsx` + `loading.tsx` (new). It is a thin page, like `settings/github/page.tsx`. The `metadata` title is "Company context · Settings · Kismet".
+- **Page files:** `src/app/org/[orgSlug]/settings/company-context/page.tsx` + `loading.tsx` (new). It is a thin page, like `settings/github/page.tsx`. The `metadata` title is "Company context · Settings · Telos".
 - **Panel:** `src/app/org/[orgSlug]/settings/components/company-context-settings-panel.tsx` (new, server).
   - `requireWorkspaceRole(orgSlug, ORGANIZATION_MANAGER_ROLES, buildOrgTabRoute({ …, tab: OrgSettingsTab.Members }))`, as `github-settings-panel.tsx` does.
   - Then `listCompanyContextSources`, a `SettingsBoxHeader`, and the editor.
@@ -704,7 +704,7 @@ export function resolveNextOnboardingRoute(input: ResolveNextOnboardingRouteInpu
   - It counts toward "n of 5 done".
 - **`get-started-box.tsx`**:
   - add `SETUP_STEP_COPY[AddCompanyContext]`: "Add company context", "Handbooks, engineering docs and roadmaps ground the copilot and your briefs.", `lockedHint: null`;
-  - add a `buildSetupHeadline` case: `` `Let's teach kismet about ${organizationName}` ``;
+  - add a `buildSetupHeadline` case: `` `Let's teach telos about ${organizationName}` ``;
   - add a `StepAction` case: an outline `Button` linking to `buildOrgTabRoute({ slug, section: OrgSection.Settings, tab: OrgSettingsTab.CompanyContext })`.
 
   Both switches are exhaustive with no default, so `tsc` fails until both cases exist.

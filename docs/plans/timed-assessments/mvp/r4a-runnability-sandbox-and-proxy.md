@@ -2,13 +2,13 @@
 
 **PR:** `feat(evals): runnability sandbox, runner and model proxy`. Split: [07](../07-mvp-pr-split.md). Design: [06](../06-evals.md) §5.
 
-> **Partly shipped by [agentic-code-review](../../agentic-code-review/README.md).** The model proxy, run tokens and the `cost_nano_usd` / `provider_sandbox_id` / `token_hash` columns shipped in C1, OpenAI-compatible. The `kismet-reviewer` template and `reviewer-runner/` shipped in C3. R4a now adds the Anthropic passthrough to that proxy and reuses the reviewer template and runner, with one VM per candidate because runnability executes code.
+> **Partly shipped by [agentic-code-review](../../agentic-code-review/README.md).** The model proxy, run tokens and the `cost_nano_usd` / `provider_sandbox_id` / `token_hash` columns shipped in C1, OpenAI-compatible. The `telos-reviewer` template and `reviewer-runner/` shipped in C3. R4a now adds the Anthropic passthrough to that proxy and reuses the reviewer template and runner, with one VM per candidate because runnability executes code.
 
 ## Context
 
 Runnability is the only eval that runs candidate code. It gives a Claude Agent SDK agent a Bash tool inside an E2B sandbox and asks it to install, build, test, start the project, and try the brief's core flow. This PR builds everything that job needs, but no eval yet:
 
-- **a template and a runner.** A new `reviewer-runner/` package, and the `kismet-reviewer` E2B template that holds it;
+- **a template and a runner.** A new `reviewer-runner/` package, and the `telos-reviewer` E2B template that holds it;
 - **a server-side sandbox module** that is separate from the workbench `SandboxProvider`;
 - **a model proxy on Hono** that holds `ANTHROPIC_API_KEY`, authenticates a token scoped to one run, meters spend and enforces the per-run cap;
 - **token mint and revoke** services, plus the per-run schema columns;
@@ -70,7 +70,7 @@ Runnability is the only eval that runs candidate code. It gives a Claude Agent S
 `reviewer-runner/` is modelled on `sandbox-daemon/`: it is a Bun bundle, it has its own `package.json`, it resolves `@/*` to `../src/*`, and it runs `bun test`.
 
 - `package.json`:
-  - the name is `kismet-reviewer-runner`;
+  - the name is `telos-reviewer-runner`;
   - `@anthropic-ai/claude-agent-sdk` is pinned to **`0.3.269`**, the daemon's exact pin;
   - devDeps are `@types/bun` and `e2b`;
   - the scripts are `build` (`bun run e2b/build-runner.ts`), `build:template` (`bun --env-file=../.env run e2b/build-template.ts`), `test` and `typecheck`.
@@ -111,7 +111,7 @@ Runnability is the only eval that runs candidate code. It gives a Claude Agent S
 
 `reviewer-runner/e2b/build-template.ts` follows `sandbox-daemon/e2b/build-template.ts` step for step, with these differences:
 
-- The name comes from `E2B_REVIEWER_TEMPLATE_ID` (`kismet-reviewer`). The script throws if it is unset or if `dist/runner.js` is missing.
+- The name comes from `E2B_REVIEWER_TEMPLATE_ID` (`telos-reviewer`). The script throws if it is unset or if `dist/runner.js` is missing.
 - apt installs `git curl xz-utils python3 python3-pip python3-venv build-essential`.
 - Node `22.20.0` comes from the same tarball, plus `corepack enable` so pnpm and yarn projects install.
 - Go comes from a pinned official tarball (`REVIEWER_TEMPLATE_GO_VERSION`, a file-local constant), because Debian's `golang-go` lags.
@@ -315,7 +315,7 @@ There are no enum changes. The user runs `bun run db:generate` and `bun run db:m
 **`bun run check`** passes, including the new `reviewer` phase-1 check.
 
 **By hand (the user runs these; they need the live stack and E2B):**
-1. `cd reviewer-runner && bun install && bun run build && bun run build:template`, with `E2B_REVIEWER_TEMPLATE_ID=kismet-reviewer` set.
+1. `cd reviewer-runner && bun install && bun run build && bun run build:template`, with `E2B_REVIEWER_TEMPLATE_ID=telos-reviewer` set.
 2. Set `ANTHROPIC_API_KEY`. Start the stack, so cloudflared sets `WORKBENCH_API_PUBLIC_URL`. Run `bun run db:generate` and `bun run db:migrate`.
 3. Pick a small submitted assessment in the org whose repository installs and builds.
 4. `bun scripts/dev/run-runnability-job.ts --assessment <id> --print-env`. Then check:

@@ -21,7 +21,7 @@ What is left for this doc is **the caller's voice in that recording**, and the s
 
 A recruiter must be able to *watch and listen to* the call. The transcript (06) is the scored record, but it is lossy: an ASR error, a cut-off sentence, a long pause. The recording is what makes the report trustworthy and what a human reviewer falls back on. The screen shows what the candidate was looking at. The camera shows whether the person speaking is the candidate.
 
-Kismet's recording pipeline is reused unchanged:
+Telos's recording pipeline is reused unchanged:
 - `use-segmented-recorder.ts`: 60-second self-contained segments, an IndexedDB buffer, signed PUT upload, server clock offset, `fixWebmDuration`.
 - `assessment_recording` takes, segments and coverage.
 - Finalize and retention workflows.

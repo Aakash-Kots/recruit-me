@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { LANDING_NAV_LINKS } from "@/lib/constants/landing";
 import { AppRoute } from "@/lib/enums/routes";
+import { buildAppUrl } from "@/lib/helpers/routes/build-app-url";
 import { Button } from "@/shadcn-components/button";
 import { BrandMark } from "@/shared-components/brand-mark";
 import { PrimaryCtaButton } from "@/shared-components/primary-cta-button";
@@ -34,10 +35,10 @@ export function LandingNav() {
         <div className="flex items-center gap-2">
           <ThemeToggle />
           <Button size="sm" variant="ghost" asChild>
-            <Link href={AppRoute.Login}>Sign in</Link>
+            <a href={buildAppUrl(AppRoute.Login)}>Sign in</a>
           </Button>
           <PrimaryCtaButton size="sm" asChild>
-            <Link href={AppRoute.Signup}>Start hiring</Link>
+            <a href={buildAppUrl(AppRoute.Signup)}>Start hiring</a>
           </PrimaryCtaButton>
         </div>
       </nav>

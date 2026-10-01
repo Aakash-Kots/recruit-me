@@ -33,7 +33,7 @@ const ASSESSMENT_ID = "asm_1";
 const SUBMISSION_HEAD_SHA = "c0ffee0000000000000000000000000000000000";
 
 const REPOSITORY_ROW = {
-  fullName: "kismet-assessments/asm-1",
+  fullName: "telos-assessments/asm-1",
   defaultBranch: "main",
   baselineSha: "ba5e000000000000000000000000000000000000",
 };

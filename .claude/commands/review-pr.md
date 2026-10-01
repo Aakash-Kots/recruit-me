@@ -1,10 +1,10 @@
 ---
-description: Review a GitHub PR against Kismet conventions and correctness. Usage: /review-pr [pr-number] (defaults to current branch's PR)
+description: Review a GitHub PR against Telos conventions and correctness. Usage: /review-pr [pr-number] (defaults to current branch's PR)
 argument-hint: [pr-number]
 allowed-tools: [Bash, Read, Glob, Grep, Agent]
 ---
 
-You are performing a thorough code review of a GitHub PR in the Kismet repo.
+You are performing a thorough code review of a GitHub PR in the Telos repo.
 
 First, resolve the PR to review:
 - If `$ARGUMENTS` is provided, use that PR number.

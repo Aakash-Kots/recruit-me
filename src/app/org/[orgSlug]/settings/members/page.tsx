@@ -13,7 +13,7 @@ type MembersPageProps = {
 /* Constants */
 // /////////////////////////////////////////////
 
-export const metadata: Metadata = { title: "Members · Settings · Kismet" };
+export const metadata: Metadata = { title: "Members · Settings · Telos" };
 
 // /////////////////////////////////////////////
 /* Page */

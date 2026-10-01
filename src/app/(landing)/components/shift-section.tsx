@@ -60,7 +60,7 @@ function ClaimEvidenceColumnLabels() {
       <span className="hidden w-4 sm:block" />
       <span className="text-primary flex items-center gap-2">
         <Pulse className="size-3.5" />
-        What Kismet shows you
+        What Telos shows you
       </span>
     </div>
   );

@@ -1,5 +1,5 @@
-import Link from "next/link";
 import { AppRoute } from "@/lib/enums/routes";
+import { buildAppUrl } from "@/lib/helpers/routes/build-app-url";
 import { BlurFade } from "@/shadcn-components/blur-fade";
 import { Button } from "@/shadcn-components/button";
 import { Ripple } from "@/shadcn-components/ripple";
@@ -27,10 +27,10 @@ export function FinalCtaSection() {
 
           <div className="mt-9 flex flex-wrap items-center justify-center gap-3">
             <PrimaryCtaButton size="lg" asChild>
-              <Link href={AppRoute.Signup}>Start hiring</Link>
+              <a href={buildAppUrl(AppRoute.Signup)}>Start hiring</a>
             </PrimaryCtaButton>
             <Button size="lg" variant="outline" asChild>
-              <Link href={AppRoute.Login}>Sign in</Link>
+              <a href={buildAppUrl(AppRoute.Login)}>Sign in</a>
             </Button>
           </div>
         </div>

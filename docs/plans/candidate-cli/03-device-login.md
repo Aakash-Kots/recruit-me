@@ -1,11 +1,11 @@
-# 03 — `kismet login` via device authorization
+# 03 — `telos login` via device authorization
 
 ## Goal
 
 Give the CLI a real user identity. After this PR:
 
-- `kismet login` prints a short code and opens the browser. The signed-in candidate approves it on `/dashboard/device`, and the CLI stores a Better Auth session token (mode 0600).
-- `kismet whoami` and `kismet logout` work.
+- `telos login` prints a short code and opens the browser. The signed-in candidate approves it on `/dashboard/device`, and the CLI stores a Better Auth session token (mode 0600).
+- `telos whoami` and `telos logout` work.
 - A new Hono route group, `/api/cli`, authenticates that token with the existing `authMiddleware` and serves `GET /me` and `GET /assessments`.
 
 This is the foundation for `submit` (04) and every later user-scoped command.
@@ -34,11 +34,11 @@ deviceAuthorization({
   interval: CLI_DEVICE_POLL_INTERVAL,          // "5s"
   verificationUri: `${env.NEXT_PUBLIC_APP_URL}${AppRoute.DashboardDevice}`,
   // One first-party client. Anything else asking for a code is refused.
-  validateClient: (clientId) => clientId === KISMET_CLI_CLIENT_ID,
+  validateClient: (clientId) => clientId === TELOS_CLI_CLIENT_ID,
 }),
 ```
 
-- **Constants** go in a new `src/lib/constants/cli.ts`: `KISMET_CLI_CLIENT_ID = "kismet-cli"` and the two durations. They're bundle-safe, so the CLI imports the client id from here through its `@/lib` inlining.
+- **Constants** go in a new `src/lib/constants/cli.ts`: `TELOS_CLI_CLIENT_ID = "telos-cli"` and the two durations. They're bundle-safe, so the CLI imports the client id from here through its `@/lib` inlining.
 - **Route.** `AppRoute.DashboardDevice = "/dashboard/device"` is added to `src/lib/enums/routes.ts`.
 - **Client.** `src/lib/auth-client.ts` adds `deviceAuthorizationClient()` to `createAuthClient({ plugins: [...] })`.
 
@@ -48,13 +48,13 @@ The page is `src/app/dashboard/(shell)/device/page.tsx`. Middleware and the dash
 
 - The page reads `?user_code=`, which the CLI opens as `verification_uri_complete`. It renders a new `components/approve-device-card.tsx` client component:
   - a code input, prefilled from the query and uppercased as the candidate types;
-  - the copy: "Approve **kismet CLI** to act as {user.email}? It will be able to submit your assessments.";
+  - the copy: "Approve **telos CLI** to act as {user.email}? It will be able to submit your assessments.";
   - Approve and Deny buttons (shadcn `Button`, `cursor-pointer`).
 - On submit it calls `authClient.device({ query: { user_code } })` to validate the code, then `authClient.device.approve({ userCode })` or `.deny(...)`.
 - Result states:
   - approved: "You can close this tab"
   - denied
-  - expired or invalid: "Run `kismet login` again"
+  - expired or invalid: "Run `telos login` again"
 - All copy is candidate-facing and names what's being granted. The page is deliberately plain: it's a security prompt, not a feature.
 
 ### 3. Hono: `/api/cli`
@@ -62,17 +62,17 @@ The page is `src/app/dashboard/(shell)/device/page.tsx`. Middleware and the dash
 The new route file is `server/routes/cli.ts`, mounted with `app.route("/api/cli", cliRoutes)` in `server/index.ts`. Every route uses `authMiddleware` with `AuthEnv`. CORS is irrelevant because the CLI isn't a browser.
 
 - **`GET /me`** returns `{ id, email, name }`.
-- **`GET /assessments`** calls `listCandidateAssessments({ userId })`, which gains `repositoryFullName: string | null` through a left join on `assessmentRepository` by `assessmentId`. `AssessmentCandidateSummary` in `src/lib/types/assessments.ts` gains the field. The dashboard list ignores it. 04 uses it to match `git remote` to an assessment, and it's what a future `kismet assessments` prints.
+- **`GET /assessments`** calls `listCandidateAssessments({ userId })`, which gains `repositoryFullName: string | null` through a left join on `assessmentRepository` by `assessmentId`. `AssessmentCandidateSummary` in `src/lib/types/assessments.ts` gains the field. The dashboard list ignores it. 04 uses it to match `git remote` to an assessment, and it's what a future `telos assessments` prints.
 
 Responses are named types in `src/lib/types/cli.ts` (`CliMe`, `CliAssessmentSummary`), and the CLI parses them against schemas in `src/lib/schemas.ts` (`cliMeSchema`, `cliAssessmentSummarySchema`). A typed service error maps to 4xx the same way `server/routes/harness.ts` does it today.
 
 ### 4. CLI: commands
 
 **`commands/login.ts`**
-1. `POST {web}/api/auth/device/code` with `{ client_id: KISMET_CLI_CLIENT_ID }`.
+1. `POST {web}/api/auth/device/code` with `{ client_id: TELOS_CLI_CLIENT_ID }`.
 2. Print:
    ```text
-   kismet: open https://…/dashboard/device and enter  WDJB-MJHT
+   telos: open https://…/dashboard/device and enter  WDJB-MJHT
    ```
    Then try to open `verification_uri_complete` with the platform opener (`open` / `xdg-open` / `start`, via `node:child_process`). If that fails, printing is enough.
 3. Poll `POST {web}/api/auth/device/token` at the server's `interval`:
@@ -81,7 +81,7 @@ Responses are named types in `src/lib/types/cli.ts` (`CliMe`, `CliAssessmentSumm
    - `access_denied` or `expired_token`: stop with a clear message and exit 1
 4. On success, `GET {api}/api/cli/me` with the token, then write the credentials file and print `Signed in as <email>`.
 
-**`runtime/credentials.ts`** stores credentials at `${XDG_CONFIG_HOME:-~/.config}/kismet/credentials.json` with mode 0600, next to the existing connection files (`runtime/paths.ts`):
+**`runtime/credentials.ts`** stores credentials at `${XDG_CONFIG_HOME:-~/.config}/telos/credentials.json` with mode 0600, next to the existing connection files (`runtime/paths.ts`):
 
 ```ts
 type StoredCredentials = {
@@ -94,7 +94,7 @@ type StoredCredentials = {
 ```
 
 - **`commands/logout.ts`** calls `POST {web}/api/auth/sign-out` with the bearer token (best-effort), then deletes the file.
-- **`commands/whoami.ts`** calls `GET /api/cli/me`. A 401 prints "Session expired. Run `kismet login`." and deletes the stale file.
+- **`commands/whoami.ts`** calls `GET /api/cli/me`. A 401 prints "Session expired. Run `telos login`." and deletes the stale file.
 - **`runtime/api-client.ts`** holds a small `callCliApi({ path, method, body })`. It reads the credentials, sets `Authorization: Bearer`, applies a 15s timeout, parses the typed error envelope, and turns a 401 into one `NotSignedInError`. This is the policy the later commands share, so it isn't a pass-through wrapper.
 - **`main.ts`**: `HarnessCommand` gains `Login`, `Logout` and `Whoami`, plus the dispatcher cases and usage text.
 
@@ -163,12 +163,12 @@ export const deviceCode = pgTable("device_code", {
    - the credentials file is written with mode 0600;
    - a `whoami` 401 clears the credentials.
 4. **Manual, on your running stack:**
-   1. Run `node dist/kismet.js login --web <app> --api <api>`.
+   1. Run `node dist/telos.js login --web <app> --api <api>`.
    2. Approve in the browser and confirm `whoami` prints the email.
    3. Deny once and confirm the CLI exits cleanly.
    4. Let a code expire (10 min) and confirm the message.
 
 ## Open questions
 
-- Should CLI sessions carry a marker (for example `session.userAgent` starting with `kismet-cli/`) so a future account page can list and revoke them separately from browser sessions?
+- Should CLI sessions carry a marker (for example `session.userAgent` starting with `telos-cli/`) so a future account page can list and revoke them separately from browser sessions?
 - Should device sessions get a shorter lifetime than browser sessions?

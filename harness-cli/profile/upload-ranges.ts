@@ -249,7 +249,7 @@ async function uploadNextRange({
     return TranscriptUploadOutcome.Deferred;
   }
   if (response === null) {
-    await updateProfileStatus({ lastServerStatus: null, lastError: "Could not reach Kismet." });
+    await updateProfileStatus({ lastServerStatus: null, lastError: "Could not reach Telos." });
     return TranscriptUploadOutcome.Failed;
   }
   const refusedError = refused
@@ -286,7 +286,7 @@ async function uploadNextRange({
   }
   await updateProfileStatus({
     lastServerStatus: response.status,
-    lastError: refusedError ?? `Kismet answered ${response.status} for ${transcript.file}.`,
+    lastError: refusedError ?? `Telos answered ${response.status} for ${transcript.file}.`,
   });
   return TranscriptUploadOutcome.Failed;
 }

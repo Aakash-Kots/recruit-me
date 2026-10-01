@@ -18,7 +18,7 @@ The browser's clock only decides *when to ask*. The server stays the authority: 
 
 What it does **not** ship:
 - the start screen and the "Ready to start" labels (T2, see [07](../07-mvp-pr-split.md));
-- the CLI's `kismet time`;
+- the CLI's `telos time`;
 - "accepted but not started" reminders (post-MVP, 07).
 
 ## Depends on

@@ -2,7 +2,7 @@
 
 ## Goal
 
-An optional local program, `bunx @kismet/harness connect <token>`, for candidates who want what zero-install hooks cannot give them: an offline spool so our outage loses nothing, on-device redaction so secrets never leave the machine, and token usage and intermediate assistant texts read from the Claude Code transcript. It hosts the same hooks, posts to the same endpoint shape, and reuses the mapper from doc 02 unchanged.
+An optional local program, `bunx @telos/harness connect <token>`, for candidates who want what zero-install hooks cannot give them: an offline spool so our outage loses nothing, on-device redaction so secrets never leave the machine, and token usage and intermediate assistant texts read from the Claude Code transcript. It hosts the same hooks, posts to the same endpoint shape, and reuses the mapper from doc 02 unchanged.
 
 ## Depends on
 
@@ -14,18 +14,18 @@ An optional local program, `bunx @kismet/harness connect <token>`, for candidate
 
 ### 1. Package layout
 
-`harness-cli/` at the repository root, a second unlinked Bun package beside `sandbox-daemon/`: its own `package.json` (`@kismet/harness`, scripts `start`, `test`, `typecheck`, `build`), `bun.lock`, `tsconfig.json` with the `@/*` alias into `../src`, tests in `harness-cli/__tests__/`. It bundles `src/lib` exactly as the daemon does, which is why the mapper, the id helper, the redaction helper and the queue reducer live in `src/lib` and not in `src/server`. A root script `harness:check` (`cd harness-cli && bun install --frozen-lockfile && bunx tsc --noEmit && bun test && bun run build.ts`) is added to `package.json` and to the Phase 1 list in `scripts/check.sh` beside `daemon:check`, so a `src/lib` change that drags in a `node:`-only import fails in `bun run check` rather than on a candidate's machine.
+`harness-cli/` at the repository root, a second unlinked Bun package beside `sandbox-daemon/`: its own `package.json` (`@telos/harness`, scripts `start`, `test`, `typecheck`, `build`), `bun.lock`, `tsconfig.json` with the `@/*` alias into `../src`, tests in `harness-cli/__tests__/`. It bundles `src/lib` exactly as the daemon does, which is why the mapper, the id helper, the redaction helper and the queue reducer live in `src/lib` and not in `src/server`. A root script `harness:check` (`cd harness-cli && bun install --frozen-lockfile && bunx tsc --noEmit && bun test && bun run build.ts`) is added to `package.json` and to the Phase 1 list in `scripts/check.sh` beside `daemon:check`, so a `src/lib` change that drags in a `node:`-only import fails in `bun run check` rather than on a candidate's machine.
 
 ### 2. Commands
 
-- `connect <push token> [--api <origin>] [--transport=command]`: writes the seven hooks from doc 02 as `command` hooks whose command is `bunx @kismet/harness hook`, with `async: true` and a 10-second timeout, into `.claude/settings.local.json`, refusing to overwrite an existing file exactly as the setup script does. Stores the token and origin in `$XDG_CONFIG_HOME/kismet/<assessmentId>.json` (mode 0600) rather than in the hook file. Appends the hook file to `.git/info/exclude`.
+- `connect <push token> [--api <origin>] [--transport=command]`: writes the seven hooks from doc 02 as `command` hooks whose command is `bunx @telos/harness hook`, with `async: true` and a 10-second timeout, into `.claude/settings.local.json`, refusing to overwrite an existing file exactly as the setup script does. Stores the token and origin in `$XDG_CONFIG_HOME/telos/<assessmentId>.json` (mode 0600) rather than in the hook file. Appends the hook file to `.git/info/exclude`.
 - `hook`: reads one hook payload from stdin, maps it with `mapClaudeHookEvent`, redacts on-device, appends the resulting events and transcript entries to the spool, and attempts a flush. Exits 0 always; it must never fail the harness.
 - `status`: prints the assessment, spool depth, last successful flush, and last server response.
 - `disconnect`: removes the hook file and the stored token, and flushes the spool one last time.
 
 ### 3. Spool and flush
 
-The spool is an append-only JSONL file at `$XDG_STATE_HOME/kismet/<assessmentId>/spool.jsonl`, one line per mapped event or transcript entry, each carrying its `clientEventId` (from doc 02's helper, with a random v4 for unkeyed hooks assigned once at write time so a re-flush never changes ids) and, for transcript entries, a per-session ordinal the CLI assigns from a counter file under the same directory. Server-side, `/api/harness/telemetry` accepts harness-assigned ordinals exactly as it accepts the daemon's.
+The spool is an append-only JSONL file at `$XDG_STATE_HOME/telos/<assessmentId>/spool.jsonl`, one line per mapped event or transcript entry, each carrying its `clientEventId` (from doc 02's helper, with a random v4 for unkeyed hooks assigned once at write time so a re-flush never changes ids) and, for transcript entries, a per-session ordinal the CLI assigns from a counter file under the same directory. Server-side, `/api/harness/telemetry` accepts harness-assigned ordinals exactly as it accepts the daemon's.
 
 Flushing takes the first `WORKBENCH_TELEMETRY_MAX_BATCH_EVENTS` lines under an advisory file lock, posts them as one `harnessTelemetryBatchSchema` body with a `sessions` entry per distinct session id, and on a 200 truncates the spool past them. The retry and give-up policy is the daemon's, through `reduceTelemetryQueue` and `classifyTelemetryResponse`: a 401 (window closed or token expired) drops the batch and writes a `status`-visible reason; a 5xx or a network error leaves the spool intact for the next hook to retry. A flush is attempted from every `hook` invocation and from `status`, so a candidate who goes offline for an hour catches up on their next prompt.
 
@@ -39,7 +39,7 @@ Best effort, wrapped so any failure degrades to the doc 02 shape: on `Stop`, the
 
 ### 6. Windows
 
-Claude Code's `command` hooks run through a shell; on Windows the hook command must be a form `cmd` or PowerShell can run. `bunx @kismet/harness hook` works in both. The setup path from doc 02 (`curl | sh`) does not, so the CLI is also the Windows install story: the dashboard shows `bunx @kismet/harness connect <token>` as the alternative under the one-liner.
+Claude Code's `command` hooks run through a shell; on Windows the hook command must be a form `cmd` or PowerShell can run. `bunx @telos/harness hook` works in both. The setup path from doc 02 (`curl | sh`) does not, so the CLI is also the Windows install story: the dashboard shows `bunx @telos/harness connect <token>` as the alternative under the one-liner.
 
 ## Schema changes
 

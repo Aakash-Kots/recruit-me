@@ -126,7 +126,7 @@ export const CODE_REVIEW_ERROR_TAIL_CHARS = 2000;
 export const CODE_REVIEW_MODEL_PROXY_PATH = "/api/evals/model/openrouter/v1";
 
 /** The OpenCode provider id that points at the model proxy. */
-export const CODE_REVIEW_OPENCODE_PROVIDER = "kismet";
+export const CODE_REVIEW_OPENCODE_PROVIDER = "telos";
 
 /** The OpenCode agent every review session runs as. */
 export const CODE_REVIEW_OPENCODE_AGENT = "reviewer";
