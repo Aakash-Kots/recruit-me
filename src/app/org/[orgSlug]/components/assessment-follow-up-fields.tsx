@@ -15,6 +15,7 @@ import { cn } from "@/lib/helpers/common/cn";
 import type { RoleAssessmentSettingsDraft } from "@/lib/types/assessments";
 import { Label } from "@/shadcn-components/label";
 import { RadioGroup, RadioGroupItem } from "@/shadcn-components/radio-group";
+import { Rise } from "@/shared-components/rise";
 
 // /////////////////////////////////////////////
 /* Enums */
@@ -73,6 +74,8 @@ const FOLLOW_UP_CHOICE_OPTIONS: readonly FollowUpChoiceOption[] = [
 /* Sub-components */
 // /////////////////////////////////////////////
 
+// One shape in both states, so shrinking is a CSS transition of padding, icon
+// size and the description's grid row, and the questions below reflow with it.
 function FollowUpChoiceCard({
   idPrefix,
   option,
@@ -80,46 +83,52 @@ function FollowUpChoiceCard({
 }: FollowUpChoiceCardProps) {
   const itemId = `${idPrefix}-follow-up-${option.choice}`;
   const ChoiceIcon = option.icon;
-  const radioItem = (
-    <RadioGroupItem
-      id={itemId}
-      value={option.choice}
-      className="cursor-pointer"
-    />
-  );
 
   return (
     <Label
       htmlFor={itemId}
       className={cn(
-        "border-border has-data-[state=checked]:border-primary has-data-[state=checked]:bg-accent/40 hover:border-primary flex cursor-pointer rounded-xl border font-normal transition-colors",
-        isCompact
-          ? "flex-row items-center gap-2.5 px-3 py-2.5"
-          : "flex-col items-stretch gap-3 p-4",
+        "border-border has-data-[state=checked]:border-primary has-data-[state=checked]:bg-accent/40 hover:border-primary flex cursor-pointer flex-col items-stretch gap-0 rounded-xl border font-normal transition-[padding,border-color,background-color] duration-300 ease-out motion-reduce:transition-none",
+        isCompact ? "px-3 py-2.5" : "p-4",
       )}
     >
-      {isCompact ? (
-        <>
-          <ChoiceIcon aria-hidden className="text-muted-foreground size-4" />
-          <span className="flex-1 text-sm font-medium">{option.label}</span>
-          {radioItem}
-        </>
-      ) : (
-        <>
-          <span className="flex items-center justify-between gap-2">
-            <span className="bg-accent text-accent-foreground flex size-9 items-center justify-center rounded-lg">
-              <ChoiceIcon aria-hidden className="size-5" />
-            </span>
-            {radioItem}
+      <span className="flex items-center gap-3">
+        <span
+          className={cn(
+            "bg-accent text-accent-foreground flex shrink-0 items-center justify-center rounded-lg transition-[width,height] duration-300 ease-out motion-reduce:transition-none",
+            isCompact ? "size-7" : "size-9",
+          )}
+        >
+          <ChoiceIcon
+            aria-hidden
+            className={cn(
+              "transition-[width,height] duration-300 ease-out motion-reduce:transition-none",
+              isCompact ? "size-4" : "size-5",
+            )}
+          />
+        </span>
+        <span className="flex-1 text-sm font-medium">{option.label}</span>
+        <RadioGroupItem
+          id={itemId}
+          value={option.choice}
+          className="cursor-pointer"
+        />
+      </span>
+      <span
+        aria-hidden={isCompact}
+        className={cn(
+          "grid transition-[grid-template-rows,opacity] duration-300 ease-out motion-reduce:transition-none",
+          isCompact
+            ? "grid-rows-[0fr] opacity-0"
+            : "grid-rows-[1fr] opacity-100",
+        )}
+      >
+        <span className="min-h-0 overflow-hidden">
+          <span className="text-muted-foreground block pt-3 text-xs leading-snug text-pretty">
+            {option.description}
           </span>
-          <span className="flex flex-col gap-1">
-            <span className="text-sm font-medium">{option.label}</span>
-            <span className="text-muted-foreground text-xs text-pretty">
-              {option.description}
-            </span>
-          </span>
-        </>
-      )}
+        </span>
+      </span>
     </Label>
   );
 }
@@ -170,7 +179,7 @@ export function AssessmentFollowUpFields({
         ))}
       </RadioGroup>
       {value.followUpEnabled ? (
-        <>
+        <Rise at={0.12} className="flex flex-col gap-6">
           <FollowUpQuestionList
             questions={value.followUpQuestions}
             onChange={(followUpQuestions) =>
@@ -191,7 +200,7 @@ export function AssessmentFollowUpFields({
               onChange({ ...value, followUpWindowHours })
             }
           />
-        </>
+        </Rise>
       ) : null}
     </div>
   );

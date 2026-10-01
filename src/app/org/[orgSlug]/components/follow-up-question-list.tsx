@@ -14,14 +14,10 @@ import {
   ASSESSMENT_FOLLOW_UP_MAX_SUGGESTED_MINUTES,
   ASSESSMENT_FOLLOW_UP_MIN_SUGGESTED_MINUTES,
   ASSESSMENT_FOLLOW_UP_QUESTION_MAX_CHARACTERS,
-  ASSESSMENT_FOLLOW_UP_STARTER_QUESTIONS,
 } from "@/lib/constants/assessments";
 import { createFollowUpQuestionDraft } from "@/lib/helpers/assessments/create-follow-up-question-draft";
 import { swapArrayItems } from "@/lib/helpers/common/swap-array-items";
-import type {
-  FollowUpQuestionDraft,
-  FollowUpStarterQuestion,
-} from "@/lib/types/assessments";
+import type { FollowUpQuestionDraft } from "@/lib/types/assessments";
 import { Button } from "@/shadcn-components/button";
 import {
   DropdownMenu,
@@ -66,11 +62,6 @@ type FollowUpQuestionMenuProps = {
   onRemove: () => void;
 };
 
-type FollowUpStarterChipsProps = {
-  starters: readonly FollowUpStarterQuestion[];
-  onPick: (starter: FollowUpStarterQuestion) => void;
-};
-
 // /////////////////////////////////////////////
 /* Constants */
 // /////////////////////////////////////////////
@@ -91,26 +82,6 @@ function sumSuggestedMinutes(
     const minutes = Number(question.suggestedMinutes);
     return Number.isFinite(minutes) && minutes > 0 ? total + minutes : total;
   }, 0);
-}
-
-// A blank last question is the one Add question or switching on just made, so a
-// starter fills it rather than leaving an empty row behind.
-/** The questions with the starter written into the blank last one, or added after them. */
-function placeStarterQuestion(
-  questions: readonly FollowUpQuestionDraft[],
-  starter: FollowUpStarterQuestion,
-): FollowUpQuestionDraft[] {
-  const written = {
-    prompt: starter.prompt,
-    suggestedMinutes: String(starter.suggestedMinutes),
-  };
-  const lastQuestion = questions.at(-1);
-  if (lastQuestion !== undefined && lastQuestion.prompt.trim() === "") {
-    return questions.map((entry) =>
-      entry.key === lastQuestion.key ? { ...entry, ...written } : entry,
-    );
-  }
-  return [...questions, { key: crypto.randomUUID(), ...written }];
 }
 
 // /////////////////////////////////////////////
@@ -251,47 +222,18 @@ function FollowUpQuestionRow({
   );
 }
 
-/** One-click starter questions, each a pill that writes its question into the list. */
-function FollowUpStarterChips({ starters, onPick }: FollowUpStarterChipsProps) {
-  return (
-    <div className="flex flex-wrap items-center gap-1.5">
-      <span className="text-muted-foreground text-xs">Try:</span>
-      {starters.map((starter) => (
-        <Button
-          key={starter.label}
-          type="button"
-          variant="outline"
-          size="sm"
-          className="h-7 cursor-pointer rounded-full px-3 text-xs font-normal"
-          onClick={() => onPick(starter)}
-        >
-          {starter.label}
-        </Button>
-      ))}
-    </div>
-  );
-}
-
 // /////////////////////////////////////////////
 /* Component */
 // /////////////////////////////////////////////
 
 // Asked in this order, one chapter of the recording each; the total is a guide
 // for the candidate, not a limit.
-/** The ordered follow-up questions, each editable, draggable and removable, with Add and starter questions up to the cap. */
+/** The ordered follow-up questions, each editable, draggable and removable, with Add up to the cap. */
 export function FollowUpQuestionList({
   questions,
   onChange,
 }: FollowUpQuestionListProps) {
   const isAtCap = questions.length >= ASSESSMENT_FOLLOW_UP_MAX_QUESTIONS;
-  const isLastBlank = questions.at(-1)?.prompt.trim() === "";
-  const askedPrompts = new Set(
-    questions.map((question) => question.prompt.trim()),
-  );
-  const unusedStarters = ASSESSMENT_FOLLOW_UP_STARTER_QUESTIONS.filter(
-    (starter) => !askedPrompts.has(starter.prompt),
-  );
-  const canPlaceStarter = !isAtCap || isLastBlank;
 
   return (
     <div className="flex flex-col gap-2">
@@ -338,31 +280,19 @@ export function FollowUpQuestionList({
           ))}
         </Reorder.Group>
       )}
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          disabled={isAtCap}
-          className="cursor-pointer"
-          onClick={() =>
-            onChange([...questions, createFollowUpQuestionDraft()])
-          }
-        >
-          <Plus aria-hidden />
-          {isAtCap
-            ? `${ASSESSMENT_FOLLOW_UP_MAX_QUESTIONS} questions at most`
-            : "Add question"}
-        </Button>
-        {canPlaceStarter && unusedStarters.length > 0 ? (
-          <FollowUpStarterChips
-            starters={unusedStarters}
-            onPick={(starter) =>
-              onChange(placeStarterQuestion(questions, starter))
-            }
-          />
-        ) : null}
-      </div>
+      <Button
+        type="button"
+        variant="outline"
+        size="sm"
+        disabled={isAtCap}
+        className="cursor-pointer self-start"
+        onClick={() => onChange([...questions, createFollowUpQuestionDraft()])}
+      >
+        <Plus aria-hidden />
+        {isAtCap
+          ? `${ASSESSMENT_FOLLOW_UP_MAX_QUESTIONS} questions at most`
+          : "Add question"}
+      </Button>
     </div>
   );
 }

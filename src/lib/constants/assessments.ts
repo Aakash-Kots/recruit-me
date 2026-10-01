@@ -28,7 +28,6 @@ import type {
   AssessmentPullRequestSizeBand,
   AssessmentVisibilityDisclosure,
   BriefSectionDefinition,
-  FollowUpStarterQuestion,
 } from "@/lib/types/assessments";
 
 // /////////////////////////////////////////////
@@ -173,30 +172,24 @@ export const ASSESSMENT_FOLLOW_UP_MAX_SUGGESTED_MINUTES = 30;
 /** Answer time a new follow-up question starts with, in minutes. */
 export const ASSESSMENT_FOLLOW_UP_DEFAULT_SUGGESTED_MINUTES = 5;
 
-/** Ready-written follow-up questions offered beside Add question. */
-export const ASSESSMENT_FOLLOW_UP_STARTER_QUESTIONS: readonly FollowUpStarterQuestion[] =
-  [
-    {
-      label: "A trade-off",
-      prompt: "Walk us through a trade-off you made and what you gave up for it.",
-      suggestedMinutes: 5,
-    },
-    {
-      label: "With more time",
-      prompt: "What would you change or add with another day on this?",
-      suggestedMinutes: 3,
-    },
-    {
-      label: "A bug you hit",
-      prompt: "Show us a bug you ran into and how you tracked it down.",
-      suggestedMinutes: 4,
-    },
-    {
-      label: "How you used AI",
-      prompt: "Where did AI help most, and where did you overrule it?",
-      suggestedMinutes: 4,
-    },
-  ];
+/** The setup wizard step that edits each role assessment setting. */
+export const ROLE_ASSESSMENT_SETTING_SETUP_STEPS: Record<
+  keyof RoleAssessmentSettings,
+  AssessmentSetupStep
+> = {
+  kind: AssessmentSetupStep.Type,
+  format: AssessmentSetupStep.Format,
+  expectedHours: AssessmentSetupStep.Timing,
+  deadlineDays: AssessmentSetupStep.Timing,
+  timeLimitMinutes: AssessmentSetupStep.Timing,
+  startWindowHours: AssessmentSetupStep.Timing,
+  screenRecordingRequired: AssessmentSetupStep.Timing,
+  environment: AssessmentSetupStep.Environment,
+  enabledEvals: AssessmentSetupStep.Evals,
+  aiKeyProviders: AssessmentSetupStep.AiKeys,
+  aiBudgetUsd: AssessmentSetupStep.AiKeys,
+  followUp: AssessmentSetupStep.FollowUp,
+};
 
 // The rest are listed as coming soon until they are ready to offer again.
 /** The environments a role can currently give an assessment out in. */

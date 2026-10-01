@@ -1,7 +1,6 @@
 "use client";
 
 import { CaretLeft, CaretRight, Check } from "@phosphor-icons/react";
-import type { ReactNode } from "react";
 import { GlassIconButtonVariant } from "@/lib/enums/glass-icon-button";
 import { cn } from "@/lib/helpers/common/cn";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/shadcn-components/tooltip";
@@ -27,8 +26,6 @@ type ProgressStepperProps = {
   /** False while the current step has something to fix, which holds the next arrow. */
   canGoForward: boolean;
   onSelect: (index: number) => void;
-  /** Sits after the next arrow, such as a close button. */
-  trailing?: ReactNode;
 };
 
 type StepLabelProps = {
@@ -100,7 +97,6 @@ export function ProgressStepper({
   reachedIndex,
   canGoForward,
   onSelect,
-  trailing,
 }: ProgressStepperProps) {
   const isFirst = currentIndex === 0;
   const isLast = currentIndex === items.length - 1;
@@ -163,7 +159,6 @@ export function ProgressStepper({
       >
         <CaretRight aria-hidden />
       </GlassIconButton>
-      {trailing}
     </nav>
   );
 }
