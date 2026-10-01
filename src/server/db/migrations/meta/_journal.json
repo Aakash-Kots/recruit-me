@@ -624,6 +624,13 @@
       "when": 1790873404985,
       "tag": "0088_polite_tenebrous",
       "breakpoints": true
+    },
+    {
+      "idx": 89,
+      "version": "7",
+      "when": 1790880181243,
+      "tag": "0089_majestic_scarlet_spider",
+      "breakpoints": true
     }
   ]
 }

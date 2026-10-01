@@ -1305,6 +1305,37 @@ export const roleCandidate = pgTable(
   ],
 );
 
+// A shareable sign-in link for a guest a manager added by email. Only the hash
+// is kept, so a lost link is replaced rather than re-shown. It stops minting
+// sessions once the guest first signs in, so its holder can't sign in as them.
+export const candidateInviteLink = pgTable(
+  "candidate_invite_link",
+  {
+    id: text("id")
+      .primaryKey()
+      .$defaultFn(() => crypto.randomUUID()),
+    organizationId: text("organization_id")
+      .notNull()
+      .references(() => organization.id, { onDelete: "cascade" }),
+    roleCandidateId: text("role_candidate_id")
+      .notNull()
+      .references(() => roleCandidate.id, { onDelete: "cascade" }),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    tokenHash: text("token_hash").notNull().unique(),
+    expiresAt: timestamp("expires_at").notNull(),
+    revokedAt: timestamp("revoked_at"),
+    createdByUserId: text("created_by_user_id").references(() => user.id, {
+      onDelete: "set null",
+    }),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+  },
+  (table) => [
+    index("candidate_invite_link_role_candidate_idx").on(table.roleCandidateId),
+  ],
+);
+
 // The assessments a role hosts: what candidates are asked to build plus how this
 // role gives it out. Non-archived rows hold a `position` contiguous from 0,
 // rewritten whole on every save, so it carries no unique index. Removing one
