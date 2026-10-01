@@ -62,12 +62,18 @@ function toCitationView(
     case EvalCitationKind.Commit:
       return {
         ...resolution,
-        href: repositoryHtmlUrl === null ? null : `${repositoryHtmlUrl}/commit/${resolution.sha}`,
+        href:
+          repositoryHtmlUrl === null
+            ? null
+            : `${repositoryHtmlUrl}/commit/${resolution.sha}`,
       };
     case EvalCitationKind.PullRequest:
       return {
         ...resolution,
-        href: repositoryHtmlUrl === null ? null : `${repositoryHtmlUrl}/pull/${resolution.number}`,
+        href:
+          repositoryHtmlUrl === null
+            ? null
+            : `${repositoryHtmlUrl}/pull/${resolution.number}`,
       };
     default:
       return resolution;
@@ -81,15 +87,19 @@ function toClaimViews(
 ): AssessmentEvalClaimView[] {
   return (findings ?? []).map((finding) => ({
     text: finding.text,
-    citations: finding.citations.map((citation) => toCitationView(citation, input)),
+    citations: finding.citations.map((citation) =>
+      toCitationView(citation, input),
+    ),
   }));
 }
 
 // Dimensions come from the row, not the enum, so an eval that grades fewer than
 // its enum lists shows only what it graded; unknown keys sort last, unlabelled.
 /** The stored dimensions in the order the eval defines them, with each level's descriptor. */
-function toDimensionViews(input: ToAssessmentEvalRunViewInput): AssessmentEvalDimensionView[] {
-  const definitions = ASSESSMENT_EVAL_DIMENSIONS[input.run.eval] ?? [];
+function toDimensionViews(
+  input: ToAssessmentEvalRunViewInput,
+): AssessmentEvalDimensionView[] {
+  const definitions = ASSESSMENT_EVAL_DIMENSIONS[input.run.eval];
   const rankOf = (key: string) => {
     const index = definitions.findIndex((definition) => definition.key === key);
     return index === -1 ? definitions.length : index;
@@ -97,14 +107,18 @@ function toDimensionViews(input: ToAssessmentEvalRunViewInput): AssessmentEvalDi
   return [...(input.run.dimensions ?? [])]
     .sort((left, right) => rankOf(left.key) - rankOf(right.key))
     .map((dimension) => {
-      const definition = definitions.find((entry) => entry.key === dimension.key);
+      const definition = definitions.find(
+        (entry) => entry.key === dimension.key,
+      );
       return {
         key: dimension.key,
         label: definition?.label ?? dimension.key,
         level: dimension.level,
         descriptor: definition?.levelDescriptors[dimension.level - 1] ?? null,
         rationale: dimension.rationale,
-        citations: dimension.citations.map((citation) => toCitationView(citation, input)),
+        citations: dimension.citations.map((citation) =>
+          toCitationView(citation, input),
+        ),
       };
     });
 }
@@ -115,7 +129,7 @@ function toDimensionViews(input: ToAssessmentEvalRunViewInput): AssessmentEvalDi
 export function toAssessmentEvalRunView(
   input: ToAssessmentEvalRunViewInput,
 ): AssessmentEvalRunView {
-  const { run, headSha, repositoryHtmlUrl, judgedSessionCount, observedWorkflow } = input;
+  const { run, headSha, repositoryHtmlUrl, judgedSessionCount } = input;
   const meta: AssessmentEvalRunMeta = {
     runId: run.id,
     attempt: run.attempt,
@@ -128,10 +142,14 @@ export function toAssessmentEvalRunView(
     wasTruncated: run.wasTruncated,
     unreviewedPaths: run.unreviewedPaths.map((path) => ({
       path,
-      href: buildEvalCodeCitationHref({ repositoryHtmlUrl, headSha, path, lines: null }),
+      href: buildEvalCodeCitationHref({
+        repositoryHtmlUrl,
+        headSha,
+        path,
+        lines: null,
+      }),
     })),
     judgedSessionCount,
-    observedWorkflow,
   };
 
   switch (run.status) {
@@ -140,8 +158,14 @@ export function toAssessmentEvalRunView(
       return { ...meta, status: run.status };
     case AssessmentEvalRunStatus.Completed: {
       const levelLabel =
-        run.level === null ? undefined : ASSESSMENT_EVAL_LEVEL_LABELS[run.level - 1];
-      if (run.level === null || levelLabel === undefined || run.summary === null) {
+        run.level === null
+          ? undefined
+          : ASSESSMENT_EVAL_LEVEL_LABELS[run.level - 1];
+      if (
+        run.level === null ||
+        levelLabel === undefined ||
+        run.summary === null
+      ) {
         return {
           ...meta,
           status: AssessmentEvalRunStatus.Failed,
@@ -157,7 +181,10 @@ export function toAssessmentEvalRunView(
         dimensions: toDimensionViews(input),
         strengths: toClaimViews(run.strengths, input),
         concerns: toClaimViews(run.concerns, input),
-        isPromptStale: isEvalPromptStale({ eval: run.eval, promptVersion: run.promptVersion }),
+        isPromptStale: isEvalPromptStale({
+          eval: run.eval,
+          promptVersion: run.promptVersion,
+        }),
       };
     }
     case AssessmentEvalRunStatus.CitationFailed:

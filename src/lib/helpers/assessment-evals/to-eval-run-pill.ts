@@ -1,4 +1,7 @@
-import { AssessmentEval, AssessmentEvalRunStatus } from "@/lib/enums/assessment-evals";
+import {
+  AssessmentEval,
+  AssessmentEvalRunStatus,
+} from "@/lib/enums/assessment-evals";
 import { StatusTone } from "@/lib/enums/status";
 import type { ToEvalRunPillInput } from "@/lib/types/assessment-evals";
 import type { AssessmentSectionPill } from "@/lib/types/assessments";
@@ -10,7 +13,6 @@ import type { AssessmentSectionPill } from "@/lib/types/assessments";
 // These evals spend most of a run waiting on or reading the recording and telemetry, not judging.
 const RUNNING_LABELS: Partial<Record<AssessmentEval, string>> = {
   [AssessmentEval.AiCollaboration]: "Waiting for late activity",
-  [AssessmentEval.ObservedWorkflow]: "Watching the recording",
 };
 
 // /////////////////////////////////////////////
@@ -29,9 +31,14 @@ export function toEvalRunPill({
     case AssessmentEvalRunStatus.Pending:
       return { tone: StatusTone.Gray, label: "Queued" };
     case AssessmentEvalRunStatus.Running:
-      return { tone: StatusTone.Gray, label: RUNNING_LABELS[assessmentEval] ?? "Running" };
+      return {
+        tone: StatusTone.Gray,
+        label: RUNNING_LABELS[assessmentEval] ?? "Running",
+      };
     case AssessmentEvalRunStatus.Completed:
-      return run.isPromptStale ? { tone: StatusTone.Amber, label: "Older prompt" } : null;
+      return run.isPromptStale
+        ? { tone: StatusTone.Amber, label: "Older prompt" }
+        : null;
     case AssessmentEvalRunStatus.CitationFailed:
       return { tone: StatusTone.Amber, label: "Citations incomplete" };
     case AssessmentEvalRunStatus.Failed:

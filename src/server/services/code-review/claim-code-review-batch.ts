@@ -22,7 +22,7 @@ type ClaimCodeReviewBatchInput = {
 // claimEvalRun moves the row to running before it looks up the owner, so a run
 // whose assessment vanished is failed here rather than thrown: one bad run must
 // not strand the rest of the batch in running.
-/** Claim a batch's code-quality runs, dropping any that are stale, already claimed or orphaned. */
+/** Claim a batch's code-eval runs, dropping any that are stale, already claimed or orphaned. */
 export async function claimCodeReviewBatch({
   requests,
   database = db,

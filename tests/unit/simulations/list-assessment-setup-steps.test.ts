@@ -1,6 +1,5 @@
 import { describe, expect, test } from "vitest";
 import { ASSESSMENT_KIND_POLICIES } from "@/lib/constants/assessment-kinds";
-import { AssessmentEval } from "@/lib/enums/assessment-evals";
 import { AssessmentRecordingStream } from "@/lib/enums/assessment-recordings";
 import {
   AssessmentKind,
@@ -20,10 +19,10 @@ describe("ASSESSMENT_KIND_POLICIES", () => {
     );
   });
 
-  test("never lets a simulation pin the eval that sends the recording to a model", () => {
-    expect(
-      ASSESSMENT_KIND_POLICIES[AssessmentKind.Simulation].evals,
-    ).not.toContain(AssessmentEval.ObservedWorkflow);
+  test("pins no evals on a simulation, so its recording never reaches a model", () => {
+    expect(ASSESSMENT_KIND_POLICIES[AssessmentKind.Simulation].evals).toEqual(
+      [],
+    );
   });
 
   test("records a simulation's camera beside its screen, and a coding task's screen alone", () => {

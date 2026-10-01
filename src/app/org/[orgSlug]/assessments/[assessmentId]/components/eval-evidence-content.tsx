@@ -12,8 +12,8 @@ import { formatTimeOfDay } from "@/lib/helpers/common/format-time-of-day";
 import type {
   AssessmentEvalCitationView,
   EvalReportEvidence,
-  ObservedWorkflowRunDetail,
 } from "@/lib/types/assessment-evals";
+import type { AssessmentRecordingPlayback } from "@/lib/types/assessment-recordings";
 import { HighlightedCode } from "@/shared-components/highlighted-code";
 
 // /////////////////////////////////////////////
@@ -23,8 +23,8 @@ import { HighlightedCode } from "@/shared-components/highlighted-code";
 type EvalEvidenceContentProps = {
   evidence: EvalReportEvidence;
   displayTimeZone: string;
-  /** The observed-workflow recording a moment sits on; null for any other eval. */
-  recording: ObservedWorkflowRunDetail | null;
+  /** The work-session recording a moment sits on; null when there is none. */
+  recording: AssessmentRecordingPlayback | null;
 };
 
 type CitationBodyProps = Omit<EvalEvidenceContentProps, "evidence"> & {
@@ -154,10 +154,7 @@ function CitationBody({
       );
     case EvalCitationKind.Message:
       return (
-        <QuotedEvidence
-          heading="Agent transcript"
-          text={citation.snippet}
-        />
+        <QuotedEvidence heading="Agent transcript" text={citation.snippet} />
       );
     case EvalCitationKind.Event:
       return (
@@ -204,13 +201,19 @@ function CitationBody({
         <EvidenceFact
           heading={`On screen at ${
             recording === null
-              ? formatTimeOfDay({ value: citation.at, timeZone: displayTimeZone })
-              : formatRecordingOffset({ at: citation.at, clockStartedAt: recording.clockStartedAt })
+              ? formatTimeOfDay({
+                  value: citation.at,
+                  timeZone: displayTimeZone,
+                })
+              : formatRecordingOffset({
+                  at: citation.at,
+                  clockStartedAt: recording.clockWindow.startedAt,
+                })
           }`}
         >
           <div className="flex flex-col gap-1">
             <p>{citation.label}</p>
-            {recording?.footageDeletedAt == null ? null : (
+            {recording?.stamp?.footageDeletedAt == null ? null : (
               <p className="text-muted-foreground text-xs">
                 {ASSESSMENT_RECORDING_FOOTAGE_DELETED_NOTE}
               </p>
@@ -236,7 +239,10 @@ function CitationBody({
 
 // Drawn on the server, so code arrives highlighted and the pane only swaps nodes.
 /** One citation in full for the evidence pane, under the claim or dimension it backs. */
-export function EvalEvidenceContent({ evidence, ...context }: EvalEvidenceContentProps) {
+export function EvalEvidenceContent({
+  evidence,
+  ...context
+}: EvalEvidenceContentProps) {
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-col gap-1">

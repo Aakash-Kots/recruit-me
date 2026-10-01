@@ -4,7 +4,6 @@ import {
   AssessmentEvalRunStatus,
   AssessmentEvalSettleReason,
 } from "@/lib/enums/assessment-evals";
-import { AssessmentRecordingConsentVersion } from "@/lib/enums/assessment-recordings";
 import type {
   EvalEligibility,
   EvalEligibilityInput,
@@ -27,7 +26,7 @@ export function resolveEvalEligibility(
     };
   }
   if (
-    (input.eval === AssessmentEval.CodeQuality ||
+    (input.eval === AssessmentEval.Code ||
       input.eval === AssessmentEval.EngineeringProcess) &&
     input.baselineSha === null
   ) {
@@ -43,23 +42,6 @@ export function resolveEvalEligibility(
     return {
       status: AssessmentEvalRunStatus.NotAssessable,
       reason: AssessmentEvalSettleReason.LocalEnvironment,
-    };
-  }
-  if (input.eval === AssessmentEval.ObservedWorkflow && !input.screenRecordingRequired) {
-    return {
-      status: AssessmentEvalRunStatus.NotAssessable,
-      reason: AssessmentEvalSettleReason.NoRecording,
-    };
-  }
-  // V1 consent never told the candidate an AI model would analyse the footage.
-  if (
-    input.eval === AssessmentEval.ObservedWorkflow &&
-    (input.recordingConsentVersion === null ||
-      input.recordingConsentVersion < AssessmentRecordingConsentVersion.V2)
-  ) {
-    return {
-      status: AssessmentEvalRunStatus.NotAssessable,
-      reason: AssessmentEvalSettleReason.RecordingConsentPredatesAnalysis,
     };
   }
   return { status: AssessmentEvalRunStatus.Pending };

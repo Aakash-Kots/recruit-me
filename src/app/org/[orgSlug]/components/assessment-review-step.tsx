@@ -2,10 +2,7 @@
 
 import { PencilSimple, Warning } from "@phosphor-icons/react";
 import { BriefPreviewDialog } from "@/app/org/[orgSlug]/roles/[roleId]/assessments/[roleAssessmentId]/components/brief-preview-dialog";
-import {
-  ASSESSMENT_EVAL_CATALOG,
-  ASSESSMENT_EVALS_AVAILABLE,
-} from "@/lib/constants/assessment-evals";
+import { ASSESSMENT_EVAL_CATALOG } from "@/lib/constants/assessment-evals";
 import {
   ASSESSMENT_SETUP_CHAPTER_LABELS,
   ASSESSMENT_SETUP_STEP_LABELS,
@@ -16,6 +13,7 @@ import {
 } from "@/lib/enums/assessments";
 import { ListBoxHeaderVariant } from "@/lib/enums/list-box";
 import { StatusTone } from "@/lib/enums/status";
+import { toAssessmentEvals } from "@/lib/helpers/assessment-evals/to-assessment-eval";
 import { assessBriefReadiness } from "@/lib/helpers/assessments/assess-brief-readiness";
 import { describeAssessmentSetupStep } from "@/lib/helpers/assessments/describe-assessment-setup-step";
 import type { RoleAssessmentSettings, VoiceCallExercise } from "@/lib/schemas";
@@ -77,9 +75,7 @@ function ReviewRowValue({
   brief,
 }: ReviewRowValueProps) {
   if (step === AssessmentSetupStep.Evals) {
-    const enabledEvals = ASSESSMENT_EVALS_AVAILABLE.filter((entry) =>
-      settings.enabledEvals.includes(entry),
-    );
+    const enabledEvals = toAssessmentEvals(settings.enabledEvals);
     return enabledEvals.length === 0
       ? "None: submissions won't be judged"
       : enabledEvals

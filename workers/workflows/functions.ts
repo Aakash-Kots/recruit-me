@@ -1,9 +1,8 @@
 import type { InngestFunction } from "inngest";
 import { evaluateAiCollaborationFunction } from "./assessment-evals/evaluate-ai-collaboration";
-import { evaluateObservedWorkflowFunction } from "./assessment-evals/evaluate-observed-workflow";
 import { evaluateEngineeringProcessFunction } from "./assessment-evals/evaluate-engineering-process";
 import { reconcileStuckCodeReviewsFunction } from "./assessment-evals/reconcile-stuck-code-reviews";
-import { reviewCodeQualityBatchFunction } from "./assessment-evals/review-code-quality-batch";
+import { reviewCodeBatchFunction } from "./assessment-evals/review-code-batch";
 import { runEvalsFunction } from "./assessment-evals/run-evals";
 import { reconcileAssessmentActivityFunction } from "./assessment-activity/reconcile-activity";
 import { finalizeAssessmentRecordingFunction } from "./assessment-recordings/finalize";
@@ -36,8 +35,7 @@ import { rollupActivityMetricsFunction } from "./workbench/rollup-activity-metri
 // Add functions here as they are created — one import per function, no globbing.
 export const functions: InngestFunction.Any[] = [
   evaluateAiCollaborationFunction,
-  evaluateObservedWorkflowFunction,
-  reviewCodeQualityBatchFunction,
+  reviewCodeBatchFunction,
   reconcileStuckCodeReviewsFunction,
   evaluateEngineeringProcessFunction,
   runEvalsFunction,

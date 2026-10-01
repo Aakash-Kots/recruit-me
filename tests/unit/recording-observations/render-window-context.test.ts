@@ -4,11 +4,17 @@ import {
   RECORDING_OBSERVATION_CONTEXT_CHARS,
 } from "@/lib/constants/recording-observations";
 import { CodeEditStatus } from "@/lib/enums/harness";
-import { AssessmentSessionEventKind, WorkbenchToolKind } from "@/lib/enums/workbench";
-import { buildDecisionPoints } from "@/lib/helpers/recording-observations/build-decision-points";
-import { buildRecordingObservationWindows } from "@/lib/helpers/recording-observations/build-recording-observation-windows";
+import {
+  DecisionPointOutcome,
+  DecisionPointSource,
+} from "@/lib/enums/recording-observations";
+import {
+  AssessmentSessionEventKind,
+  WorkbenchToolKind,
+} from "@/lib/enums/workbench";
 import { renderWindowContext } from "@/lib/helpers/recording-observations/render-window-context";
 import type {
+  DecisionPoint,
   RecordingObservationBrief,
   RecordingObservationCodeEdit,
   RecordingObservationWindow,
@@ -16,10 +22,10 @@ import type {
 import type { ReasoningSliceEvent } from "@/lib/types/workbench";
 import {
   at,
+  clip,
   codeEdit,
   permissionRequested,
   promptSubmitted,
-  segment,
   SESSION_ID,
   sessionEvent,
   toolUsed,
@@ -31,45 +37,84 @@ import {
 
 type RenderInput = {
   events: ReasoningSliceEvent[];
+  decisionPoints?: DecisionPoint[];
   codeEdits?: RecordingObservationCodeEdit[];
   brief?: RecordingObservationBrief;
+};
+
+type BashPermissionInput = {
+  windowKey?: string;
+  askedSeconds: number;
+  answeredSeconds: number | null;
 };
 
 // /////////////////////////////////////////////
 /* Constants */
 // /////////////////////////////////////////////
 
-const BRIEF: RecordingObservationBrief = { title: "Rate limiter", body: "Build it." };
+const BRIEF: RecordingObservationBrief = {
+  title: "Rate limiter",
+  body: "Build it.",
+};
 
 const BASH = { toolName: "Bash", toolKind: WorkbenchToolKind.Bash };
 
-// Two one-minute clips with a two-second seam, then a later window it must ignore.
-const [WINDOW, LATER_WINDOW] = buildRecordingObservationWindows({
-  segments: [
-    segment({ id: "a", start: 0 }),
-    segment({ id: "b", start: 62 }),
-    segment({ id: "c", start: 600 }),
+// Two one-minute clips with a two-second seam.
+const WINDOW: RecordingObservationWindow = {
+  key: "a",
+  ordinal: 1,
+  startedAt: at(0),
+  endedAt: at(122),
+  clips: [
+    clip({ index: 1, segmentId: "a", start: 0 }),
+    clip({ index: 2, segmentId: "b", start: 62 }),
   ],
-}) as [RecordingObservationWindow, RecordingObservationWindow];
+};
 
 // /////////////////////////////////////////////
 /* Helpers */
 // /////////////////////////////////////////////
 
-/** The first window's context, with decision points built from the same events. */
-function render({ events, codeEdits = [], brief = BRIEF }: RenderInput): string {
-  const decisionPoints = buildDecisionPoints({
-    windows: [WINDOW, LATER_WINDOW],
-    events,
-    codeEdits,
-    agentSessions: [{ id: SESSION_ID, parentAgentSessionId: null }],
-  });
+/** A Bash permission prompt in a window, answered or not. */
+function bashPermission({
+  windowKey = WINDOW.key,
+  askedSeconds,
+  answeredSeconds,
+}: BashPermissionInput): DecisionPoint {
+  const isAnswered = answeredSeconds !== null;
+  return {
+    key: "D1",
+    windowKey,
+    agentSessionId: SESSION_ID,
+    askedAt: at(askedSeconds),
+    answeredAt: isAnswered ? at(answeredSeconds) : null,
+    latencyMs: isAnswered ? (answeredSeconds - askedSeconds) * 1_000 : null,
+    visibleUntil: isAnswered ? at(answeredSeconds) : WINDOW.endedAt,
+    truncated: !isAnswered,
+    source: DecisionPointSource.Permission,
+    toolName: "Bash",
+    path: null,
+    outcome: isAnswered
+      ? DecisionPointOutcome.Ran
+      : DecisionPointOutcome.Unresolved,
+  };
+}
+
+/** The window's context. */
+function render({
+  events,
+  decisionPoints = [],
+  codeEdits = [],
+  brief = BRIEF,
+}: RenderInput): string {
   return renderWindowContext({
     window: WINDOW,
     decisionPoints,
     events,
     codeEdits,
-    commits: [{ sha: "abcdef1234", summary: "feat: limiter", committedAt: at(90) }],
+    commits: [
+      { sha: "abcdef1234", summary: "feat: limiter", committedAt: at(90) },
+    ],
     brief,
   });
 }
@@ -79,13 +124,20 @@ function render({ events, codeEdits = [], brief = BRIEF }: RenderInput): string 
 // /////////////////////////////////////////////
 
 describe("renderWindowContext", () => {
-  test("labels every line in clip time and lists the window's decision points", () => {
+  test("labels every line in clip time and lists only this window's decision points", () => {
     const context = render({
       events: [
         promptSubmitted({ id: "p1", seconds: 5, text: "add a\nlimiter" }),
         permissionRequested({ id: "req", seconds: 10, ...BASH }),
         toolUsed({ id: "run", seconds: 67, ...BASH }),
-        permissionRequested({ id: "later", seconds: 610, ...BASH }),
+      ],
+      decisionPoints: [
+        bashPermission({ askedSeconds: 10, answeredSeconds: 67 }),
+        bashPermission({
+          windowKey: "c",
+          askedSeconds: 610,
+          answeredSeconds: null,
+        }),
       ],
       codeEdits: [
         codeEdit({
@@ -122,6 +174,9 @@ describe("renderWindowContext", () => {
   test("an unanswered decision runs to the end of the window", () => {
     const context = render({
       events: [permissionRequested({ id: "req", seconds: 100, ...BASH })],
+      decisionPoints: [
+        bashPermission({ askedSeconds: 100, answeredSeconds: null }),
+      ],
     });
 
     expect(context).toContain(
@@ -149,17 +204,24 @@ describe("renderWindowContext", () => {
     const lines = context.split("\n");
 
     expect(lines.filter((line) => line === "</telemetry>")).toHaveLength(1);
-    expect(lines.filter((line) => line === "<decision_points>")).toHaveLength(1);
+    expect(lines.filter((line) => line === "<decision_points>")).toHaveLength(
+      1,
+    );
     expect(lines.some((line) => line.startsWith("D9"))).toBe(false);
   });
 
   test("the brief is cut to its budget", () => {
     const context = render({
       events: [],
-      brief: { title: "Rate limiter", body: "x".repeat(RECORDING_OBSERVATION_BRIEF_CHARS + 500) },
+      brief: {
+        title: "Rate limiter",
+        body: "x".repeat(RECORDING_OBSERVATION_BRIEF_CHARS + 500),
+      },
     });
 
-    expect(context).toContain(`${"x".repeat(RECORDING_OBSERVATION_BRIEF_CHARS)}…\n</brief>`);
+    expect(context).toContain(
+      `${"x".repeat(RECORDING_OBSERVATION_BRIEF_CHARS)}…\n</brief>`,
+    );
   });
 
   test("over the cap the oldest telemetry goes first and every decision stays", () => {
@@ -178,6 +240,9 @@ describe("renderWindowContext", () => {
         permissionRequested({ id: "req", seconds: 101, ...BASH }),
         toolUsed({ id: "run", seconds: 105, ...BASH }),
       ],
+      decisionPoints: [
+        bashPermission({ askedSeconds: 101, answeredSeconds: 105 }),
+      ],
     });
     const telemetry = context.slice(
       context.indexOf("<telemetry>\n") + "<telemetry>\n".length,
@@ -185,10 +250,14 @@ describe("renderWindowContext", () => {
     );
     const [note, firstKept] = telemetry.split("\n");
 
-    expect(context.length).toBeLessThanOrEqual(RECORDING_OBSERVATION_CONTEXT_CHARS);
+    expect(context.length).toBeLessThanOrEqual(
+      RECORDING_OBSERVATION_CONTEXT_CHARS,
+    );
     expect(note).toMatch(/^\(\d+ earlier telemetry lines omitted\)$/);
     expect(firstKept).not.toContain("feature-0/");
     expect(telemetry.endsWith("Clip 2 @ 00:43  agent used Bash")).toBe(true);
-    expect(context).toContain("D1  Clip 2 @ 00:39 → Clip 2 @ 00:43 (4.0 s)  permission Bash → ran");
+    expect(context).toContain(
+      "D1  Clip 2 @ 00:39 → Clip 2 @ 00:43 (4.0 s)  permission Bash → ran",
+    );
   });
 });

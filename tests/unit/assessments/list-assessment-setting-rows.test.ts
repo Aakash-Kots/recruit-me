@@ -1,7 +1,10 @@
 import { describe, expect, test } from "vitest";
 import { ROLE_ASSESSMENT_DEFAULT_SETTINGS } from "@/lib/constants/assessments";
 import { AiKeyProvider } from "@/lib/enums/ai-keys";
-import { AssessmentEnvironment, AssessmentFormat } from "@/lib/enums/assessments";
+import {
+  AssessmentEnvironment,
+  AssessmentFormat,
+} from "@/lib/enums/assessments";
 import { AssessmentEval } from "@/lib/enums/assessment-evals";
 import { listAssessmentSettingRows } from "@/lib/helpers/assessments/list-assessment-setting-rows";
 import type { RoleAssessmentSettings } from "@/lib/schemas";
@@ -15,7 +18,7 @@ const TAKE_HOME: RoleAssessmentSettings = {
   expectedHours: 6,
   deadlineDays: 7,
   environment: AssessmentEnvironment.Workbench,
-  enabledEvals: [AssessmentEval.CodeQuality, AssessmentEval.Runnability],
+  enabledEvals: [AssessmentEval.Code, AssessmentEval.AiCollaboration],
 };
 
 const TIMED: RoleAssessmentSettings = {
@@ -35,7 +38,7 @@ describe("listAssessmentSettingRows", () => {
       { label: "Format", value: "Take-home · ~6h" },
       { label: "Deadline", value: "7 days" },
       { label: "Environment", value: "Browser workbench" },
-      { label: "Evals", value: "Code quality, Runnability" },
+      { label: "Evals", value: "Code, AI collaboration" },
       { label: "AI keys", value: "Off" },
       { label: "Follow-up", value: "Off" },
     ]);
@@ -53,7 +56,10 @@ describe("listAssessmentSettingRows", () => {
   test("names a set start window in days when it divides evenly", () => {
     const rows = listAssessmentSettingRows({ ...TIMED, startWindowHours: 48 });
 
-    expect(rows[1]).toEqual({ label: "Start window", value: "Within 2 days of accepting" });
+    expect(rows[1]).toEqual({
+      label: "Start window",
+      value: "Within 2 days of accepting",
+    });
   });
 
   test("says None when no eval is enabled", () => {

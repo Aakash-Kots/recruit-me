@@ -29,10 +29,16 @@ import {
   AssessmentStatus,
 } from "@/lib/enums/assessments";
 import { CandidateProfileOrigin } from "@/lib/enums/candidate-profile";
-import { RoleCandidateSource, RoleCandidateStatus } from "@/lib/enums/role-candidates";
+import {
+  RoleCandidateSource,
+  RoleCandidateStatus,
+} from "@/lib/enums/role-candidates";
 import { OrganizationRole } from "@/lib/enums/organizations";
 import { RoleCategory, RoleStatus } from "@/lib/enums/roles";
-import type { StoredEvalDimension, StoredEvalFinding } from "@/lib/types/assessment-evals";
+import type {
+  StoredEvalDimension,
+  StoredEvalFinding,
+} from "@/lib/types/assessment-evals";
 import { db } from "@/server/db/client";
 import {
   assessment,
@@ -76,7 +82,7 @@ type SeedEvalOutcome = number | AssessmentEvalRunStatus;
 type SeedEvalOutcomes = Record<SeedEvalName, SeedEvalOutcome>;
 
 type SeedEvalName =
-  | AssessmentEval.CodeQuality
+  | AssessmentEval.Code
   | AssessmentEval.AiCollaboration
   | AssessmentEval.EngineeringProcess;
 
@@ -148,22 +154,102 @@ const TIMED_LIMIT_MINUTES = 90;
 const SEED_TIME_ZONE = "America/New_York";
 
 const CANDIDATES: readonly SeedCandidate[] = [
-  { name: "Ada Park", headline: "Backend engineer, payments", location: "Toronto", yearsExperience: 6 },
-  { name: "Ben Ode", headline: "Full-stack engineer", location: "Lagos", yearsExperience: 4 },
-  { name: "Chloé Martin", headline: "Platform engineer", location: "Lyon", yearsExperience: 8 },
-  { name: "Dev Raman", headline: "Senior backend engineer", location: "Bengaluru", yearsExperience: 9 },
-  { name: "Elif Kaya", headline: "Software engineer, APIs", location: "Istanbul", yearsExperience: 3 },
-  { name: "Felix Braun", headline: "Staff engineer", location: "Berlin", yearsExperience: 12 },
-  { name: "Grace Liu", headline: "Backend engineer", location: "Vancouver", yearsExperience: 5 },
-  { name: "Hugo Silva", headline: "Node.js engineer", location: "Lisbon", yearsExperience: 4 },
-  { name: "Imani Wright", headline: "Software engineer", location: "Atlanta", yearsExperience: 2 },
-  { name: "Jonas Berg", headline: "Infrastructure engineer", location: "Oslo", yearsExperience: 7 },
-  { name: "Keiko Tanaka", headline: "Full-stack engineer", location: "Osaka", yearsExperience: 5 },
-  { name: "Luis Ortega", headline: "Backend engineer, fintech", location: "Mexico City", yearsExperience: 6 },
-  { name: "Maya Cohen", headline: "Software engineer", location: "Tel Aviv", yearsExperience: 3 },
-  { name: "Nikhil Rao", headline: "Engineer, distributed systems", location: "Pune", yearsExperience: 8 },
-  { name: "Olivia Grant", headline: "Junior backend engineer", location: "Manchester", yearsExperience: 1 },
-  { name: "Pedro Alves", headline: "Senior software engineer", location: "São Paulo", yearsExperience: 10 },
+  {
+    name: "Ada Park",
+    headline: "Backend engineer, payments",
+    location: "Toronto",
+    yearsExperience: 6,
+  },
+  {
+    name: "Ben Ode",
+    headline: "Full-stack engineer",
+    location: "Lagos",
+    yearsExperience: 4,
+  },
+  {
+    name: "Chloé Martin",
+    headline: "Platform engineer",
+    location: "Lyon",
+    yearsExperience: 8,
+  },
+  {
+    name: "Dev Raman",
+    headline: "Senior backend engineer",
+    location: "Bengaluru",
+    yearsExperience: 9,
+  },
+  {
+    name: "Elif Kaya",
+    headline: "Software engineer, APIs",
+    location: "Istanbul",
+    yearsExperience: 3,
+  },
+  {
+    name: "Felix Braun",
+    headline: "Staff engineer",
+    location: "Berlin",
+    yearsExperience: 12,
+  },
+  {
+    name: "Grace Liu",
+    headline: "Backend engineer",
+    location: "Vancouver",
+    yearsExperience: 5,
+  },
+  {
+    name: "Hugo Silva",
+    headline: "Node.js engineer",
+    location: "Lisbon",
+    yearsExperience: 4,
+  },
+  {
+    name: "Imani Wright",
+    headline: "Software engineer",
+    location: "Atlanta",
+    yearsExperience: 2,
+  },
+  {
+    name: "Jonas Berg",
+    headline: "Infrastructure engineer",
+    location: "Oslo",
+    yearsExperience: 7,
+  },
+  {
+    name: "Keiko Tanaka",
+    headline: "Full-stack engineer",
+    location: "Osaka",
+    yearsExperience: 5,
+  },
+  {
+    name: "Luis Ortega",
+    headline: "Backend engineer, fintech",
+    location: "Mexico City",
+    yearsExperience: 6,
+  },
+  {
+    name: "Maya Cohen",
+    headline: "Software engineer",
+    location: "Tel Aviv",
+    yearsExperience: 3,
+  },
+  {
+    name: "Nikhil Rao",
+    headline: "Engineer, distributed systems",
+    location: "Pune",
+    yearsExperience: 8,
+  },
+  {
+    name: "Olivia Grant",
+    headline: "Junior backend engineer",
+    location: "Manchester",
+    yearsExperience: 1,
+  },
+  {
+    name: "Pedro Alves",
+    headline: "Senior software engineer",
+    location: "São Paulo",
+    yearsExperience: 10,
+  },
 ];
 
 const SUBMITTED = AssessmentCollectionReason.Submitted;
@@ -181,16 +267,86 @@ const TAKE_HOME_BRIEF: SeedBrief = {
   version: 2,
   stackTags: ["TypeScript", "Postgres"],
   outcomes: [
-    { status: AssessmentStatus.Completed, briefVersion: 2, invitedDaysAgo: 18, duration: 2, collectionReason: SUBMITTED, evals: evals(4, 3, 4) },
-    { status: AssessmentStatus.Completed, briefVersion: 2, invitedDaysAgo: 17, duration: 3, collectionReason: SUBMITTED, evals: evals(3, 4, 3) },
-    { status: AssessmentStatus.Completed, briefVersion: 2, invitedDaysAgo: 16, duration: 1, collectionReason: SUBMITTED, evals: evals(5, 4, 4) },
-    { status: AssessmentStatus.Completed, briefVersion: 2, invitedDaysAgo: 15, duration: 4, collectionReason: SUBMITTED, evals: evals(2, AssessmentEvalRunStatus.NotAssessable, 2) },
-    { status: AssessmentStatus.Completed, briefVersion: 2, invitedDaysAgo: 14, duration: 2, collectionReason: SUBMITTED, evals: evals(3, 3, 3) },
-    { status: AssessmentStatus.Completed, briefVersion: 2, invitedDaysAgo: 12, duration: 3, collectionReason: SUBMITTED, evals: evals(4, 2, 3) },
-    { status: AssessmentStatus.Completed, briefVersion: 1, invitedDaysAgo: 28, duration: 5, collectionReason: SUBMITTED, evals: evals(1, 2, 2) },
-    { status: AssessmentStatus.Completed, briefVersion: 1, invitedDaysAgo: 26, duration: 2, collectionReason: SUBMITTED, evals: evals(3, 5, 4) },
-    { status: AssessmentStatus.Submitted, briefVersion: 2, invitedDaysAgo: 6, duration: 2, collectionReason: SUBMITTED, evals: evals(4, 4, AssessmentEvalRunStatus.Pending) },
-    { status: AssessmentStatus.Submitted, briefVersion: 2, invitedDaysAgo: 5, duration: 1, collectionReason: SUBMITTED, evals: evals(AssessmentEvalRunStatus.CitationFailed, 3, 3) },
+    {
+      status: AssessmentStatus.Completed,
+      briefVersion: 2,
+      invitedDaysAgo: 18,
+      duration: 2,
+      collectionReason: SUBMITTED,
+      evals: evals(4, 3, 4),
+    },
+    {
+      status: AssessmentStatus.Completed,
+      briefVersion: 2,
+      invitedDaysAgo: 17,
+      duration: 3,
+      collectionReason: SUBMITTED,
+      evals: evals(3, 4, 3),
+    },
+    {
+      status: AssessmentStatus.Completed,
+      briefVersion: 2,
+      invitedDaysAgo: 16,
+      duration: 1,
+      collectionReason: SUBMITTED,
+      evals: evals(5, 4, 4),
+    },
+    {
+      status: AssessmentStatus.Completed,
+      briefVersion: 2,
+      invitedDaysAgo: 15,
+      duration: 4,
+      collectionReason: SUBMITTED,
+      evals: evals(2, AssessmentEvalRunStatus.NotAssessable, 2),
+    },
+    {
+      status: AssessmentStatus.Completed,
+      briefVersion: 2,
+      invitedDaysAgo: 14,
+      duration: 2,
+      collectionReason: SUBMITTED,
+      evals: evals(3, 3, 3),
+    },
+    {
+      status: AssessmentStatus.Completed,
+      briefVersion: 2,
+      invitedDaysAgo: 12,
+      duration: 3,
+      collectionReason: SUBMITTED,
+      evals: evals(4, 2, 3),
+    },
+    {
+      status: AssessmentStatus.Completed,
+      briefVersion: 1,
+      invitedDaysAgo: 28,
+      duration: 5,
+      collectionReason: SUBMITTED,
+      evals: evals(1, 2, 2),
+    },
+    {
+      status: AssessmentStatus.Completed,
+      briefVersion: 1,
+      invitedDaysAgo: 26,
+      duration: 2,
+      collectionReason: SUBMITTED,
+      evals: evals(3, 5, 4),
+    },
+    {
+      status: AssessmentStatus.Submitted,
+      briefVersion: 2,
+      invitedDaysAgo: 6,
+      duration: 2,
+      collectionReason: SUBMITTED,
+      evals: evals(4, 4, AssessmentEvalRunStatus.Pending),
+    },
+    {
+      status: AssessmentStatus.Submitted,
+      briefVersion: 2,
+      invitedDaysAgo: 5,
+      duration: 1,
+      collectionReason: SUBMITTED,
+      evals: evals(AssessmentEvalRunStatus.CitationFailed, 3, 3),
+    },
     open(AssessmentStatus.InProgress, 3, 2),
     open(AssessmentStatus.Accepted, 2, 2),
     open(AssessmentStatus.Invited, 1, 2),
@@ -213,13 +369,62 @@ const TIMED_BRIEF: SeedBrief = {
   version: 1,
   stackTags: ["TypeScript", "WebSockets"],
   outcomes: [
-    { status: AssessmentStatus.Completed, briefVersion: 1, invitedDaysAgo: 12, duration: 72, collectionReason: SUBMITTED, evals: evals(4, 4, 3) },
-    { status: AssessmentStatus.Completed, briefVersion: 1, invitedDaysAgo: 11, duration: 84, collectionReason: SUBMITTED, evals: evals(3, 3, 4) },
-    { status: AssessmentStatus.Completed, briefVersion: 1, invitedDaysAgo: 10, duration: 61, collectionReason: SUBMITTED, evals: evals(5, 4, 5) },
-    { status: AssessmentStatus.Completed, briefVersion: 1, invitedDaysAgo: 9, duration: 78, collectionReason: SUBMITTED, evals: evals(2, 3, 2) },
-    { status: AssessmentStatus.Completed, briefVersion: 1, invitedDaysAgo: 8, duration: TIMED_LIMIT_MINUTES, collectionReason: TIME_UP, evals: evals(2, 2, 1) },
-    { status: AssessmentStatus.Completed, briefVersion: 1, invitedDaysAgo: 7, duration: TIMED_LIMIT_MINUTES, collectionReason: TIME_UP, evals: evals(3, AssessmentEvalRunStatus.NotAssessable, 2) },
-    { status: AssessmentStatus.Submitted, briefVersion: 1, invitedDaysAgo: 4, duration: 55, collectionReason: SUBMITTED, evals: evals(AssessmentEvalRunStatus.Failed, 4, 4) },
+    {
+      status: AssessmentStatus.Completed,
+      briefVersion: 1,
+      invitedDaysAgo: 12,
+      duration: 72,
+      collectionReason: SUBMITTED,
+      evals: evals(4, 4, 3),
+    },
+    {
+      status: AssessmentStatus.Completed,
+      briefVersion: 1,
+      invitedDaysAgo: 11,
+      duration: 84,
+      collectionReason: SUBMITTED,
+      evals: evals(3, 3, 4),
+    },
+    {
+      status: AssessmentStatus.Completed,
+      briefVersion: 1,
+      invitedDaysAgo: 10,
+      duration: 61,
+      collectionReason: SUBMITTED,
+      evals: evals(5, 4, 5),
+    },
+    {
+      status: AssessmentStatus.Completed,
+      briefVersion: 1,
+      invitedDaysAgo: 9,
+      duration: 78,
+      collectionReason: SUBMITTED,
+      evals: evals(2, 3, 2),
+    },
+    {
+      status: AssessmentStatus.Completed,
+      briefVersion: 1,
+      invitedDaysAgo: 8,
+      duration: TIMED_LIMIT_MINUTES,
+      collectionReason: TIME_UP,
+      evals: evals(2, 2, 1),
+    },
+    {
+      status: AssessmentStatus.Completed,
+      briefVersion: 1,
+      invitedDaysAgo: 7,
+      duration: TIMED_LIMIT_MINUTES,
+      collectionReason: TIME_UP,
+      evals: evals(3, AssessmentEvalRunStatus.NotAssessable, 2),
+    },
+    {
+      status: AssessmentStatus.Submitted,
+      briefVersion: 1,
+      invitedDaysAgo: 4,
+      duration: 55,
+      collectionReason: SUBMITTED,
+      evals: evals(AssessmentEvalRunStatus.Failed, 4, 4),
+    },
     open(AssessmentStatus.InProgress, 1, 1),
     open(AssessmentStatus.Accepted, 2, 1),
     open(AssessmentStatus.Expired, 9, 1),
@@ -239,7 +444,7 @@ const CLOSED_STATUSES: readonly AssessmentStatus[] = [
 ];
 
 const EVAL_SUMMARIES: Record<SeedEvalName, string> = {
-  [AssessmentEval.CodeQuality]:
+  [AssessmentEval.Code]:
     "Clear module boundaries and consistent naming; error paths are handled unevenly and tests stop at the happy path.",
   [AssessmentEval.AiCollaboration]:
     "Gave the agent focused tasks with context, checked most of its output against tests, and corrected course when it drifted.",
@@ -254,11 +459,12 @@ const UNSCORED_SUMMARIES: Record<AssessmentEvalRunStatus, string | null> = {
   [AssessmentEvalRunStatus.CitationFailed]: null,
   [AssessmentEvalRunStatus.Failed]: null,
   [AssessmentEvalRunStatus.Skipped]: "Skipped for this submission.",
-  [AssessmentEvalRunStatus.NotAssessable]: "No agent sessions were captured for this submission.",
+  [AssessmentEvalRunStatus.NotAssessable]:
+    "No agent sessions were captured for this submission.",
 };
 
 const CITATION_PATH: Record<SeedEvalName, string> = {
-  [AssessmentEval.CodeQuality]: "src/charges/create-charge.ts",
+  [AssessmentEval.Code]: "src/charges/create-charge.ts",
   [AssessmentEval.AiCollaboration]: "src/charges/refund-charge.ts",
   [AssessmentEval.EngineeringProcess]: "src/server.ts",
 };
@@ -267,22 +473,33 @@ const CITATION_PATH: Record<SeedEvalName, string> = {
 /* Helpers */
 // /////////////////////////////////////////////
 
-/** Levels per eval, in code quality, AI collaboration, engineering process order. */
+/** Levels per eval, in code, AI collaboration, engineering process order. */
 function evals(
-  codeQuality: SeedEvalOutcome,
+  codeEval: SeedEvalOutcome,
   aiCollaboration: SeedEvalOutcome,
   engineeringProcess: SeedEvalOutcome,
 ): SeedEvalOutcomes {
   return {
-    [AssessmentEval.CodeQuality]: codeQuality,
+    [AssessmentEval.Code]: codeEval,
     [AssessmentEval.AiCollaboration]: aiCollaboration,
     [AssessmentEval.EngineeringProcess]: engineeringProcess,
   };
 }
 
 /** An assessment that was never collected, so it has no duration and no evals. */
-function open(status: AssessmentStatus, invitedDaysAgo: number, briefVersion: number): SeedOutcome {
-  return { status, briefVersion, invitedDaysAgo, duration: 0, collectionReason: null, evals: null };
+function open(
+  status: AssessmentStatus,
+  invitedDaysAgo: number,
+  briefVersion: number,
+): SeedOutcome {
+  return {
+    status,
+    briefVersion,
+    invitedDaysAgo,
+    duration: 0,
+    collectionReason: null,
+    evals: null,
+  };
 }
 
 function emailFor(name: string): string {
@@ -303,7 +520,10 @@ function buildDimensions(input: BuildDimensionsInput): StoredEvalDimension[] {
   );
   return definitions.map((definition, index) => ({
     key: definition.key,
-    level: Math.min(5, Math.max(1, input.level + (((input.offsetSeed + index) % 3) - 1))),
+    level: Math.min(
+      5,
+      Math.max(1, input.level + (((input.offsetSeed + index) % 3) - 1)),
+    ),
     rationale: `${definition.label}: seeded rationale for a level-${input.level} submission.`,
     citations: [
       {
@@ -315,7 +535,10 @@ function buildDimensions(input: BuildDimensionsInput): StoredEvalDimension[] {
   }));
 }
 
-function buildFindings(evalName: SeedEvalName, kind: string): StoredEvalFinding[] {
+function buildFindings(
+  evalName: SeedEvalName,
+  kind: string,
+): StoredEvalFinding[] {
   return [
     {
       text: `Seeded ${kind}: see the cited code.`,
@@ -323,7 +546,8 @@ function buildFindings(evalName: SeedEvalName, kind: string): StoredEvalFinding[
         {
           path: CITATION_PATH[evalName],
           hunkHeader: "@@ -0,0 +1,48 @@",
-          quote: "export async function createCharge(input: CreateChargeInput) {",
+          quote:
+            "export async function createCharge(input: CreateChargeInput) {",
         },
       ],
     },
@@ -339,7 +563,7 @@ function buildEvalRuns({
   completedAt,
 }: BuildEvalRunsInput): (typeof assessmentEvalRun.$inferInsert)[] {
   const evalNames: readonly SeedEvalName[] = [
-    AssessmentEval.CodeQuality,
+    AssessmentEval.Code,
     AssessmentEval.AiCollaboration,
     AssessmentEval.EngineeringProcess,
   ];
@@ -360,19 +584,26 @@ function buildEvalRuns({
         status: AssessmentEvalRunStatus.Completed,
         level: outcome,
         summary: EVAL_SUMMARIES[evalName],
-        dimensions: buildDimensions({ evalName, level: outcome, format, offsetSeed: index + outcome }),
+        dimensions: buildDimensions({
+          evalName,
+          level: outcome,
+          format,
+          offsetSeed: index + outcome,
+        }),
         strengths: buildFindings(evalName, "strength"),
         concerns: buildFindings(evalName, "concern"),
         completedAt,
       };
     }
     const isInFlight =
-      outcome === AssessmentEvalRunStatus.Pending || outcome === AssessmentEvalRunStatus.Running;
+      outcome === AssessmentEvalRunStatus.Pending ||
+      outcome === AssessmentEvalRunStatus.Running;
     return {
       ...base,
       status: outcome,
       summary: UNSCORED_SUMMARIES[outcome],
-      error: outcome === AssessmentEvalRunStatus.Failed ? "Seeded failure." : null,
+      error:
+        outcome === AssessmentEvalRunStatus.Failed ? "Seeded failure." : null,
       startedAt: isInFlight ? null : completedAt,
       completedAt: isInFlight ? null : completedAt,
     };
@@ -389,7 +620,12 @@ async function resetSeed(organizationId: string): Promise<void> {
     .returning({ id: user.id });
   const seededRoles = await db
     .delete(role)
-    .where(and(eq(role.organizationId, organizationId), eq(role.description, SEED_MARKER)))
+    .where(
+      and(
+        eq(role.organizationId, organizationId),
+        eq(role.description, SEED_MARKER),
+      ),
+    )
     .returning({ id: role.id });
   console.log(
     `Reset: removed ${seededUsers.length} candidates, ${seededRoles.length} roles.`,
@@ -480,7 +716,8 @@ async function seedBrief({
   const nowMs = context.now.getTime();
   const rows = brief.outcomes.map((outcome, index) => {
     const candidate = candidates[index];
-    if (candidate === undefined) throw new Error("More outcomes than candidates.");
+    if (candidate === undefined)
+      throw new Error("More outcomes than candidates.");
     const id = crypto.randomUUID();
     const invitedAt = new Date(nowMs - outcome.invitedDaysAgo * DAY_MS);
     const hasAccepted = ![
@@ -488,11 +725,16 @@ async function seedBrief({
       AssessmentStatus.Declined,
       AssessmentStatus.Cancelled,
     ].includes(outcome.status);
-    const acceptedAt = hasAccepted ? new Date(invitedAt.getTime() + 6 * HOUR_MS) : null;
+    const acceptedAt = hasAccepted
+      ? new Date(invitedAt.getTime() + 6 * HOUR_MS)
+      : null;
     const isCollected = COLLECTED_STATUSES.includes(outcome.status);
-    const hasStarted = isCollected || outcome.status === AssessmentStatus.InProgress;
+    const hasStarted =
+      isCollected || outcome.status === AssessmentStatus.InProgress;
     const startedAt =
-      hasStarted && acceptedAt !== null ? new Date(acceptedAt.getTime() + 2 * HOUR_MS) : null;
+      hasStarted && acceptedAt !== null
+        ? new Date(acceptedAt.getTime() + 2 * HOUR_MS)
+        : null;
     const submittedAt =
       isCollected && startedAt !== null
         ? new Date(
@@ -518,7 +760,9 @@ async function seedBrief({
         ? new Date(nowMs - 20 * 60 * 1000)
         : startedAt;
     const liveDueAt =
-      isTimed && outcome.status === AssessmentStatus.InProgress && liveStartedAt !== null
+      isTimed &&
+      outcome.status === AssessmentStatus.InProgress &&
+      liveStartedAt !== null
         ? new Date(liveStartedAt.getTime() + TIMED_LIMIT_MINUTES * 60 * 1000)
         : dueAt;
     const closedAt = CLOSED_STATUSES.includes(outcome.status)
@@ -544,7 +788,9 @@ async function seedBrief({
         dueAt: liveDueAt,
         startBy:
           isTimed && acceptedAt !== null
-            ? new Date(acceptedAt.getTime() + (brief.startWindowHours ?? 0) * HOUR_MS)
+            ? new Date(
+                acceptedAt.getTime() + (brief.startWindowHours ?? 0) * HOUR_MS,
+              )
             : null,
         invitedAt,
         acceptedAt,
@@ -552,7 +798,9 @@ async function seedBrief({
         submittedAt,
         completedAt,
         closedAt,
-        submissionHeadSha: isCollected ? createHash("sha1").update(id).digest("hex") : null,
+        submissionHeadSha: isCollected
+          ? createHash("sha1").update(id).digest("hex")
+          : null,
         collectionReason: outcome.collectionReason,
         issuedByUserId: context.ownerUserId,
         createdAt: invitedAt,
@@ -568,12 +816,16 @@ async function seedBrief({
       recipientEmail: row.candidate.email,
       resolution: AssessmentInvitationResolution.RoleCandidate,
       timeZone: SEED_TIME_ZONE,
-      expiresAt: new Date(row.insert.invitedAt.getTime() + TAKE_HOME_DEADLINE_DAYS * DAY_MS),
+      expiresAt: new Date(
+        row.insert.invitedAt.getTime() + TAKE_HOME_DEADLINE_DAYS * DAY_MS,
+      ),
     })),
   );
 
   const evalRuns = rows.flatMap((row) =>
-    row.outcome.evals === null || row.submittedAt === null || row.insert.submissionHeadSha === null
+    row.outcome.evals === null ||
+    row.submittedAt === null ||
+    row.insert.submissionHeadSha === null
       ? []
       : buildEvalRuns({
           assessmentId: row.id,
@@ -610,7 +862,8 @@ async function main(): Promise<void> {
     .from(organization)
     .where(eq(organization.slug, values.org))
     .limit(1);
-  if (workspace === undefined) throw new Error(`No workspace with slug ${values.org}.`);
+  if (workspace === undefined)
+    throw new Error(`No workspace with slug ${values.org}.`);
 
   await resetSeed(workspace.id);
   if (values.reset) return;
@@ -625,7 +878,8 @@ async function main(): Promise<void> {
       ),
     )
     .limit(1);
-  if (owner === undefined) throw new Error(`Workspace ${values.org} has no owner or admin.`);
+  if (owner === undefined)
+    throw new Error(`Workspace ${values.org} has no owner or admin.`);
 
   const context: SeedContext = {
     organizationId: workspace.id,
@@ -648,10 +902,18 @@ async function main(): Promise<void> {
 
   const candidates = await seedCandidates(context, roleRow.id);
   for (const [position, brief] of [TAKE_HOME_BRIEF, TIMED_BRIEF].entries()) {
-    await seedBrief({ context, brief, candidates, roleId: roleRow.id, position });
+    await seedBrief({
+      context,
+      brief,
+      candidates,
+      roleId: roleRow.id,
+      position,
+    });
   }
 
-  console.log(`Done. Open /org/${values.org}/assessments/briefs and pick a seeded brief's Insights tab.`);
+  console.log(
+    `Done. Open /org/${values.org}/assessments/briefs and pick a seeded brief's Insights tab.`,
+  );
 }
 
 await main();

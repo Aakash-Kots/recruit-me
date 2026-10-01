@@ -5,11 +5,9 @@
 // Mirrors the `assessment_eval` pgEnum in schema.ts.
 /** One platform-standard eval a submission can be judged by. */
 export enum AssessmentEval {
-  CodeQuality = "code_quality",
+  Code = "code",
   AiCollaboration = "ai_collaboration",
   EngineeringProcess = "engineering_process",
-  Runnability = "runnability",
-  ObservedWorkflow = "observed_workflow",
 }
 
 // Mirrors the `assessment_eval_run_status` pgEnum in schema.ts.
@@ -25,8 +23,8 @@ export enum AssessmentEvalRunStatus {
 }
 
 // TS-only: stored as a key inside the `dimensions` jsonb, never as a column.
-/** One dimension the code-quality eval grades the candidate's diff on. */
-export enum CodeQualityDimension {
+/** One dimension the code eval grades the candidate's diff on. */
+export enum CodeDimension {
   StructureAndDesign = "structure_and_design",
   Readability = "readability",
   ErrorHandling = "error_handling",
@@ -49,15 +47,6 @@ export enum AiCollaborationDimension {
   TaskDecomposition = "task_decomposition",
   VerificationOfAiOutput = "verification_of_ai_output",
   SteeringAndRecovery = "steering_and_recovery",
-}
-
-// TS-only: stored as a key inside the `dimensions` jsonb, never as a column.
-/** One dimension the observed-workflow eval grades the screen recording on. */
-export enum ObservedWorkflowDimension {
-  AgentOversight = "agent_oversight",
-  VerificationInPractice = "verification_in_practice",
-  ResearchAndOrientation = "research_and_orientation",
-  FocusAndRecovery = "focus_and_recovery",
 }
 
 // Mirrors the `ai_collaboration_digest_scope` pgEnum in schema.ts.

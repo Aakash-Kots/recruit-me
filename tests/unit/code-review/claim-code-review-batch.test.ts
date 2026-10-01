@@ -9,8 +9,12 @@ const claimEvalRun = vi.fn();
 const failEvalRun = vi.fn();
 
 vi.mock("@/server/db/client", () => ({ db: {}, dbRead: {} }));
-vi.mock("@/server/services/assessment-evals/claim-eval-run", () => ({ claimEvalRun }));
-vi.mock("@/server/services/assessment-evals/fail-eval-run", () => ({ failEvalRun }));
+vi.mock("@/server/services/assessment-evals/claim-eval-run", () => ({
+  claimEvalRun,
+}));
+vi.mock("@/server/services/assessment-evals/fail-eval-run", () => ({
+  failEvalRun,
+}));
 
 const { claimCodeReviewBatch } = await import(
   "@/server/services/code-review/claim-code-review-batch"
@@ -23,7 +27,7 @@ const { claimCodeReviewBatch } = await import(
 const DATABASE = {} as DbOrTransaction;
 
 function request(runId: string, attempt = 1): AssessmentEvalRunRequestedEvent {
-  return { runId, attempt, eval: AssessmentEval.CodeQuality, organizationId: "org_1" };
+  return { runId, attempt, eval: AssessmentEval.Code, organizationId: "org_1" };
 }
 
 function claimed(runId: string, attempt = 1): ClaimedEvalRun {
@@ -32,7 +36,7 @@ function claimed(runId: string, attempt = 1): ClaimedEvalRun {
     attempt,
     assessmentId: `asmt_${runId}`,
     organizationId: "org_1",
-    eval: AssessmentEval.CodeQuality,
+    eval: AssessmentEval.Code,
     headSha: "b".repeat(40),
   };
 }
@@ -42,9 +46,9 @@ function claimed(runId: string, attempt = 1): ClaimedEvalRun {
 // /////////////////////////////////////////////
 
 beforeEach(() => {
-  claimEvalRun.mockReset().mockImplementation(async ({ runId, attempt }) =>
-    claimed(runId, attempt),
-  );
+  claimEvalRun
+    .mockReset()
+    .mockImplementation(async ({ runId, attempt }) => claimed(runId, attempt));
   failEvalRun.mockReset().mockResolvedValue(undefined);
 });
 
@@ -96,7 +100,10 @@ describe("claimCodeReviewBatch", () => {
     claimEvalRun.mockRejectedValue(new Error("connection reset"));
 
     await expect(
-      claimCodeReviewBatch({ requests: [request("run_1")], database: DATABASE }),
+      claimCodeReviewBatch({
+        requests: [request("run_1")],
+        database: DATABASE,
+      }),
     ).rejects.toThrow("connection reset");
     expect(failEvalRun).not.toHaveBeenCalled();
   });

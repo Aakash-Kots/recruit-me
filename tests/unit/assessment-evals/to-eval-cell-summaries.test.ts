@@ -1,6 +1,9 @@
 import { describe, expect, test } from "vitest";
 import { ASSESSMENT_EVAL_PROMPT_VERSIONS } from "@/lib/constants/assessment-evals";
-import { AssessmentEval, AssessmentEvalRunStatus } from "@/lib/enums/assessment-evals";
+import {
+  AssessmentEval,
+  AssessmentEvalRunStatus,
+} from "@/lib/enums/assessment-evals";
 import { toEvalCellSummaries } from "@/lib/helpers/assessment-evals/to-eval-cell-summaries";
 
 // /////////////////////////////////////////////
@@ -8,12 +11,13 @@ import { toEvalCellSummaries } from "@/lib/helpers/assessment-evals/to-eval-cell
 // /////////////////////////////////////////////
 
 const COLUMNS = [
-  AssessmentEval.CodeQuality,
+  AssessmentEval.Code,
   AssessmentEval.AiCollaboration,
   AssessmentEval.EngineeringProcess,
 ] as const;
 
-const CODE_QUALITY_VERSION = ASSESSMENT_EVAL_PROMPT_VERSIONS[AssessmentEval.CodeQuality] ?? 1;
+const CODE_EVAL_VERSION =
+  ASSESSMENT_EVAL_PROMPT_VERSIONS[AssessmentEval.Code] ?? 1;
 
 // /////////////////////////////////////////////
 /* Tests */
@@ -24,19 +28,19 @@ describe("toEvalCellSummaries", () => {
     expect(
       toEvalCellSummaries({
         columns: COLUMNS,
-        visible: [AssessmentEval.EngineeringProcess, AssessmentEval.CodeQuality],
+        visible: [AssessmentEval.EngineeringProcess, AssessmentEval.Code],
         runs: [
           {
-            eval: AssessmentEval.CodeQuality,
+            eval: AssessmentEval.Code,
             status: AssessmentEvalRunStatus.Completed,
             level: 4,
-            promptVersion: CODE_QUALITY_VERSION,
+            promptVersion: CODE_EVAL_VERSION,
           },
         ],
       }),
     ).toEqual([
       {
-        eval: AssessmentEval.CodeQuality,
+        eval: AssessmentEval.Code,
         isVisible: true,
         run: {
           status: AssessmentEvalRunStatus.Completed,
@@ -63,19 +67,23 @@ describe("toEvalCellSummaries", () => {
       ],
     });
 
-    expect(cell).toEqual({ eval: AssessmentEval.AiCollaboration, isVisible: false, run: null });
+    expect(cell).toEqual({
+      eval: AssessmentEval.AiCollaboration,
+      isVisible: false,
+      run: null,
+    });
   });
 
   test("reads a completed run without a valid level as failed, as the chart counts it", () => {
     const [cell] = toEvalCellSummaries({
       columns: COLUMNS,
-      visible: [AssessmentEval.CodeQuality],
+      visible: [AssessmentEval.Code],
       runs: [
         {
-          eval: AssessmentEval.CodeQuality,
+          eval: AssessmentEval.Code,
           status: AssessmentEvalRunStatus.Completed,
           level: 7,
-          promptVersion: CODE_QUALITY_VERSION,
+          promptVersion: CODE_EVAL_VERSION,
         },
       ],
     });
@@ -84,15 +92,15 @@ describe("toEvalCellSummaries", () => {
   });
 
   test("flags a run judged under an older prompt, and passes other statuses through", () => {
-    const [codeQuality, aiCollaboration] = toEvalCellSummaries({
+    const [codeEval, aiCollaboration] = toEvalCellSummaries({
       columns: COLUMNS,
-      visible: [AssessmentEval.CodeQuality, AssessmentEval.AiCollaboration],
+      visible: [AssessmentEval.Code, AssessmentEval.AiCollaboration],
       runs: [
         {
-          eval: AssessmentEval.CodeQuality,
+          eval: AssessmentEval.Code,
           status: AssessmentEvalRunStatus.Completed,
           level: 3,
-          promptVersion: CODE_QUALITY_VERSION - 1,
+          promptVersion: CODE_EVAL_VERSION - 1,
         },
         {
           eval: AssessmentEval.AiCollaboration,
@@ -103,11 +111,13 @@ describe("toEvalCellSummaries", () => {
       ],
     });
 
-    expect(codeQuality?.run).toEqual({
+    expect(codeEval?.run).toEqual({
       status: AssessmentEvalRunStatus.Completed,
       level: 3,
       isPromptStale: true,
     });
-    expect(aiCollaboration?.run).toEqual({ status: AssessmentEvalRunStatus.NotAssessable });
+    expect(aiCollaboration?.run).toEqual({
+      status: AssessmentEvalRunStatus.NotAssessable,
+    });
   });
 });

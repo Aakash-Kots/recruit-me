@@ -3,7 +3,6 @@ import { RerunEvalButton } from "@/app/org/[orgSlug]/assessments/[assessmentId]/
 import {
   ASSESSMENT_EVAL_AI_WAITING_NOTE,
   ASSESSMENT_EVAL_NOT_RUN_NOTE,
-  ASSESSMENT_EVAL_RECORDING_WAITING_NOTE,
   ASSESSMENT_EVAL_RUN_STATUS_NOTES,
 } from "@/lib/constants/assessment-evals";
 import {
@@ -36,7 +35,6 @@ type EvalRunStateDetailProps = {
 // These evals wait on late data before judging, so a bare "running" undersells the wait.
 const RUNNING_NOTES: Partial<Record<AssessmentEval, string>> = {
   [AssessmentEval.AiCollaboration]: ASSESSMENT_EVAL_AI_WAITING_NOTE,
-  [AssessmentEval.ObservedWorkflow]: ASSESSMENT_EVAL_RECORDING_WAITING_NOTE,
 };
 
 // /////////////////////////////////////////////

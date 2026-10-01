@@ -35,8 +35,6 @@ export async function loadEvalOrchestrationContext({
       evals: assessment.evals,
       submissionHeadSha: assessment.submissionHeadSha,
       baselineSha: assessmentRepository.baselineSha,
-      screenRecordingRequired: assessment.screenRecordingRequired,
-      recordingConsentVersion: assessment.recordingConsentVersion,
     })
     .from(assessment)
     .leftJoin(
@@ -56,7 +54,5 @@ export async function loadEvalOrchestrationContext({
     evals: toAssessmentEvals(row.evals),
     headSha,
     baselineSha: row.baselineSha ?? null,
-    screenRecordingRequired: row.screenRecordingRequired,
-    recordingConsentVersion: row.recordingConsentVersion,
   };
 }

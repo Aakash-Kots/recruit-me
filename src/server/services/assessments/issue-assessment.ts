@@ -6,7 +6,6 @@ import {
   AssessmentKind,
   RoleAssessmentStatus,
 } from "@/lib/enums/assessments";
-import { AssessmentEval } from "@/lib/enums/assessment-evals";
 import {
   ASSESSMENT_KIND_POLICIES,
   SIMULATION_KIND_ENABLED,
@@ -112,17 +111,14 @@ function pinAttemptColumns({
 
   switch (kindFields.kind) {
     case AssessmentKind.Code: {
-      // Only a timed assessment is ever recorded, and an unrecorded one has nothing to observe.
-      const isRecorded =
-        format === AssessmentFormat.Timed && hosted.screenRecordingRequired;
       return {
         ...kindFields,
         format,
-        screenRecordingRequired: isRecorded,
-        evals: toAssessmentEvals(hosted.enabledEvals).filter(
-          (evalKey) =>
-            kindEvals.includes(evalKey) &&
-            (isRecorded || evalKey !== AssessmentEval.ObservedWorkflow),
+        // Only a timed assessment is ever recorded.
+        screenRecordingRequired:
+          format === AssessmentFormat.Timed && hosted.screenRecordingRequired,
+        evals: toAssessmentEvals(hosted.enabledEvals).filter((evalKey) =>
+          kindEvals.includes(evalKey),
         ),
         aiKeyProviders: hosted.aiKeyProviders,
         aiBudgetUsd: hosted.aiBudgetUsd,
@@ -225,9 +221,12 @@ export async function issueAssessment({
         database: transaction,
       });
       if (!hosted) throw new RoleAssessmentNotFoundError();
-      if (hosted.roleId !== roleRow.id) throw new RoleAssessmentNotOnRoleError();
+      if (hosted.roleId !== roleRow.id)
+        throw new RoleAssessmentNotOnRoleError();
       if (hosted.status !== RoleAssessmentStatus.Active) {
-        throw new RoleAssessmentNotActiveError("Only an active assessment can be sent");
+        throw new RoleAssessmentNotActiveError(
+          "Only an active assessment can be sent",
+        );
       }
 
       const pinned = pinAttemptColumns({

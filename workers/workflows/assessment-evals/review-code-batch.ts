@@ -29,10 +29,10 @@ import { inngest } from "../inngest-client";
 // turning a duplicate event into a no-op. A step that exhausts its retries
 // throws into the catch, which abandons the batch; onFailure only sees the first
 // event, so it covers a failed claim, and the stuck sweep covers the rest.
-/** Review up to eight code-quality runs in one reviewer sandbox, one OpenCode slot per run. */
-export const reviewCodeQualityBatchFunction = inngest.createFunction(
+/** Review up to eight code-eval runs in one reviewer sandbox, one OpenCode slot per run. */
+export const reviewCodeBatchFunction = inngest.createFunction(
   {
-    id: "assessment-evals-code-quality-batch",
+    id: "assessment-evals-code-batch",
     retries: CODE_REVIEW_BATCH_RETRIES,
     batchEvents: {
       maxSize: CODE_REVIEW_BATCH_MAX_SIZE,
@@ -48,7 +48,7 @@ export const reviewCodeQualityBatchFunction = inngest.createFunction(
   },
   {
     event: INNGEST_EVENT_ASSESSMENT_EVAL_RUN_REQUESTED,
-    if: `event.data.eval == '${AssessmentEval.CodeQuality}'`,
+    if: `event.data.eval == '${AssessmentEval.Code}'`,
   },
   async ({ events, step, runId: batchId }) => {
     const runs = await step.run("claim", () =>

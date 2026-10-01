@@ -271,7 +271,7 @@ const HOSTED_SETTINGS: RoleAssessmentSettings = {
   startWindowHours: null,
   screenRecordingRequired: true,
   environment: AssessmentEnvironment.Workbench,
-  enabledEvals: [AssessmentEval.CodeQuality, AssessmentEval.AiCollaboration],
+  enabledEvals: [AssessmentEval.Code, AssessmentEval.AiCollaboration],
   aiKeyProviders: [],
   aiBudgetUsd: null,
   followUp: ROLE_ASSESSMENT_DEFAULT_SETTINGS.followUp,
@@ -1538,7 +1538,7 @@ describe("decideCopilotAction", () => {
 
     test.each<[string, Partial<RoleAssessment>]>([
       ["edited body", { body: "Build a ledger in Rust." }],
-      ["settings", { enabledEvals: [AssessmentEval.CodeQuality] }],
+      ["settings", { enabledEvals: [AssessmentEval.Code] }],
       [
         "follow-up questions",
         {

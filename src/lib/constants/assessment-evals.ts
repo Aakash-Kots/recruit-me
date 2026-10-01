@@ -5,10 +5,9 @@ import {
   AssessmentEvalMilestone,
   AssessmentEvalRunStatus,
   AssessmentEvalSettleReason,
-  CodeQualityDimension,
+  CodeDimension,
   EngineeringProcessDimension,
   EvalDistributionBucket,
-  ObservedWorkflowDimension,
 } from "@/lib/enums/assessment-evals";
 import type {
   AssessmentEvalCatalogEntry,
@@ -21,16 +20,16 @@ import type {
 /* Catalog */
 // /////////////////////////////////////////////
 
-/** How every eval is named and explained, whether or not its pipeline has shipped. */
+/** How every eval is named and explained, in display order. */
 export const ASSESSMENT_EVAL_CATALOG: Record<
   AssessmentEval,
   AssessmentEvalCatalogEntry
 > = {
-  [AssessmentEval.CodeQuality]: {
-    label: "Code quality",
-    question: "Is the code they wrote well made?",
+  [AssessmentEval.Code]: {
+    label: "Code",
+    question: "How good is the code they wrote?",
     description:
-      "Structure and design, readability, error handling and testing, reviewed by an agent that reads the submitted repository, with every claim cited to the lines it rests on.",
+      "An overall judgement of the submitted code across structure and design, readability, error handling and testing, reviewed by an agent that reads the repository, with every claim cited to the lines it rests on.",
   },
   [AssessmentEval.AiCollaboration]: {
     label: "AI collaboration",
@@ -44,28 +43,7 @@ export const ASSESSMENT_EVAL_CATALOG: Record<
     description:
       "Incremental progress, commit hygiene and prioritisation, judged on the commit history.",
   },
-  [AssessmentEval.Runnability]: {
-    label: "Runnability",
-    question: "Does what they built actually run?",
-    description:
-      "Whether it installs, builds and passes its tests, and whether the brief's core flow works, checked in an isolated sandbox.",
-  },
-  [AssessmentEval.ObservedWorkflow]: {
-    label: "Observed workflow",
-    question: "How do they actually work?",
-    description:
-      "Agent oversight, verification in practice, research and orientation, and focus and recovery, judged from the screen recording with every claim tied to a moment you can jump to.",
-  },
 };
-
-// R4b appends runnability when its pipeline ships.
-/** The evals with a shipped pipeline: the only ones a brief can toggle or a run can be created for. */
-export const ASSESSMENT_EVALS_AVAILABLE: readonly AssessmentEval[] = [
-  AssessmentEval.CodeQuality,
-  AssessmentEval.AiCollaboration,
-  AssessmentEval.EngineeringProcess,
-  AssessmentEval.ObservedWorkflow,
-];
 
 // /////////////////////////////////////////////
 /* Run lifecycle */
@@ -184,24 +162,24 @@ export const ASSESSMENT_EVAL_REASONING_EFFORT = ReasoningEffort.Medium;
 export const ASSESSMENT_EVAL_EVIDENCE_KEY_MAX_CHARS = 120;
 
 // /////////////////////////////////////////////
-/* Code quality */
+/* Code */
 // /////////////////////////////////////////////
 
 // v1 was the structured diff judge; every later version is the agent reviewer.
 /** The agent review contract; bump on any change to the agent prompt, schema or verifier. */
-export const CODE_QUALITY_PROMPT_VERSION = 4;
+export const CODE_EVAL_PROMPT_VERSION = 4;
 
-/** The first code-quality version the agent reviewer produced; older runs cite diff hunks. */
-export const CODE_QUALITY_FIRST_AGENT_PROMPT_VERSION = 2;
+/** The first code eval version the agent reviewer produced; older runs cite diff hunks. */
+export const CODE_EVAL_FIRST_AGENT_PROMPT_VERSION = 2;
 
 // A level describes the code written in this diff, judged against what the
 // brief asked for, never how much of it there is. Level 3 is competent,
 // shippable work with visible gaps.
-/** The four code-quality dimensions and the anchored descriptor of each level. */
-export const CODE_QUALITY_DIMENSIONS: readonly EvalDimensionDefinition<CodeQualityDimension>[] =
+/** The four code eval dimensions and the anchored descriptor of each level. */
+export const CODE_EVAL_DIMENSIONS: readonly EvalDimensionDefinition<CodeDimension>[] =
   [
     {
-      key: CodeQualityDimension.StructureAndDesign,
+      key: CodeDimension.StructureAndDesign,
       label: "Structure and design",
       levelDescriptors: [
         "No discernible structure: logic is piled into one place, responsibilities are tangled, and it is copy-pasted rather than factored.",
@@ -212,7 +190,7 @@ export const CODE_QUALITY_DIMENSIONS: readonly EvalDimensionDefinition<CodeQuali
       ],
     },
     {
-      key: CodeQualityDimension.Readability,
+      key: CodeDimension.Readability,
       label: "Readability",
       levelDescriptors: [
         "Hard to follow: misleading or meaningless names, deep nesting, and dead or commented-out code.",
@@ -223,7 +201,7 @@ export const CODE_QUALITY_DIMENSIONS: readonly EvalDimensionDefinition<CodeQuali
       ],
     },
     {
-      key: CodeQualityDimension.ErrorHandling,
+      key: CodeDimension.ErrorHandling,
       label: "Error handling and edge cases",
       levelDescriptors: [
         "Failures are ignored or swallowed, and obvious bad inputs crash or corrupt state.",
@@ -234,7 +212,7 @@ export const CODE_QUALITY_DIMENSIONS: readonly EvalDimensionDefinition<CodeQuali
       ],
     },
     {
-      key: CodeQualityDimension.Testing,
+      key: CodeDimension.Testing,
       label: "Testing",
       levelDescriptors: [
         "No tests for the new behaviour, or tests that assert nothing meaningful.",
@@ -417,64 +395,6 @@ export const AI_COLLABORATION_DIMENSIONS: readonly EvalDimensionDefinition<AiCol
   ];
 
 // /////////////////////////////////////////////
-/* Observed workflow */
-// /////////////////////////////////////////////
-
-/** Bumped when the observed-workflow judge contract changes, so results stay comparable by version. */
-export const OBSERVED_WORKFLOW_PROMPT_VERSION = 2;
-
-// A level describes what the footage shows the candidate doing, never how much
-// they used an agent; screen-only claims sit beside R2's telemetry-based ones.
-/** The four observed-workflow dimensions and the anchored descriptor of each level. */
-export const OBSERVED_WORKFLOW_DIMENSIONS: readonly EvalDimensionDefinition<ObservedWorkflowDimension>[] =
-  [
-    {
-      key: ObservedWorkflowDimension.AgentOversight,
-      label: "Agent oversight",
-      levelDescriptors: [
-        "Approves within seconds while looking elsewhere, never opens the change, and prompts again straight after turns.",
-        "Proposals are mostly approved unread. The occasional change is glanced at, and wrong output is caught only after it breaks something.",
-        "Larger proposals are read before approving; small ones pass on a glance. Wrong output is sometimes rejected or steered.",
-        "Most proposals are read before approving, turns that applied edits are reviewed, and wrong proposals are rejected or steered with a reason.",
-        "Reads every non-trivial proposal, rejects or steers when wrong, and reviews the full change after auto-accepted turns.",
-      ],
-    },
-    {
-      key: ObservedWorkflowDimension.VerificationInPractice,
-      label: "Verification in practice",
-      levelDescriptors: [
-        "Nothing is run: no tests, no app, no check that a change does what it claims.",
-        "Something is run once, late, or only after a visible failure.",
-        "The main changes are checked by running the tests or the app; smaller ones go unchecked.",
-        "Changes are usually run before moving on, and a failure is followed by a fix and a re-run.",
-        "Checking is routine and proportionate: every meaningful change is run or tested, and agent output that looks wrong is fixed by hand and re-checked.",
-      ],
-    },
-    {
-      key: ObservedWorkflowDimension.ResearchAndOrientation,
-      label: "Research and orientation",
-      levelDescriptors: [
-        "Starts changing code without reading the brief or the codebase, and never looks anything up.",
-        "The brief is skimmed and the code barely explored; gaps are handed to the agent to guess at.",
-        "The brief is read and the relevant code found; docs or the web are used when stuck.",
-        "Gets their bearings deliberately: reads the brief, explores the code that matters, and checks docs before relying on an API.",
-        "Orientation is quick and targeted, and gaps are filled from the right source, whether code, docs, the web or the agent, before they cost time.",
-      ],
-    },
-    {
-      key: ObservedWorkflowDimension.FocusAndRecovery,
-      label: "Focus and recovery",
-      levelDescriptors: [
-        "Long idle or off-task stretches, and stuck stretches end with the work abandoned.",
-        "Attention drifts often; being stuck leads to repeating the same attempt.",
-        "Mostly on task, with some idle stretches; stuck stretches end, but slowly.",
-        "Stays on the problem, and a stuck stretch is followed by a changed approach: reading, searching, or asking differently.",
-        "Consistently on task; getting stuck is short-lived and resolved by a deliberate change of approach.",
-      ],
-    },
-  ];
-
-// /////////////////////////////////////////////
 /* Display */
 // /////////////////////////////////////////////
 
@@ -487,25 +407,21 @@ export const ASSESSMENT_EVAL_LEVEL_LABELS: EvalLevelDescriptors = [
   "Exemplary",
 ];
 
-// Runnability has no pipeline yet, so it has no contract version to compare against.
-/** The contract version each shipped eval stamps today, which a stored run is stale against. */
-export const ASSESSMENT_EVAL_PROMPT_VERSIONS: Partial<
-  Record<AssessmentEval, number>
-> = {
-  [AssessmentEval.CodeQuality]: CODE_QUALITY_PROMPT_VERSION,
+/** The contract version each eval stamps today, which a stored run is stale against. */
+export const ASSESSMENT_EVAL_PROMPT_VERSIONS: Record<AssessmentEval, number> = {
+  [AssessmentEval.Code]: CODE_EVAL_PROMPT_VERSION,
   [AssessmentEval.AiCollaboration]: AI_COLLABORATION_PROMPT_VERSION,
   [AssessmentEval.EngineeringProcess]: ENGINEERING_PROCESS_PROMPT_VERSION,
-  [AssessmentEval.ObservedWorkflow]: OBSERVED_WORKFLOW_PROMPT_VERSION,
 };
 
-/** Each shipped eval's dimensions in display order, with the anchored descriptor of each level. */
-export const ASSESSMENT_EVAL_DIMENSIONS: Partial<
-  Record<AssessmentEval, readonly EvalDimensionDefinition<string>[]>
+/** Each eval's dimensions in display order, with the anchored descriptor of each level. */
+export const ASSESSMENT_EVAL_DIMENSIONS: Record<
+  AssessmentEval,
+  readonly EvalDimensionDefinition<string>[]
 > = {
-  [AssessmentEval.CodeQuality]: CODE_QUALITY_DIMENSIONS,
+  [AssessmentEval.Code]: CODE_EVAL_DIMENSIONS,
   [AssessmentEval.AiCollaboration]: AI_COLLABORATION_DIMENSIONS,
   [AssessmentEval.EngineeringProcess]: ENGINEERING_PROCESS_DIMENSIONS,
-  [AssessmentEval.ObservedWorkflow]: OBSERVED_WORKFLOW_DIMENSIONS,
 };
 
 // Skipped and not-assessable runs show their stored summary sentence; these are
@@ -533,12 +449,8 @@ export const ASSESSMENT_EVAL_RUN_STATUS_NOTES: Record<
 export const ASSESSMENT_EVAL_AI_WAITING_NOTE =
   "Waiting for the last of the session activity to arrive before judging. This can take about 15 minutes after collection.";
 
-/** What a sheet says while observed workflow waits for the recording to be finalized, then watches it. */
-export const ASSESSMENT_EVAL_RECORDING_WAITING_NOTE =
-  "Waiting for the screen recording to be finalized, then watching it window by window. This can take about 30 minutes after collection.";
-
-/** What the setup tells a company about who watches the recording for observed workflow. */
-export const OBSERVED_WORKFLOW_PROVIDER_NOTE =
+/** What the setup tells a company about who analyses a recorded attempt's footage. */
+export const RECORDING_ANALYSIS_PROVIDER_NOTE =
   "Candidates are told their recording is analysed by Google Gemini.";
 
 /** What a sheet says for a visible eval with no run on the submitted head. */
@@ -550,9 +462,6 @@ export const EVAL_REPORT_EVIDENCE_PARAM = "evidence";
 
 /** How often an eval report re-reads its run while the run is queued or judging. */
 export const EVAL_REPORT_LIVE_REFRESH_MS = 10_000;
-
-/** The share of the recording clock observed workflow must have watched before its coverage stops reading as narrow. */
-export const EVAL_REPORT_LOW_RECORDING_COVERAGE = 0.8;
 
 /** How each milestone an eval can cite is named beside its time. */
 export const ASSESSMENT_EVAL_MILESTONE_LABELS: Record<

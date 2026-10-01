@@ -32,7 +32,7 @@ type ReserveCodeReviewCapacityInput = {
 
 // Inngest concurrency counts executing steps, not sleeping functions, so it
 // cannot cap live VMs; this counts them in Postgres instead. Each running
-// code-quality run carries its VM's id, or a reservation until it has one, so
+// code-eval run carries its VM's id, or a reservation until it has one, so
 // distinct ids are distinct VMs. The advisory lock keeps two batches from
 // taking the last place at once.
 /** Reserve one review VM's worth of capacity for a batch, or report the house full. */
@@ -49,8 +49,8 @@ export async function reserveCodeReviewCapacity({
       sql`select pg_advisory_xact_lock(hashtext(${CODE_REVIEW_CAPACITY_LOCK_KEY}))`,
     );
 
-    const runningCodeQuality = and(
-      eq(assessmentEvalRun.eval, AssessmentEval.CodeQuality),
+    const runningCodeReviews = and(
+      eq(assessmentEvalRun.eval, AssessmentEval.Code),
       eq(assessmentEvalRun.status, AssessmentEvalRunStatus.Running),
     );
 
@@ -59,7 +59,7 @@ export async function reserveCodeReviewCapacity({
       .from(assessmentEvalRun)
       .where(
         and(
-          runningCodeQuality,
+          runningCodeReviews,
           eq(assessmentEvalRun.providerSandboxId, reservedSandboxId),
         ),
       );
@@ -68,7 +68,9 @@ export async function reserveCodeReviewCapacity({
     const [live] = await transaction
       .select({ count: countDistinct(assessmentEvalRun.providerSandboxId) })
       .from(assessmentEvalRun)
-      .where(and(runningCodeQuality, isNotNull(assessmentEvalRun.providerSandboxId)));
+      .where(
+        and(runningCodeReviews, isNotNull(assessmentEvalRun.providerSandboxId)),
+      );
     if (!hasCodeReviewCapacity(live?.count ?? 0)) {
       if (isLastRound) throw new CodeReviewCapacityUnavailableError();
       return false;

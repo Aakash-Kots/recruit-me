@@ -1,5 +1,8 @@
 import { describe, expect, test } from "vitest";
-import { AssessmentEval, BriefCohortSortKey } from "@/lib/enums/assessment-evals";
+import {
+  AssessmentEval,
+  BriefCohortSortKey,
+} from "@/lib/enums/assessment-evals";
 import { BriefCohortSegment } from "@/lib/enums/assessments";
 import { buildBriefInsightsSearchParams } from "@/lib/helpers/assessments/build-brief-insights-search-params";
 import { readBriefInsightsUrlState } from "@/lib/helpers/assessments/read-brief-insights-url-state";
@@ -11,7 +14,11 @@ import { readBriefInsightsUrlState } from "@/lib/helpers/assessments/read-brief-
 describe("readBriefInsightsUrlState", () => {
   test("falls back to every version, the default segment and newest collected", () => {
     expect(
-      readBriefInsightsUrlState({ version: undefined, segment: undefined, sort: undefined }),
+      readBriefInsightsUrlState({
+        version: undefined,
+        segment: undefined,
+        sort: undefined,
+      }),
     ).toEqual({
       version: null,
       segment: null,
@@ -47,9 +54,9 @@ describe("readBriefInsightsUrlState", () => {
       readBriefInsightsUrlState({
         version: undefined,
         segment: undefined,
-        sort: AssessmentEval.CodeQuality,
+        sort: AssessmentEval.Code,
       }).sort,
-    ).toEqual({ key: BriefCohortSortKey.Eval, eval: AssessmentEval.CodeQuality });
+    ).toEqual({ key: BriefCohortSortKey.Eval, eval: AssessmentEval.Code });
   });
 });
 
@@ -68,9 +75,14 @@ describe("buildBriefInsightsSearchParams", () => {
     const urlState = {
       version: 2,
       segment: BriefCohortSegment.InProgress,
-      sort: { key: BriefCohortSortKey.Eval, eval: AssessmentEval.AiCollaboration },
+      sort: {
+        key: BriefCohortSortKey.Eval,
+        eval: AssessmentEval.AiCollaboration,
+      },
     } as const;
-    const params = new URLSearchParams(buildBriefInsightsSearchParams(urlState));
+    const params = new URLSearchParams(
+      buildBriefInsightsSearchParams(urlState),
+    );
 
     expect(
       readBriefInsightsUrlState({

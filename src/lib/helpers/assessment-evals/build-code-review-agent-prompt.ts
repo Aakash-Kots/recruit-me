@@ -3,8 +3,8 @@ import {
   ASSESSMENT_EVAL_MAX_CITATIONS_PER_ITEM,
   ASSESSMENT_EVAL_QUOTE_MAX_CHARS,
   ASSESSMENT_EVAL_QUOTE_MIN_CHARS,
-  CODE_QUALITY_DIMENSIONS,
-  CODE_QUALITY_PROMPT_VERSION,
+  CODE_EVAL_DIMENSIONS,
+  CODE_EVAL_PROMPT_VERSION,
 } from "@/lib/constants/assessment-evals";
 import {
   CODE_REVIEW_FINDING_MAX_WORDS,
@@ -17,7 +17,7 @@ import {
 } from "@/lib/constants/code-review";
 import { buildEvalSystemTurn } from "@/lib/helpers/assessment-evals/build-eval-system-turn";
 import { renderCodeReviewAssessmentContext } from "@/lib/helpers/assessment-evals/render-code-review-assessment-context";
-import { codeQualityAgentOutputSchema } from "@/lib/schemas";
+import { codeEvalAgentOutputSchema } from "@/lib/schemas";
 import type {
   BuildCodeReviewAgentPromptInput,
   CodeReviewAgentPrompt,
@@ -53,7 +53,7 @@ const CODE_REVIEW_CALIBRATION = [
 ].join("\n");
 
 const { $schema: _ignored, ...AGENT_OUTPUT_JSON_SCHEMA } = z.toJSONSchema(
-  codeQualityAgentOutputSchema,
+  codeEvalAgentOutputSchema,
   { io: "output" },
 );
 
@@ -100,8 +100,8 @@ export function buildCodeReviewAgentPrompt(
   const system = [
     buildEvalSystemTurn({
       instructions: renderInstructions(input.baselineSha),
-      promptVersion: CODE_QUALITY_PROMPT_VERSION,
-      dimensions: CODE_QUALITY_DIMENSIONS,
+      promptVersion: CODE_EVAL_PROMPT_VERSION,
+      dimensions: CODE_EVAL_DIMENSIONS,
       briefTitle: input.briefTitle,
       briefBody: input.briefBody,
       citationContract: CODE_REVIEW_CITATION_CONTRACT,

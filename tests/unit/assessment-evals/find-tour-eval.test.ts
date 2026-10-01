@@ -26,7 +26,6 @@ const RUN_META: AssessmentEvalRunMeta = {
   wasTruncated: false,
   unreviewedPaths: [],
   judgedSessionCount: 0,
-  observedWorkflow: null,
 };
 
 const COMPLETED_RUN: AssessmentEvalRunView = {
@@ -71,7 +70,7 @@ describe("findTourEval", () => {
   test("picks the first completed eval in board order", () => {
     expect(
       findTourEval([
-        buildView(AssessmentEval.CodeQuality, RUNNING_RUN),
+        buildView(AssessmentEval.Code, RUNNING_RUN),
         buildView(AssessmentEval.AiCollaboration, COMPLETED_RUN),
         buildView(AssessmentEval.EngineeringProcess, COMPLETED_RUN),
       ]),
@@ -81,7 +80,7 @@ describe("findTourEval", () => {
   test("returns null when no eval has completed", () => {
     expect(
       findTourEval([
-        buildView(AssessmentEval.CodeQuality, null),
+        buildView(AssessmentEval.Code, null),
         buildView(AssessmentEval.AiCollaboration, FAILED_RUN),
         buildView(AssessmentEval.EngineeringProcess, RUNNING_RUN),
       ]),

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { ObservedWorkflowDimension } from "@/lib/enums/assessment-evals";
+import { ReviewDepth } from "@/lib/enums/recording-observations";
 import { recordingCalibrationFixtureSchema } from "@/lib/schemas";
 
 // /////////////////////////////////////////////
@@ -13,29 +13,29 @@ const FIXTURE = { assessmentId: "asm_1", decisions: [], activities: [] };
 // /////////////////////////////////////////////
 
 describe("recordingCalibrationFixtureSchema", () => {
-  test("accepts a fixture with no expected levels", () => {
-    expect(recordingCalibrationFixtureSchema.safeParse(FIXTURE).success).toBe(true);
+  test("accepts a fixture with nothing labelled", () => {
+    expect(recordingCalibrationFixtureSchema.safeParse(FIXTURE).success).toBe(
+      true,
+    );
   });
 
-  test("accepts a band for some dimensions only", () => {
-    const banded = {
+  test("accepts a labelled decision read off a clock", () => {
+    const labelled = {
       ...FIXTURE,
-      expectedLevels: { [ObservedWorkflowDimension.AgentOversight]: { min: 2, max: 3 } },
+      decisions: [
+        { at: "2026-09-26T09:30:00Z", reviewDepth: ReviewDepth.Read },
+      ],
     };
-    expect(recordingCalibrationFixtureSchema.safeParse(banded).success).toBe(true);
+    expect(recordingCalibrationFixtureSchema.safeParse(labelled).success).toBe(
+      true,
+    );
   });
 
-  test("rejects a band outside the level scale or an unknown dimension", () => {
+  test("rejects an unknown review depth", () => {
     expect(
       recordingCalibrationFixtureSchema.safeParse({
         ...FIXTURE,
-        expectedLevels: { [ObservedWorkflowDimension.AgentOversight]: { min: 0, max: 6 } },
-      }).success,
-    ).toBe(false);
-    expect(
-      recordingCalibrationFixtureSchema.safeParse({
-        ...FIXTURE,
-        expectedLevels: { vibes: { min: 1, max: 2 } },
+        decisions: [{ at: "2026-09-26T09:30:00Z", reviewDepth: "vibes" }],
       }).success,
     ).toBe(false);
   });

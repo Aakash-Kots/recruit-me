@@ -4,7 +4,6 @@ import { EvalEvidencePane } from "@/app/org/[orgSlug]/assessments/[assessmentId]
 import { EvalReportAbout } from "@/app/org/[orgSlug]/assessments/[assessmentId]/components/eval-report-about";
 import { EvalReportCoverage } from "@/app/org/[orgSlug]/assessments/[assessmentId]/components/eval-report-coverage";
 import { EvalReportFindings } from "@/app/org/[orgSlug]/assessments/[assessmentId]/components/eval-report-findings";
-import { EvalReportObservedWorkflow } from "@/app/org/[orgSlug]/assessments/[assessmentId]/components/eval-report-observed-workflow";
 import { EvalReportScorecard } from "@/app/org/[orgSlug]/assessments/[assessmentId]/components/eval-report-scorecard";
 import { EvalReportVerdict } from "@/app/org/[orgSlug]/assessments/[assessmentId]/components/eval-report-verdict";
 import { EvalRunStateCard } from "@/app/org/[orgSlug]/assessments/[assessmentId]/components/eval-run-state-card";
@@ -32,7 +31,7 @@ type EvalReportPanelProps = {
   organizationId: string;
   detail: AssessmentBusinessDetail;
   view: AssessmentEvalView;
-  /** The work-session recording, shared with the answer board; only observed workflow plays it. */
+  /** The work-session recording, shared with the answer board; only AI collaboration plays it. */
   playbackPromise: Promise<AssessmentRecordingPlayback | null>;
   isManager: boolean;
 };
@@ -62,11 +61,10 @@ function CompletedEvalReport({
 }: CompletedEvalReportProps) {
   const report = buildEvalReport(run);
   const scope = describeEvalScope({ eval: assessmentEval, run, detail });
-  const observedWorkflow = run.observedWorkflow;
   const chipContext = {
     defaultEvidenceId: report.evidence[0]?.id ?? null,
     displayTimeZone: detail.displayTimeZone,
-    clockStartedAt: observedWorkflow?.clockStartedAt ?? null,
+    clockStartedAt: playback?.clockWindow.startedAt ?? null,
   };
   const paneEntries: EvalEvidencePaneEntry[] = report.evidence.map(
     (evidence) => ({
@@ -79,7 +77,7 @@ function CompletedEvalReport({
         <EvalEvidenceContent
           evidence={evidence}
           displayTimeZone={detail.displayTimeZone}
-          recording={observedWorkflow}
+          recording={playback}
         />
       ),
     }),
@@ -110,9 +108,6 @@ function CompletedEvalReport({
           strengths={report.strengths}
           chipContext={chipContext}
         />
-        {observedWorkflow === null ? null : (
-          <EvalReportObservedWorkflow observedWorkflow={observedWorkflow} />
-        )}
         <EvalReportAbout
           eval={assessmentEval}
           run={run}
@@ -157,9 +152,7 @@ export async function EvalReportPanel({
   ...props
 }: EvalReportPanelProps) {
   const playback =
-    view.eval === AssessmentEval.ObservedWorkflow
-      ? await playbackPromise
-      : null;
+    view.eval === AssessmentEval.AiCollaboration ? await playbackPromise : null;
 
   return (
     <QueueableEval

@@ -8,12 +8,15 @@ import {
 import { AssessmentEval } from "@/lib/enums/assessment-evals";
 import { EvalRunNotAuthenticatedError } from "@/lib/errors/assessment-evals";
 
-const { authenticateEvalRunTokenMock, recordEvalRunModelUsageMock, FREE_MODEL } =
-  vi.hoisted(() => ({
-    authenticateEvalRunTokenMock: vi.fn(),
-    recordEvalRunModelUsageMock: vi.fn(),
-    FREE_MODEL: "vendor/model:free",
-  }));
+const {
+  authenticateEvalRunTokenMock,
+  recordEvalRunModelUsageMock,
+  FREE_MODEL,
+} = vi.hoisted(() => ({
+  authenticateEvalRunTokenMock: vi.fn(),
+  recordEvalRunModelUsageMock: vi.fn(),
+  FREE_MODEL: "vendor/model:free",
+}));
 
 vi.mock("@/env", () => ({ env: { OPENROUTER_API_KEY: "sk-or-test" } }));
 // Both kinds of model allowed at once, whichever the reviewer is on today.
@@ -25,14 +28,22 @@ vi.mock("@/lib/constants/code-review", async (importOriginal) => {
   };
 });
 vi.mock("@/server/db/client", () => ({ db: {}, dbRead: {} }));
-vi.mock("@/server/services/assessment-evals/authenticate-eval-run-token", () => ({
-  authenticateEvalRunToken: authenticateEvalRunTokenMock,
-}));
-vi.mock("@/server/services/assessment-evals/record-eval-run-model-usage", () => ({
-  recordEvalRunModelUsage: recordEvalRunModelUsageMock,
-}));
+vi.mock(
+  "@/server/services/assessment-evals/authenticate-eval-run-token",
+  () => ({
+    authenticateEvalRunToken: authenticateEvalRunTokenMock,
+  }),
+);
+vi.mock(
+  "@/server/services/assessment-evals/record-eval-run-model-usage",
+  () => ({
+    recordEvalRunModelUsage: recordEvalRunModelUsageMock,
+  }),
+);
 
-const { evalModelProxyRoutes } = await import("../../../server/routes/eval-model-proxy");
+const { evalModelProxyRoutes } = await import(
+  "../../../server/routes/eval-model-proxy"
+);
 
 // /////////////////////////////////////////////
 /* Types */
@@ -83,12 +94,16 @@ function authenticateWith(costNanoUsd: number): void {
   authenticateEvalRunTokenMock.mockResolvedValue({
     runId: `run_${costNanoUsd}`,
     attempt: 1,
-    eval: AssessmentEval.CodeQuality,
+    eval: AssessmentEval.Code,
     costNanoUsd,
   });
 }
 
-function post({ body, token = "run-token", path = COMPLETIONS_PATH }: PostInput) {
+function post({
+  body,
+  token = "run-token",
+  path = COMPLETIONS_PATH,
+}: PostInput) {
   return Promise.resolve(
     evalModelProxyRoutes.request(path, {
       method: "POST",
@@ -124,7 +139,10 @@ describe("eval model proxy", () => {
   });
 
   test("a request with no bearer is refused in the OpenAI error shape", async () => {
-    const response = await post({ body: { model: MODEL_ASSESSMENT_EVAL }, token: null });
+    const response = await post({
+      body: { model: MODEL_ASSESSMENT_EVAL },
+      token: null,
+    });
 
     expect(response.status).toBe(401);
     const body = (await response.json()) as { error: Record<string, unknown> };
@@ -137,7 +155,9 @@ describe("eval model proxy", () => {
   });
 
   test("a token that authenticates no running run is refused", async () => {
-    authenticateEvalRunTokenMock.mockRejectedValue(new EvalRunNotAuthenticatedError());
+    authenticateEvalRunTokenMock.mockRejectedValue(
+      new EvalRunNotAuthenticatedError(),
+    );
 
     const response = await post({ body: { model: MODEL_ASSESSMENT_EVAL } });
 
@@ -180,7 +200,9 @@ describe("eval model proxy", () => {
     expect(forwarded.stream_options).toBeUndefined();
     expect(forwarded.messages).toEqual([{ role: "user", content: "hi" }]);
     const init = fetchMock.mock.calls[0]?.[1];
-    expect(new Headers(init?.headers).get("authorization")).toBe("Bearer sk-or-test");
+    expect(new Headers(init?.headers).get("authorization")).toBe(
+      "Bearer sk-or-test",
+    );
   });
 
   test("a free model is sent the free block, since no free endpoint is ZDR", async () => {
@@ -188,15 +210,21 @@ describe("eval model proxy", () => {
 
     await post({ body: { model: FREE_MODEL, provider: { zdr: false } } });
 
-    expect(forwardedBody().provider).toEqual(OPENROUTER_FREE_EVAL_PROVIDER_PREFERENCES);
+    expect(forwardedBody().provider).toEqual(
+      OPENROUTER_FREE_EVAL_PROVIDER_PREFERENCES,
+    );
   });
 
   test("a streamed request also asks for usage in the stream", async () => {
     fetchMock.mockResolvedValue(
-      new Response(SSE_BODY, { headers: { "content-type": "text/event-stream" } }),
+      new Response(SSE_BODY, {
+        headers: { "content-type": "text/event-stream" },
+      }),
     );
 
-    const response = await post({ body: { model: MODEL_ASSESSMENT_EVAL, stream: true } });
+    const response = await post({
+      body: { model: MODEL_ASSESSMENT_EVAL, stream: true },
+    });
     await response.text();
 
     expect(forwardedBody().stream_options).toEqual({ include_usage: true });
@@ -223,18 +251,27 @@ describe("eval model proxy", () => {
 
   test("a streamed completion is passed through and billed once, after it drains", async () => {
     fetchMock.mockResolvedValue(
-      new Response(SSE_BODY, { headers: { "content-type": "text/event-stream" } }),
+      new Response(SSE_BODY, {
+        headers: { "content-type": "text/event-stream" },
+      }),
     );
 
-    const response = await post({ body: { model: MODEL_ASSESSMENT_EVAL, stream: true } });
+    const response = await post({
+      body: { model: MODEL_ASSESSMENT_EVAL, stream: true },
+    });
 
     expect(response.headers.get("content-type")).toBe("text/event-stream");
     expect(await response.text()).toBe(SSE_BODY);
-    await vi.waitFor(() => expect(recordEvalRunModelUsageMock).toHaveBeenCalledTimes(1));
+    await vi.waitFor(() =>
+      expect(recordEvalRunModelUsageMock).toHaveBeenCalledTimes(1),
+    );
     expect(recordEvalRunModelUsageMock).toHaveBeenCalledWith(
       expect.objectContaining({
         providerSlug: "DeepInfra",
-        usage: expect.objectContaining({ promptTokens: 100, costNanoUsd: 1_000_000 }),
+        usage: expect.objectContaining({
+          promptTokens: 100,
+          costNanoUsd: 1_000_000,
+        }),
       }),
     );
   });

@@ -82,15 +82,6 @@ export enum RecordingObservationWindowOutcome {
   Unreadable = "unreadable",
   /** No schema-valid answer after the re-ask; the window counts as undigested. */
   Failed = "failed",
-  /** The listed window key no longer resolves under the watermark. */
-  WindowNotFound = "window_not_found",
-}
-
-/** Where a recording's phase timeline came from. */
-export enum RecordingTimelineSource {
-  Model = "model",
-  /** Grouped from steps in code, because the model's timeline never verified. */
-  Fallback = "fallback",
 }
 
 /** The frame resolutions calibration can ask Gemini for. */
@@ -98,13 +89,4 @@ export enum RecordingObservationResolution {
   Low = "low",
   Medium = "medium",
   High = "high",
-}
-
-// Mirrors the `recording_observation_scope` pgEnum in schema.ts.
-/** What one stored recording observation row holds. */
-export enum RecordingObservationScope {
-  /** One window's steps, decisions and notes. */
-  Window = "window",
-  /** The whole recording's phase timeline, rolled up from the window rows. */
-  Timeline = "timeline",
 }

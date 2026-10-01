@@ -9,7 +9,6 @@ import {
 } from "@/lib/errors/ai";
 import {
   EvalHeadShaMismatchError,
-  EvalNoRecordingObservationsError,
   EvalNoSessionDigestsError,
   EvalRunNotFoundError,
   EvalRunNotRerunnableError,
@@ -44,14 +43,16 @@ export function toInngestError(error: unknown): Error {
     return new RetryAfterError(error.message, error.resetAt);
   }
   if (error instanceof GeminiQuotaError) {
-    return new RetryAfterError(error.message, RECORDING_OBSERVATION_QUOTA_RETRY_MS);
+    return new RetryAfterError(
+      error.message,
+      RECORDING_OBSERVATION_QUOTA_RETRY_MS,
+    );
   }
   if (
     error instanceof AssessmentNotFoundError ||
     error instanceof EvalRunNotFoundError ||
     error instanceof EvalHeadShaMismatchError ||
     error instanceof EvalNoSessionDigestsError ||
-    error instanceof EvalNoRecordingObservationsError ||
     error instanceof GeminiNotConfiguredError ||
     error instanceof GeminiFileProcessingError ||
     error instanceof EvalRunNotRerunnableError ||

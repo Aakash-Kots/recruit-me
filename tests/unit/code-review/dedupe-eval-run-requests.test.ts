@@ -14,7 +14,7 @@ import type { AssessmentEvalRunRequestedEvent } from "@/lib/schemas";
 function request(
   runId: string,
   attempt: number,
-  evalName: AssessmentEval = AssessmentEval.CodeQuality,
+  evalName: AssessmentEval = AssessmentEval.Code,
 ): AssessmentEvalRunRequestedEvent {
   return { runId, attempt, eval: evalName, organizationId: "org_1" };
 }
@@ -25,7 +25,9 @@ function request(
 
 describe("dedupeEvalRunRequests", () => {
   test("a batch never outgrows the slot users one VM has", () => {
-    expect(CODE_REVIEW_BATCH_MAX_SIZE).toBeLessThanOrEqual(CODE_REVIEW_SLOT_USERS.length);
+    expect(CODE_REVIEW_BATCH_MAX_SIZE).toBeLessThanOrEqual(
+      CODE_REVIEW_SLOT_USERS.length,
+    );
   });
 
   test("drops requests for other evals", () => {
@@ -49,7 +51,10 @@ describe("dedupeEvalRunRequests", () => {
   });
 
   test("keeps the first of two identical requests", () => {
-    const kept = dedupeEvalRunRequests([request("run_1", 1), request("run_1", 1)]);
+    const kept = dedupeEvalRunRequests([
+      request("run_1", 1),
+      request("run_1", 1),
+    ]);
 
     expect(kept).toEqual([request("run_1", 1)]);
   });

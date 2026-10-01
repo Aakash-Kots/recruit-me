@@ -2,7 +2,6 @@ import { and, eq, inArray } from "drizzle-orm";
 import { EvalEvidenceKind } from "@/lib/enums/assessment-evals";
 import { ReasoningEvidenceKind } from "@/lib/enums/workbench";
 import { listAssessmentEvalMilestones } from "@/lib/helpers/assessment-evals/list-assessment-eval-milestones";
-import { listRecordingObservationMoments } from "@/lib/helpers/recording-observations/list-recording-observation-moments";
 import {
   parseEvalEvidenceKey,
   toEvalEvidenceKey,
@@ -18,7 +17,6 @@ import {
   assessmentRepository,
   assessmentSessionEvent,
 } from "@/server/db/schema";
-import { loadStoredRecordingObservations } from "@/server/services/recording-observations/helpers";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -27,8 +25,6 @@ import { loadStoredRecordingObservations } from "@/server/services/recording-obs
 type ResolveEvalEvidenceKeysInput = {
   assessmentId: string;
   keys: string[];
-  /** The observed-workflow run whose `O:` keys count; the latest one when omitted. */
-  recordingRunId?: string;
   database?: DbOrTransaction;
 };
 
@@ -38,17 +34,19 @@ type FindEvidenceInput = {
   database: DbOrTransaction;
 };
 
-type FindRecordingMomentKeysInput = FindEvidenceInput & {
-  recordingRunId?: string;
-};
-
 // /////////////////////////////////////////////
 /* Helpers */
 // /////////////////////////////////////////////
 
 /** The keys of the commits among `refs` stored on the assessment's repository. */
-async function findCommitKeys({ assessmentId, refs, database }: FindEvidenceInput): Promise<string[]> {
-  const shas = refs.flatMap((ref) => (ref.kind === ReasoningEvidenceKind.Commit ? [ref.sha] : []));
+async function findCommitKeys({
+  assessmentId,
+  refs,
+  database,
+}: FindEvidenceInput): Promise<string[]> {
+  const shas = refs.flatMap((ref) =>
+    ref.kind === ReasoningEvidenceKind.Commit ? [ref.sha] : [],
+  );
   if (shas.length === 0) return [];
   const rows = await database
     .select({ sha: assessmentCommit.sha })
@@ -63,7 +61,9 @@ async function findCommitKeys({ assessmentId, refs, database }: FindEvidenceInpu
         inArray(assessmentCommit.sha, shas),
       ),
     );
-  return rows.map(({ sha }) => toEvalEvidenceKey({ kind: ReasoningEvidenceKind.Commit, sha }));
+  return rows.map(({ sha }) =>
+    toEvalEvidenceKey({ kind: ReasoningEvidenceKind.Commit, sha }),
+  );
 }
 
 /** The keys of the pull requests among `refs` stored on the assessment's repository. */
@@ -139,7 +139,10 @@ async function findSessionEventKeys({
       ),
     );
   return rows.map(({ id }) =>
-    toEvalEvidenceKey({ kind: ReasoningEvidenceKind.SessionEvent, eventId: id }),
+    toEvalEvidenceKey({
+      kind: ReasoningEvidenceKind.SessionEvent,
+      eventId: id,
+    }),
   );
 }
 
@@ -177,26 +180,12 @@ async function findAgentMessageKeys({
       ),
     );
   return rows.map(({ agentSessionId, ordinal }) =>
-    toEvalEvidenceKey({ kind: ReasoningEvidenceKind.AgentMessage, agentSessionId, ordinal }),
+    toEvalEvidenceKey({
+      kind: ReasoningEvidenceKind.AgentMessage,
+      agentSessionId,
+      ordinal,
+    }),
   );
-}
-
-// An `O:` key is only an index into a stored observation, so the run's current
-// attempt is what gives it meaning.
-/** The keys of the recording moments among `refs` in the observed-workflow run's observations. */
-async function findRecordingMomentKeys({
-  assessmentId,
-  refs,
-  recordingRunId,
-  database,
-}: FindRecordingMomentKeysInput): Promise<string[]> {
-  if (!refs.some((ref) => ref.kind === EvalEvidenceKind.RecordingMoment)) return [];
-  const { windows } = await loadStoredRecordingObservations({
-    assessmentId,
-    runId: recordingRunId,
-    database,
-  });
-  return listRecordingObservationMoments(windows).map(({ key }) => key);
 }
 
 // /////////////////////////////////////////////
@@ -209,7 +198,6 @@ async function findRecordingMomentKeys({
 export async function resolveEvalEvidenceKeys({
   assessmentId,
   keys,
-  recordingRunId,
   database = db,
 }: ResolveEvalEvidenceKeysInput): Promise<string[]> {
   const refs = keys.flatMap((key) => {
@@ -224,7 +212,6 @@ export async function resolveEvalEvidenceKeys({
     findMilestoneKeys(input),
     findSessionEventKeys(input),
     findAgentMessageKeys(input),
-    findRecordingMomentKeys({ ...input, recordingRunId }),
   ]);
   const foundKeys = new Set(found.flat());
 

@@ -1,16 +1,10 @@
 import { describe, expect, test, vi } from "vitest";
 import {
-  ObservedActivity,
-  RecordingObservationScope,
-} from "@/lib/enums/recording-observations";
-import {
   assessment,
   assessmentAgentMessage,
   assessmentAgentSession,
   assessmentCommit,
-  assessmentEvalRun,
   assessmentPullRequest,
-  assessmentRecordingObservation,
   assessmentRepository,
   assessmentSessionEvent,
 } from "@/server/db/schema";
@@ -19,10 +13,6 @@ import {
   fakeCopilotDatabase,
   renderCondition,
 } from "../copilot/_fake-copilot-database";
-import {
-  observation,
-  step,
-} from "../recording-observations/_stored-observation-fixtures";
 import { shaOf } from "./_engineering-process-fixtures";
 
 vi.mock("@/server/db/client", () => ({ db: {}, dbRead: {} }));
@@ -33,8 +23,6 @@ vi.mock("@/server/storage", () => ({}));
 // /////////////////////////////////////////////
 
 const ASSESSMENT_ID = "asmt_1";
-
-const RECORDING_RUN_ID = "run_ow";
 
 const MILESTONE_ROW = {
   invitedAt: new Date(Date.UTC(2026, 8, 25)),
@@ -124,34 +112,16 @@ describe("resolveEvalEvidenceKeys", () => {
     expect(fake.queries).toEqual([]);
   });
 
-  test("resolves recording moments against the observed-workflow run's stored windows", async () => {
-    const window = observation({
-      ordinal: 1,
-      start: 0,
-      end: 600,
-      steps: [step({ key: "O:1.1", start: 0, end: 60, activity: ObservedActivity.EditingCode })],
-    });
-    const fake = fakeCopilotDatabase(
-      new Map<unknown, unknown[]>([
-        [assessmentEvalRun, [{ id: RECORDING_RUN_ID, attempt: 2 }]],
-        [
-          assessmentRecordingObservation,
-          [{ scope: RecordingObservationScope.Window, observation: window }],
-        ],
-      ]),
-    );
+  test("leaves recording moments unresolved, with nothing stored to resolve them against", async () => {
+    const fake = fakeCopilotDatabase(new Map());
 
     const unresolved = await resolveEvalEvidenceKeys({
       assessmentId: ASSESSMENT_ID,
-      keys: ["O:1.1", "O:1.2", "O:0.1"],
-      recordingRunId: RECORDING_RUN_ID,
+      keys: ["O:1.1"],
       database: fake.database,
     });
 
-    expect(unresolved).toEqual(["O:1.2", "O:0.1"]);
-    const runCondition = renderCondition(fake.queries[0]?.where).params;
-    expect(runCondition).toContain(ASSESSMENT_ID);
-    expect(runCondition).toContain(RECORDING_RUN_ID);
-    expect(renderCondition(fake.queries[1]?.where).params).toEqual([RECORDING_RUN_ID, 2]);
+    expect(unresolved).toEqual(["O:1.1"]);
+    expect(fake.queries).toEqual([]);
   });
 });

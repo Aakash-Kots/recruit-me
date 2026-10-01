@@ -16,7 +16,10 @@ import {
   ReviewDepth,
 } from "@/lib/enums/recording-observations";
 import { GeminiCompletionError } from "@/lib/errors/ai";
-import { recordingWindowObservationSchema, type RecordingWindowObservation } from "@/lib/schemas";
+import {
+  recordingWindowObservationSchema,
+  type RecordingWindowObservation,
+} from "@/lib/schemas";
 import type { OpenRouterUsage } from "@/lib/types/ai";
 import type {
   RecordingObservationTuning,
@@ -27,22 +30,18 @@ import type {
 } from "@/lib/types/recording-observations";
 import { at, SESSION_ID } from "./_recording-observation-fixtures";
 
-const { createVideoCompletion, withUploadedWindowClips, loadRecordingObservationWindow, fakeDb } =
-  vi.hoisted(() => ({
-    createVideoCompletion: vi.fn(),
-    withUploadedWindowClips: vi.fn(),
-    loadRecordingObservationWindow: vi.fn(),
-    fakeDb: { name: "db" },
-  }));
+const { createVideoCompletion, withUploadedWindowClips } = vi.hoisted(() => ({
+  createVideoCompletion: vi.fn(),
+  withUploadedWindowClips: vi.fn(),
+}));
 
 vi.mock("@/server/ai/video-completion", () => ({ createVideoCompletion }));
-vi.mock("@/server/services/recording-observations/with-uploaded-window-clips", () => ({
-  withUploadedWindowClips,
-}));
-vi.mock("@/server/services/recording-observations/load-recording-observation-window", () => ({
-  loadRecordingObservationWindow,
-}));
-vi.mock("@/server/db/client", () => ({ db: fakeDb }));
+vi.mock(
+  "@/server/services/recording-observations/with-uploaded-window-clips",
+  () => ({
+    withUploadedWindowClips,
+  }),
+);
 
 const { observeRecordingWindow } = await import(
   "@/server/services/recording-observations/observe-recording-window"
@@ -70,8 +69,6 @@ type CompletionCall = {
 const ASSESSMENT_ID = "asm_1";
 
 const WINDOW_KEY = "seg_0";
-
-const RECORDED_BEFORE = new Date("2026-09-28T16:00:00.000Z");
 
 const MODEL_ID = "gemini-3.8-flash";
 
@@ -186,8 +183,7 @@ function completion(
 function observe(tuning?: RecordingObservationTuning) {
   return observeRecordingWindow({
     assessmentId: ASSESSMENT_ID,
-    windowKey: WINDOW_KEY,
-    recordedBefore: RECORDED_BEFORE,
+    ...WINDOW_CONTEXT,
     tuning,
   });
 }
@@ -204,14 +200,16 @@ function completionCall(index: number): CompletionCall {
 describe("observeRecordingWindow", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    loadRecordingObservationWindow.mockResolvedValue(WINDOW_CONTEXT);
     withUploadedWindowClips.mockImplementation(
-      (_input: UploadWindowClipsInput, callback: ObserveCallback) => callback(UPLOADED_CLIPS),
+      (_input: UploadWindowClipsInput, callback: ObserveCallback) =>
+        callback(UPLOADED_CLIPS),
     );
   });
 
   test("a first-attempt answer is normalised and observed, billed at that call's usage", async () => {
-    createVideoCompletion.mockResolvedValueOnce(completion(OBSERVATION, FIRST_USAGE));
+    createVideoCompletion.mockResolvedValueOnce(
+      completion(OBSERVATION, FIRST_USAGE),
+    );
 
     const result = await observe(TUNING);
 
@@ -220,7 +218,13 @@ describe("observeRecordingWindow", () => {
     expect(result.usage).toEqual(FIRST_USAGE);
     expect(result.observation).toMatchObject({
       windowKey: WINDOW_KEY,
-      steps: [{ key: "O:1.1", startedAt: at(0).toISOString(), endedAt: at(20).toISOString() }],
+      steps: [
+        {
+          key: "O:1.1",
+          startedAt: at(0).toISOString(),
+          endedAt: at(20).toISOString(),
+        },
+      ],
       decisions: [
         { key: "O:1.2", decisionKey: "D1", reviewDepth: ReviewDepth.Read },
       ],
@@ -237,18 +241,13 @@ describe("observeRecordingWindow", () => {
     expect(call.contextText).not.toContain("previous_answer_error");
   });
 
-  test("loads the window under the watermark with the tuning's window size, and uploads its clips as screen segments", async () => {
-    createVideoCompletion.mockResolvedValueOnce(completion(OBSERVATION, FIRST_USAGE));
+  test("uploads the window's clips as screen segments", async () => {
+    createVideoCompletion.mockResolvedValueOnce(
+      completion(OBSERVATION, FIRST_USAGE),
+    );
 
     await observe(TUNING);
 
-    expect(loadRecordingObservationWindow).toHaveBeenCalledWith({
-      assessmentId: ASSESSMENT_ID,
-      windowKey: WINDOW_KEY,
-      recordedBefore: RECORDED_BEFORE,
-      windowSegments: TUNING.windowSegments,
-      database: fakeDb,
-    });
     expect(withUploadedWindowClips.mock.calls[0]?.[0]).toEqual({
       segments: [
         {
@@ -267,7 +266,10 @@ describe("observeRecordingWindow", () => {
   test("an unusable answer is re-asked with its error, and both calls are billed", async () => {
     createVideoCompletion
       .mockRejectedValueOnce(
-        new GeminiCompletionError("decisions.0.key: expected <string>", FIRST_USAGE),
+        new GeminiCompletionError(
+          "decisions.0.key: expected <string>",
+          FIRST_USAGE,
+        ),
       )
       .mockResolvedValueOnce(completion(OBSERVATION, SECOND_USAGE));
 
@@ -275,7 +277,9 @@ describe("observeRecordingWindow", () => {
 
     expect(result.outcome).toBe(RecordingObservationWindowOutcome.Observed);
     expect(createVideoCompletion).toHaveBeenCalledTimes(2);
-    expect(completionCall(0).contextText).not.toContain("previous_answer_error");
+    expect(completionCall(0).contextText).not.toContain(
+      "previous_answer_error",
+    );
     expect(completionCall(1).contextText).toContain(
       "<previous_answer_error>\nYour previous answer was rejected. Answer again in the required shape.\ndecisions.0.key: expected \\u003cstring\\u003e\n</previous_answer_error>",
     );
@@ -300,10 +304,16 @@ describe("observeRecordingWindow", () => {
   });
 
   test("two unusable answers leave the window failed, not thrown, with both calls billed", async () => {
-    const consoleError = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const consoleError = vi
+      .spyOn(console, "error")
+      .mockImplementation(() => undefined);
     createVideoCompletion
-      .mockRejectedValueOnce(new GeminiCompletionError("first bad", FIRST_USAGE))
-      .mockRejectedValueOnce(new GeminiCompletionError("second bad", SECOND_USAGE));
+      .mockRejectedValueOnce(
+        new GeminiCompletionError("first bad", FIRST_USAGE),
+      )
+      .mockRejectedValueOnce(
+        new GeminiCompletionError("second bad", SECOND_USAGE),
+      );
 
     const result = await observe();
 
@@ -326,8 +336,12 @@ describe("observeRecordingWindow", () => {
   });
 
   test("two unbilled failures report no usage", async () => {
-    const consoleError = vi.spyOn(console, "error").mockImplementation(() => undefined);
-    createVideoCompletion.mockRejectedValue(new GeminiCompletionError("no text"));
+    const consoleError = vi
+      .spyOn(console, "error")
+      .mockImplementation(() => undefined);
+    createVideoCompletion.mockRejectedValue(
+      new GeminiCompletionError("no text"),
+    );
 
     const result = await observe();
 
@@ -338,29 +352,19 @@ describe("observeRecordingWindow", () => {
 
   test("an answer that says the screen is unreadable is kept, but marked unreadable", async () => {
     createVideoCompletion.mockResolvedValueOnce(
-      completion({ ...OBSERVATION, visibility: ObservationVisibility.Unreadable }, FIRST_USAGE),
+      completion(
+        { ...OBSERVATION, visibility: ObservationVisibility.Unreadable },
+        FIRST_USAGE,
+      ),
     );
 
     const result = await observe();
 
     expect(result.outcome).toBe(RecordingObservationWindowOutcome.Unreadable);
-    expect(result.observation?.visibility).toBe(ObservationVisibility.Unreadable);
+    expect(result.observation?.visibility).toBe(
+      ObservationVisibility.Unreadable,
+    );
     expect(result.usage).toEqual(FIRST_USAGE);
-  });
-
-  test("a window that no longer resolves is not found, and nothing is uploaded or asked", async () => {
-    loadRecordingObservationWindow.mockResolvedValueOnce(null);
-
-    const result = await observe();
-
-    expect(result).toEqual({
-      outcome: RecordingObservationWindowOutcome.WindowNotFound,
-      observation: null,
-      modelId: null,
-      usage: null,
-    });
-    expect(withUploadedWindowClips).not.toHaveBeenCalled();
-    expect(createVideoCompletion).not.toHaveBeenCalled();
   });
 
   test("a non-Gemini error propagates without a re-ask", async () => {

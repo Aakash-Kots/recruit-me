@@ -8,7 +8,6 @@ import {
   ReasoningEvidenceKind,
 } from "@/lib/enums/workbench";
 import { listAssessmentEvalMilestones } from "@/lib/helpers/assessment-evals/list-assessment-eval-milestones";
-import { listRecordingObservationMoments } from "@/lib/helpers/recording-observations/list-recording-observation-moments";
 import {
   parseEvalEvidenceKey,
   toEvalEvidenceKey,
@@ -34,7 +33,6 @@ import {
   assessmentRepository,
   assessmentSessionEvent,
 } from "@/server/db/schema";
-import { loadStoredRecordingObservations } from "@/server/services/recording-observations/helpers";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -43,8 +41,6 @@ import { loadStoredRecordingObservations } from "@/server/services/recording-obs
 type ResolveAssessmentEvidenceInput = {
   assessmentId: string;
   keys: readonly string[];
-  /** The observed-workflow run whose `O:` keys are read; the latest one when omitted. */
-  recordingRunId?: string;
   database?: DbOrTransaction;
 };
 
@@ -52,10 +48,6 @@ type LookupEvidenceInput = {
   assessmentId: string;
   refs: EvalEvidenceRef[];
   database: DbOrTransaction;
-};
-
-type LookupRecordingMomentsInput = LookupEvidenceInput & {
-  recordingRunId?: string;
 };
 
 // /////////////////////////////////////////////
@@ -89,18 +81,30 @@ async function lookupSessionEvents({
   return rows.flatMap((row): AssessmentEvidenceResolution[] => {
     const eventKind = toAssessmentSessionEventKind(row.kind);
     if (eventKind === null) return [];
-    const key = toEvalEvidenceKey({ kind: ReasoningEvidenceKind.SessionEvent, eventId: row.id });
+    const key = toEvalEvidenceKey({
+      kind: ReasoningEvidenceKind.SessionEvent,
+      eventId: row.id,
+    });
     return eventKind === AssessmentSessionEventKind.PromptSubmitted
       ? [
           {
             kind: EvalCitationKind.Prompt,
             key,
             eventId: row.id,
-            text: clipActivitySnippet((row.payload as PromptSubmittedPayload).text),
+            text: clipActivitySnippet(
+              (row.payload as PromptSubmittedPayload).text,
+            ),
             occurredAt: row.occurredAt,
           },
         ]
-      : [{ kind: EvalCitationKind.Event, key, eventKind, occurredAt: row.occurredAt }];
+      : [
+          {
+            kind: EvalCitationKind.Event,
+            key,
+            eventKind,
+            occurredAt: row.occurredAt,
+          },
+        ];
   });
 }
 
@@ -110,7 +114,9 @@ async function lookupCommits({
   refs,
   database,
 }: LookupEvidenceInput): Promise<AssessmentEvidenceResolution[]> {
-  const shas = refs.flatMap((ref) => (ref.kind === ReasoningEvidenceKind.Commit ? [ref.sha] : []));
+  const shas = refs.flatMap((ref) =>
+    ref.kind === ReasoningEvidenceKind.Commit ? [ref.sha] : [],
+  );
   if (shas.length === 0) return [];
   const rows = await database
     .select({ sha: assessmentCommit.sha, message: assessmentCommit.message })
@@ -169,7 +175,11 @@ async function lookupAgentMessages({
     );
   return rows.map(({ agentSessionId, ordinal, payload }) => ({
     kind: EvalCitationKind.Message,
-    key: toEvalEvidenceKey({ kind: ReasoningEvidenceKind.AgentMessage, agentSessionId, ordinal }),
+    key: toEvalEvidenceKey({
+      kind: ReasoningEvidenceKind.AgentMessage,
+      agentSessionId,
+      ordinal,
+    }),
     snippet: renderTranscriptEntry(payload),
   }));
 }
@@ -185,7 +195,10 @@ async function lookupPullRequests({
   );
   if (numbers.length === 0) return [];
   const rows = await database
-    .select({ number: assessmentPullRequest.number, title: assessmentPullRequest.title })
+    .select({
+      number: assessmentPullRequest.number,
+      title: assessmentPullRequest.title,
+    })
     .from(assessmentPullRequest)
     .innerJoin(
       assessmentRepository,
@@ -233,27 +246,6 @@ async function lookupMilestones({
   }));
 }
 
-/** The recording moments among `refs` in the observed-workflow run's current observations. */
-async function lookupRecordingMoments({
-  assessmentId,
-  refs,
-  recordingRunId,
-  database,
-}: LookupRecordingMomentsInput): Promise<AssessmentEvidenceResolution[]> {
-  if (!refs.some((ref) => ref.kind === EvalEvidenceKind.RecordingMoment)) return [];
-  const { windows } = await loadStoredRecordingObservations({
-    assessmentId,
-    runId: recordingRunId,
-    database,
-  });
-  return listRecordingObservationMoments(windows).map(({ key, at, label }) => ({
-    kind: EvalCitationKind.RecordingMoment,
-    key,
-    at,
-    label,
-  }));
-}
-
 // /////////////////////////////////////////////
 /* Service */
 // /////////////////////////////////////////////
@@ -264,7 +256,6 @@ async function lookupRecordingMoments({
 export async function resolveAssessmentEvidence({
   assessmentId,
   keys,
-  recordingRunId,
   database = dbRead,
 }: ResolveAssessmentEvidenceInput): Promise<AssessmentEvidenceResolution[]> {
   const parsed = keys.map((key) => ({ key, ref: parseEvalEvidenceKey(key) }));
@@ -280,12 +271,14 @@ export async function resolveAssessmentEvidence({
     lookupAgentMessages(input),
     lookupPullRequests(input),
     lookupMilestones(input),
-    lookupRecordingMoments({ ...input, recordingRunId }),
   ]);
-  const byKey = new Map(found.flat().map((resolution) => [resolution.key, resolution]));
+  const byKey = new Map(
+    found.flat().map((resolution) => [resolution.key, resolution]),
+  );
 
   return parsed.map(({ key, ref }): AssessmentEvidenceResolution => {
-    const resolution = ref === null ? undefined : byKey.get(toEvalEvidenceKey(ref));
+    const resolution =
+      ref === null ? undefined : byKey.get(toEvalEvidenceKey(ref));
     return resolution === undefined
       ? { kind: EvalCitationKind.Unresolved, key }
       : { ...resolution, key };

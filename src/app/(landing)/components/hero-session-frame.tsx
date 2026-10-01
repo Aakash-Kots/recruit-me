@@ -135,7 +135,7 @@ const EVIDENCE_SOURCES: EvidenceSource[] = [
 ];
 
 const HERO_EVALS: HeroEval[] = [
-  { name: "Code quality", level: 4 },
+  { name: "Code", level: 4 },
   { name: "AI collaboration", level: 5 },
   { name: "Process", level: 4 },
 ];

@@ -35,15 +35,6 @@ export class EvalNoSessionDigestsError extends AppError {
   }
 }
 
-// Every window failed, so the judge would read no citable evidence; a re-run is
-// the recovery, not a retry of this one.
-/** No window of the recording has a stored readable observation. */
-export class EvalNoRecordingObservationsError extends AppError {
-  constructor(message = "No window of the screen recording could be observed") {
-    super("EVAL_NO_RECORDING_OBSERVATIONS", message);
-  }
-}
-
 // One error for every refusal, so a caller can't probe which part failed.
 /** No token, an unknown one, a run that isn't running, or an eval barred from the model proxy. */
 export class EvalRunNotAuthenticatedError extends AppError {

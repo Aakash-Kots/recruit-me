@@ -4,11 +4,20 @@ import {
   CODE_REVIEW_SANDBOX_TIMEOUT_MS,
   CODE_REVIEW_SLOT_USERS,
 } from "@/lib/constants/code-review";
-import { AssessmentEval, AssessmentEvalRunStatus } from "@/lib/enums/assessment-evals";
-import { CodeReviewSlotOutcome, CodeReviewSlotVerdictKind } from "@/lib/enums/code-review";
+import {
+  AssessmentEval,
+  AssessmentEvalRunStatus,
+} from "@/lib/enums/assessment-evals";
+import {
+  CodeReviewSlotOutcome,
+  CodeReviewSlotVerdictKind,
+} from "@/lib/enums/code-review";
 import { toCodeReviewVerdict } from "@/lib/helpers/code-review/to-code-review-verdict";
 import type { ClaimedEvalRun } from "@/lib/types/assessment-evals";
-import type { CodeReviewSlotResult, ReviewSandbox } from "@/lib/types/code-review";
+import type {
+  CodeReviewSlotResult,
+  ReviewSandbox,
+} from "@/lib/types/code-review";
 import { db } from "@/server/db/client";
 import { assessment, assessmentEvalRun } from "@/server/db/schema";
 import { createReviewSandbox } from "@/server/sandbox/e2b-review-sandbox";
@@ -44,7 +53,7 @@ const POLL_INTERVAL_MS = 10_000;
 /* Helpers */
 // /////////////////////////////////////////////
 
-/** Put the assessment's code-quality run on its submitted head into running, on a new attempt, without an event. */
+/** Put the assessment's code-eval run on its submitted head into running, on a new attempt, without an event. */
 async function claimForSmoke(assessmentId: string): Promise<ClaimedEvalRun> {
   const [row] = await db
     .select({
@@ -58,13 +67,15 @@ async function claimForSmoke(assessmentId: string): Promise<ClaimedEvalRun> {
     .where(
       and(
         eq(assessmentEvalRun.assessmentId, assessmentId),
-        eq(assessmentEvalRun.eval, AssessmentEval.CodeQuality),
+        eq(assessmentEvalRun.eval, AssessmentEval.Code),
         eq(assessmentEvalRun.headSha, assessment.submissionHeadSha),
       ),
     )
     .limit(1);
   if (row === undefined) {
-    throw new Error(`Assessment ${assessmentId} has no code-quality run on its submitted head`);
+    throw new Error(
+      `Assessment ${assessmentId} has no code-eval run on its submitted head`,
+    );
   }
 
   const attempt = row.attempt + 1;
@@ -82,33 +93,52 @@ async function claimForSmoke(assessmentId: string): Promise<ClaimedEvalRun> {
       modelId: null,
       providerSlug: null,
     })
-    .where(and(eq(assessmentEvalRun.id, row.runId), eq(assessmentEvalRun.attempt, row.attempt)))
+    .where(
+      and(
+        eq(assessmentEvalRun.id, row.runId),
+        eq(assessmentEvalRun.attempt, row.attempt),
+      ),
+    )
     .returning({ id: assessmentEvalRun.id });
-  if (claimed === undefined) throw new Error(`Run ${row.runId} moved while it was being claimed`);
+  if (claimed === undefined)
+    throw new Error(`Run ${row.runId} moved while it was being claimed`);
 
   return {
     runId: row.runId,
     assessmentId,
     organizationId: row.organizationId,
-    eval: AssessmentEval.CodeQuality,
+    eval: AssessmentEval.Code,
     headSha: row.headSha,
     attempt,
   };
 }
 
 /** Print what the slot's verdict would show on the answer board. */
-function printVerdict(slotRun: SlotRun, result: CodeReviewSlotResult, costNanoUsd: number): void {
-  console.log(`\n=== slot ${slotRun.slotIndex} · run ${slotRun.run.runId} · ${result.outcome}`);
+function printVerdict(
+  slotRun: SlotRun,
+  result: CodeReviewSlotResult,
+  costNanoUsd: number,
+): void {
+  console.log(
+    `\n=== slot ${slotRun.slotIndex} · run ${slotRun.run.runId} · ${result.outcome}`,
+  );
   console.log(`cost: $${(costNanoUsd / 1e9).toFixed(4)}`);
   if (result.outcome === CodeReviewSlotOutcome.Completed) {
     const { report } = result;
-    console.log(`steps: ${report.steps} (capped: ${report.wasCapped}) · attempts: ${report.attempts}`);
-    console.log(`opened ${report.openedPaths.length} of ${report.scopePaths.length} scope paths`);
+    console.log(
+      `steps: ${report.steps} (capped: ${report.wasCapped}) · attempts: ${report.attempts}`,
+    );
+    console.log(
+      `opened ${report.openedPaths.length} of ${report.scopePaths.length} scope paths`,
+    );
   }
 }
 
 /** Store one finished slot's verdict on its run, as the orchestrator will. */
-async function storeSlot(slotRun: SlotRun, result: CodeReviewSlotResult): Promise<void> {
+async function storeSlot(
+  slotRun: SlotRun,
+  result: CodeReviewSlotResult,
+): Promise<void> {
   const { runId, attempt } = slotRun.run;
   const provenance = await readEvalRunProvenance({ runId });
   const verdict = toCodeReviewVerdict({ result, ...provenance });
@@ -116,22 +146,36 @@ async function storeSlot(slotRun: SlotRun, result: CodeReviewSlotResult): Promis
   switch (verdict.kind) {
     case CodeReviewSlotVerdictKind.Judged: {
       await recordCodeReviewScope({ runId, attempt, scope: verdict.scope });
-      await storeEvalRunResult({ runId, attempt, judgement: verdict.judgement });
-      console.log(`stored ${verdict.judgement.status} · model ${provenance.modelId}`);
+      await storeEvalRunResult({
+        runId,
+        attempt,
+        judgement: verdict.judgement,
+      });
+      console.log(
+        `stored ${verdict.judgement.status} · model ${provenance.modelId}`,
+      );
       if (verdict.judgement.status === AssessmentEvalRunStatus.CitationFailed) {
         console.log(verdict.judgement.error);
         return;
       }
-      console.log(`level ${verdict.judgement.level}: ${verdict.judgement.summary}`);
+      console.log(
+        `level ${verdict.judgement.level}: ${verdict.judgement.summary}`,
+      );
       for (const dimension of verdict.judgement.dimensions) {
-        console.log(`  ${dimension.key} ${dimension.level}: ${JSON.stringify(dimension.citations)}`);
+        console.log(
+          `  ${dimension.key} ${dimension.level}: ${JSON.stringify(dimension.citations)}`,
+        );
       }
-      console.log(`unreviewed: ${verdict.scope.unreviewedPaths.join(", ") || "none"}`);
+      console.log(
+        `unreviewed: ${verdict.scope.unreviewedPaths.join(", ") || "none"}`,
+      );
       return;
     }
     case CodeReviewSlotVerdictKind.Settled:
       await settleEvalRun({ runId, attempt, ...verdict.settle });
-      console.log(`settled ${verdict.settle.status} (${verdict.settle.reason})`);
+      console.log(
+        `settled ${verdict.settle.status} (${verdict.settle.reason})`,
+      );
       return;
     case CodeReviewSlotVerdictKind.Failed:
       await failEvalRun({ runId, attempt, error: verdict.error });
@@ -163,7 +207,10 @@ const { values } = parseArgs({
 });
 
 const assessmentIds = [...new Set(values.assessment ?? [])];
-if (assessmentIds.length === 0 || assessmentIds.length > CODE_REVIEW_SLOT_USERS.length) {
+if (
+  assessmentIds.length === 0 ||
+  assessmentIds.length > CODE_REVIEW_SLOT_USERS.length
+) {
   console.error(
     `Usage: bun scripts/dev/smoke-code-review.ts --assessment <id> [--assessment <id> …] [--keep] (1–${CODE_REVIEW_SLOT_USERS.length} distinct)`,
   );
@@ -175,7 +222,9 @@ for (const [slotIndex, assessmentId] of assessmentIds.entries()) {
   slotRuns.push({ run: await claimForSmoke(assessmentId), slotIndex });
 }
 
-const sandbox = await createReviewSandbox({ timeoutMs: CODE_REVIEW_SANDBOX_TIMEOUT_MS });
+const sandbox = await createReviewSandbox({
+  timeoutMs: CODE_REVIEW_SANDBOX_TIMEOUT_MS,
+});
 console.log(`review VM: ${sandbox.providerSandboxId}`);
 const startedAt = Date.now();
 
@@ -183,12 +232,22 @@ try {
   const pending = new Map<number, SlotRun>();
   for (const slotRun of slotRuns) {
     try {
-      await startCodeReviewSlot({ sandbox, run: slotRun.run, slotIndex: slotRun.slotIndex });
+      await startCodeReviewSlot({
+        sandbox,
+        run: slotRun.run,
+        slotIndex: slotRun.slotIndex,
+      });
       pending.set(slotRun.slotIndex, slotRun);
-      console.log(`slot ${slotRun.slotIndex}: started run ${slotRun.run.runId}`);
+      console.log(
+        `slot ${slotRun.slotIndex}: started run ${slotRun.run.runId}`,
+      );
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
-      await failEvalRun({ runId: slotRun.run.runId, attempt: slotRun.run.attempt, error: message });
+      await failEvalRun({
+        runId: slotRun.run.runId,
+        attempt: slotRun.run.attempt,
+        error: message,
+      });
       console.error(`slot ${slotRun.slotIndex}: could not start: ${message}`);
     }
   }
@@ -197,12 +256,24 @@ try {
     await new Promise((resolve) => setTimeout(resolve, POLL_INTERVAL_MS));
     const elapsedSeconds = Math.round((Date.now() - startedAt) / 1000);
     const costs = await db
-      .select({ id: assessmentEvalRun.id, costNanoUsd: assessmentEvalRun.costNanoUsd })
+      .select({
+        id: assessmentEvalRun.id,
+        costNanoUsd: assessmentEvalRun.costNanoUsd,
+      })
       .from(assessmentEvalRun)
-      .where(inArray(assessmentEvalRun.id, [...pending.values()].map((slot) => slot.run.runId)));
-    const costByRunId = new Map(costs.map((cost) => [cost.id, cost.costNanoUsd]));
+      .where(
+        inArray(
+          assessmentEvalRun.id,
+          [...pending.values()].map((slot) => slot.run.runId),
+        ),
+      );
+    const costByRunId = new Map(
+      costs.map((cost) => [cost.id, cost.costNanoUsd]),
+    );
     const totalNanoUsd = costs.reduce((sum, cost) => sum + cost.costNanoUsd, 0);
-    console.log(`${elapsedSeconds}s · ${pending.size} running · $${(totalNanoUsd / 1e9).toFixed(4)}`);
+    console.log(
+      `${elapsedSeconds}s · ${pending.size} running · $${(totalNanoUsd / 1e9).toFixed(4)}`,
+    );
     if (values.keep) await printVmUsage(sandbox);
 
     const timedOut = Date.now() - startedAt > CODE_REVIEW_SANDBOX_TIMEOUT_MS;
@@ -211,7 +282,10 @@ try {
       const result: CodeReviewSlotResult | null =
         read ??
         (timedOut
-          ? { outcome: CodeReviewSlotOutcome.TimedOut, error: "The slot never wrote its outcome" }
+          ? {
+              outcome: CodeReviewSlotOutcome.TimedOut,
+              error: "The slot never wrote its outcome",
+            }
           : null);
       if (result === null) continue;
       pending.delete(slotIndex);
@@ -224,7 +298,9 @@ try {
     await revokeEvalRunToken({ runId: slotRun.run.runId });
   }
   if (values.keep) {
-    console.log(`\nkept VM ${sandbox.providerSandboxId}: e2b sandbox connect ${sandbox.providerSandboxId}`);
+    console.log(
+      `\nkept VM ${sandbox.providerSandboxId}: e2b sandbox connect ${sandbox.providerSandboxId}`,
+    );
   } else {
     await sandbox.kill();
     console.log(`\nkilled VM ${sandbox.providerSandboxId}`);

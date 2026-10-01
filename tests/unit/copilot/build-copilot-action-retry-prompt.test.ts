@@ -96,9 +96,7 @@ describe("buildCopilotActionRetryPrompt", () => {
         deadlineDays: 5,
         timeLimitMinutes: null,
       }),
-    ).toBe(
-      "Send Priya Shah the Rate limiter assessment for Backend Engineer",
-    );
+    ).toBe("Send Priya Shah the Rate limiter assessment for Backend Engineer");
   });
 
   test("a role edit lists each change it makes", () => {
@@ -160,12 +158,12 @@ describe("buildCopilotActionRetryPrompt", () => {
             ...ROLE_ASSESSMENT_DEFAULT_SETTINGS,
             format: AssessmentFormat.Timed,
             timeLimitMinutes: 90,
-            enabledEvals: [AssessmentEval.CodeQuality],
+            enabledEvals: [AssessmentEval.Code],
           },
         },
       }),
     ).toBe(
-      "On the Backend Engineer role's Rate limiter assessment: make it timed, allow 90 minutes, run these evals: Code quality",
+      "On the Backend Engineer role's Rate limiter assessment: make it timed, allow 90 minutes, run these evals: Code",
     );
   });
 
