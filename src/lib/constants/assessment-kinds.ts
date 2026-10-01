@@ -28,11 +28,9 @@ export const ASSESSMENT_KIND_POLICIES: Record<
     description:
       "The candidate builds something in a repository, with their own tools and AI.",
     evals: [
-      AssessmentEval.CodeQuality,
+      AssessmentEval.Code,
       AssessmentEval.AiCollaboration,
       AssessmentEval.EngineeringProcess,
-      AssessmentEval.Runnability,
-      AssessmentEval.ObservedWorkflow,
     ],
     workSessionStreams: [AssessmentRecordingStream.Screen],
     setupSteps: [
@@ -58,8 +56,7 @@ export const ASSESSMENT_KIND_POLICIES: Record<
     label: "Job simulation",
     description:
       "The candidate reads a case, then takes a live call from an AI customer.",
-    // Never ObservedWorkflow: the screen and camera are for the hiring team
-    // to watch, never sent to a model.
+    // The screen and camera are for the hiring team to watch, never sent to a model.
     evals: [],
     // The camera shows who is speaking on the call.
     workSessionStreams: [

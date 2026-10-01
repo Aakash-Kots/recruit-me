@@ -3,7 +3,6 @@ import { BRIEF_COHORT_TABLE_ROW_LIMIT } from "@/lib/constants/assessment-evals";
 import { BriefCohortSegment } from "@/lib/enums/assessments";
 import { RoleAssessmentNotFoundError } from "@/lib/errors/roles";
 import { bucketEvalDistributions } from "@/lib/helpers/assessment-evals/bucket-eval-distributions";
-import { listVisibleAssessmentEvals } from "@/lib/helpers/assessment-evals/list-visible-assessment-evals";
 import {
   toAssessmentEval,
   toAssessmentEvalRunStatus,
@@ -106,10 +105,7 @@ export async function loadRoleAssessmentInsights({
 
   const collectedRows = rows.filter((row) => row.submittedAt !== null);
   const visibleByAssessmentId = new Map(
-    collectedRows.map((row) => [
-      row.id,
-      listVisibleAssessmentEvals(toAssessmentEvals(row.evals)),
-    ]),
+    collectedRows.map((row) => [row.id, toAssessmentEvals(row.evals)]),
   );
   const visibleCounts = new Map(
     [

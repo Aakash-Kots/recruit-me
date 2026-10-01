@@ -35,7 +35,10 @@ const WITH_FOLLOW_UP: RoleAssessmentSettings = {
     windowHours: 72,
     questions: [
       { prompt: "Walk us through the trade-offs.", suggestedMinutes: 3 },
-      { prompt: "What would you change with another day?", suggestedMinutes: 2 },
+      {
+        prompt: "What would you change with another day?",
+        suggestedMinutes: 2,
+      },
     ],
   },
 };
@@ -50,29 +53,50 @@ describe("describeAssessmentSetupStep", () => {
       describeAssessmentSetupStep({
         step: AssessmentSetupStep.Name,
         settings: TAKE_HOME,
-        title: "  Rate limiter  ", exercise: null,
+        title: "  Rate limiter  ",
+        exercise: null,
       }),
     ).toBe("Rate limiter");
     expect(
-      describeAssessmentSetupStep({ step: AssessmentSetupStep.Name, settings: TAKE_HOME, title: " ", exercise: null }),
+      describeAssessmentSetupStep({
+        step: AssessmentSetupStep.Name,
+        settings: TAKE_HOME,
+        title: " ",
+        exercise: null,
+      }),
     ).toBeNull();
   });
 
   test("labels the format", () => {
     expect(
-      describeAssessmentSetupStep({ step: AssessmentSetupStep.Format, settings: TIMED, title: "", exercise: null }),
+      describeAssessmentSetupStep({
+        step: AssessmentSetupStep.Format,
+        settings: TIMED,
+        title: "",
+        exercise: null,
+      }),
     ).toBe("Timed");
   });
 
   test("describes a take-home's time budget", () => {
     expect(
-      describeAssessmentSetupStep({ step: AssessmentSetupStep.Timing, settings: TAKE_HOME, title: "", exercise: null }),
+      describeAssessmentSetupStep({
+        step: AssessmentSetupStep.Timing,
+        settings: TAKE_HOME,
+        title: "",
+        exercise: null,
+      }),
     ).toBe("~4h · 7 days");
   });
 
   test("describes a timed assessment's clock and start window", () => {
     expect(
-      describeAssessmentSetupStep({ step: AssessmentSetupStep.Timing, settings: TIMED, title: "", exercise: null }),
+      describeAssessmentSetupStep({
+        step: AssessmentSetupStep.Timing,
+        settings: TIMED,
+        title: "",
+        exercise: null,
+      }),
     ).toBe("90 min timed · start within 2 days");
   });
 
@@ -81,20 +105,27 @@ describe("describeAssessmentSetupStep", () => {
       describeAssessmentSetupStep({
         step: AssessmentSetupStep.Environment,
         settings: TAKE_HOME,
-        title: "", exercise: null,
+        title: "",
+        exercise: null,
       }),
     ).toBe("Own harness");
   });
 
   test("counts the enabled evals that can be toggled", () => {
     expect(
-      describeAssessmentSetupStep({ step: AssessmentSetupStep.Evals, settings: TAKE_HOME, title: "", exercise: null }),
+      describeAssessmentSetupStep({
+        step: AssessmentSetupStep.Evals,
+        settings: TAKE_HOME,
+        title: "",
+        exercise: null,
+      }),
     ).toBe("3 evals");
     expect(
       describeAssessmentSetupStep({
         step: AssessmentSetupStep.Evals,
-        settings: { ...TAKE_HOME, enabledEvals: [AssessmentEval.CodeQuality] },
-        title: "", exercise: null,
+        settings: { ...TAKE_HOME, enabledEvals: [AssessmentEval.Code] },
+        title: "",
+        exercise: null,
       }),
     ).toBe("1 eval");
   });
@@ -104,40 +135,62 @@ describe("describeAssessmentSetupStep", () => {
       describeAssessmentSetupStep({
         step: AssessmentSetupStep.Evals,
         settings: { ...TAKE_HOME, enabledEvals: [] },
-        title: "", exercise: null,
+        title: "",
+        exercise: null,
       }),
     ).toBe("No evals");
   });
 
   test("says AI keys are off, or names the providers and the budget", () => {
     expect(
-      describeAssessmentSetupStep({ step: AssessmentSetupStep.AiKeys, settings: TAKE_HOME, title: "", exercise: null }),
+      describeAssessmentSetupStep({
+        step: AssessmentSetupStep.AiKeys,
+        settings: TAKE_HOME,
+        title: "",
+        exercise: null,
+      }),
     ).toBe("Off");
     expect(
       describeAssessmentSetupStep({
         step: AssessmentSetupStep.AiKeys,
-        settings: { ...TAKE_HOME, aiKeyProviders: [AiKeyProvider.Anthropic], aiBudgetUsd: 10 },
-        title: "", exercise: null,
+        settings: {
+          ...TAKE_HOME,
+          aiKeyProviders: [AiKeyProvider.Anthropic],
+          aiBudgetUsd: 10,
+        },
+        title: "",
+        exercise: null,
       }),
     ).toBe("Anthropic · $10.00 each");
   });
 
   test("says the follow-up is off, or counts its questions and window", () => {
     expect(
-      describeAssessmentSetupStep({ step: AssessmentSetupStep.FollowUp, settings: TAKE_HOME, title: "", exercise: null }),
+      describeAssessmentSetupStep({
+        step: AssessmentSetupStep.FollowUp,
+        settings: TAKE_HOME,
+        title: "",
+        exercise: null,
+      }),
     ).toBe("Off");
     expect(
       describeAssessmentSetupStep({
         step: AssessmentSetupStep.FollowUp,
         settings: WITH_FOLLOW_UP,
-        title: "", exercise: null,
+        title: "",
+        exercise: null,
       }),
     ).toBe("2 questions · within 3 days");
   });
 
   test("has nothing to report for the review step", () => {
     expect(
-      describeAssessmentSetupStep({ step: AssessmentSetupStep.Review, settings: TAKE_HOME, title: "x", exercise: null }),
+      describeAssessmentSetupStep({
+        step: AssessmentSetupStep.Review,
+        settings: TAKE_HOME,
+        title: "x",
+        exercise: null,
+      }),
     ).toBeNull();
   });
 });

@@ -22,7 +22,7 @@ import { toReviewScopeFiles } from "@/lib/helpers/code-review/to-review-scope-fi
 import {
   type CodeReviewCitedFiles,
   type CodeReviewJob,
-  codeQualityAgentOutputSchema,
+  codeEvalAgentOutputSchema,
 } from "@/lib/schemas";
 import type { CodeReviewRetryFeedback } from "@/lib/types/assessment-evals";
 import { loadCitedFiles } from "../scope/load-cited-files.ts";
@@ -308,7 +308,7 @@ async function checkAnswer({
 
   const answer = clampCodeReviewAnswer(answered.answer);
 
-  const parsed = codeQualityAgentOutputSchema.safeParse(answer);
+  const parsed = codeEvalAgentOutputSchema.safeParse(answer);
   if (!parsed.success) {
     return {
       output: answer,

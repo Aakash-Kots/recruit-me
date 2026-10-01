@@ -1,4 +1,4 @@
-import { CODE_QUALITY_PROMPT_VERSION } from "@/lib/constants/assessment-evals";
+import { CODE_EVAL_PROMPT_VERSION } from "@/lib/constants/assessment-evals";
 import { CODE_REVIEW_ERROR_TAIL_CHARS } from "@/lib/constants/code-review";
 import {
   AssessmentEvalRunStatus,
@@ -11,7 +11,7 @@ import {
 import { verifyCodeLineCitations } from "@/lib/helpers/assessment-evals/verify-code-line-citations";
 import { clampCodeReviewAnswer } from "@/lib/helpers/code-review/clamp-code-review-answer";
 import { toReviewScopeFiles } from "@/lib/helpers/code-review/to-review-scope-files";
-import { codeQualityAgentOutputSchema } from "@/lib/schemas";
+import { codeEvalAgentOutputSchema } from "@/lib/schemas";
 import type {
   CodeReviewScope,
   CodeReviewSlotVerdict,
@@ -25,12 +25,17 @@ import type {
 
 /** The fixed sentence a failed run stores for each way a slot can fail. */
 const FAILED_SLOT_SENTENCES: Record<
-  Exclude<EndedCodeReviewSlotResult["outcome"], CodeReviewSlotOutcome.NotReviewable>,
+  Exclude<
+    EndedCodeReviewSlotResult["outcome"],
+    CodeReviewSlotOutcome.NotReviewable
+  >,
   string
 > = {
   [CodeReviewSlotOutcome.TimedOut]: "The code review ran past its time limit.",
-  [CodeReviewSlotOutcome.BudgetExhausted]: "The code review ran out of its model budget.",
-  [CodeReviewSlotOutcome.AgentFailed]: "The code reviewer failed before it could answer.",
+  [CodeReviewSlotOutcome.BudgetExhausted]:
+    "The code review ran out of its model budget.",
+  [CodeReviewSlotOutcome.AgentFailed]:
+    "The code reviewer failed before it could answer.",
 };
 
 // /////////////////////////////////////////////
@@ -71,12 +76,12 @@ export function toCodeReviewVerdict({
     unreviewedPaths: report.scopePaths.filter((path) => !openedPaths.has(path)),
   };
   const provenance = {
-    promptVersion: CODE_QUALITY_PROMPT_VERSION,
+    promptVersion: CODE_EVAL_PROMPT_VERSION,
     modelId,
     providerSlug,
   };
 
-  const parsed = codeQualityAgentOutputSchema.safeParse(
+  const parsed = codeEvalAgentOutputSchema.safeParse(
     clampCodeReviewAnswer(report.output),
   );
   if (!parsed.success) {
@@ -89,10 +94,11 @@ export function toCodeReviewVerdict({
       judgement: {
         ...provenance,
         status: AssessmentEvalRunStatus.CitationFailed,
-        error: `The reviewer's answer did not match the contract: ${issues}`.slice(
-          0,
-          CODE_REVIEW_ERROR_TAIL_CHARS,
-        ),
+        error:
+          `The reviewer's answer did not match the contract: ${issues}`.slice(
+            0,
+            CODE_REVIEW_ERROR_TAIL_CHARS,
+          ),
       },
     };
   }

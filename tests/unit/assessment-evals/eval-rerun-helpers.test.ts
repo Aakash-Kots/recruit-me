@@ -26,7 +26,6 @@ const RUN_META: AssessmentEvalRunMeta = {
   wasTruncated: true,
   unreviewedPaths: [{ path: "src/big.ts", href: null }],
   judgedSessionCount: 3,
-  observedWorkflow: null,
 };
 
 const COMPLETED_RUN: AssessmentEvalRunView = {
@@ -48,7 +47,11 @@ const COMPLETED_RUN: AssessmentEvalRunView = {
 describe("isEvalRerunOffered", () => {
   test("offers a re-run for failed and citation-failed runs", () => {
     expect(
-      isEvalRerunOffered({ ...RUN_META, status: AssessmentEvalRunStatus.Failed, error: "x" }),
+      isEvalRerunOffered({
+        ...RUN_META,
+        status: AssessmentEvalRunStatus.Failed,
+        error: "x",
+      }),
     ).toBe(true);
     expect(
       isEvalRerunOffered({
@@ -61,14 +64,19 @@ describe("isEvalRerunOffered", () => {
 
   test("offers a completed run only when its prompt is stale", () => {
     expect(isEvalRerunOffered(COMPLETED_RUN)).toBe(false);
-    expect(isEvalRerunOffered({ ...COMPLETED_RUN, isPromptStale: true })).toBe(true);
+    expect(isEvalRerunOffered({ ...COMPLETED_RUN, isPromptStale: true })).toBe(
+      true,
+    );
   });
 
   test("never offers a missing, in-flight or settled run", () => {
     expect(isEvalRerunOffered(null)).toBe(false);
-    expect(isEvalRerunOffered({ ...RUN_META, status: AssessmentEvalRunStatus.Running })).toBe(
-      false,
-    );
+    expect(
+      isEvalRerunOffered({
+        ...RUN_META,
+        status: AssessmentEvalRunStatus.Running,
+      }),
+    ).toBe(false);
     expect(
       isEvalRerunOffered({
         ...RUN_META,
@@ -83,13 +91,13 @@ describe("toQueuedEvalView", () => {
   test("queues the next attempt and clears what the reset clears", () => {
     expect(
       toQueuedEvalView({
-        eval: AssessmentEval.CodeQuality,
-        label: "Code quality",
+        eval: AssessmentEval.Code,
+        label: "Code",
         run: COMPLETED_RUN,
       }),
     ).toEqual({
-      eval: AssessmentEval.CodeQuality,
-      label: "Code quality",
+      eval: AssessmentEval.Code,
+      label: "Code",
       run: {
         status: AssessmentEvalRunStatus.Pending,
         runId: "run-1",
@@ -103,13 +111,12 @@ describe("toQueuedEvalView", () => {
         wasTruncated: false,
         unreviewedPaths: [],
         judgedSessionCount: null,
-        observedWorkflow: null,
       },
     });
   });
 
   test("leaves an eval with no run as it is", () => {
-    const view = { eval: AssessmentEval.CodeQuality, label: "Code quality", run: null };
+    const view = { eval: AssessmentEval.Code, label: "Code", run: null };
     expect(toQueuedEvalView(view)).toBe(view);
   });
 });

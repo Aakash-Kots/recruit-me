@@ -16,7 +16,7 @@ export const CODE_REVIEW_MAX_COST_NANO_USD = 1_000_000_000;
 
 /** The evals whose running runs may call the model proxy. */
 export const EVAL_MODEL_PROXY_EVALS: readonly AssessmentEval[] = [
-  AssessmentEval.CodeQuality,
+  AssessmentEval.Code,
 ];
 
 /** The models the proxy forwards; anything else is config drift and refused. */
@@ -178,7 +178,7 @@ export const CODE_REVIEW_GIT_DIFF_FLAGS: readonly string[] = [
 // /////////////////////////////////////////////
 
 // A batch fills one VM, a slot per run, so it can never outgrow the slot users.
-/** The most code-quality runs one batch reviews; must be ≤ `CODE_REVIEW_SLOT_USERS.length`. */
+/** The most code-eval runs one batch reviews; must be ≤ `CODE_REVIEW_SLOT_USERS.length`. */
 export const CODE_REVIEW_BATCH_MAX_SIZE = 8;
 
 /** How long Inngest waits for a batch to fill before it runs what it has. */
@@ -213,7 +213,7 @@ export const CODE_REVIEW_RESERVED_SANDBOX_PREFIX = "reserved:";
 export const CODE_REVIEW_CAPACITY_LOCK_KEY = "code-review:capacity";
 
 // Longer than the capacity wait plus a full review, so only a lost batch trips it.
-/** How long a code-quality run may stay running before the sweep fails it. */
+/** How long a code-eval run may stay running before the sweep fails it. */
 export const CODE_REVIEW_STUCK_AFTER_MS = 90 * 60_000;
 
 /** How often the stuck-review sweep runs. */

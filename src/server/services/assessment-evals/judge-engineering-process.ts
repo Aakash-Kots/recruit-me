@@ -22,7 +22,7 @@ type JudgeEngineeringProcessInput = {
 /* Service */
 // /////////////////////////////////////////////
 
-// Judge and verify share one step, as code quality does.
+// Judge and verify share one step, as the code eval does.
 /** Judge how a submission's work was run, every claim cited to a commit, pull request or milestone. */
 export async function judgeEngineeringProcess({
   assessmentId,
@@ -43,7 +43,8 @@ export async function judgeEngineeringProcess({
     schemaName: "engineering_process_eval",
     promptVersion: ENGINEERING_PROCESS_PROMPT_VERSION,
     evidenceSource: "the history",
-    buildMessages: (retry) => buildEngineeringProcessMessages({ inputs, retry }),
+    buildMessages: (retry) =>
+      buildEngineeringProcessMessages({ inputs, retry }),
     database,
   });
 }

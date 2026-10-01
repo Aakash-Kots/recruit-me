@@ -1,9 +1,9 @@
 import { describe, expect, test } from "vitest";
 import { ASSESSMENT_EVAL_QUOTE_MAX_CHARS } from "@/lib/constants/assessment-evals";
 import { CODE_REVIEW_OUTPUT_LIMITS } from "@/lib/constants/code-review";
-import { CodeQualityDimension } from "@/lib/enums/assessment-evals";
+import { CodeDimension } from "@/lib/enums/assessment-evals";
 import { clampCodeReviewAnswer } from "@/lib/helpers/code-review/clamp-code-review-answer";
-import { codeQualityAgentOutputSchema } from "@/lib/schemas";
+import { codeEvalAgentOutputSchema } from "@/lib/schemas";
 
 // /////////////////////////////////////////////
 /* Fixtures */
@@ -26,7 +26,7 @@ const citation = {
 const OVERLONG_ANSWER = {
   level: 4,
   summary: LONG_PROSE,
-  dimensions: Object.values(CodeQualityDimension).map((key) => ({
+  dimensions: Object.values(CodeDimension).map((key) => ({
     key,
     level: 4,
     rationale: LONG_PROSE,
@@ -42,18 +42,18 @@ const OVERLONG_ANSWER = {
 
 describe("clampCodeReviewAnswer", () => {
   test("an over-long answer parses once clamped", () => {
+    expect(codeEvalAgentOutputSchema.safeParse(OVERLONG_ANSWER).success).toBe(
+      false,
+    );
     expect(
-      codeQualityAgentOutputSchema.safeParse(OVERLONG_ANSWER).success,
-    ).toBe(false);
-    expect(
-      codeQualityAgentOutputSchema.safeParse(
+      codeEvalAgentOutputSchema.safeParse(
         clampCodeReviewAnswer(OVERLONG_ANSWER),
       ).success,
     ).toBe(true);
   });
 
   test("a long quote is cut back to whole lines, so it stays verbatim", () => {
-    const clamped = codeQualityAgentOutputSchema.parse(
+    const clamped = codeEvalAgentOutputSchema.parse(
       clampCodeReviewAnswer(OVERLONG_ANSWER),
     );
     const quote = clamped.dimensions[0]?.citations[0]?.quote ?? "";
@@ -65,7 +65,7 @@ describe("clampCodeReviewAnswer", () => {
 
   test("a one-line quote over the limit is cut at the limit", () => {
     const oneLine = "x".repeat(ASSESSMENT_EVAL_QUOTE_MAX_CHARS + 50);
-    const clamped = codeQualityAgentOutputSchema.parse(
+    const clamped = codeEvalAgentOutputSchema.parse(
       clampCodeReviewAnswer({
         ...OVERLONG_ANSWER,
         concerns: [
@@ -80,7 +80,7 @@ describe("clampCodeReviewAnswer", () => {
   });
 
   test("prose is cut at a word and marked with an ellipsis", () => {
-    const clamped = codeQualityAgentOutputSchema.parse(
+    const clamped = codeEvalAgentOutputSchema.parse(
       clampCodeReviewAnswer(OVERLONG_ANSWER),
     );
 
@@ -106,7 +106,7 @@ describe("clampCodeReviewAnswer", () => {
         citations: [citation],
       }),
     );
-    const clamped = codeQualityAgentOutputSchema.parse(
+    const clamped = codeEvalAgentOutputSchema.parse(
       clampCodeReviewAnswer({ ...OVERLONG_ANSWER, concerns }),
     );
 

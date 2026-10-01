@@ -43,9 +43,6 @@ import {
   RECORDING_OBSERVATION_MAX_UNHOOKED_MOMENTS,
   RECORDING_OBSERVATION_NOTE_CHARS,
   RECORDING_OBSERVATION_TOOL_CHARS,
-  RECORDING_TIMELINE_MAX_PHASES,
-  RECORDING_TIMELINE_SUMMARY_CHARS,
-  RECORDING_TIMELINE_TITLE_CHARS,
 } from "@/lib/constants/recording-observations";
 import {
   ASSESSMENT_BRIEF_BODY_MAX_CHARACTERS,
@@ -150,9 +147,8 @@ import {
 import {
   AssessmentEval,
   AiCollaborationDimension,
-  CodeQualityDimension,
+  CodeDimension,
   EngineeringProcessDimension,
-  ObservedWorkflowDimension,
 } from "@/lib/enums/assessment-evals";
 import { AiKeyProvider } from "@/lib/enums/ai-keys";
 import {
@@ -317,6 +313,7 @@ import {
   SearchStreamEvent,
 } from "@/lib/enums/search-terminal";
 import { normalizeGitRemote } from "@/lib/helpers/agentic-profile/normalize-git-remote";
+import { normalizeLegacyEvalList } from "@/lib/helpers/assessment-evals/normalize-legacy-eval-list";
 import { isValidTimeZone } from "@/lib/helpers/common/is-valid-time-zone";
 import { toOrganizationSlug } from "@/lib/helpers/organizations/to-organization-slug";
 import { normalizeSkillName } from "@/lib/helpers/resume/normalize-skill-name";
@@ -1610,11 +1607,15 @@ export const roleAssessmentSettingsSchema = z
     screenRecordingRequired: z.boolean(),
     /** Null exactly when the kind is a simulation, which writes no code. */
     environment: z.enum(AssessmentEnvironment).nullable(),
-    enabledEvals: z
-      .array(z.enum(AssessmentEval))
-      .refine((evals) => new Set(evals).size === evals.length, {
-        error: "An eval can only be listed once",
-      }),
+    // Normalised so copilot proposals stored before the catalog changed still parse.
+    enabledEvals: z.preprocess(
+      normalizeLegacyEvalList,
+      z
+        .array(z.enum(AssessmentEval))
+        .refine((evals) => new Set(evals).size === evals.length, {
+          error: "An eval can only be listed once",
+        }),
+    ),
     // Defaulted so settings saved before AI keys existed still parse.
     aiKeyProviders: z
       .array(z.enum(AiKeyProvider))
@@ -2005,11 +2006,12 @@ export type UpdateRoleAssessmentContentInput = z.infer<
 // Content and settings travel together so one save bumps an issued
 // assessment's version at most once.
 /** Everything the setup flow edits on a saved role assessment, kept as it is or published. */
-export const saveRoleAssessmentSchema = updateRoleAssessmentContentSchema.extend({
-  settings: roleAssessmentSettingsSchema,
-  /** Makes a draft active once saved; an active one is re-checked either way. */
-  publish: z.boolean(),
-});
+export const saveRoleAssessmentSchema =
+  updateRoleAssessmentContentSchema.extend({
+    settings: roleAssessmentSettingsSchema,
+    /** Makes a draft active once saved; an active one is re-checked either way. */
+    publish: z.boolean(),
+  });
 export type SaveRoleAssessmentInput = z.infer<typeof saveRoleAssessmentSchema>;
 
 /** Publishing, un-publishing, or archiving one role assessment. */
@@ -2294,22 +2296,6 @@ export type RecordingWindowObservation = z.infer<
   typeof recordingWindowObservationSchema
 >;
 
-/** A recording's whole-assessment phases, each resting on the `O:` keys it cites. */
-export const recordingTimelineSchema = z.object({
-  phases: z
-    .array(
-      z.object({
-        title: z.string().min(1).max(RECORDING_TIMELINE_TITLE_CHARS),
-        startedAt: z.iso.datetime({ offset: true }),
-        endedAt: z.iso.datetime({ offset: true }),
-        summary: z.string().min(1).max(RECORDING_TIMELINE_SUMMARY_CHARS),
-        observationKeys: z.array(z.string().min(1)).min(1),
-      }),
-    )
-    .max(RECORDING_TIMELINE_MAX_PHASES),
-});
-export type RecordingTimeline = z.infer<typeof recordingTimelineSchema>;
-
 /** A workspace cancelling an assessment it issued. */
 export const cancelAssessmentSchema = z.object({
   organizationId: z.string().min(1),
@@ -2393,19 +2379,12 @@ export const recordingCalibrationFixtureSchema = z.object({
       activity: z.enum(ObservedActivity),
     }),
   ),
-  /** The band each graded dimension should land in, for `--judge`. */
-  expectedLevels: z
-    .partialRecord(
-      z.enum(ObservedWorkflowDimension),
-      z.object({ min: evalLevelSchema, max: evalLevelSchema }),
-    )
-    .optional(),
 });
 export type RecordingCalibrationFixture = z.infer<
   typeof recordingCalibrationFixtureSchema
 >;
 
-/** A hunk citation from v1 code-quality runs; kept to display stored rows. */
+/** A hunk citation from v1 code-eval runs; kept to display stored rows. */
 export const codeCitationSchema = z.object({
   path: z
     .string()
@@ -2528,14 +2507,12 @@ export function buildEvalJudgeOutputSchema<
 }
 
 /** What the agent code reviewer returns, and what a completed agent run stores. */
-export const codeQualityAgentOutputSchema = buildEvalJudgeOutputSchema({
-  dimension: CodeQualityDimension,
+export const codeEvalAgentOutputSchema = buildEvalJudgeOutputSchema({
+  dimension: CodeDimension,
   citation: codeLineCitationSchema,
   limits: CODE_REVIEW_OUTPUT_LIMITS,
 });
-export type CodeQualityAgentOutput = z.infer<
-  typeof codeQualityAgentOutputSchema
->;
+export type CodeEvalAgentOutput = z.infer<typeof codeEvalAgentOutputSchema>;
 
 // The system prompt travels as system.md, pulled in by OpenCode's `{file:}`, since
 // inline config text gets `{env:}` expansion and the brief must never trigger it.
@@ -2684,12 +2661,6 @@ export const aiCollaborationJudgeOutputSchema = buildEvalJudgeOutputSchema({
 export type AiCollaborationJudgeOutput = z.infer<
   typeof aiCollaborationJudgeOutputSchema
 >;
-
-/** What the observed-workflow judge returns, and what a completed run stores. */
-export const observedWorkflowJudgeOutputSchema = buildEvalJudgeOutputSchema({
-  dimension: ObservedWorkflowDimension,
-  citation: evidenceKeyCitationSchema,
-});
 
 // Loose on purpose: the body is forwarded, not modelled, so a field OpenRouter
 // adds tomorrow still reaches it.
@@ -6030,7 +6001,7 @@ export const updateRoleAssessmentInputSchema = copilotRoleAssessmentInputSchema
         "Where the candidate works: local, workbench (in the browser) or own_harness.",
       ),
     enabledEvals: z
-      .array(z.enum(AssessmentEval))
+      .preprocess(normalizeLegacyEvalList, z.array(z.enum(AssessmentEval)))
       .nullable()
       .describe(
         "The full new list of evals to run on submissions; null keeps them.",

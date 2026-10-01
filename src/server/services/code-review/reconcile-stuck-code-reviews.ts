@@ -32,14 +32,14 @@ const STUCK_REVIEW_ERROR = "The review did not finish.";
 // The backstop for a batch whose own abandon never ran: a claim that failed
 // outright, an onFailure that only saw the first event, or a function the
 // platform lost. Leaked compute has its own backstop in the VM's timeout kill.
-/** Fail code-quality runs stuck in running, killing any VM they still hold. */
+/** Fail code-eval runs stuck in running, killing any VM they still hold. */
 export async function reconcileStuckCodeReviews({
   now = new Date(),
   database = db,
 }: ReconcileStuckCodeReviewsInput = {}): Promise<ReconciledStuckCodeReviews> {
   const stuckBefore = new Date(now.getTime() - CODE_REVIEW_STUCK_AFTER_MS);
   const stuck = and(
-    eq(assessmentEvalRun.eval, AssessmentEval.CodeQuality),
+    eq(assessmentEvalRun.eval, AssessmentEval.Code),
     eq(assessmentEvalRun.status, AssessmentEvalRunStatus.Running),
     lt(assessmentEvalRun.startedAt, stuckBefore),
   );
@@ -53,9 +53,13 @@ export async function reconcileStuckCodeReviews({
     .where(stuck);
   if (rows.length === 0) return { failedRuns: 0, killedSandboxes: 0 };
 
-  const sandboxIds = listRealReviewSandboxIds(rows.map((row) => row.providerSandboxId));
+  const sandboxIds = listRealReviewSandboxIds(
+    rows.map((row) => row.providerSandboxId),
+  );
   await Promise.all(
-    sandboxIds.map((providerSandboxId) => killReviewSandbox({ providerSandboxId })),
+    sandboxIds.map((providerSandboxId) =>
+      killReviewSandbox({ providerSandboxId }),
+    ),
   );
 
   const failed = await database
@@ -66,7 +70,15 @@ export async function reconcileStuckCodeReviews({
       completedAt: now,
       tokenHash: null,
     })
-    .where(and(stuck, inArray(assessmentEvalRun.id, rows.map((row) => row.id))))
+    .where(
+      and(
+        stuck,
+        inArray(
+          assessmentEvalRun.id,
+          rows.map((row) => row.id),
+        ),
+      ),
+    )
     .returning({ id: assessmentEvalRun.id });
 
   return { failedRuns: failed.length, killedSandboxes: sandboxIds.length };

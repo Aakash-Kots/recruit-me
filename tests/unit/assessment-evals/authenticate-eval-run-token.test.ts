@@ -5,10 +5,7 @@ import {
 } from "@/lib/enums/assessment-evals";
 import { EvalRunNotAuthenticatedError } from "@/lib/errors/assessment-evals";
 import { toSha256Hex } from "@/lib/helpers/common/to-sha256-hex";
-import {
-  createRecordingDatabase,
-  toWhereParams,
-} from "../_recording-database";
+import { createRecordingDatabase, toWhereParams } from "../_recording-database";
 
 vi.mock("@/server/db/client", () => ({ db: {}, dbRead: {} }));
 
@@ -27,9 +24,9 @@ const TOKEN = "a".repeat(64);
 // /////////////////////////////////////////////
 
 describe("authenticateEvalRunToken", () => {
-  test("resolves a running code-quality run", async () => {
+  test("resolves a running code-eval run", async () => {
     const recording = createRecordingDatabase(() => [
-      { id: "run_1", attempt: 2, eval: AssessmentEval.CodeQuality, costNanoUsd: 5 },
+      { id: "run_1", attempt: 2, eval: AssessmentEval.Code, costNanoUsd: 5 },
     ]);
 
     const run = await authenticateEvalRunToken({
@@ -40,17 +37,20 @@ describe("authenticateEvalRunToken", () => {
     expect(run).toEqual({
       runId: "run_1",
       attempt: 2,
-      eval: AssessmentEval.CodeQuality,
+      eval: AssessmentEval.Code,
       costNanoUsd: 5,
     });
   });
 
   test("queries the token's hash and the running status, never the plaintext", async () => {
     const recording = createRecordingDatabase(() => [
-      { id: "run_1", attempt: 1, eval: AssessmentEval.CodeQuality, costNanoUsd: 0 },
+      { id: "run_1", attempt: 1, eval: AssessmentEval.Code, costNanoUsd: 0 },
     ]);
 
-    await authenticateEvalRunToken({ token: TOKEN, database: recording.database });
+    await authenticateEvalRunToken({
+      token: TOKEN,
+      database: recording.database,
+    });
 
     const [query] = recording.queries();
     const params = query === undefined ? [] : toWhereParams(query);
@@ -69,7 +69,12 @@ describe("authenticateEvalRunToken", () => {
 
   test("an eval not allowed through the proxy is rejected", async () => {
     const recording = createRecordingDatabase(() => [
-      { id: "run_1", attempt: 1, eval: AssessmentEval.AiCollaboration, costNanoUsd: 0 },
+      {
+        id: "run_1",
+        attempt: 1,
+        eval: AssessmentEval.AiCollaboration,
+        costNanoUsd: 0,
+      },
     ]);
 
     await expect(

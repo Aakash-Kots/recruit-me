@@ -9,11 +9,11 @@ import {
 
 // A pgEnum column reads back as a plain string, which TypeScript will not
 // assign to a string enum however identical the values are.
-/** Read a stored eval back as the enum, defaulting to code quality. */
+/** Read a stored eval back as the enum, defaulting to the code eval. */
 export function toAssessmentEval(value: string): AssessmentEval {
   return (
     Object.values(AssessmentEval).find((entry) => entry === value) ??
-    AssessmentEval.CodeQuality
+    AssessmentEval.Code
   );
 }
 

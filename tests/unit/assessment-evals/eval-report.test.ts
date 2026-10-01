@@ -99,7 +99,6 @@ const COMPLETED_RUN = {
   wasTruncated: false,
   unreviewedPaths: [],
   judgedSessionCount: null,
-  observedWorkflow: null,
   status: AssessmentEvalRunStatus.Completed,
   level: 3,
   levelLabel: "Competent",
@@ -123,7 +122,9 @@ const DETAIL = {
 
 describe("splitLeadSentence", () => {
   test("splits off the first sentence and keeps the rest", () => {
-    expect(splitLeadSentence("It works. Tests are thin. Docs are fine.")).toEqual({
+    expect(
+      splitLeadSentence("It works. Tests are thin. Docs are fine."),
+    ).toEqual({
       lead: "It works.",
       rest: "Tests are thin. Docs are fine.",
     });
@@ -131,7 +132,9 @@ describe("splitLeadSentence", () => {
 
   test("does not cut at an abbreviation or a version number", () => {
     expect(
-      splitLeadSentence("They shipped v2.1 of the retry, e.g. with backoff. It holds up."),
+      splitLeadSentence(
+        "They shipped v2.1 of the retry, e.g. with backoff. It holds up.",
+      ),
     ).toEqual({
       lead: "They shipped v2.1 of the retry, e.g. with backoff.",
       rest: "It holds up.",
@@ -139,7 +142,10 @@ describe("splitLeadSentence", () => {
   });
 
   test("has no rest for a single sentence", () => {
-    expect(splitLeadSentence("  Only one.  ")).toEqual({ lead: "Only one.", rest: null });
+    expect(splitLeadSentence("  Only one.  ")).toEqual({
+      lead: "Only one.",
+      rest: null,
+    });
   });
 });
 
@@ -154,7 +160,9 @@ describe("rankEvalConcerns", () => {
 
   test("keeps the judge's order when no evidence ties a concern to a dimension", () => {
     expect(
-      rankEvalConcerns({ claims: CONCERNS, dimensions: [] }).map(({ position }) => position),
+      rankEvalConcerns({ claims: CONCERNS, dimensions: [] }).map(
+        ({ position }) => position,
+      ),
     ).toEqual([0, 1]);
   });
 });
@@ -172,8 +180,15 @@ describe("rankEvalStrengths", () => {
 describe("describeCitationChip", () => {
   test("labels a line range by file name and keeps the path for the full label", () => {
     expect(
-      describeCitationChip({ citation: RETRY_LINES, displayTimeZone: UTC, clockStartedAt: null }),
-    ).toEqual({ label: "retry.ts:12–30", fullLabel: "src/jobs/retry.ts:12–30" });
+      describeCitationChip({
+        citation: RETRY_LINES,
+        displayTimeZone: UTC,
+        clockStartedAt: null,
+      }),
+    ).toEqual({
+      label: "retry.ts:12–30",
+      fullLabel: "src/jobs/retry.ts:12–30",
+    });
   });
 
   test("labels a single line without a range", () => {
@@ -188,8 +203,11 @@ describe("describeCitationChip", () => {
 
   test("labels a commit by its short sha and subject", () => {
     expect(
-      describeCitationChip({ citation: FIRST_COMMIT, displayTimeZone: UTC, clockStartedAt: null })
-        .label,
+      describeCitationChip({
+        citation: FIRST_COMMIT,
+        displayTimeZone: UTC,
+        clockStartedAt: null,
+      }).label,
     ).toBe("a1b2c3d add retry");
   });
 
@@ -238,10 +256,9 @@ describe("buildEvalReport", () => {
 
   test("keys evidence by the judge's position, whatever the ranked order", () => {
     expect(report.concerns.map(({ position }) => position)).toEqual([1, 0]);
-    expect(report.concerns.map(({ evidence }) => evidence.map(({ id }) => id))).toEqual([
-      ["c.1.0"],
-      ["c.0.0"],
-    ]);
+    expect(
+      report.concerns.map(({ evidence }) => evidence.map(({ id }) => id)),
+    ).toEqual([["c.1.0"], ["c.0.0"]]);
   });
 
   test("lists every citation in reading order: concerns, dimensions, then strengths", () => {
@@ -266,7 +283,7 @@ describe("describeEvalScope", () => {
   test("flags a truncated code review as narrow", () => {
     expect(
       describeEvalScope({
-        eval: AssessmentEval.CodeQuality,
+        eval: AssessmentEval.Code,
         run: { ...COMPLETED_RUN, wasTruncated: true },
         detail: DETAIL,
       }).isNarrow,
@@ -276,8 +293,11 @@ describe("describeEvalScope", () => {
   test("flags a code review with unread files as narrow", () => {
     expect(
       describeEvalScope({
-        eval: AssessmentEval.CodeQuality,
-        run: { ...COMPLETED_RUN, unreviewedPaths: [{ path: "src/a.ts", href: null }] },
+        eval: AssessmentEval.Code,
+        run: {
+          ...COMPLETED_RUN,
+          unreviewedPaths: [{ path: "src/a.ts", href: null }],
+        },
         detail: DETAIL,
       }).isNarrow,
     ).toBe(true);
@@ -286,7 +306,7 @@ describe("describeEvalScope", () => {
   test("reads a complete code review as full, with its reviewed range", () => {
     expect(
       describeEvalScope({
-        eval: AssessmentEval.CodeQuality,
+        eval: AssessmentEval.Code,
         run: { ...COMPLETED_RUN, baseSha: "0000ffff0000ffff" },
         detail: DETAIL,
       }),

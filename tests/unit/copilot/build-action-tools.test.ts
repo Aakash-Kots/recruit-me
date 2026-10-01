@@ -221,7 +221,7 @@ const HOSTED_SETTINGS: RoleAssessmentSettings = {
   startWindowHours: null,
   screenRecordingRequired: true,
   environment: AssessmentEnvironment.Local,
-  enabledEvals: [AssessmentEval.CodeQuality, AssessmentEval.AiCollaboration],
+  enabledEvals: [AssessmentEval.Code, AssessmentEval.AiCollaboration],
   aiKeyProviders: [],
   aiBudgetUsd: null,
   followUp: ROLE_ASSESSMENT_DEFAULT_SETTINGS.followUp,
@@ -1741,16 +1741,13 @@ describe("buildActionTools", () => {
         CopilotToolName.UpdateRoleAssessment,
         {
           ...ROLE_ASSESSMENT_EDIT_INPUT,
-          enabledEvals: [
-            AssessmentEval.CodeQuality,
-            AssessmentEval.CodeQuality,
-          ],
+          enabledEvals: [AssessmentEval.Code, AssessmentEval.Code],
         },
       );
       await result;
 
       expect(expectOnePendingAction(fake).input).toMatchObject({
-        settings: { enabledEvals: [AssessmentEval.CodeQuality] },
+        settings: { enabledEvals: [AssessmentEval.Code] },
       });
     });
 
@@ -1769,10 +1766,7 @@ describe("buildActionTools", () => {
       [
         "the same evals in another order",
         {
-          enabledEvals: [
-            AssessmentEval.AiCollaboration,
-            AssessmentEval.CodeQuality,
-          ],
+          enabledEvals: [AssessmentEval.AiCollaboration, AssessmentEval.Code],
         },
       ],
       [

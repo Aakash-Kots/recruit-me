@@ -1,13 +1,10 @@
-import { EVAL_REPORT_LOW_RECORDING_COVERAGE } from "@/lib/constants/assessment-evals";
 import { SHORT_SHA_LENGTH } from "@/lib/constants/github";
-import { MODEL_RECORDING_OBSERVATION } from "@/lib/constants/models";
 import { AssessmentEval } from "@/lib/enums/assessment-evals";
 import {
   AssessmentCollectionReason,
   AssessmentFormat,
 } from "@/lib/enums/assessments";
 import { isAgentCodeReview } from "@/lib/helpers/assessment-evals/is-agent-code-review";
-import { formatDurationMs } from "@/lib/helpers/common/format-duration-ms";
 import { pluralize } from "@/lib/helpers/common/pluralize";
 import type {
   AssessmentEvalRunView,
@@ -38,7 +35,7 @@ export function describeEvalScope({
   detail,
 }: DescribeEvalScopeInput): EvalScopeReading {
   switch (assessmentEval) {
-    case AssessmentEval.CodeQuality: {
+    case AssessmentEval.Code: {
       const isNarrow = run.wasTruncated || run.unreviewedPaths.length > 0;
       const range =
         run.baseSha === null || detail.submissionHeadSha === null
@@ -74,7 +71,8 @@ export function describeEvalScope({
             : [`${pluralize(run.judgedSessionCount, "session")} judged.`],
       };
     case AssessmentEval.EngineeringProcess:
-      if (detail.format !== AssessmentFormat.Timed) return { isNarrow: false, lines: [] };
+      if (detail.format !== AssessmentFormat.Timed)
+        return { isNarrow: false, lines: [] };
       return {
         isNarrow: false,
         lines: [
@@ -86,28 +84,5 @@ export function describeEvalScope({
             : `${pluralize(detail.afterDeadlineCommitCount, "commit")} after time-up, not evaluated.`,
         ].filter((line) => line !== null),
       };
-    case AssessmentEval.ObservedWorkflow: {
-      const observed = run.observedWorkflow;
-      if (observed === null) return { isNarrow: false, lines: [] };
-      const { metrics, gaps } = observed;
-      const observedDecisionCount = Object.values(metrics.reviewDepthCounts).reduce(
-        (total, depthCount) => total + depthCount,
-        0,
-      );
-      const sessionMs = observed.clockEndedAt.getTime() - observed.clockStartedAt.getTime();
-      return {
-        isNarrow:
-          sessionMs > 0 && metrics.observedMs / sessionMs < EVAL_REPORT_LOW_RECORDING_COVERAGE,
-        lines: [
-          `Watched ${formatDurationMs(metrics.observedMs)} of ${formatDurationMs(sessionMs)} of screen recording${gaps.length === 0 ? "" : ` (${pluralize(gaps.length, "gap")})`}.`,
-          `${pluralize(observedDecisionCount, "agent decision")} observed.`,
-          run.modelId === null
-            ? `Video watched by ${MODEL_RECORDING_OBSERVATION}.`
-            : `Video watched by ${MODEL_RECORDING_OBSERVATION}; judged by ${run.modelId}.`,
-        ],
-      };
-    }
-    case AssessmentEval.Runnability:
-      return { isNarrow: false, lines: [] };
   }
 }

@@ -5,7 +5,10 @@ import {
   BriefCohortSortKey,
 } from "@/lib/enums/assessment-evals";
 import { sortCohortRows } from "@/lib/helpers/assessment-evals/sort-cohort-rows";
-import type { BriefCohortRow, EvalCellSummary } from "@/lib/types/assessment-evals";
+import type {
+  BriefCohortRow,
+  EvalCellSummary,
+} from "@/lib/types/assessment-evals";
 import { buildCohortAssessment } from "../assessments/_build-cohort-assessment";
 
 // /////////////////////////////////////////////
@@ -23,7 +26,12 @@ type BuildRowInput = {
 /* Helpers */
 // /////////////////////////////////////////////
 
-function buildRow({ id, candidateName, submittedAt, cell }: BuildRowInput): BriefCohortRow {
+function buildRow({
+  id,
+  candidateName,
+  submittedAt,
+  cell,
+}: BuildRowInput): BriefCohortRow {
   return {
     assessment: buildCohortAssessment({
       id,
@@ -36,9 +44,13 @@ function buildRow({ id, candidateName, submittedAt, cell }: BuildRowInput): Brie
 
 function completedCell(level: number): EvalCellSummary {
   return {
-    eval: AssessmentEval.CodeQuality,
+    eval: AssessmentEval.Code,
     isVisible: true,
-    run: { status: AssessmentEvalRunStatus.Completed, level, isPromptStale: false },
+    run: {
+      status: AssessmentEvalRunStatus.Completed,
+      level,
+      isPromptStale: false,
+    },
   };
 }
 
@@ -51,7 +63,7 @@ const ROWS: readonly BriefCohortRow[] = [
     id: "off",
     candidateName: "Cy",
     submittedAt: "2026-09-05T00:00:00Z",
-    cell: { eval: AssessmentEval.CodeQuality, isVisible: false, run: null },
+    cell: { eval: AssessmentEval.Code, isVisible: false, run: null },
   }),
   buildRow({
     id: "level-2",
@@ -63,14 +75,14 @@ const ROWS: readonly BriefCohortRow[] = [
     id: "not-run",
     candidateName: "Bo",
     submittedAt: "2026-09-03T00:00:00Z",
-    cell: { eval: AssessmentEval.CodeQuality, isVisible: true, run: null },
+    cell: { eval: AssessmentEval.Code, isVisible: true, run: null },
   }),
   buildRow({
     id: "failed",
     candidateName: "Di",
     submittedAt: "2026-09-02T00:00:00Z",
     cell: {
-      eval: AssessmentEval.CodeQuality,
+      eval: AssessmentEval.Code,
       isVisible: true,
       run: { status: AssessmentEvalRunStatus.Failed },
     },
@@ -96,17 +108,26 @@ const ROWS: readonly BriefCohortRow[] = [
 describe("sortCohortRows", () => {
   test("sorts newest collected first by default", () => {
     expect(
-      sortCohortRows({ rows: ROWS, sort: { key: BriefCohortSortKey.Collected } }).map(
-        (row) => row.assessment.id,
-      ),
-    ).toEqual(["level-4-newer", "off", "level-2", "not-run", "failed", "level-4-older"]);
+      sortCohortRows({
+        rows: ROWS,
+        sort: { key: BriefCohortSortKey.Collected },
+      }).map((row) => row.assessment.id),
+    ).toEqual([
+      "level-4-newer",
+      "off",
+      "level-2",
+      "not-run",
+      "failed",
+      "level-4-older",
+    ]);
   });
 
   test("sorts by candidate name A to Z", () => {
     expect(
-      sortCohortRows({ rows: ROWS, sort: { key: BriefCohortSortKey.Name } }).map(
-        (row) => row.assessment.candidateName,
-      ),
+      sortCohortRows({
+        rows: ROWS,
+        sort: { key: BriefCohortSortKey.Name },
+      }).map((row) => row.assessment.candidateName),
     ).toEqual(["Ada", "Bo", "Cy", "Di", "Ed", "Fi"]);
   });
 
@@ -114,9 +135,16 @@ describe("sortCohortRows", () => {
     expect(
       sortCohortRows({
         rows: ROWS,
-        sort: { key: BriefCohortSortKey.Eval, eval: AssessmentEval.CodeQuality },
+        sort: { key: BriefCohortSortKey.Eval, eval: AssessmentEval.Code },
       }).map((row) => row.assessment.id),
-    ).toEqual(["level-4-newer", "level-4-older", "level-2", "failed", "not-run", "off"]);
+    ).toEqual([
+      "level-4-newer",
+      "level-4-older",
+      "level-2",
+      "failed",
+      "not-run",
+      "off",
+    ]);
   });
 
   test("leaves the input untouched", () => {

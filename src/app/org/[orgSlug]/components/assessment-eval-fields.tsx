@@ -3,10 +3,10 @@
 import { useId } from "react";
 import {
   ASSESSMENT_EVAL_CATALOG,
-  OBSERVED_WORKFLOW_PROVIDER_NOTE,
+  RECORDING_ANALYSIS_PROVIDER_NOTE,
 } from "@/lib/constants/assessment-evals";
 import { AssessmentEval } from "@/lib/enums/assessment-evals";
-import { listConfigurableAssessmentEvals } from "@/lib/helpers/assessment-evals/list-configurable-assessment-evals";
+import { AssessmentFormat } from "@/lib/enums/assessments";
 import type { RoleAssessmentSettingsDraft } from "@/lib/types/assessments";
 import { Label } from "@/shadcn-components/label";
 import { Switch } from "@/shadcn-components/switch";
@@ -24,11 +24,14 @@ type AssessmentEvalFieldsProps = {
 /* Component */
 // /////////////////////////////////////////////
 
-// Only evals with a shipped pipeline, and observed workflow only on a recorded
-// timed setup, are listed; the rest stay in the stored list untouched.
 /** A switch per eval that runs on every submission. */
-export function AssessmentEvalFields({ value, onChange }: AssessmentEvalFieldsProps) {
+export function AssessmentEvalFields({
+  value,
+  onChange,
+}: AssessmentEvalFieldsProps) {
   const idPrefix = useId();
+  const isRecorded =
+    value.format === AssessmentFormat.Timed && value.screenRecordingRequired;
 
   function handleToggle(evalKey: AssessmentEval, isEnabled: boolean) {
     onChange({
@@ -41,7 +44,7 @@ export function AssessmentEvalFields({ value, onChange }: AssessmentEvalFieldsPr
 
   return (
     <div className="border-border divide-border flex flex-col divide-y rounded-lg border">
-      {listConfigurableAssessmentEvals(value).map((evalKey) => {
+      {Object.values(AssessmentEval).map((evalKey) => {
         const entry = ASSESSMENT_EVAL_CATALOG[evalKey];
         const switchId = `${idPrefix}-eval-${evalKey}`;
         return (
@@ -50,10 +53,12 @@ export function AssessmentEvalFields({ value, onChange }: AssessmentEvalFieldsPr
               <Label htmlFor={switchId} className="cursor-pointer">
                 {entry.label}
               </Label>
-              <p className="text-muted-foreground text-xs text-pretty">{entry.question}</p>
-              {evalKey === AssessmentEval.ObservedWorkflow && (
+              <p className="text-muted-foreground text-xs text-pretty">
+                {entry.question}
+              </p>
+              {evalKey === AssessmentEval.AiCollaboration && isRecorded && (
                 <p className="text-muted-foreground text-xs text-pretty">
-                  {OBSERVED_WORKFLOW_PROVIDER_NOTE}
+                  {RECORDING_ANALYSIS_PROVIDER_NOTE}
                 </p>
               )}
             </div>

@@ -1,11 +1,17 @@
 import { describe, expect, test } from "vitest";
 import { AssessmentEval } from "@/lib/enums/assessment-evals";
-import { AssessmentStatus, RoleAssessmentStatus } from "@/lib/enums/assessments";
+import {
+  AssessmentStatus,
+  RoleAssessmentStatus,
+} from "@/lib/enums/assessments";
 import { buildRoleGridRows } from "@/lib/helpers/roles/build-role-grid-rows";
 import type { EvalCellSummary } from "@/lib/types/assessment-evals";
 import type { RoleAssessmentSummary } from "@/lib/types/roles";
 import { buildCohortAssessment } from "../assessments/_build-cohort-assessment";
-import { buildRoleAssessment, buildRoleCandidate } from "./_build-role-fixtures";
+import {
+  buildRoleAssessment,
+  buildRoleCandidate,
+} from "./_build-role-fixtures";
 
 // /////////////////////////////////////////////
 /* Constants */
@@ -17,8 +23,8 @@ const ROLE_ASSESSMENTS: RoleAssessmentSummary[] = [
   buildRoleAssessment({ id: "ra-old", status: RoleAssessmentStatus.Archived }),
 ];
 
-const CODE_QUALITY_CELL: EvalCellSummary = {
-  eval: AssessmentEval.CodeQuality,
+const CODE_EVAL_CELL: EvalCellSummary = {
+  eval: AssessmentEval.Code,
   isVisible: true,
   run: null,
 };
@@ -54,7 +60,11 @@ describe("buildRoleGridRows", () => {
       evalsByAssessmentId: new Map(),
     });
 
-    expect(row?.cells.map((cell) => cell.assessment)).toEqual([null, null, null]);
+    expect(row?.cells.map((cell) => cell.assessment)).toEqual([
+      null,
+      null,
+      null,
+    ]);
   });
 
   test("shows the latest issued attempt, not the latest updated", () => {
@@ -90,18 +100,20 @@ describe("buildRoleGridRows", () => {
     const [row] = buildRoleGridRows({
       roleAssessments: ROLE_ASSESSMENTS,
       candidates: [buildRoleCandidate({ assessments: [collected] })],
-      evalsByAssessmentId: new Map([["a-collected", [CODE_QUALITY_CELL]]]),
+      evalsByAssessmentId: new Map([["a-collected", [CODE_EVAL_CELL]]]),
     });
 
     expect(row?.cells[2]).toEqual({
       roleAssessmentId: "ra-old",
       assessment: collected,
-      evals: [CODE_QUALITY_CELL],
+      evals: [CODE_EVAL_CELL],
     });
   });
 
   test("keeps the candidate's own fields on the row", () => {
-    const candidate = buildRoleCandidate({ roleCandidateId: "role-candidate-9" });
+    const candidate = buildRoleCandidate({
+      roleCandidateId: "role-candidate-9",
+    });
     const [row] = buildRoleGridRows({
       roleAssessments: [],
       candidates: [candidate],

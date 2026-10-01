@@ -1,5 +1,4 @@
 import { inArray } from "drizzle-orm";
-import { listVisibleAssessmentEvals } from "@/lib/helpers/assessment-evals/list-visible-assessment-evals";
 import { toAssessmentEvals } from "@/lib/helpers/assessment-evals/to-assessment-eval";
 import { toEvalCellSummaries } from "@/lib/helpers/assessment-evals/to-eval-cell-summaries";
 import { buildRoleGridRows } from "@/lib/helpers/roles/build-role-grid-rows";
@@ -59,7 +58,7 @@ export async function loadRoleGrid({
 
   const evalsByAssessmentId = new Map<string, EvalCellSummary[]>(
     evalRows.map((row) => {
-      const visible = listVisibleAssessmentEvals(toAssessmentEvals(row.evals));
+      const visible = toAssessmentEvals(row.evals);
       return [
         row.id,
         toEvalCellSummaries({
@@ -74,6 +73,10 @@ export async function loadRoleGrid({
   return {
     role,
     roleAssessments,
-    candidates: buildRoleGridRows({ roleAssessments, candidates, evalsByAssessmentId }),
+    candidates: buildRoleGridRows({
+      roleAssessments,
+      candidates,
+      evalsByAssessmentId,
+    }),
   };
 }

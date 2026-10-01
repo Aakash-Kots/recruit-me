@@ -74,7 +74,7 @@ type ProgressTrackProps = {
 // /////////////////////////////////////////////
 
 const REVIEW_BARS = [
-  { label: "Code quality", share: 80 },
+  { label: "Code", share: 80 },
   { label: "AI collaboration", share: 100 },
   { label: "Process", share: 60 },
 ];

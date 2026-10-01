@@ -15,7 +15,7 @@ type ClaimCodeReviewBatchActivityInput = {
 /* Activity */
 // /////////////////////////////////////////////
 
-/** Claim a batch's code-quality runs; only the ones this batch now owns come back. */
+/** Claim a batch's code-eval runs; only the ones this batch now owns come back. */
 export async function executeClaimCodeReviewBatchActivity({
   requests,
 }: ClaimCodeReviewBatchActivityInput): Promise<ClaimedEvalRun[]> {

@@ -3,7 +3,7 @@
 // /////////////////////////////////////////////
 
 // One decision about what is noise in a diff, shared by the workbench diff
-// panel and the code-quality eval, so the two never disagree.
+// panel and the code eval, so the two never disagree.
 /** Directory segments (trailing slash) and exact basenames dropped as generated, vendored or lockfiles. */
 export const DIFF_IGNORED_PATHS: readonly string[] = [
   "node_modules/",

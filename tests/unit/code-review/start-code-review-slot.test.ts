@@ -61,7 +61,7 @@ const RUN: ClaimedEvalRun = {
   runId: "run_1",
   assessmentId: "asmt_1",
   organizationId: "org_1",
-  eval: AssessmentEval.CodeQuality,
+  eval: AssessmentEval.Code,
   headSha: "b".repeat(40),
   attempt: 2,
 };

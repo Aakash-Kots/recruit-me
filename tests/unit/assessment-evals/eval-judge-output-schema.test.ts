@@ -1,14 +1,12 @@
 import { describe, expect, test } from "vitest";
 import {
   AiCollaborationDimension,
-  CodeQualityDimension,
-  ObservedWorkflowDimension,
+  CodeDimension,
 } from "@/lib/enums/assessment-evals";
 import {
   aiCollaborationJudgeOutputSchema,
-  type CodeQualityAgentOutput,
-  codeQualityAgentOutputSchema,
-  observedWorkflowJudgeOutputSchema,
+  type CodeEvalAgentOutput,
+  codeEvalAgentOutputSchema,
 } from "@/lib/schemas";
 
 // /////////////////////////////////////////////
@@ -22,30 +20,30 @@ const CITATION = {
   quote: "export class Queue {",
 };
 
-const VALID: CodeQualityAgentOutput = {
+const VALID: CodeEvalAgentOutput = {
   level: 3,
   summary: "A sound queue with thin tests.",
   dimensions: [
     {
-      key: CodeQualityDimension.StructureAndDesign,
+      key: CodeDimension.StructureAndDesign,
       level: 4,
       rationale: "Clean.",
       citations: [CITATION],
     },
     {
-      key: CodeQualityDimension.Readability,
+      key: CodeDimension.Readability,
       level: 3,
       rationale: "Clear.",
       citations: [CITATION],
     },
     {
-      key: CodeQualityDimension.ErrorHandling,
+      key: CodeDimension.ErrorHandling,
       level: 3,
       rationale: "Likely failures.",
       citations: [CITATION],
     },
     {
-      key: CodeQualityDimension.Testing,
+      key: CodeDimension.Testing,
       level: 2,
       rationale: "One test.",
       citations: [CITATION],
@@ -59,9 +57,9 @@ const VALID: CodeQualityAgentOutput = {
 /* Tests */
 // /////////////////////////////////////////////
 
-describe("codeQualityAgentOutputSchema", () => {
+describe("codeEvalAgentOutputSchema", () => {
   test("accepts one line-cited judgement per dimension with the overall level in range", () => {
-    expect(codeQualityAgentOutputSchema.safeParse(VALID).success).toBe(true);
+    expect(codeEvalAgentOutputSchema.safeParse(VALID).success).toBe(true);
   });
 
   test("rejects a dimension judged twice", () => {
@@ -70,22 +68,20 @@ describe("codeQualityAgentOutputSchema", () => {
       ...VALID,
       dimensions: [first, second, third, { ...second, level: 3 }],
     };
-    expect(codeQualityAgentOutputSchema.safeParse(duplicated).success).toBe(
-      false,
-    );
+    expect(codeEvalAgentOutputSchema.safeParse(duplicated).success).toBe(false);
   });
 
   test("rejects a missing dimension", () => {
     const missing = { ...VALID, dimensions: VALID.dimensions.slice(1) };
-    expect(codeQualityAgentOutputSchema.safeParse(missing).success).toBe(false);
+    expect(codeEvalAgentOutputSchema.safeParse(missing).success).toBe(false);
   });
 
   test("rejects an overall level outside the dimension levels", () => {
     expect(
-      codeQualityAgentOutputSchema.safeParse({ ...VALID, level: 5 }).success,
+      codeEvalAgentOutputSchema.safeParse({ ...VALID, level: 5 }).success,
     ).toBe(false);
     expect(
-      codeQualityAgentOutputSchema.safeParse({ ...VALID, level: 1 }).success,
+      codeEvalAgentOutputSchema.safeParse({ ...VALID, level: 1 }).success,
     ).toBe(false);
   });
 
@@ -97,7 +93,7 @@ describe("codeQualityAgentOutputSchema", () => {
         citations: [],
       })),
     };
-    expect(codeQualityAgentOutputSchema.safeParse(uncited).success).toBe(false);
+    expect(codeEvalAgentOutputSchema.safeParse(uncited).success).toBe(false);
   });
 
   test("leaves an inverted range to the verifier rather than failing the parse", () => {
@@ -110,7 +106,7 @@ describe("codeQualityAgentOutputSchema", () => {
         },
       ],
     };
-    expect(codeQualityAgentOutputSchema.safeParse(inverted).success).toBe(true);
+    expect(codeEvalAgentOutputSchema.safeParse(inverted).success).toBe(true);
   });
 
   test("rejects a v1 hunk citation", () => {
@@ -126,9 +122,7 @@ describe("codeQualityAgentOutputSchema", () => {
         citations: [hunkCitation],
       })),
     };
-    expect(codeQualityAgentOutputSchema.safeParse(hunkCited).success).toBe(
-      false,
-    );
+    expect(codeEvalAgentOutputSchema.safeParse(hunkCited).success).toBe(false);
   });
 
   test("holds code review to its own tight limits", () => {
@@ -137,11 +131,11 @@ describe("codeQualityAgentOutputSchema", () => {
       ...VALID,
       concerns: [concern, concern, concern, concern],
     };
-    expect(codeQualityAgentOutputSchema.safeParse(fourConcerns).success).toBe(
+    expect(codeEvalAgentOutputSchema.safeParse(fourConcerns).success).toBe(
       false,
     );
     expect(
-      codeQualityAgentOutputSchema.safeParse({
+      codeEvalAgentOutputSchema.safeParse({
         ...VALID,
         summary: "x".repeat(400),
       }).success,
@@ -186,35 +180,6 @@ describe("aiCollaborationJudgeOutputSchema", () => {
     };
     expect(aiCollaborationJudgeOutputSchema.safeParse(roomy).success).toBe(
       true,
-    );
-  });
-});
-
-describe("observedWorkflowJudgeOutputSchema", () => {
-  const judged = Object.values(ObservedWorkflowDimension).map((key) => ({
-    key,
-    level: 3,
-    rationale: "Seen on screen.",
-    citations: ["O:1.2"],
-  }));
-  const answer = {
-    level: 3,
-    summary: "Careful.",
-    dimensions: judged,
-    strengths: [],
-    concerns: [],
-  };
-
-  test("accepts one recording-moment judgement per dimension", () => {
-    expect(observedWorkflowJudgeOutputSchema.safeParse(answer).success).toBe(
-      true,
-    );
-  });
-
-  test("rejects a missing dimension", () => {
-    const missing = { ...answer, dimensions: judged.slice(1) };
-    expect(observedWorkflowJudgeOutputSchema.safeParse(missing).success).toBe(
-      false,
     );
   });
 });

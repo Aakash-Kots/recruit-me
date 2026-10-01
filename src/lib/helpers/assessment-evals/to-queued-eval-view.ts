@@ -25,7 +25,6 @@ export function toQueuedEvalView(view: AssessmentEvalView): AssessmentEvalView {
       wasTruncated: false,
       unreviewedPaths: [],
       judgedSessionCount: null,
-      observedWorkflow: null,
     },
   };
 }

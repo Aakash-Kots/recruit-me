@@ -1,12 +1,11 @@
-import {
-  AssessmentRecordingSegmentStatus,
-  AssessmentRecordingStream,
-} from "@/lib/enums/assessment-recordings";
 import { CodeEditStatus } from "@/lib/enums/harness";
-import { AssessmentSessionEventKind, WorkbenchToolKind } from "@/lib/enums/workbench";
+import {
+  AssessmentSessionEventKind,
+  WorkbenchToolKind,
+} from "@/lib/enums/workbench";
 import type {
+  RecordingObservationClip,
   RecordingObservationCodeEdit,
-  RecordingObservationSegment,
 } from "@/lib/types/recording-observations";
 import type { ReasoningSliceEvent } from "@/lib/types/workbench";
 
@@ -14,14 +13,12 @@ import type { ReasoningSliceEvent } from "@/lib/types/workbench";
 /* Types */
 // /////////////////////////////////////////////
 
-type SegmentInput = {
-  id: string;
-  /** Seconds after the fixture epoch the segment starts. */
+type ClipInput = {
+  /** One-based, as the context labels it. */
+  index: number;
+  segmentId: string;
+  /** Seconds after the fixture epoch the clip starts. */
   start: number;
-  durationSeconds?: number;
-  recordingId?: string;
-  stream?: AssessmentRecordingStream;
-  status?: AssessmentRecordingSegmentStatus;
 };
 
 type EventInput<TKind extends AssessmentSessionEventKind> = {
@@ -84,32 +81,20 @@ export function at(seconds: number): Date {
   return new Date(EPOCH_MS + seconds * 1_000);
 }
 
-/** An uploaded screen segment of the default take, a minute long unless told otherwise. */
-export function segment({
-  id,
+/** A one-minute clip of the default take. */
+export function clip({
+  index,
+  segmentId,
   start,
-  durationSeconds = 60,
-  recordingId = "rec_1",
-  stream = AssessmentRecordingStream.Screen,
-  status = AssessmentRecordingSegmentStatus.Uploaded,
-}: SegmentInput): RecordingObservationSegment {
+}: ClipInput): RecordingObservationClip {
   return {
-    id,
-    recordingId,
-    stream,
-    status,
-    storageKey: `recordings/${recordingId}/${id}.webm`,
+    index,
+    segmentId,
+    storageKey: `recordings/rec_1/${segmentId}.webm`,
     mimeType: "video/webm",
     startedAt: at(start),
-    endedAt: at(start + durationSeconds),
+    endedAt: at(start + 60),
   };
-}
-
-/** Back-to-back one-minute segments of one take, `seg_0…`, starting at the epoch. */
-export function contiguousSegments(count: number): RecordingObservationSegment[] {
-  return Array.from({ length: count }, (_, index) =>
-    segment({ id: `seg_${index}`, start: index * 60 }),
-  );
 }
 
 /** A stored event of any kind, cast once so per-variant shapes stay terse. */

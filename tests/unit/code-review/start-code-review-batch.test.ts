@@ -12,7 +12,10 @@ import {
 import { toReservedSandboxId } from "@/lib/helpers/code-review/code-review-capacity";
 import type { ClaimedEvalRun } from "@/lib/types/assessment-evals";
 import type { ReviewSandbox } from "@/lib/types/code-review";
-import { RecordedOperation, createRecordingDatabase } from "../_recording-database";
+import {
+  RecordedOperation,
+  createRecordingDatabase,
+} from "../_recording-database";
 
 const createReviewSandbox = vi.fn();
 const killReviewSandbox = vi.fn();
@@ -29,8 +32,12 @@ vi.mock("@/server/sandbox/e2b-review-sandbox", () => ({
 vi.mock("@/server/services/code-review/start-code-review-slot", () => ({
   startCodeReviewSlot,
 }));
-vi.mock("@/server/services/assessment-evals/settle-eval-run", () => ({ settleEvalRun }));
-vi.mock("@/server/services/assessment-evals/fail-eval-run", () => ({ failEvalRun }));
+vi.mock("@/server/services/assessment-evals/settle-eval-run", () => ({
+  settleEvalRun,
+}));
+vi.mock("@/server/services/assessment-evals/fail-eval-run", () => ({
+  failEvalRun,
+}));
 vi.mock("@/server/services/assessment-evals/revoke-eval-run-token", () => ({
   revokeEvalRunToken,
 }));
@@ -56,7 +63,10 @@ type StoredRun = {
 
 const kill = vi.fn();
 
-const SANDBOX = { providerSandboxId: "sbx_new", kill } as unknown as ReviewSandbox;
+const SANDBOX = {
+  providerSandboxId: "sbx_new",
+  kill,
+} as unknown as ReviewSandbox;
 
 function run(runId: string, attempt = 1): ClaimedEvalRun {
   return {
@@ -64,7 +74,7 @@ function run(runId: string, attempt = 1): ClaimedEvalRun {
     attempt,
     assessmentId: `asmt_${runId}`,
     organizationId: "org_1",
-    eval: AssessmentEval.CodeQuality,
+    eval: AssessmentEval.Code,
     headSha: "b".repeat(40),
   };
 }
@@ -152,20 +162,25 @@ describe("startCodeReviewBatch", () => {
     startCodeReviewSlot.mockRejectedValue(new CodeReviewBaselineMissingError());
     const { database } = databaseWith([stored("run_1")]);
 
-    const started = await startCodeReviewBatch({ runs: [run("run_1")], database });
+    const started = await startCodeReviewBatch({
+      runs: [run("run_1")],
+      database,
+    });
 
     expect(started).toEqual({ providerSandboxId: null, slots: [] });
     expect(kill).toHaveBeenCalledTimes(1);
   });
 
   test("a throw after the VM exists kills it and rethrows", async () => {
-    startCodeReviewSlot.mockRejectedValue(new ReviewSandboxError("write failed"));
+    startCodeReviewSlot.mockRejectedValue(
+      new ReviewSandboxError("write failed"),
+    );
     failEvalRun.mockRejectedValue(new Error("connection reset"));
     const { database } = databaseWith([stored("run_1")]);
 
-    await expect(startCodeReviewBatch({ runs: [run("run_1")], database })).rejects.toThrow(
-      "connection reset",
-    );
+    await expect(
+      startCodeReviewBatch({ runs: [run("run_1")], database }),
+    ).rejects.toThrow("connection reset");
     expect(kill).toHaveBeenCalledTimes(1);
   });
 
@@ -184,8 +199,12 @@ describe("startCodeReviewBatch", () => {
     const started = await startCodeReviewBatch({ runs, database });
 
     expect(killReviewSandbox).toHaveBeenCalledTimes(1);
-    expect(killReviewSandbox).toHaveBeenCalledWith({ providerSandboxId: "sbx_old" });
-    expect(started.slots).toEqual([{ runId: "run_1", attempt: 1, slotIndex: 0 }]);
+    expect(killReviewSandbox).toHaveBeenCalledWith({
+      providerSandboxId: "sbx_old",
+    });
+    expect(started.slots).toEqual([
+      { runId: "run_1", attempt: 1, slotIndex: 0 },
+    ]);
   });
 
   test("no run still running means no VM at all", async () => {
@@ -193,7 +212,10 @@ describe("startCodeReviewBatch", () => {
       stored("run_1", { status: AssessmentEvalRunStatus.Failed }),
     ]);
 
-    const started = await startCodeReviewBatch({ runs: [run("run_1")], database });
+    const started = await startCodeReviewBatch({
+      runs: [run("run_1")],
+      database,
+    });
 
     expect(started).toEqual({ providerSandboxId: null, slots: [] });
     expect(createReviewSandbox).not.toHaveBeenCalled();

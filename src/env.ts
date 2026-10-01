@@ -42,7 +42,7 @@ export const env = createEnv({
     E2B_API_KEY: z.string().min(1),
     /** The E2B template alias `sandbox-daemon`'s build script publishes. */
     E2B_WORKBENCH_TEMPLATE_ID: z.string().min(1),
-    // Optional so the stack boots without it; code-quality evals fail until it is set.
+    // Optional so the stack boots without it; code evals fail until it is set.
     /** The E2B template alias `reviewer-runner`'s build script publishes. */
     E2B_REVIEWER_TEMPLATE_ID: z.string().min(1).optional(),
     /** Root secret per-sandbox access secrets are derived from; never enters a sandbox. */
@@ -54,7 +54,11 @@ export const env = createEnv({
     /** The origin a sandbox reaches the Hono API on, a tunnel URL in development. */
     WORKBENCH_API_PUBLIC_URL: z.string().url().optional(),
     /** Days an assessment's recording footage is kept before the retention sweep deletes it. */
-    ASSESSMENT_RECORDING_RETENTION_DAYS: z.coerce.number().int().positive().default(180),
+    ASSESSMENT_RECORDING_RETENTION_DAYS: z.coerce
+      .number()
+      .int()
+      .positive()
+      .default(180),
   },
   client: {
     NEXT_PUBLIC_API_URL: z.string().url().default("http://localhost:4000"),

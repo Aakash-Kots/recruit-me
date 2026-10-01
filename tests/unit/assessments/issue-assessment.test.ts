@@ -79,7 +79,7 @@ const HOSTED_TIMED = {
   timeLimitMinutes: 90,
   startWindowHours: 24,
   screenRecordingRequired: true,
-  enabledEvals: [AssessmentEval.CodeQuality],
+  enabledEvals: [AssessmentEval.Code],
   deadlineDays: 5,
   expectedHours: 2,
   followUpEnabled: false,
@@ -119,7 +119,9 @@ function issue({ dueAt }: IssueInput) {
 }
 
 function insertsOf(queries: RecordedQuery[]): RecordedQuery[] {
-  return queries.filter((query) => query.operation === RecordedOperation.Insert);
+  return queries.filter(
+    (query) => query.operation === RecordedOperation.Insert,
+  );
 }
 
 // /////////////////////////////////////////////
@@ -135,8 +137,12 @@ describe("issueAssessment", () => {
     findRoleForOrganizationMock
       .mockReset()
       .mockResolvedValue({ id: ROLE_ID, status: RoleStatus.Open });
-    lockRoleAssessmentForOrganizationMock.mockReset().mockResolvedValue(HOSTED_TIMED);
-    readAssessmentSummariesMock.mockReset().mockResolvedValue([{ id: "asm_new" }]);
+    lockRoleAssessmentForOrganizationMock
+      .mockReset()
+      .mockResolvedValue(HOSTED_TIMED);
+    readAssessmentSummariesMock
+      .mockReset()
+      .mockResolvedValue([{ id: "asm_new" }]);
   });
 
   test("refuses an assessment of another workspace, writing nothing", async () => {
@@ -184,14 +190,17 @@ describe("issueAssessment", () => {
         timeLimitMinutes: 90,
         startWindowHours: 24,
         screenRecordingRequired: true,
-        evals: [AssessmentEval.CodeQuality],
+        evals: [AssessmentEval.Code],
         followUpQuestions: null,
         followUpWindowHours: null,
         dueAt: null,
       }),
     ]);
     expect(invitation?.values).toEqual([
-      expect.objectContaining({ assessmentId: "asm_new", recipientEmail: "ada@example.com" }),
+      expect.objectContaining({
+        assessmentId: "asm_new",
+        recipientEmail: "ada@example.com",
+      }),
     ]);
   });
 
@@ -257,29 +266,27 @@ describe("issueAssessment", () => {
     });
   });
 
-  test("pins observed workflow only on an attempt that is recorded", async () => {
-    const enabledEvals = [AssessmentEval.CodeQuality, AssessmentEval.ObservedWorkflow];
-    lockRoleAssessmentForOrganizationMock.mockResolvedValue({ ...HOSTED_TIMED, enabledEvals });
-    const recorded = issue({ dueAt: null });
-    await recorded.result;
-    expect(insertsOf(recorded.queries())[0]?.values[0]).toMatchObject({ evals: enabledEvals });
-
+  test("pins the enabled evals whether or not the attempt is recorded", async () => {
+    const enabledEvals = [AssessmentEval.Code, AssessmentEval.AiCollaboration];
     lockRoleAssessmentForOrganizationMock.mockResolvedValue({
       ...HOSTED_TIMED,
       screenRecordingRequired: false,
       enabledEvals,
     });
-    const unrecorded = issue({ dueAt: null });
-    await unrecorded.result;
-    expect(insertsOf(unrecorded.queries())[0]?.values[0]).toMatchObject({
-      evals: [AssessmentEval.CodeQuality],
+    const { result, queries } = issue({ dueAt: null });
+
+    await result;
+    expect(insertsOf(queries())[0]?.values[0]).toMatchObject({
+      evals: enabledEvals,
     });
   });
 
   test("refuses a due date on a role assessment given out timed", async () => {
     const { result, queries } = issue({ dueAt: addDays(new Date(), 10) });
 
-    await expect(result).rejects.toBeInstanceOf(AssessmentTimedDueAtNotAllowedError);
+    await expect(result).rejects.toBeInstanceOf(
+      AssessmentTimedDueAtNotAllowedError,
+    );
     expect(insertsOf(queries())).toEqual([]);
   });
 
@@ -293,7 +300,9 @@ describe("issueAssessment", () => {
     const { result, queries } = issue({ dueAt: null });
 
     await result;
-    const stamp = queries().find((query) => query.operation === RecordedOperation.Update);
+    const stamp = queries().find(
+      (query) => query.operation === RecordedOperation.Update,
+    );
     expect(stamp?.set).toEqual({ firstIssuedAt: expect.any(Date) });
   });
 });

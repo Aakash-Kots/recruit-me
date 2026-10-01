@@ -910,7 +910,7 @@ export const ASSESSMENT_DETAIL_SECTION_LABELS: Record<
 /** The search param holding the overview section open in the side sheet; absent means none. */
 export const ASSESSMENT_DETAIL_SECTION_PARAM = "section";
 
-/** The search param naming the eval whose report tab the detail page shows; absent means code quality. */
+/** The search param naming the eval whose report tab the detail page shows; absent means code. */
 export const ASSESSMENT_EVAL_PARAM = "eval";
 
 /** The search param naming the instant a recording opens at, as an ISO timestamp. */

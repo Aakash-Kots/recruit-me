@@ -11,6 +11,6 @@ export function isEvalPromptStale({
   promptVersion,
 }: IsEvalPromptStaleInput): boolean {
   const currentVersion = ASSESSMENT_EVAL_PROMPT_VERSIONS[assessmentEval];
-  if (currentVersion === undefined || promptVersion === null) return false;
+  if (promptVersion === null) return false;
   return promptVersion < currentVersion;
 }

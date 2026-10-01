@@ -37,8 +37,14 @@ type EvaluationCard = {
 
 const DIFF_LINES = [
   { number: 41, text: "export async function listOrders(cursor?: string) {" },
-  { number: 42, text: "  if (cursor && !isCursor(cursor)) throw new BadCursor();" },
-  { number: 43, text: "  const page = await db.orders.after(cursor).take(50);" },
+  {
+    number: 42,
+    text: "  if (cursor && !isCursor(cursor)) throw new BadCursor();",
+  },
+  {
+    number: 43,
+    text: "  const page = await db.orders.after(cursor).take(50);",
+  },
   { number: 44, text: "  return { items: page, next: page.at(-1)?.id };" },
   { number: 45, text: "}" },
 ];
@@ -79,7 +85,7 @@ const CONTEXT_SOURCES = [
 /* Sub-components */
 // /////////////////////////////////////////////
 
-function CodeQualityBackground() {
+function CodeBackground() {
   return (
     <div className="pointer-events-none absolute inset-x-6 top-6">
       <div className="border-border bg-background overflow-hidden rounded-lg border font-mono text-[10px] leading-relaxed">
@@ -115,7 +121,12 @@ function AiCollaborationBackground() {
       <div className="relative flex items-center justify-between">
         <span className="bg-border absolute inset-x-0 top-1/2 h-px" />
         {Array.from({ length: PROMPT_COUNT }, (_, index) => (
-          <BlurFade key={index} inView delay={0.1 + index * 0.12} className="relative">
+          <BlurFade
+            key={index}
+            inView
+            delay={0.1 + index * 0.12}
+            className="relative"
+          >
             <span
               className={cn(
                 "flex size-6 items-center justify-center rounded-full border",
@@ -176,7 +187,9 @@ function AnswerBoardBackground() {
           delay={0.1 + index * 0.12}
           className="border-border bg-background space-y-1.5 rounded-lg border p-2.5"
         >
-          <span className="text-muted-foreground block text-[10px]">{panel}</span>
+          <span className="text-muted-foreground block text-[10px]">
+            {panel}
+          </span>
           <span className="bg-muted block h-1.5 w-4/5 rounded-full" />
           <span className="bg-muted block h-1.5 w-3/5 rounded-full" />
         </BlurFade>
@@ -195,7 +208,9 @@ function InsightsBackground() {
               <span
                 key={level}
                 className="bg-chart-2 flex-1 rounded-sm"
-                style={{ height: `${Math.max(count / COHORT_MAX_COUNT, 0.05) * 100}%` }}
+                style={{
+                  height: `${Math.max(count / COHORT_MAX_COUNT, 0.05) * 100}%`,
+                }}
               />
             ))}
           </div>
@@ -240,11 +255,11 @@ export function EvaluationSection() {
   const evaluationCards: EvaluationCard[] = [
     {
       Icon: Code,
-      name: "Code quality",
+      name: "Code",
       description:
-        "Is the code they wrote well made? Structure, readability, error handling and tests, reviewed by an agent that reads the repo.",
+        "How good is the code they wrote? An overall judgement across structure, readability, error handling and tests, reviewed by an agent that reads the repo.",
       className: "lg:col-span-2",
-      background: <CodeQualityBackground />,
+      background: <CodeBackground />,
       href: `#${LandingSectionId.HowItWorks}`,
       cta: "How it runs",
     },

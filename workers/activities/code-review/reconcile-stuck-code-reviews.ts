@@ -7,7 +7,7 @@ import { toInngestError } from "../assessment-evals/to-inngest-error";
 // /////////////////////////////////////////////
 
 // Returns counts rather than rows: VM ids do not belong in run history.
-/** Fail code-quality runs stuck in running and kill the VMs they hold. */
+/** Fail code-eval runs stuck in running and kill the VMs they hold. */
 export async function executeReconcileStuckCodeReviewsActivity(): Promise<ReconciledStuckCodeReviews> {
   try {
     return await reconcileStuckCodeReviews();

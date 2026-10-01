@@ -5,7 +5,7 @@ import {
   ASSESSMENT_FORMAT_LABELS,
 } from "@/lib/constants/assessments";
 import { AssessmentSetupStep } from "@/lib/enums/assessments";
-import { listConfigurableAssessmentEvals } from "@/lib/helpers/assessment-evals/list-configurable-assessment-evals";
+import { toAssessmentEvals } from "@/lib/helpers/assessment-evals/to-assessment-eval";
 import { describeAssessmentTimeBudget } from "@/lib/helpers/assessments/describe-assessment-settings";
 import { describeStartWindow } from "@/lib/helpers/assessments/describe-timed-format";
 import { formatUsd } from "@/lib/helpers/common/format-usd";
@@ -62,9 +62,7 @@ export function describeAssessmentSetupStep({
         ? null
         : ASSESSMENT_ENVIRONMENT_SHORT_LABELS[settings.environment];
     case AssessmentSetupStep.Evals: {
-      const enabledCount = listConfigurableAssessmentEvals(settings).filter(
-        (entry) => settings.enabledEvals.includes(entry),
-      ).length;
+      const enabledCount = toAssessmentEvals(settings.enabledEvals).length;
       return enabledCount === 0 ? "No evals" : pluralize(enabledCount, "eval");
     }
     case AssessmentSetupStep.AiKeys: {

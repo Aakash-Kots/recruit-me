@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { CODE_QUALITY_PROMPT_VERSION } from "@/lib/constants/assessment-evals";
+import { CODE_EVAL_PROMPT_VERSION } from "@/lib/constants/assessment-evals";
 import {
   AssessmentEval,
   AssessmentEvalRunStatus,
@@ -10,7 +10,7 @@ import { buildEvalCodeCitationHref } from "@/lib/helpers/assessment-evals/build-
 import { buildEvalMeterSegments } from "@/lib/helpers/assessment-evals/build-eval-meter-segments";
 import { isEvalPromptStale } from "@/lib/helpers/assessment-evals/is-eval-prompt-stale";
 import { listAssessmentEvalTiles } from "@/lib/helpers/assessment-evals/list-assessment-eval-tiles";
-import { listVisibleAssessmentEvals } from "@/lib/helpers/assessment-evals/list-visible-assessment-evals";
+import { toAssessmentEvals } from "@/lib/helpers/assessment-evals/to-assessment-eval";
 import { toEvalRunPill } from "@/lib/helpers/assessment-evals/to-eval-run-pill";
 import { buildOrgAssessmentEvalRoute } from "@/lib/helpers/routes/build-org-route";
 import type {
@@ -34,7 +34,6 @@ const RUN_META: AssessmentEvalRunMeta = {
   wasTruncated: false,
   unreviewedPaths: [],
   judgedSessionCount: null,
-  observedWorkflow: null,
 };
 
 const COMPLETED_RUN: AssessmentEvalRunView = {
@@ -53,19 +52,20 @@ const COMPLETED_RUN: AssessmentEvalRunView = {
 /* Tests */
 // /////////////////////////////////////////////
 
-describe("listVisibleAssessmentEvals", () => {
-  test("drops evals with no shipped pipeline and keeps catalog order", () => {
+describe("toAssessmentEvals", () => {
+  test("keeps catalog order, dedupes, and drops values outside the catalog", () => {
     expect(
-      listVisibleAssessmentEvals([
-        AssessmentEval.Runnability,
+      toAssessmentEvals([
         AssessmentEval.EngineeringProcess,
-        AssessmentEval.CodeQuality,
+        "runnability",
+        AssessmentEval.Code,
+        AssessmentEval.Code,
       ]),
-    ).toEqual([AssessmentEval.CodeQuality, AssessmentEval.EngineeringProcess]);
+    ).toEqual([AssessmentEval.Code, AssessmentEval.EngineeringProcess]);
   });
 
   test("is empty when nothing is pinned", () => {
-    expect(listVisibleAssessmentEvals([])).toEqual([]);
+    expect(toAssessmentEvals([])).toEqual([]);
   });
 });
 
@@ -81,8 +81,16 @@ describe("buildEvalMeterSegments", () => {
   });
 
   test("covers both ends of the scale", () => {
-    expect(buildEvalMeterSegments(1).filter((tone) => tone === EvalMeterSegmentTone.Filled)).toHaveLength(1);
-    expect(buildEvalMeterSegments(5).every((tone) => tone === EvalMeterSegmentTone.Filled)).toBe(true);
+    expect(
+      buildEvalMeterSegments(1).filter(
+        (tone) => tone === EvalMeterSegmentTone.Filled,
+      ),
+    ).toHaveLength(1);
+    expect(
+      buildEvalMeterSegments(5).every(
+        (tone) => tone === EvalMeterSegmentTone.Filled,
+      ),
+    ).toBe(true);
   });
 
   test("draws a missing level as absent, never as a low one", () => {
@@ -95,56 +103,76 @@ describe("buildEvalMeterSegments", () => {
 describe("isEvalPromptStale", () => {
   test("is stale only below the current version", () => {
     expect(
-      isEvalPromptStale({ eval: AssessmentEval.CodeQuality, promptVersion: CODE_QUALITY_PROMPT_VERSION - 1 }),
+      isEvalPromptStale({
+        eval: AssessmentEval.Code,
+        promptVersion: CODE_EVAL_PROMPT_VERSION - 1,
+      }),
     ).toBe(true);
     expect(
-      isEvalPromptStale({ eval: AssessmentEval.CodeQuality, promptVersion: CODE_QUALITY_PROMPT_VERSION }),
+      isEvalPromptStale({
+        eval: AssessmentEval.Code,
+        promptVersion: CODE_EVAL_PROMPT_VERSION,
+      }),
     ).toBe(false);
   });
 
   test("is never stale without a version to compare", () => {
-    expect(isEvalPromptStale({ eval: AssessmentEval.Runnability, promptVersion: 0 })).toBe(false);
-    expect(isEvalPromptStale({ eval: AssessmentEval.CodeQuality, promptVersion: null })).toBe(false);
+    expect(
+      isEvalPromptStale({ eval: AssessmentEval.Code, promptVersion: null }),
+    ).toBe(false);
   });
 });
 
 describe("toEvalRunPill", () => {
   test("labels a missing run as not run", () => {
-    expect(toEvalRunPill({ eval: AssessmentEval.CodeQuality, run: null })).toEqual({
+    expect(toEvalRunPill({ eval: AssessmentEval.Code, run: null })).toEqual({
       tone: StatusTone.Gray,
       label: "Not run",
     });
   });
 
   test("words a running AI collaboration run as waiting for late activity", () => {
-    const run: AssessmentEvalRunView = { ...RUN_META, status: AssessmentEvalRunStatus.Running };
-    expect(toEvalRunPill({ eval: AssessmentEval.AiCollaboration, run })?.label).toBe(
-      "Waiting for late activity",
+    const run: AssessmentEvalRunView = {
+      ...RUN_META,
+      status: AssessmentEvalRunStatus.Running,
+    };
+    expect(
+      toEvalRunPill({ eval: AssessmentEval.AiCollaboration, run })?.label,
+    ).toBe("Waiting for late activity");
+    expect(toEvalRunPill({ eval: AssessmentEval.Code, run })?.label).toBe(
+      "Running",
     );
-    expect(toEvalRunPill({ eval: AssessmentEval.CodeQuality, run })?.label).toBe("Running");
   });
 
   test("shows no pill for a current result and an amber one for a stale result", () => {
-    expect(toEvalRunPill({ eval: AssessmentEval.CodeQuality, run: COMPLETED_RUN })).toBeNull();
+    expect(
+      toEvalRunPill({ eval: AssessmentEval.Code, run: COMPLETED_RUN }),
+    ).toBeNull();
     expect(
       toEvalRunPill({
-        eval: AssessmentEval.CodeQuality,
+        eval: AssessmentEval.Code,
         run: { ...COMPLETED_RUN, isPromptStale: true },
       }),
     ).toEqual({ tone: StatusTone.Amber, label: "Older prompt" });
   });
 
   test("marks failures red and incomplete citations amber", () => {
-    const failed: AssessmentEvalRunView = { ...RUN_META, status: AssessmentEvalRunStatus.Failed, error: "boom" };
+    const failed: AssessmentEvalRunView = {
+      ...RUN_META,
+      status: AssessmentEvalRunStatus.Failed,
+      error: "boom",
+    };
     const citationFailed: AssessmentEvalRunView = {
       ...RUN_META,
       status: AssessmentEvalRunStatus.CitationFailed,
       error: "uncited",
     };
-    expect(toEvalRunPill({ eval: AssessmentEval.CodeQuality, run: failed })?.tone).toBe(StatusTone.Red);
-    expect(toEvalRunPill({ eval: AssessmentEval.CodeQuality, run: citationFailed })?.tone).toBe(
-      StatusTone.Amber,
-    );
+    expect(
+      toEvalRunPill({ eval: AssessmentEval.Code, run: failed })?.tone,
+    ).toBe(StatusTone.Red);
+    expect(
+      toEvalRunPill({ eval: AssessmentEval.Code, run: citationFailed })?.tone,
+    ).toBe(StatusTone.Amber);
   });
 });
 
@@ -161,31 +189,44 @@ describe("buildEvalCodeCitationHref", () => {
   });
 
   test("anchors a line range, and a single line without a range", () => {
-    const input = { repositoryHtmlUrl: "https://github.com/acme/repo", headSha: "abc", path: "a.ts" };
-    expect(buildEvalCodeCitationHref({ ...input, lines: { start: 3, end: 9 } })).toBe(
-      "https://github.com/acme/repo/blob/abc/a.ts#L3-L9",
-    );
-    expect(buildEvalCodeCitationHref({ ...input, lines: { start: 4, end: 4 } })).toBe(
-      "https://github.com/acme/repo/blob/abc/a.ts#L4",
-    );
+    const input = {
+      repositoryHtmlUrl: "https://github.com/acme/repo",
+      headSha: "abc",
+      path: "a.ts",
+    };
+    expect(
+      buildEvalCodeCitationHref({ ...input, lines: { start: 3, end: 9 } }),
+    ).toBe("https://github.com/acme/repo/blob/abc/a.ts#L3-L9");
+    expect(
+      buildEvalCodeCitationHref({ ...input, lines: { start: 4, end: 4 } }),
+    ).toBe("https://github.com/acme/repo/blob/abc/a.ts#L4");
   });
 
   test("is null without a repository", () => {
-    expect(buildEvalCodeCitationHref({ repositoryHtmlUrl: null, headSha: "abc", path: "a.ts", lines: null })).toBeNull();
+    expect(
+      buildEvalCodeCitationHref({
+        repositoryHtmlUrl: null,
+        headSha: "abc",
+        path: "a.ts",
+        lines: null,
+      }),
+    ).toBeNull();
   });
 });
 
 describe("listAssessmentEvalTiles", () => {
   test("gives every visible eval a view and ignores runs of hidden evals", () => {
     const tiles = listAssessmentEvalTiles({
-      visible: [AssessmentEval.CodeQuality, AssessmentEval.AiCollaboration],
+      visible: [AssessmentEval.Code, AssessmentEval.AiCollaboration],
       runsByEval: new Map([
-        [AssessmentEval.CodeQuality, COMPLETED_RUN],
+        [AssessmentEval.Code, COMPLETED_RUN],
         [AssessmentEval.EngineeringProcess, COMPLETED_RUN],
       ]),
     });
-    expect(tiles.map((tile) => [tile.eval, tile.label, tile.run?.status ?? null])).toEqual([
-      [AssessmentEval.CodeQuality, "Code quality", AssessmentEvalRunStatus.Completed],
+    expect(
+      tiles.map((tile) => [tile.eval, tile.label, tile.run?.status ?? null]),
+    ).toEqual([
+      [AssessmentEval.Code, "Code", AssessmentEvalRunStatus.Completed],
       [AssessmentEval.AiCollaboration, "AI collaboration", null],
     ]);
   });
@@ -194,7 +235,11 @@ describe("listAssessmentEvalTiles", () => {
 describe("buildOrgAssessmentEvalRoute", () => {
   test("links to the detail page open on the eval's tab", () => {
     expect(
-      buildOrgAssessmentEvalRoute({ slug: "acme", assessmentId: "a1", eval: AssessmentEval.AiCollaboration }),
+      buildOrgAssessmentEvalRoute({
+        slug: "acme",
+        assessmentId: "a1",
+        eval: AssessmentEval.AiCollaboration,
+      }),
     ).toBe(`/org/acme/assessments/a1?eval=ai_collaboration`);
   });
 });

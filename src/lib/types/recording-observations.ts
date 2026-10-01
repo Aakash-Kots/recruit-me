@@ -14,16 +14,9 @@ import type {
   ObservedApp,
   ObservedDecisionOutcome,
   RecordingObservationWindowOutcome,
-  RecordingTimelineSource,
   ReviewDepth,
 } from "@/lib/enums/recording-observations";
-import type {
-  RecordingCalibrationFixture,
-  RecordingTimeline,
-} from "@/lib/schemas";
-import type { CompletionMessage, OpenRouterUsage } from "@/lib/types/ai";
-import type { RecordingCommitView } from "@/lib/types/assessment-recordings";
-import type { ReasoningSliceEvent } from "@/lib/types/workbench";
+import type { OpenRouterUsage } from "@/lib/types/ai";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -82,11 +75,6 @@ export type VideoCompletionResult<TResult> = {
   usage: OpenRouterUsage;
 };
 
-/** One uploaded screen segment with the take it belongs to, as windows are cut from it. */
-export type RecordingObservationSegment = ObservableRecordingSegment & {
-  recordingId: string;
-};
-
 /** One segment as a window presents it: `Clip <index>`, counted from 1. */
 export type RecordingObservationClip = {
   index: number;
@@ -105,12 +93,6 @@ export type RecordingObservationWindow = {
   startedAt: Date;
   endedAt: Date;
   clips: RecordingObservationClip[];
-};
-
-/** One agent session as decision points read it: sub-agents answer to their parent. */
-export type RecordingObservationAgentSession = {
-  id: string;
-  parentAgentSessionId: string | null;
 };
 
 /** One agent tool edit from the ledger, as decision points and the context block read it. */
@@ -164,47 +146,6 @@ export type PostTurnReviewDecisionPoint = DecisionPointBase & {
 
 /** A moment telemetry says the agent needed the candidate. */
 export type DecisionPoint = PromptDecisionPoint | PostTurnReviewDecisionPoint;
-
-/** Everything windows, decision points and context blocks are built from, for one assessment. */
-export type RecordingObservationTelemetry = {
-  brief: RecordingObservationBrief;
-  segments: RecordingObservationSegment[];
-  events: ReasoningSliceEvent[];
-  agentSessions: RecordingObservationAgentSession[];
-  codeEdits: RecordingObservationCodeEdit[];
-  commits: RecordingCommitView[];
-};
-
-/** The windows an observation run reads, after the cap, with every decision point. */
-export type RecordingObservationPlan = {
-  telemetry: RecordingObservationTelemetry;
-  windows: RecordingObservationWindow[];
-  decisionPoints: DecisionPoint[];
-  omittedWindowCount: number;
-};
-
-/** The windows kept under the cap, in order, and how many were dropped. */
-export type RecordingObservationWindowSelection = {
-  windows: RecordingObservationWindow[];
-  omittedWindowCount: number;
-};
-
-/** One window's bounds as JSON-safe values, with ISO times. */
-export type RecordingObservationWindowBounds = {
-  key: string;
-  ordinal: number;
-  startedAt: string;
-  endedAt: string;
-  decisionPointCount: number;
-};
-
-/** The windows a run observes, how many the cap dropped, and the watermark every window reads under. */
-export type RecordingObservationWindowList = {
-  windows: RecordingObservationWindowBounds[];
-  omittedWindowCount: number;
-  /** ISO; rows recorded at or after it are never read, so D keys can't shift between steps. */
-  recordedBefore: string;
-};
 
 /** One window ready for its observation call: its clips, its decision points, and its context text. */
 export type RecordingObservationWindowContext = {
@@ -300,75 +241,13 @@ export type WindowObservationResult =
       observation: null;
       modelId: null;
       usage: OpenRouterUsage | null;
-    }
-  | {
-      outcome: RecordingObservationWindowOutcome.WindowNotFound;
-      observation: null;
-      modelId: null;
-      usage: null;
     };
-
-/** A recording's phase timeline and whether the model or the fallback wrote it. */
-export type StoredTimeline = RecordingTimeline & {
-  source: RecordingTimelineSource;
-};
-
-/** A run attempt's readable window observations, in window order, and its timeline if one was stored. */
-export type StoredRecordingObservations = {
-  windows: StoredWindowObservation[];
-  /** Every stored window, unreadable ones included. */
-  storedWindowCount: number;
-  timeline: StoredTimeline | null;
-};
 
 /** One citable `O:` moment of a stored observation: when it happened and what it was. */
 export type RecordingObservationMoment = {
   key: string;
   at: Date;
   label: string;
-};
-
-/** The timeline a rollup produced, what its calls cost, and who served the one kept. */
-export type RecordingTimelineResult = {
-  timeline: StoredTimeline;
-  /** Null when no call reported a cost, including when none was made. */
-  usage: OpenRouterUsage | null;
-  modelId: string | null;
-  providerSlug: string | null;
-};
-
-/** The timeline call's conversation and the steps it listed, merged ones widened to their run. */
-export type RecordingTimelineMessages = {
-  messages: CompletionMessage[];
-  shownSteps: StoredObservationStep[];
-};
-
-/** Whole-assessment counts computed in code from every observed window; never from a model. */
-export type ObservedWorkflowMetrics = {
-  observedMs: number;
-  coverageRatio: number;
-  omittedWindowCount: number;
-  /** Listed windows with no usable observation: failed, unreadable or gone. */
-  undigestedWindowCount: number;
-  /** Each activity's share of the step-covered time; sums to 1 when any step exists. */
-  activityShare: Record<ObservedActivity, number>;
-  researchShare: number;
-  idleMs: number;
-  offTaskMs: number;
-  longestIdleMs: number;
-  /** Observed decisions only. */
-  decisionCount: Record<DecisionPointSource, number>;
-  reviewDepthCounts: Record<ReviewDepth, number>;
-  unobservedDecisionCount: number;
-  /** Null under the minimum number of observed approvals. */
-  rubberStampRate: number | null;
-  medianApprovalLatencyMs: number | null;
-  rejectOrSteerCount: number;
-  postTurnReviewRate: number | null;
-  verifiedAfterEditRate: number | null;
-  manualFixAfterAgentCount: number;
-  unhookedAgentMomentCount: number;
-  unhookedReviewDepthCounts: Record<ReviewDepth, number>;
 };
 
 /** One labelled decision and the observed decision nearest it, if any was close enough. */
@@ -387,14 +266,9 @@ export type RecordingCalibrationDecisionAgreement = {
 };
 
 /** How one fixture's observation compares with its labels. */
-export type RecordingCalibrationScore = RecordingCalibrationDecisionAgreement & {
-  decisions: RecordingCalibrationDecisionMatch[];
-  /** Dominant-activity agreement over labelled minutes the footage covered. */
-  activityAgreement: number | null;
-};
-
-/** One labelled fixture as read from disk, named by its file. */
-export type RecordingCalibrationFixtureFile = {
-  name: string;
-  fixture: RecordingCalibrationFixture;
-};
+export type RecordingCalibrationScore =
+  RecordingCalibrationDecisionAgreement & {
+    decisions: RecordingCalibrationDecisionMatch[];
+    /** Dominant-activity agreement over labelled minutes the footage covered. */
+    activityAgreement: number | null;
+  };
