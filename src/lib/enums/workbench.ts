@@ -370,14 +370,6 @@ export enum AgentMessageRole {
   System = "system",
 }
 
-// Mirrors the `prompt_score_status` pgEnum in schema.ts.
-/** Where a prompt's advisory quality score is in its lifecycle. */
-export enum PromptScoreStatus {
-  Pending = "pending",
-  Scored = "scored",
-  Failed = "failed",
-}
-
 /** Whether a transcript list is the candidate's live chat or a stored replay. */
 export enum AgentMessageListMode {
   Live = "live",

@@ -5,10 +5,7 @@ import {
   COPILOT_SEARCH_LIMIT_MAX,
   COPILOT_TRANSCRIPT_WINDOW_MAX_ROWS,
 } from "@/lib/constants/copilot";
-import {
-  AssessmentDisclosureVersion,
-  DashboardAudience,
-} from "@/lib/enums/assessments";
+import { AssessmentDisclosureVersion } from "@/lib/enums/assessments";
 import { CopilotToolName } from "@/lib/enums/copilot";
 import {
   ReasoningEvidenceKind,
@@ -30,7 +27,6 @@ import type {
   CopilotOverview,
   CopilotPromptPage,
 } from "@/lib/types/copilot";
-import type { WorkbenchPromptView } from "@/lib/types/workbench";
 import { dbRead, type DbOrTransaction } from "@/server/db/client";
 import { loadBusinessAssessment } from "@/server/services/assessments/load-assessment";
 import { loadBusinessAssessmentDashboard } from "@/server/services/assessment-activity/load-assessment-dashboard";
@@ -45,7 +41,7 @@ import {
 } from "@/server/services/copilot/helpers";
 import { listAgentSessions } from "@/server/services/workbench/list-agent-sessions";
 import { listBusinessWorkbenchTerminalCommands } from "@/server/services/workbench/list-business-workbench-terminal-commands";
-import { loadWorkbenchDisclosure } from "@/server/services/workbench/load-workbench-disclosure";
+import { listWorkbenchPromptViews } from "@/server/services/workbench/list-workbench-prompt-views";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -73,24 +69,6 @@ function clampLimit(
   return Math.min(Math.max(requested, 1), max);
 }
 
-// The workbench disclosure is a version-tagged union; its prompts and sessions
-// are present only on the Available arm, empty otherwise.
-/** The disclosed prompts for the assessment, or an empty list when none are available. */
-async function loadDisclosedPrompts(
-  scope: CopilotAssessmentScope,
-  database: DbOrTransaction,
-): Promise<WorkbenchPromptView[]> {
-  const disclosure = await loadWorkbenchDisclosure({
-    assessmentId: scope.assessmentId,
-    audience: DashboardAudience.Business,
-    status: scope.status,
-    database,
-  });
-  return disclosure.kind === WorkbenchDisclosureKind.Available
-    ? disclosure.prompts
-    : [];
-}
-
 // /////////////////////////////////////////////
 /* Service */
 // /////////////////////////////////////////////
@@ -103,7 +81,9 @@ export function buildAssessmentTools({
   actorUserId,
   database = dbRead,
 }: BuildAssessmentToolsInput): ToolDefinition<CopilotToolName>[] {
-  const requireScope = (assessmentId: string): Promise<CopilotAssessmentScope> =>
+  const requireScope = (
+    assessmentId: string,
+  ): Promise<CopilotAssessmentScope> =>
     requireCopilotAssessment({ organizationId, assessmentId, database });
   const requireBehavioral = async (
     assessmentId: string,
@@ -197,11 +177,14 @@ export function buildAssessmentTools({
     defineTool({
       name: CopilotToolName.ListPrompts,
       description:
-        "List the candidate's prompts to the agent, oldest first, paged by cursor. Each carries its `E:<eventId>` key, timing gaps, and any advisory quality score. Use this to trace how the candidate directed the agent over time.",
+        "List the candidate's prompts to the agent, oldest first, paged by cursor. Each carries its `E:<eventId>` key and timing gaps. Use this to trace how the candidate directed the agent over time.",
       inputSchema: copilotPageInputSchema,
       execute: async (input): Promise<CopilotPromptPage> => {
         const scope = await requireBehavioral(input.assessmentId);
-        const prompts = await loadDisclosedPrompts(scope, database);
+        const prompts = await listWorkbenchPromptViews({
+          assessmentId: scope.assessmentId,
+          database,
+        });
         const limit = clampLimit(
           input.limit,
           COPILOT_LIST_LIMIT_DEFAULT,
@@ -310,7 +293,10 @@ export function buildAssessmentTools({
       execute: async (input) => {
         const scope = await requireBehavioral(input.assessmentId);
         const [prompts, terminalPage] = await Promise.all([
-          loadDisclosedPrompts(scope, database),
+          listWorkbenchPromptViews({
+            assessmentId: scope.assessmentId,
+            database,
+          }),
           listBusinessWorkbenchTerminalCommands({
             organizationId,
             actorUserId,

@@ -45,7 +45,8 @@ export const MODEL_COMPANY_DOCUMENT_TRANSCRIPTION =
 // Free for the same reason as transcription; one situating line per chunk needs
 // no stronger model once quality matters either.
 /** Writes the one-line context that situates each company document chunk. */
-export const MODEL_COMPANY_CHUNK_CONTEXT = "dots-studio/dots-3-note-preview:free";
+export const MODEL_COMPANY_CHUNK_CONTEXT =
+  "dots-studio/dots-3-note-preview:free";
 
 /** Small parse on the user-facing latency path. */
 export const MODEL_QUERY_UNDERSTANDING = "z-ai/glm-5.3-flash";
@@ -58,9 +59,6 @@ export const MODEL_RECORDING_OBSERVATION = "gemini-3.5-flash-lite";
 
 /** Suggestion quality is the product of the revise upsell; one call per click. */
 export const MODEL_RESUME_ANALYSIS = "moonshotai/kimi-k3";
-
-/** Fallback for the advisory per-prompt judge; verify the slug against OpenRouter's catalogue. */
-export const MODEL_WORKBENCH_PROMPT_SCORE = "google/gemini-2.5-flash";
 
 // Judging a diff against a rubric with verbatim citations is the adjudicator's
 // work again, so it starts on the same tier until the eval bake-off says otherwise.

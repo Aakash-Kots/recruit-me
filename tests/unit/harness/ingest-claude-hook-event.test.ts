@@ -2,10 +2,7 @@ import { beforeEach, describe, expect, test, vi } from "vitest";
 import { WORKBENCH_DEFAULT_SESSION_TITLE } from "@/lib/constants/workbench";
 import { AssessmentDisclosureVersion } from "@/lib/enums/assessments";
 import { ClaudeHookEventName } from "@/lib/enums/harness";
-import {
-  AgentProviderKind,
-  AgentSessionStatus,
-} from "@/lib/enums/workbench";
+import { AgentProviderKind, AgentSessionStatus } from "@/lib/enums/workbench";
 import type { ClaudeHookEvent } from "@/lib/schemas";
 import type { DbOrTransaction } from "@/server/db/client";
 import type { AssessmentAgentSession } from "@/server/db/types";
@@ -29,8 +26,8 @@ vi.mock("@/server/db/client", () => ({
   db: { transaction: transactionMock },
   dbRead: {},
 }));
-vi.mock("@/server/services/workbench/send-metrics-rollup", () => ({
-  sendWorkbenchMetricsRollup: vi.fn(() => Promise.resolve()),
+vi.mock("@/server/services/workbench/send-activity-metrics-rollup", () => ({
+  sendActivityMetricsRollup: vi.fn(() => Promise.resolve()),
 }));
 
 const { ingestClaudeHookEvent } = await import(
@@ -92,7 +89,7 @@ const OPEN_SESSION: AssessmentAgentSession = {
 };
 
 // One row that satisfies every session-event read the ingest makes: the Stop's
-// prompt lookup and tool count, and the 09b prompt scan and its timing read.
+// prompt lookup and tool count.
 const SESSION_EVENT_ROW = {
   id: "evt_prompt",
   agentSessionId: AGENT_SESSION_ID,
@@ -131,9 +128,9 @@ const preToolUseBashFixture: ClaudeHookEvent = {
   tool_input: BASH_TOOL_INPUT,
 };
 
-// The "After" column of P3's round-trip table.
+// Each hook's round trips on the hot path; a rise here is a regression.
 const HOOK_BUDGETS: HookBudgetCase[] = [
-  { name: "UserPromptSubmit", event: userPromptSubmitFixture, queryCount: 9 },
+  { name: "UserPromptSubmit", event: userPromptSubmitFixture, queryCount: 6 },
   { name: "Stop with a prompt_id", event: stopFixture, queryCount: 9 },
   { name: "SessionEnd", event: sessionEndFixture, queryCount: 5 },
   { name: "PermissionRequest", event: permissionRequestFixture, queryCount: 3 },
@@ -186,7 +183,8 @@ async function ingest(
 
 function readsTable(queries: RecordedQuery[], table: string): boolean {
   return queries.some(
-    (query) => query.operation === RecordedOperation.Select && query.table === table,
+    (query) =>
+      query.operation === RecordedOperation.Select && query.table === table,
   );
 }
 
@@ -213,25 +211,14 @@ describe("ingestClaudeHookEvent round-trip budget", () => {
     expect(await ingest(postToolUseBashFixture)).toHaveLength(6);
   });
 
-  test("only a UserPromptSubmit runs the 09b prompt write", async () => {
-    const promptQueries = [
-      await ingest(userPromptSubmitFixture),
-      await ingest(postToolUseBashFixture),
-      await ingest(stopFixture),
-    ].map((queries) =>
-      queries.some((query) => query.table === "assessment_prompt"),
-    );
-
-    expect(promptQueries).toEqual([true, false, false]);
-  });
-
-  test("a redelivered prompt writes no transcript and skips the prompt write", async () => {
-    const queries = await ingest(userPromptSubmitFixture, { isRedelivery: true });
+  test("a redelivered prompt writes no transcript", async () => {
+    const queries = await ingest(userPromptSubmitFixture, {
+      isRedelivery: true,
+    });
 
     expect(queries.map((query) => query.table)).not.toContain(
       "assessment_agent_message",
     );
-    expect(queries.map((query) => query.table)).not.toContain("assessment_prompt");
     expect(queries).toHaveLength(3);
   });
 });

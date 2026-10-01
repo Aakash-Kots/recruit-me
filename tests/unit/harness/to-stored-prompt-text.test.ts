@@ -15,14 +15,16 @@ describe("toStoredPromptText", () => {
   });
 
   test("text over the cap is truncated to the cap and marked truncated", () => {
-    const result = toStoredPromptText("x".repeat(WORKBENCH_PROMPT_TEXT_MAX_CHARS + 100));
+    const result = toStoredPromptText(
+      "x".repeat(WORKBENCH_PROMPT_TEXT_MAX_CHARS + 100),
+    );
 
     expect(result.text).toHaveLength(WORKBENCH_PROMPT_TEXT_MAX_CHARS);
     expect(result.textTruncated).toBe(true);
   });
 
   // The event mapper and the transcript mapper both call this, so both rows must
-  // hold the byte-identical string pair-prompts-to-transcript matches on.
+  // hold the byte-identical string.
   test("the same input yields the identical string on every call", () => {
     const input = "  refactor the parser  ";
 

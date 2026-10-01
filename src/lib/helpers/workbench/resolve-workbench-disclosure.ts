@@ -3,12 +3,12 @@ import {
   DashboardAudience,
 } from "@/lib/enums/assessments";
 import { WorkbenchDisclosureKind } from "@/lib/enums/workbench";
-import { computeWorkbenchMetrics } from "@/lib/helpers/workbench/compute-workbench-metrics";
+import { computeActivityMetrics } from "@/lib/helpers/workbench/compute-activity-metrics";
 import { isReleasedToCandidate } from "@/lib/helpers/workbench/is-released-to-candidate";
 import type {
   ResolveWorkbenchDisclosureInput,
   WorkbenchDisclosure,
-  WorkbenchMetrics,
+  ActivityMetrics,
   WorkbenchMetricsView,
 } from "@/lib/types/workbench";
 
@@ -18,9 +18,8 @@ import type {
 
 // An assessment with activity but no rollup yet has no numbers; the zero view
 // lets the business see the panel rather than an empty state.
-const EMPTY_METRICS: WorkbenchMetrics = computeWorkbenchMetrics({
+const EMPTY_METRICS: ActivityMetrics = computeActivityMetrics({
   events: [],
-  prompts: [],
   countedCommitShas: [],
   sessionCount: 0,
   subagentTypeBySessionId: new Map(),
@@ -37,7 +36,7 @@ const EMPTY_METRICS: WorkbenchMetrics = computeWorkbenchMetrics({
 
 /** The metrics the panel renders, dropping the rollup's internal watermark. */
 function toWorkbenchMetricsView(
-  metrics: WorkbenchMetrics,
+  metrics: ActivityMetrics,
 ): WorkbenchMetricsView {
   return {
     activeMs: metrics.activeMs,
@@ -45,7 +44,6 @@ function toWorkbenchMetricsView(
     promptCount: metrics.promptCount,
     medianPromptGapMs: metrics.medianPromptGapMs,
     medianPromptChars: metrics.medianPromptChars,
-    promptQualityMean: metrics.promptQualityMean,
     agentTurnCount: metrics.agentTurnCount,
     interruptCount: metrics.interruptCount,
     failedTurnCount: metrics.failedTurnCount,

@@ -66,7 +66,6 @@ import type {
 import type { ResumeTextDiagnostics } from "@/lib/types/resume";
 import type { ResumeRevisionAnalysis } from "@/lib/types/resume-revision";
 import type { WebhookDeliveryPayload } from "@/lib/types/webhooks";
-import type { PromptQualityDimensions } from "@/lib/types/workbench";
 
 // /////////////////////////////////////////////
 /* Enums */
@@ -336,10 +335,10 @@ export const assessmentEvalEnum = pgEnum("assessment_eval", [
   "observed_workflow",
 ]);
 
-export const assessmentRecordingKindEnum = pgEnum(
-  "assessment_recording_kind",
-  ["work_session", "follow_up"],
-);
+export const assessmentRecordingKindEnum = pgEnum("assessment_recording_kind", [
+  "work_session",
+  "follow_up",
+]);
 
 export const assessmentRecordingStatusEnum = pgEnum(
   "assessment_recording_status",
@@ -430,7 +429,12 @@ export const workbenchSandboxStatusEnum = pgEnum("workbench_sandbox_status", [
 
 export const sandboxTerminationReasonEnum = pgEnum(
   "sandbox_termination_reason",
-  ["assessment_frozen", "assessment_closed", "provider_gone", "follow_up_closed"],
+  [
+    "assessment_frozen",
+    "assessment_closed",
+    "provider_gone",
+    "follow_up_closed",
+  ],
 );
 
 export const sandboxPurposeEnum = pgEnum("sandbox_purpose", [
@@ -561,12 +565,6 @@ export const agentMessageRoleEnum = pgEnum("agent_message_role", [
   "assistant",
   "tool",
   "system",
-]);
-
-export const promptScoreStatusEnum = pgEnum("prompt_score_status", [
-  "pending",
-  "scored",
-  "failed",
 ]);
 
 export const pullRequestStateEnum = pgEnum("pull_request_state", [
@@ -1003,7 +1001,8 @@ export const agenticCaptureDevice = pgTable(
     tokenHash: text("token_hash").notNull().unique(),
     // The setup token's nonce; unique so one copied command mints one device.
     setupNonce: text("setup_nonce").notNull().unique(),
-    consentVersion: agenticCaptureConsentVersionEnum("consent_version").notNull(),
+    consentVersion:
+      agenticCaptureConsentVersionEnum("consent_version").notNull(),
     // Both as the CLI reports them, for display only.
     hostname: text("hostname").notNull(),
     platform: text("platform").notNull(),
@@ -1240,7 +1239,10 @@ export const roleCandidate = pgTable(
       table.roleId,
       table.candidateProfileId,
     ),
-    index("role_candidate_org_status_idx").on(table.organizationId, table.status),
+    index("role_candidate_org_status_idx").on(
+      table.organizationId,
+      table.status,
+    ),
     index("role_candidate_profile_idx").on(table.candidateProfileId),
   ],
 );
@@ -1386,7 +1388,9 @@ export const roleCandidateNote = pgTable(
       .defaultNow()
       .$onUpdate(() => new Date()),
   },
-  (table) => [index("role_candidate_note_role_candidate_idx").on(table.roleCandidateId)],
+  (table) => [
+    index("role_candidate_note_role_candidate_idx").on(table.roleCandidateId),
+  ],
 );
 
 // /////////////////////////////////////////////
@@ -2118,11 +2122,11 @@ export const assessmentCodeEdit = pgTable(
   ],
 );
 
-// One row per assessment, fully recomputed on every rollup rather than
-// incremented. Rates and means are nullable: an empty denominator is "no data",
-// not "did it badly" — the same rule compute-assessment-metrics follows.
-export const assessmentWorkbenchMetrics = pgTable(
-  "assessment_workbench_metrics",
+// One row per assessment, rolled up from every capture source (harness, editor,
+// browser, git) and fully recomputed on every rollup rather than incremented.
+// Rates and medians are nullable: an empty denominator is "no data", not "did it badly".
+export const assessmentActivityMetrics = pgTable(
+  "assessment_activity_metrics",
   {
     id: text("id")
       .primaryKey()
@@ -2161,7 +2165,9 @@ export const assessmentWorkbenchMetrics = pgTable(
     // when no harness reported or the candidate accepted an earlier disclosure.
     subagentCount: integer("subagent_count"),
     subagentToolCallCount: integer("subagent_tool_call_count"),
-    subagentTypeCounts: jsonb("subagent_type_counts").$type<SubagentTypeCounts>(),
+    subagentTypeCounts: jsonb(
+      "subagent_type_counts",
+    ).$type<SubagentTypeCounts>(),
     permissionPromptCount: integer("permission_prompt_count"),
     compactionCount: integer("compaction_count"),
     planModePromptCount: integer("plan_mode_prompt_count"),
@@ -2171,12 +2177,6 @@ export const assessmentWorkbenchMetrics = pgTable(
     workbenchCommitShare: numeric("workbench_commit_share", {
       precision: 5,
       scale: 4,
-      mode: "number",
-    }),
-    // Stays null until 09b scores prompts.
-    promptQualityMean: numeric("prompt_quality_mean", {
-      precision: 3,
-      scale: 2,
       mode: "number",
     }),
     firstActivityAt: timestamp("first_activity_at"),
@@ -2191,54 +2191,6 @@ export const assessmentWorkbenchMetrics = pgTable(
       .defaultNow()
       .$onUpdate(() => new Date()),
   },
-);
-
-// One row per prompt_submitted event; the prompt text stays in the event payload
-// (single source). Scored asynchronously and advisory — a failed score never
-// blocks the candidate.
-export const assessmentPrompt = pgTable(
-  "assessment_prompt",
-  {
-    id: text("id")
-      .primaryKey()
-      .$defaultFn(() => crypto.randomUUID()),
-    assessmentId: text("assessment_id")
-      .notNull()
-      .references(() => assessment.id, { onDelete: "cascade" }),
-    agentSessionId: text("agent_session_id")
-      .notNull()
-      .references(() => assessmentAgentSession.id, { onDelete: "cascade" }),
-    sessionEventId: text("session_event_id")
-      .notNull()
-      .references(() => assessmentSessionEvent.id, { onDelete: "cascade" }),
-    charCount: integer("char_count").notNull(),
-    wordCount: integer("word_count").notNull(),
-    msSincePreviousPrompt: bigint("ms_since_previous_prompt", {
-      mode: "number",
-    }),
-    msSincePreviousTurnEnd: bigint("ms_since_previous_turn_end", {
-      mode: "number",
-    }),
-    scoreStatus: promptScoreStatusEnum("score_status")
-      .notNull()
-      .default("pending"),
-    qualityScore: integer("quality_score"),
-    qualityDimensions:
-      jsonb("quality_dimensions").$type<PromptQualityDimensions>(),
-    qualityRationale: text("quality_rationale"),
-    // What served the call, never the requested constant.
-    scoringModelId: text("scoring_model_id"),
-    scoredAt: timestamp("scored_at"),
-    createdAt: timestamp("created_at").notNull().defaultNow(),
-    updatedAt: timestamp("updated_at")
-      .notNull()
-      .defaultNow()
-      .$onUpdate(() => new Date()),
-  },
-  (table) => [
-    uniqueIndex("assessment_prompt_session_event_idx").on(table.sessionEventId),
-    index("assessment_prompt_assessment_idx").on(table.assessmentId),
-  ],
 );
 
 // One row per commit reachable from a walked ref. Every commit is stored and
@@ -2326,7 +2278,9 @@ export const assessmentEvalRun = pgTable(
     /** sha256 hex of the run-scoped model-proxy token; set only while the run is running. */
     tokenHash: text("token_hash"),
     /** Model spend so far on this attempt, in nano-USD, written by the proxy. */
-    costNanoUsd: bigint("cost_nano_usd", { mode: "number" }).notNull().default(0),
+    costNanoUsd: bigint("cost_nano_usd", { mode: "number" })
+      .notNull()
+      .default(0),
     /** The E2B sandbox this run's review is (or was) running in; shared across a batch. */
     providerSandboxId: text("provider_sandbox_id"),
   },
@@ -2416,7 +2370,9 @@ export const assessmentAiCollaborationDigest = pgTable(
     uniqueIndex("assessment_ai_collaboration_digest_session_uq")
       .on(table.runId, table.attempt, table.agentSessionId)
       .where(sql`scope = 'session'`),
-    index("assessment_ai_collaboration_digest_assessment_idx").on(table.assessmentId),
+    index("assessment_ai_collaboration_digest_assessment_idx").on(
+      table.assessmentId,
+    ),
   ],
 );
 
@@ -2462,7 +2418,9 @@ export const assessmentRecordingObservation = pgTable(
     uniqueIndex("assessment_recording_observation_timeline_uq")
       .on(table.runId, table.attempt)
       .where(sql`scope = 'timeline'`),
-    index("assessment_recording_observation_assessment_idx").on(table.assessmentId),
+    index("assessment_recording_observation_assessment_idx").on(
+      table.assessmentId,
+    ),
   ],
 );
 

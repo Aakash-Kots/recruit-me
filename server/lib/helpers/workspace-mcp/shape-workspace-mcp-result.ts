@@ -50,16 +50,6 @@ const EVIDENCE_TOOL_SECTION: Partial<
   [CopilotToolName.SearchActivity]: AssessmentDetailSection.WorkingWithAi,
 };
 
-// Prompt scoring is being retired, so a founder's agent never sees it to lean on.
-const PROMPT_SCORE_FIELDS = new Set([
-  "scoreStatus",
-  "qualityScore",
-  "qualityDimensions",
-  "qualityRationale",
-]);
-
-const OVERVIEW_WITHHELD_METRIC_FIELDS = new Set(["promptQualityMean"]);
-
 // /////////////////////////////////////////////
 /* Helpers */
 // /////////////////////////////////////////////
@@ -70,23 +60,19 @@ function isPlainRecord(value: unknown): value is Record<string, unknown> {
 }
 
 /** A record's field when it is a string, otherwise null. */
-function readString(record: Record<string, unknown>, key: string): string | null {
+function readString(
+  record: Record<string, unknown>,
+  key: string,
+): string | null {
   const value = record[key];
   return typeof value === "string" ? value : null;
 }
 
-/** A record without the named fields. */
-function omitFields(
-  record: Record<string, unknown>,
-  fields: ReadonlySet<string>,
-): Record<string, unknown> {
-  return Object.fromEntries(
-    Object.entries(record).filter(([key]) => !fields.has(key)),
-  );
-}
-
 /** The app path a search match opens; role assessment matches carry no role id to build one. */
-function searchMatchPath(slug: string, match: Record<string, unknown>): string | null {
+function searchMatchPath(
+  slug: string,
+  match: Record<string, unknown>,
+): string | null {
   const id = readString(match, "id");
   if (id === null) return null;
   switch (match.kind) {
@@ -180,50 +166,21 @@ function resultPath({
   }
 }
 
-/** A result with the fields the workspace MCP withholds removed. */
-function withholdFields(
-  toolName: WorkspaceMcpToolName,
-  body: Record<string, unknown>,
-): Record<string, unknown> {
-  if (toolName === CopilotToolName.ListPrompts && Array.isArray(body.prompts)) {
-    return {
-      ...body,
-      prompts: body.prompts.map((entry: unknown) =>
-        isPlainRecord(entry) && isPlainRecord(entry.prompt)
-          ? { ...entry, prompt: omitFields(entry.prompt, PROMPT_SCORE_FIELDS) }
-          : entry,
-      ),
-    };
-  }
-  if (
-    toolName === CopilotToolName.GetAssessmentOverview &&
-    isPlainRecord(body.workbenchMetrics)
-  ) {
-    return {
-      ...body,
-      workbenchMetrics: omitFields(
-        body.workbenchMetrics,
-        OVERVIEW_WITHHELD_METRIC_FIELDS,
-      ),
-    };
-  }
-  return body;
-}
-
 // Links are absolute so a founder can open them straight from their terminal, and
 // row tools link each row because the agent quotes rows, not the list.
-/** A tool result as the workspace MCP returns it: withheld fields dropped, app links and any untrusted-content notice attached. */
-export function shapeWorkspaceMcpResult(input: WorkspaceMcpResultInput): Record<string, unknown> {
+/** A tool result as the workspace MCP returns it: app links and any untrusted-content notice attached. */
+export function shapeWorkspaceMcpResult(
+  input: WorkspaceMcpResultInput,
+): Record<string, unknown> {
   const { toolName, result, organizationSlug } = input;
   const toAppUrl = (path: string | null): string | null =>
     path === null ? null : new URL(path, env.FRONTEND_URL).toString();
 
-  const normalized = Array.isArray(result)
+  const body = Array.isArray(result)
     ? { [ARRAY_RESULT_KEY]: result }
     : isPlainRecord(result)
       ? result
       : { value: result };
-  const body = withholdFields(toolName, normalized);
 
   const collectionKey = ROW_COLLECTION_KEY[toolName];
   const rows = collectionKey === undefined ? undefined : body[collectionKey];
@@ -233,7 +190,10 @@ export function shapeWorkspaceMcpResult(input: WorkspaceMcpResultInput): Record<
           ...body,
           [collectionKey]: rows.map((row: unknown) =>
             isPlainRecord(row)
-              ? { ...row, appUrl: toAppUrl(rowPath(toolName, organizationSlug, row)) }
+              ? {
+                  ...row,
+                  appUrl: toAppUrl(rowPath(toolName, organizationSlug, row)),
+                }
               : row,
           ),
         }

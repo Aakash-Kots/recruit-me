@@ -11,11 +11,9 @@ import { toCaptureConfigChange } from "@/lib/helpers/harness/to-capture-config-c
 import { toAgentProviderKind } from "@/lib/helpers/workbench/to-agent-provider-kind";
 import { resolveWorkbenchDisclosure } from "@/lib/helpers/workbench/resolve-workbench-disclosure";
 import { toAgentSessionStatus } from "@/lib/helpers/workbench/to-agent-session-status";
-import { toWorkbenchPromptView } from "@/lib/helpers/workbench/to-workbench-prompt-view";
 import type { MidSessionSettingsChange } from "@/lib/types/harness";
 import type {
   AgentConfigChangedPayload,
-  PromptSubmittedPayload,
   WorkbenchDisclosure,
   WorkbenchSessionSummary,
 } from "@/lib/types/workbench";
@@ -23,12 +21,12 @@ import { dbRead, type DbOrTransaction } from "@/server/db/client";
 import {
   assessment,
   assessmentAgentSession,
-  assessmentPrompt,
   assessmentRepository,
   assessmentSessionEvent,
-  assessmentWorkbenchMetrics,
+  assessmentActivityMetrics,
   assessmentWorktree,
 } from "@/server/db/schema";
+import { listWorkbenchPromptViews } from "@/server/services/workbench/list-workbench-prompt-views";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -46,7 +44,7 @@ type LoadWorkbenchDisclosureInput = {
 // /////////////////////////////////////////////
 
 // The stored rollup already holds every number the panel renders; the timeline
-// and viewer need the prompt rows and session list beside it. The audience break
+// and viewer need the prompts and session list beside it. The audience break
 // lives in the pure resolver, which attaches those only on the released arm.
 /** Read an assessment's stored rollup, prompts, and sessions, resolved for one audience. */
 export async function loadWorkbenchDisclosure({
@@ -58,7 +56,7 @@ export async function loadWorkbenchDisclosure({
   const [
     metricsRow,
     sessionEventRow,
-    promptRows,
+    prompts,
     sessionRows,
     repositoryRow,
     settingsChangeRow,
@@ -67,8 +65,8 @@ export async function loadWorkbenchDisclosure({
   ] = await Promise.all([
     database
       .select()
-      .from(assessmentWorkbenchMetrics)
-      .where(eq(assessmentWorkbenchMetrics.assessmentId, assessmentId))
+      .from(assessmentActivityMetrics)
+      .where(eq(assessmentActivityMetrics.assessmentId, assessmentId))
       .limit(1),
     // Any stored event means the assessment has begun reporting; an own-harness
     // assessment never has a sandbox row, so activity is the honest probe.
@@ -77,22 +75,7 @@ export async function loadWorkbenchDisclosure({
       .from(assessmentSessionEvent)
       .where(eq(assessmentSessionEvent.assessmentId, assessmentId))
       .limit(1),
-    database
-      .select({
-        prompt: assessmentPrompt,
-        payload: assessmentSessionEvent.payload,
-        occurredAt: assessmentSessionEvent.occurredAt,
-      })
-      .from(assessmentPrompt)
-      .innerJoin(
-        assessmentSessionEvent,
-        eq(assessmentSessionEvent.id, assessmentPrompt.sessionEventId),
-      )
-      .where(eq(assessmentPrompt.assessmentId, assessmentId))
-      .orderBy(
-        asc(assessmentSessionEvent.occurredAt),
-        asc(assessmentPrompt.id),
-      ),
+    listWorkbenchPromptViews({ assessmentId, database }),
     // Closed sessions included: the viewer reads history, not live state.
     database
       .select({
@@ -194,14 +177,7 @@ export async function loadWorkbenchDisclosure({
       metricsRow.length > 0 ||
       sessionEventRow.length > 0 ||
       sessionRows.length > 0,
-    prompts: promptRows.map(({ prompt, payload, occurredAt }) =>
-      toWorkbenchPromptView({
-        prompt,
-        // A prompt row only ever references a prompt_submitted event.
-        payload: payload as PromptSubmittedPayload,
-        occurredAt,
-      }),
-    ),
+    prompts,
     sessions,
     captureConfigChange: repositoryRow[0]
       ? toCaptureConfigChange(repositoryRow[0])

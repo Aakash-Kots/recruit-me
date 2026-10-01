@@ -10,7 +10,7 @@ import type { ExplainingCodeEdit } from "@/lib/types/harness";
 import { db, type DbOrTransaction } from "@/server/db/client";
 import { assessmentCodeEdit, assessmentWorktree } from "@/server/db/schema";
 import { ensureHarnessAgentSession } from "@/server/services/harness/ensure-harness-agent-session";
-import { sendWorkbenchMetricsRollup } from "@/server/services/workbench/send-metrics-rollup";
+import { sendActivityMetricsRollup } from "@/server/services/workbench/send-activity-metrics-rollup";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -181,7 +181,10 @@ export async function recordSnapshotWindow({
               })),
             )
             .onConflictDoNothing({
-              target: [assessmentCodeEdit.assessmentId, assessmentCodeEdit.clientEditId],
+              target: [
+                assessmentCodeEdit.assessmentId,
+                assessmentCodeEdit.clientEditId,
+              ],
             })
             .returning({ id: assessmentCodeEdit.id });
 
@@ -194,6 +197,6 @@ export async function recordSnapshotWindow({
   });
 
   if (insertedCount > 0) {
-    void sendWorkbenchMetricsRollup({ assessmentId, receivedAt });
+    void sendActivityMetricsRollup({ assessmentId, receivedAt });
   }
 }
