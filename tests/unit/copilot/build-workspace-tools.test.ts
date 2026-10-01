@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import { ROLE_ASSESSMENT_DEFAULT_SETTINGS } from "@/lib/constants/assessments";
+import { SIMULATION_SCENARIO_TEMPLATES } from "@/lib/constants/simulation-templates";
 import {
   COPILOT_BRIEF_BODY_MAX_CHARS,
   COPILOT_ROLE_CANDIDATE_NOTE_SNIPPET_MAX_CHARS,
@@ -10,6 +11,7 @@ import {
 import {
   RoleAssessmentStatus,
   AssessmentEnvironment,
+  AssessmentKind,
   AssessmentFormat,
   AssessmentStatus,
 } from "@/lib/enums/assessments";
@@ -23,6 +25,7 @@ import {
   RoleCandidateTimelineEntryKind,
 } from "@/lib/enums/role-candidates";
 import { RoleCategory, RoleStatus } from "@/lib/enums/roles";
+import { toCandidateSimulationExercise } from "@/lib/helpers/simulations/to-candidate-simulation-exercise";
 import type { RoleAssessmentSettings } from "@/lib/schemas";
 import type { ToolDefinition, ToolExecutionContext } from "@/lib/types/ai";
 import type { AssessmentSummary } from "@/lib/types/assessments";
@@ -30,7 +33,10 @@ import type {
   CandidatePersonDetail,
   WorkspaceCandidate,
 } from "@/lib/types/candidates";
-import type { RoleCandidatePerson, RoleCandidateDetail } from "@/lib/types/role-candidates";
+import type {
+  RoleCandidatePerson,
+  RoleCandidateDetail,
+} from "@/lib/types/role-candidates";
 import type {
   RoleAssessmentDetail,
   RoleAssessmentSummary,
@@ -86,9 +92,12 @@ vi.mock("@/server/services/roles/load-role-candidates", () => ({
 vi.mock("@/server/services/role-candidates/load-role-candidate-detail", () => ({
   loadRoleCandidateDetail: loadRoleCandidateDetailMock,
 }));
-vi.mock("@/server/services/assessments/list-role-candidate-assessments", () => ({
-  listRoleCandidateAssessments: listRoleCandidateAssessmentsMock,
-}));
+vi.mock(
+  "@/server/services/assessments/list-role-candidate-assessments",
+  () => ({
+    listRoleCandidateAssessments: listRoleCandidateAssessmentsMock,
+  }),
+);
 vi.mock("@/server/services/roles/list-role-assessments", () => ({
   listRoleAssessments: listRoleAssessmentsMock,
 }));
@@ -101,9 +110,12 @@ vi.mock("@/server/services/candidates/list-workspace-candidates", () => ({
 vi.mock("@/server/services/candidates/load-candidate-person", () => ({
   loadCandidatePerson: loadCandidatePersonMock,
 }));
-vi.mock("@/server/services/resume/load-candidate-resume-for-organization", () => ({
-  loadCandidateResumeForOrganization: loadCandidateResumeMock,
-}));
+vi.mock(
+  "@/server/services/resume/load-candidate-resume-for-organization",
+  () => ({
+    loadCandidateResumeForOrganization: loadCandidateResumeMock,
+  }),
+);
 vi.mock("@/server/services/assessments/list-organization-assessments", () => ({
   listOrganizationAssessments: listOrganizationAssessmentsMock,
 }));
@@ -191,7 +203,9 @@ const ROLE_CANDIDATES: RoleCandidates = {
   candidates: [PRIYA_CARD, SAM_CARD],
 };
 
-const LONG_NOTE = "n".repeat(COPILOT_ROLE_CANDIDATE_NOTE_SNIPPET_MAX_CHARS + 50);
+const LONG_NOTE = "n".repeat(
+  COPILOT_ROLE_CANDIDATE_NOTE_SNIPPET_MAX_CHARS + 50,
+);
 
 const ROLE_CANDIDATE_DETAIL: RoleCandidateDetail = {
   roleCandidate: {
@@ -242,6 +256,7 @@ const ROLE_CANDIDATE_DETAIL: RoleCandidateDetail = {
 };
 
 const ROLE_ASSESSMENT_SETTINGS: RoleAssessmentSettings = {
+  kind: AssessmentKind.Code,
   format: AssessmentFormat.TakeHome,
   expectedHours: 4,
   deadlineDays: 5,
@@ -265,6 +280,7 @@ const ACTIVE_ROLE_ASSESSMENT: RoleAssessmentSummary = {
   version: 2,
   firstIssuedAt: CREATED_AT,
   settings: ROLE_ASSESSMENT_SETTINGS,
+  exercises: null,
   hasBrief: true,
   updatedAt: CREATED_AT,
 };
@@ -318,7 +334,7 @@ function toolNamed(name: CopilotToolName): ToolDefinition<CopilotToolName> {
 }
 
 function assessmentSummary(
-  overrides: Partial<AssessmentSummary>,
+  overrides: Partial<Omit<AssessmentSummary, "kind" | "environment">>,
 ): AssessmentSummary {
   return {
     id: "asm_1",
@@ -329,6 +345,7 @@ function assessmentSummary(
     roleAssessmentVersion: 1,
     expectedHours: 4,
     candidateName: "Priya Shah",
+    kind: AssessmentKind.Code,
     environment: AssessmentEnvironment.Workbench,
     format: AssessmentFormat.TakeHome,
     dueAt: new Date("2026-10-01T17:00:00.000Z"),
@@ -386,7 +403,10 @@ function resumeWith(
   };
 }
 
-function experience(title: string, description: string | null): ResumeExperience {
+function experience(
+  title: string,
+  description: string | null,
+): ResumeExperience {
   return {
     title,
     companyName: "Acme",
@@ -405,7 +425,9 @@ describe("buildWorkspaceTools", () => {
   beforeEach(() => {
     listRolesMock.mockReset().mockResolvedValue([OPEN_ROLE, CLOSED_ROLE]);
     loadRoleCandidatesMock.mockReset().mockResolvedValue(ROLE_CANDIDATES);
-    loadRoleCandidateDetailMock.mockReset().mockResolvedValue(ROLE_CANDIDATE_DETAIL);
+    loadRoleCandidateDetailMock
+      .mockReset()
+      .mockResolvedValue(ROLE_CANDIDATE_DETAIL);
     listRoleCandidateAssessmentsMock.mockReset().mockResolvedValue([]);
     listRoleAssessmentsMock.mockReset().mockResolvedValue([
       { roleId: "role_1", roleAssessments: [ACTIVE_ROLE_ASSESSMENT] },
@@ -611,8 +633,14 @@ describe("buildWorkspaceTools", () => {
           briefTitle: "Design critique",
           dueAt: null,
         }),
-        assessmentSummary({ id: "asm_done", status: AssessmentStatus.Completed }),
-        assessmentSummary({ id: "asm_declined", status: AssessmentStatus.Declined }),
+        assessmentSummary({
+          id: "asm_done",
+          status: AssessmentStatus.Completed,
+        }),
+        assessmentSummary({
+          id: "asm_declined",
+          status: AssessmentStatus.Declined,
+        }),
       ]);
 
       const detail = await toolNamed(CopilotToolName.GetRoleCandidate).execute(
@@ -661,7 +689,10 @@ describe("buildWorkspaceTools", () => {
           {
             authorName: "Alex Recruiter",
             createdAt: "2026-09-23T08:00:00.000Z",
-            body: LONG_NOTE.slice(0, COPILOT_ROLE_CANDIDATE_NOTE_SNIPPET_MAX_CHARS),
+            body: LONG_NOTE.slice(
+              0,
+              COPILOT_ROLE_CANDIDATE_NOTE_SNIPPET_MAX_CHARS,
+            ),
           },
         ],
         openAssessments: [
@@ -701,6 +732,7 @@ describe("buildWorkspaceTools", () => {
           roleId: "role_1",
           roleName: "Backend Engineer",
           title: "Payments service",
+          kind: AssessmentKind.Code,
           status: RoleAssessmentStatus.Active,
           version: 2,
           stackTags: ["go"],
@@ -710,6 +742,7 @@ describe("buildWorkspaceTools", () => {
           roleId: "role_2",
           roleName: "Product Designer",
           title: "Design critique",
+          kind: AssessmentKind.Code,
           status: RoleAssessmentStatus.Draft,
           version: 1,
           stackTags: ["go"],
@@ -724,7 +757,10 @@ describe("buildWorkspaceTools", () => {
       );
 
       expect(readRoleAssessmentsMock).toHaveBeenCalledWith(
-        expect.objectContaining({ roleIds: ["role_1"], includeArchived: false }),
+        expect.objectContaining({
+          roleIds: ["role_1"],
+          includeArchived: false,
+        }),
       );
       expect(rows).toEqual([
         expect.objectContaining({ roleAssessmentId: "role_assessment_1" }),
@@ -781,7 +817,31 @@ describe("buildWorkspaceTools", () => {
         settings: ROLE_ASSESSMENT_SETTINGS,
         body: "Build a ledger.",
         bodyTruncated: false,
+        exercises: null,
       });
+    });
+
+    test("shows a simulation's scenario only as the candidate sees it", async () => {
+      const [exercise] = SIMULATION_SCENARIO_TEMPLATES.map(
+        (template) => template.exercise,
+      );
+      if (exercise === undefined) throw new Error("No simulation template");
+      loadRoleAssessmentMock.mockResolvedValue({
+        ...roleAssessmentDetail(""),
+        roleAssessment: { ...ACTIVE_ROLE_ASSESSMENT, exercises: [exercise] },
+      });
+
+      const detail = await toolNamed(CopilotToolName.GetRoleAssessment).execute(
+        { roleAssessmentId: "role_assessment_1" },
+        CONTEXT,
+      );
+
+      expect(detail).toMatchObject({
+        exercises: [toCandidateSimulationExercise(exercise)],
+      });
+      for (const key of ["persona", "hiddenFacts", "resolution", "mustDos"]) {
+        expect(JSON.stringify(detail)).not.toContain(`"${key}"`);
+      }
     });
 
     test("clips a long body and says so", async () => {
@@ -883,10 +943,9 @@ describe("buildWorkspaceTools", () => {
         { ...ALL_FILTERS_OFF, query: "OKAFOR" },
         CONTEXT,
       );
-      const byHeadline = await toolNamed(CopilotToolName.ListCandidates).execute(
-        { ...ALL_FILTERS_OFF, query: "backend" },
-        CONTEXT,
-      );
+      const byHeadline = await toolNamed(
+        CopilotToolName.ListCandidates,
+      ).execute({ ...ALL_FILTERS_OFF, query: "backend" }, CONTEXT);
 
       expect(byName).toMatchObject({
         candidates: [{ candidateProfileId: "prof_2" }],
@@ -931,7 +990,10 @@ describe("buildWorkspaceTools", () => {
       listWorkspaceCandidatesMock.mockResolvedValue(people);
       const tool = toolNamed(CopilotToolName.ListCandidates);
 
-      const first = await tool.execute({ ...ALL_FILTERS_OFF, limit: 2 }, CONTEXT);
+      const first = await tool.execute(
+        { ...ALL_FILTERS_OFF, limit: 2 },
+        CONTEXT,
+      );
       const last = await tool.execute(
         { ...ALL_FILTERS_OFF, limit: 2, cursor: "4" },
         CONTEXT,
@@ -1028,7 +1090,10 @@ describe("buildWorkspaceTools", () => {
             noteCount: 2,
             latestNote: {
               createdAt: "2026-09-23T08:00:00.000Z",
-              body: LONG_NOTE.slice(0, COPILOT_ROLE_CANDIDATE_NOTE_SNIPPET_MAX_CHARS),
+              body: LONG_NOTE.slice(
+                0,
+                COPILOT_ROLE_CANDIDATE_NOTE_SNIPPET_MAX_CHARS,
+              ),
             },
           },
         ],
@@ -1048,7 +1113,9 @@ describe("buildWorkspaceTools", () => {
     });
 
     test("a candidate the workspace does not track fails the call", async () => {
-      loadCandidatePersonMock.mockRejectedValue(new Error("Candidate not found"));
+      loadCandidatePersonMock.mockRejectedValue(
+        new Error("Candidate not found"),
+      );
 
       await expect(
         toolNamed(CopilotToolName.GetCandidate).execute(
@@ -1073,15 +1140,19 @@ describe("buildWorkspaceTools", () => {
               endedOn: null,
             } as ResumeEducation,
           ],
-          skills: [{ name: "Go" } as ResumeSkill, { name: "SQL" } as ResumeSkill],
-          links: [{ label: "GitHub", url: "https://github.com/priya" } as ResumeLink],
+          skills: [
+            { name: "Go" } as ResumeSkill,
+            { name: "SQL" } as ResumeSkill,
+          ],
+          links: [
+            { label: "GitHub", url: "https://github.com/priya" } as ResumeLink,
+          ],
         }),
       );
 
-      const resume = await toolNamed(CopilotToolName.GetCandidateResume).execute(
-        { candidateProfileId: "prof_1" },
-        CONTEXT,
-      );
+      const resume = await toolNamed(
+        CopilotToolName.GetCandidateResume,
+      ).execute({ candidateProfileId: "prof_1" }, CONTEXT);
 
       expect(loadCandidateResumeMock).toHaveBeenCalledWith({
         organizationId: ORGANIZATION_ID,
@@ -1120,15 +1191,18 @@ describe("buildWorkspaceTools", () => {
     });
 
     test("clips a long description and says so", async () => {
-      const longDescription = "d".repeat(COPILOT_RESUME_DESCRIPTION_MAX_CHARS + 1);
+      const longDescription = "d".repeat(
+        COPILOT_RESUME_DESCRIPTION_MAX_CHARS + 1,
+      );
       loadCandidateResumeMock.mockResolvedValue(
-        resumeWith({ experiences: [experience("Staff engineer", longDescription)] }),
+        resumeWith({
+          experiences: [experience("Staff engineer", longDescription)],
+        }),
       );
 
-      const resume = await toolNamed(CopilotToolName.GetCandidateResume).execute(
-        { candidateProfileId: "prof_1" },
-        CONTEXT,
-      );
+      const resume = await toolNamed(
+        CopilotToolName.GetCandidateResume,
+      ).execute({ candidateProfileId: "prof_1" }, CONTEXT);
 
       expect(resume).toMatchObject({
         experiences: [
@@ -1152,10 +1226,9 @@ describe("buildWorkspaceTools", () => {
         resumeWith({ experiences, skills: [{ name: "Go" } as ResumeSkill] }),
       );
 
-      const resume = await toolNamed(CopilotToolName.GetCandidateResume).execute(
-        { candidateProfileId: "prof_1" },
-        CONTEXT,
-      );
+      const resume = await toolNamed(
+        CopilotToolName.GetCandidateResume,
+      ).execute({ candidateProfileId: "prof_1" }, CONTEXT);
 
       const kept = (resume as { experiences: { title: string }[] }).experiences;
       expect(kept.length).toBeGreaterThan(0);
@@ -1246,6 +1319,7 @@ describe("buildWorkspaceTools", () => {
             candidateName: "Priya Shah",
             title: "Payments service",
             status: AssessmentStatus.Submitted,
+            kind: AssessmentKind.Code,
             environment: AssessmentEnvironment.Workbench,
             dueAt: "2026-10-01T17:00:00.000Z",
             isOverdue: false,

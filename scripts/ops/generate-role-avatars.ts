@@ -59,6 +59,9 @@ const AVATAR_SUBJECTS: Record<RoleCategory, string> = {
   [RoleCategory.Operations]:
     "A Southeast Asian man in his forties, an operations lead, short hair, " +
     "wearing a light headset, green polo shirt.",
+  [RoleCategory.CustomerSupport]:
+    "A Black man in his twenties, a customer support agent, short twists, " +
+    "wearing a slim headset with a microphone, teal crew-neck sweater.",
   [RoleCategory.People]:
     "A white woman in her fifties, a recruiter, silver bob haircut, warm smile, " +
     "soft cardigan.",

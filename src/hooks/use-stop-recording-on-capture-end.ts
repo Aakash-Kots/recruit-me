@@ -30,10 +30,11 @@ export function useStopRecordingOnCaptureEnd({
   }, [stop]);
 
   // The external system is the capture itself: the browser's own "Stop sharing"
-  // ends the screen track, and an unplugged device ends a camera or mic track.
+  // ends the screen track, and an unplugged device ends a camera or mic track. A
+  // mixed audio track never ends, so the mic feeding the mix is watched instead.
   useEffect(() => {
     if (!isRecording) return;
-    const { screenStream, cameraStream } =
+    const { screenStream, cameraStream, microphoneStream } =
       useAssessmentRecordingStore.getState();
     const [screenTrack, ...otherScreenTracks] =
       screenStream?.getVideoTracks() ?? [];
@@ -41,6 +42,7 @@ export function useStopRecordingOnCaptureEnd({
       ...otherScreenTracks,
       ...(screenStream?.getAudioTracks() ?? []),
       ...(cameraStream?.getTracks() ?? []),
+      ...(microphoneStream?.getTracks() ?? []),
     ];
     const handleShareStopped = () =>
       void stopRef.current(AssessmentRecordingEndReason.ShareStopped);

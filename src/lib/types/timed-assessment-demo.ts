@@ -5,8 +5,8 @@ import type {
   TimedAssessmentDemoTimeLeft,
 } from "@/lib/enums/timed-assessment-demo";
 import type {
-  AssessmentCandidateDetail,
   AssessmentDashboard,
+  CodeAssessmentCandidateDetail,
 } from "@/lib/types/assessments";
 import type { HarnessActivity } from "@/lib/types/harness";
 
@@ -38,7 +38,7 @@ export type BuildTimedAssessmentDemoFixtureInput = {
 
 /** Everything the candidate assessment screen reads, hardcoded for one demo scenario. */
 export type TimedAssessmentDemoFixture = {
-  detail: AssessmentCandidateDetail;
+  detail: CodeAssessmentCandidateDetail;
   dashboard: AssessmentDashboard | null;
   harnessActivity: HarnessActivity | null;
 };

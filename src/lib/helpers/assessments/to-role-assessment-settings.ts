@@ -13,6 +13,7 @@ export function toRoleAssessmentSettings(
   draft: RoleAssessmentSettingsDraft,
 ): RoleAssessmentSettings {
   return normalizeRoleAssessmentSettings({
+    kind: draft.kind,
     format: draft.format,
     expectedHours: Number(draft.expectedHours),
     deadlineDays: Number(draft.deadlineDays),

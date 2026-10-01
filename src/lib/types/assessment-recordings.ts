@@ -274,6 +274,24 @@ export type DescribeRecordingCoverageInput = {
   isUploadWindowOpen: boolean;
 };
 
+/** Input to reading a work-session recording for its answer card and sheet. */
+export type ReadWorkSessionRecordingInput = {
+  status: AssessmentStatus;
+  /** When the candidate pressed Start; null before they did. */
+  startedAt: Date | null;
+  /** When the work was collected; the upload grace runs from here. */
+  submittedAt: Date | null;
+  /** Null when nothing was loaded because the attempt never started. */
+  recording: AssessmentRecordingPlayback | null;
+  now: Date;
+};
+
+/** A work-session recording's explained gaps and the card's reading of its coverage. */
+export type WorkSessionRecordingReading = {
+  gaps: readonly RecordingGapView[];
+  reading: RecordingCoverageReading;
+};
+
 /** What a browser offers for capture and recording, read once before Start. */
 export type ResolveRecordingSupportInput = {
   hasDisplayMedia: boolean;
@@ -367,3 +385,10 @@ export type SegmentedRecorder = {
   flush: () => Promise<void>;
 };
 
+// One context for the whole call: the mic feeds it now, and the call engine
+// connects the caller's playback to the same destination.
+/** The Web Audio graph whose output is the audio track a recording keeps. */
+export type CallAudioMix = {
+  context: AudioContext;
+  destination: MediaStreamAudioDestinationNode;
+};

@@ -1,5 +1,6 @@
 import { ArrowRight } from "@phosphor-icons/react/ssr";
 import Link from "next/link";
+import { ASSESSMENT_KIND_POLICIES } from "@/lib/constants/assessment-kinds";
 import {
   ASSESSMENT_ENVIRONMENT_SHORT_LABELS,
   ASSESSMENT_STATUS_LABELS_BY_AUDIENCE,
@@ -8,6 +9,7 @@ import {
 import {
   AssessmentDetailSection,
   AssessmentDisclosureVersion,
+  AssessmentKind,
   AssessmentStatus,
   AssessmentTimeWindowKind,
   DashboardAudience,
@@ -207,7 +209,10 @@ function WindowCaption({
       ? { text: "no PRs yet", isOverrun: false }
       : null,
     {
-      text: ASSESSMENT_ENVIRONMENT_SHORT_LABELS[assessment.environment],
+      text:
+        assessment.kind === AssessmentKind.Code
+          ? ASSESSMENT_ENVIRONMENT_SHORT_LABELS[assessment.environment]
+          : ASSESSMENT_KIND_POLICIES[assessment.kind].label,
       isOverrun: false,
     },
   ].filter((part): part is CaptionPart => part !== null);

@@ -2,6 +2,7 @@ import { describe, expect, test, vi } from "vitest";
 import {
   AssessmentDisclosureVersion,
   AssessmentEnvironment,
+  AssessmentKind,
   AssessmentStatus,
 } from "@/lib/enums/assessments";
 import { CopilotToolName } from "@/lib/enums/copilot";
@@ -29,6 +30,7 @@ vi.mock("@/server/storage", () => ({}));
 type FakeAssessmentRow = {
   id: string;
   organizationId: string;
+  kind: AssessmentKind;
   environment: AssessmentEnvironment;
   status: AssessmentStatus;
   disclosureVersion: number | null;
@@ -67,6 +69,7 @@ function assessmentRow(
   return {
     id: ASSESSMENT_ID,
     organizationId: ORGANIZATION_ID,
+    kind: AssessmentKind.Code,
     environment: AssessmentEnvironment.Workbench,
     status: AssessmentStatus.Submitted,
     disclosureVersion: AssessmentDisclosureVersion.V5,

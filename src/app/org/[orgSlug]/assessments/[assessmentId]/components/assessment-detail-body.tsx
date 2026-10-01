@@ -16,19 +16,14 @@ import {
 } from "@/app/org/[orgSlug]/assessments/[assessmentId]/components/assessment-working-with-ai-section";
 import { ASSESSMENT_LIVE_STATUSES } from "@/lib/constants/assessments";
 import { RECORDING_MARKER_KIND_LABELS } from "@/lib/constants/assessment-recordings";
-import {
-  AssessmentRecordingKind,
-  RecordingMarkerKind,
-} from "@/lib/enums/assessment-recordings";
+import { RecordingMarkerKind } from "@/lib/enums/assessment-recordings";
 import {
   AssessmentAnswerCardVariant,
   AssessmentDetailSection,
 } from "@/lib/enums/assessments";
 import { describeFollowUp } from "@/lib/helpers/assessment-follow-ups/describe-follow-up";
 import { buildRecordingMarkers } from "@/lib/helpers/assessment-recordings/build-recording-markers";
-import { describeRecordingCoverage } from "@/lib/helpers/assessment-recordings/describe-recording-coverage";
-import { isRecordingUploadWindowOpen } from "@/lib/helpers/assessment-recordings/is-recording-upload-window-open";
-import { listRecordingGaps } from "@/lib/helpers/assessment-recordings/list-recording-gaps";
+import { readWorkSessionRecording } from "@/lib/helpers/assessment-recordings/read-work-session-recording";
 import { buildAssessmentTimeWindow } from "@/lib/helpers/assessments/build-assessment-time-window";
 import { describeDelivery } from "@/lib/helpers/assessments/describe-delivery";
 import { isInstrumentedEnvironment } from "@/lib/helpers/assessments/is-instrumented-environment";
@@ -103,28 +98,12 @@ function buildRecordingEntry({
   workbench,
   now,
 }: RecordingEntryInput): AnswerBoardEntry {
-  const isUploadWindowOpen = isRecordingUploadWindowOpen({
-    kind: AssessmentRecordingKind.WorkSession,
-    assessmentStatus: detail.status,
-    submittedAt: detail.milestones.submittedAt,
-    now,
-  });
-  const gaps =
-    recording === null
-      ? []
-      : (recording.stamp?.gaps ??
-        listRecordingGaps({
-          gaps: recording.coverage.gaps,
-          takes: recording.takes,
-          clockWindow: recording.clockWindow,
-          isUploadWindowOpen,
-        }));
-  const reading = describeRecordingCoverage({
+  const { gaps, reading } = readWorkSessionRecording({
     status: detail.status,
     startedAt: detail.milestones.startedAt,
-    playback: recording,
-    gaps,
-    isUploadWindowOpen,
+    submittedAt: detail.milestones.submittedAt,
+    recording,
+    now,
   });
 
   return {

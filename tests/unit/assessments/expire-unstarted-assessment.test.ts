@@ -4,7 +4,9 @@ import { ASSESSMENT_DEADLINE_GRACE_MS } from "@/lib/constants/assessments";
 import { INNGEST_EVENT_ASSESSMENT_FREEZE } from "@/lib/constants/inngest-events";
 import {
   AssessmentDeadlineJobDecision,
+  AssessmentEnvironment,
   AssessmentFormat,
+  AssessmentKind,
   AssessmentStatus,
 } from "@/lib/enums/assessments";
 import { AssessmentInvalidTransitionError } from "@/lib/errors/assessments";
@@ -35,6 +37,8 @@ const START_BY = new Date("2026-09-20T12:00:00.000Z");
 const GRACE_ENDS_AT = addMilliseconds(START_BY, ASSESSMENT_DEADLINE_GRACE_MS);
 
 const READY_ROW = {
+  kind: AssessmentKind.Code,
+  environment: AssessmentEnvironment.OwnHarness,
   status: AssessmentStatus.Ready,
   format: AssessmentFormat.Timed,
   startBy: START_BY,
@@ -72,6 +76,26 @@ describe("expireUnstartedAssessment", () => {
       name: INNGEST_EVENT_ASSESSMENT_FREEZE,
       data: { assessmentId: ASSESSMENT_ID },
     });
+  });
+
+  test("expires a job simulation without freezing, since it has no repository", async () => {
+    findAssessmentByIdMock.mockResolvedValue({
+      ...READY_ROW,
+      kind: AssessmentKind.Simulation,
+      environment: null,
+    });
+
+    await expect(
+      expireUnstartedAssessment({
+        assessmentId: ASSESSMENT_ID,
+        startBy: START_BY,
+        now: GRACE_ENDS_AT,
+      }),
+    ).resolves.toBe(AssessmentDeadlineJobDecision.Act);
+    expect(transitionAssessmentMock).toHaveBeenCalledWith(
+      expect.objectContaining({ to: AssessmentStatus.Expired }),
+    );
+    expect(inngestSendMock).not.toHaveBeenCalled();
   });
 
   test("settles without freezing when a Start wins the race", async () => {

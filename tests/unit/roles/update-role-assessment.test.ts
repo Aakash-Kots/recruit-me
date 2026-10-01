@@ -65,6 +65,7 @@ const STORED_ROW: RoleAssessment = {
   firstIssuedAt: null,
   position: 0,
   ...toRoleAssessmentColumns(ROLE_ASSESSMENT_DEFAULT_SETTINGS),
+  exercises: null,
   createdByUserId: "usr_manager",
   createdAt: UPDATED_AT,
   updatedAt: UPDATED_AT,
@@ -142,6 +143,7 @@ describe("updateRoleAssessment", () => {
       templateRepositoryFullName: null,
       version: 2,
       firstIssuedAt: null,
+      exercises: null,
       settings: {
         ...ROLE_ASSESSMENT_DEFAULT_SETTINGS,
         format: AssessmentFormat.Timed,

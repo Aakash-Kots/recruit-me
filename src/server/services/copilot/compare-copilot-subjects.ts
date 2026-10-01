@@ -122,7 +122,10 @@ async function readAssessmentColumns({
       },
       cells: {
         [CopilotCompareField.Status]: known(detail.status),
-        [CopilotCompareField.Environment]: known(detail.environment),
+        [CopilotCompareField.Environment]:
+          detail.environment === null
+            ? missing("A job simulation has no coding environment.")
+            : known(detail.environment),
         [CopilotCompareField.SubmittedAt]:
           detail.milestones.submittedAt === null
             ? missing("Not submitted.")

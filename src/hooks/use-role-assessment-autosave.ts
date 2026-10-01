@@ -75,6 +75,7 @@ export function useRoleAssessmentAutosave({
         stackTags: next.stackTags,
         templateRepositoryFullName:
           templateRepositoryFullName === "" ? null : templateRepositoryFullName,
+        exercises: next.exercises ?? undefined,
       });
       if (!result.ok) {
         setErrorMessage(result.error.message);

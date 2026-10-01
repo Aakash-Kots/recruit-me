@@ -3,27 +3,37 @@ import { ORGANIZATION_MANAGER_ROLES } from "@/lib/constants/organizations";
 import {
   AssessmentFormat,
   AssessmentInvitationResolution,
+  AssessmentKind,
   RoleAssessmentStatus,
 } from "@/lib/enums/assessments";
 import { AssessmentEval } from "@/lib/enums/assessment-evals";
+import {
+  ASSESSMENT_KIND_POLICIES,
+  SIMULATION_KIND_ENABLED,
+} from "@/lib/constants/assessment-kinds";
 import { RoleStatus } from "@/lib/enums/roles";
 import { RoleCandidateNotFoundError } from "@/lib/errors/role-candidates";
 import {
   AssessmentAlreadyOpenError,
+  AssessmentKindMismatchError,
   AssessmentRecipientNotFoundError,
   RoleAssessmentNotActiveError,
   RoleAssessmentNotOnRoleError,
+  SimulationUnavailableError,
 } from "@/lib/errors/assessments";
 import {
   RoleAssessmentNotFoundError,
   RoleClosedError,
   RoleNotFoundError,
 } from "@/lib/errors/roles";
+import { toAssessmentEvals } from "@/lib/helpers/assessment-evals/to-assessment-eval";
 import { assertTimedBriefIssuable } from "@/lib/helpers/assessments/assert-timed-brief-issuable";
 import { normalizeEmailAddress } from "@/lib/helpers/auth/normalize-email-address";
 import { resolveInvitationDeadlines } from "@/lib/helpers/assessments/resolve-invitation-deadlines";
 import { toAssessmentFormat } from "@/lib/helpers/assessments/to-assessment-format";
+import { toAssessmentKindFields } from "@/lib/helpers/assessments/to-assessment-kind-fields";
 import { toPinnedFollowUp } from "@/lib/helpers/assessments/to-pinned-follow-up";
+import { assertSimulationExercisesIssuable } from "@/lib/helpers/simulations/assert-simulation-exercises-issuable";
 import type { AssessmentSummary } from "@/lib/types/assessments";
 import { db, type DbOrTransaction } from "@/server/db/client";
 import {
@@ -33,6 +43,7 @@ import {
   roleAssessment,
   user,
 } from "@/server/db/schema";
+import type { Assessment, RoleAssessment } from "@/server/db/types";
 import { readAssessmentSummaries } from "@/server/services/assessments/helpers";
 import { findRoleCandidateForOrganization } from "@/server/services/role-candidates/helpers";
 import { assertOrganizationRole } from "@/server/services/organizations/assert-organization-role";
@@ -60,6 +71,97 @@ type IssueAssessmentInput = {
   timeZone: string;
   database?: DbOrTransaction;
 };
+
+/** What pinning an attempt's kind-dependent columns reads. */
+type PinAttemptColumnsInput = {
+  hosted: RoleAssessment;
+  /** Whether the sender pinned an absolute due date. */
+  hasDueAt: boolean;
+};
+
+/** The columns an attempt pins from its role assessment that differ by kind. */
+type PinnedAttemptColumns = Pick<
+  Assessment,
+  | "kind"
+  | "environment"
+  | "format"
+  | "screenRecordingRequired"
+  | "evals"
+  | "aiKeyProviders"
+  | "aiBudgetUsd"
+  | "exercises"
+  | "followUpQuestions"
+  | "followUpWindowHours"
+>;
+
+// /////////////////////////////////////////////
+/* Helpers */
+// /////////////////////////////////////////////
+
+// A simulation is always timed and never screen recorded, and has no repository
+// for a follow-up or an AI key to act on, so it pins its exercises instead.
+// Each exercise gets a fresh id per attempt, as follow-up questions do.
+function pinAttemptColumns({
+  hosted,
+  hasDueAt,
+}: PinAttemptColumnsInput): PinnedAttemptColumns {
+  const kindFields = toAssessmentKindFields(hosted);
+  const format = toAssessmentFormat(hosted.format);
+  assertTimedBriefIssuable({ format, hasDueAt });
+  const kindEvals = ASSESSMENT_KIND_POLICIES[kindFields.kind].evals;
+
+  switch (kindFields.kind) {
+    case AssessmentKind.Code: {
+      // Only a timed assessment is ever recorded, and an unrecorded one has nothing to observe.
+      const isRecorded =
+        format === AssessmentFormat.Timed && hosted.screenRecordingRequired;
+      return {
+        ...kindFields,
+        format,
+        screenRecordingRequired: isRecorded,
+        evals: toAssessmentEvals(hosted.enabledEvals).filter(
+          (evalKey) =>
+            kindEvals.includes(evalKey) &&
+            (isRecorded || evalKey !== AssessmentEval.ObservedWorkflow),
+        ),
+        aiKeyProviders: hosted.aiKeyProviders,
+        aiBudgetUsd: hosted.aiBudgetUsd,
+        exercises: null,
+        ...toPinnedFollowUp(toRoleAssessmentFollowUp(hosted)),
+      };
+    }
+    case AssessmentKind.Simulation: {
+      if (!SIMULATION_KIND_ENABLED) throw new SimulationUnavailableError();
+      if (hosted.exercises === null || hosted.timeLimitMinutes === null) {
+        throw new AssessmentKindMismatchError(
+          "A job simulation must carry its exercises and a time limit",
+        );
+      }
+      assertSimulationExercisesIssuable({
+        exercises: hosted.exercises,
+        timeLimitMinutes: hosted.timeLimitMinutes,
+      });
+      // Every simulation records its screen and camera from Start, so a reviewer
+      // sees what the candidate saw and who was speaking; no model watches it.
+      return {
+        ...kindFields,
+        format,
+        screenRecordingRequired: true,
+        evals: toAssessmentEvals(hosted.enabledEvals).filter((evalKey) =>
+          kindEvals.includes(evalKey),
+        ),
+        aiKeyProviders: [],
+        aiBudgetUsd: null,
+        exercises: hosted.exercises.map((exercise) => ({
+          ...exercise,
+          id: crypto.randomUUID(),
+        })),
+        followUpQuestions: null,
+        followUpWindowHours: null,
+      };
+    }
+  }
+}
 
 // /////////////////////////////////////////////
 /* Service */
@@ -128,10 +230,10 @@ export async function issueAssessment({
         throw new RoleAssessmentNotActiveError("Only an active assessment can be sent");
       }
 
-      const format = toAssessmentFormat(hosted.format);
-      assertTimedBriefIssuable({ format, hasDueAt: deadlines.dueAt !== null });
-      // Only a timed assessment is ever recorded, and an unrecorded one has nothing to observe.
-      const isRecorded = format === AssessmentFormat.Timed && hosted.screenRecordingRequired;
+      const pinned = pinAttemptColumns({
+        hosted,
+        hasDueAt: deadlines.dueAt !== null,
+      });
 
       if (hosted.firstIssuedAt === null) {
         await transaction
@@ -156,19 +258,9 @@ export async function issueAssessment({
           candidateProfileId: roleCandidateRow.candidateProfileId,
           roleAssessmentId: hosted.id,
           roleAssessmentVersion: hosted.version,
-          environment: hosted.environment,
-          format,
+          ...pinned,
           timeLimitMinutes: hosted.timeLimitMinutes,
           startWindowHours: hosted.startWindowHours,
-          screenRecordingRequired: isRecorded,
-          evals: isRecorded
-            ? hosted.enabledEvals
-            : hosted.enabledEvals.filter(
-                (evalKey) => evalKey !== AssessmentEval.ObservedWorkflow,
-              ),
-          aiKeyProviders: hosted.aiKeyProviders,
-          aiBudgetUsd: hosted.aiBudgetUsd,
-          ...toPinnedFollowUp(toRoleAssessmentFollowUp(hosted)),
           dueAt: deadlines.dueAt,
           issuedByUserId: actorUserId,
         })

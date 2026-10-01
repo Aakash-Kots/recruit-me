@@ -1,6 +1,7 @@
 import { eq } from "drizzle-orm";
 import { ORGANIZATION_MANAGER_ROLES } from "@/lib/constants/organizations";
 import { RoleAssessmentStatus } from "@/lib/enums/assessments";
+import { AssessmentKindMismatchError } from "@/lib/errors/assessments";
 import { RoleAssessmentNotFoundError } from "@/lib/errors/roles";
 import { areFollowUpQuestionsEqual } from "@/lib/helpers/assessments/are-follow-up-questions-equal";
 import type { RoleAssessmentSettings } from "@/lib/schemas";
@@ -35,7 +36,8 @@ type UpdateRoleAssessmentServiceInput = {
 
 // Attempts pin their settings when sent, so a settings change reaches the next
 // send only. The follow-up questions are content: changing them on an issued
-// assessment bumps its version. An archived one is read-only until restored.
+// assessment bumps its version. An archived one is read-only until restored,
+// and the kind is fixed at creation.
 /** Replace how a role gives out one of its assessments. */
 export async function updateRoleAssessment({
   organizationId,
@@ -57,6 +59,11 @@ export async function updateRoleAssessment({
     database,
   });
   if (!existing) throw new RoleAssessmentNotFoundError();
+  if (settings.kind !== existing.kind) {
+    throw new AssessmentKindMismatchError(
+      "An assessment's type can't be changed once it's created",
+    );
+  }
 
   await assertOrganizationHoldsAiKeys({ organizationId, settings, database });
 

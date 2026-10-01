@@ -439,6 +439,7 @@ async function executeCopilotAction({
         roleId: input.roleId,
         title: input.title,
         settings: input.settings,
+        exercises: null,
         database,
       });
       const content = {

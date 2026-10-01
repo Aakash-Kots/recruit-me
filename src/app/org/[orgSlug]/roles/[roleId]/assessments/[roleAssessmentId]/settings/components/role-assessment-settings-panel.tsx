@@ -71,31 +71,50 @@ export async function RoleAssessmentSettingsPanel({
   if (detail.roleAssessment.roleId !== roleId) notFound();
 
   const roleHref = buildOrgRoleRoute({ slug: orgSlug, roleId });
-  const editorHref = buildOrgRoleAssessmentRoute({ slug: orgSlug, roleId, roleAssessmentId });
-  if (detail.roleAssessment.status === RoleAssessmentStatus.Archived) redirect(editorHref);
+  const editorHref = buildOrgRoleAssessmentRoute({
+    slug: orgSlug,
+    roleId,
+    roleAssessmentId,
+  });
+  if (detail.roleAssessment.status === RoleAssessmentStatus.Archived)
+    redirect(editorHref);
 
-  const { step, from } = readRoleAssessmentSettingsUrlState(searchParams);
+  const { step, from } = readRoleAssessmentSettingsUrlState({
+    ...searchParams,
+    kind: detail.roleAssessment.settings.kind,
+  });
 
   return (
     <div data-layout="fill" className="flex w-full flex-1 flex-col gap-6">
       <BreadcrumbTrailSetter
         items={[
-          { label: "Roles", href: buildOrgRoute({ slug: orgSlug, section: OrgSection.Roles }) },
+          {
+            label: "Roles",
+            href: buildOrgRoute({ slug: orgSlug, section: OrgSection.Roles }),
+          },
           { label: detail.roleName, href: roleHref },
           { label: detail.roleAssessment.title, href: editorHref },
           { label: "Settings", href: null },
         ]}
       />
-      <PageHeader title={detail.roleAssessment.title} meta="Delivery settings" />
+      <PageHeader
+        title={detail.roleAssessment.title}
+        meta="Delivery settings"
+      />
 
       <AssessmentSetupWizard
         mode={AssessmentSetupMode.Edit}
         organizationId={workspace.organizationId}
         roleAssessment={detail.roleAssessment}
         initialStep={step}
-        returnHref={from === RoleAssessmentSettingsOrigin.Role ? roleHref : editorHref}
+        returnHref={
+          from === RoleAssessmentSettingsOrigin.Role ? roleHref : editorHref
+        }
         heldAiKeyProviders={heldAiKeys.map((entry) => entry.provider)}
-        aiKeySettingsHref={buildOrgRoute({ slug: orgSlug, section: OrgSection.Settings })}
+        aiKeySettingsHref={buildOrgRoute({
+          slug: orgSlug,
+          section: OrgSection.Settings,
+        })}
       />
     </div>
   );

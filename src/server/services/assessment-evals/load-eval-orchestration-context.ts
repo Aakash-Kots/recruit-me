@@ -1,5 +1,5 @@
 import { eq } from "drizzle-orm";
-import { toAssessmentEnvironment } from "@/lib/helpers/assessments/to-assessment-environment";
+import { requireCodeAssessment } from "@/lib/helpers/assessments/require-code-assessment";
 import { toAssessmentEvals } from "@/lib/helpers/assessment-evals/to-assessment-eval";
 import { AssessmentNotFoundError } from "@/lib/errors/assessments";
 import { EvalHeadShaMismatchError } from "@/lib/errors/assessment-evals";
@@ -30,6 +30,7 @@ export async function loadEvalOrchestrationContext({
   const [row] = await database
     .select({
       organizationId: assessment.organizationId,
+      kind: assessment.kind,
       environment: assessment.environment,
       evals: assessment.evals,
       submissionHeadSha: assessment.submissionHeadSha,
@@ -51,7 +52,7 @@ export async function loadEvalOrchestrationContext({
   return {
     assessmentId,
     organizationId: row.organizationId,
-    environment: toAssessmentEnvironment(row.environment),
+    environment: requireCodeAssessment(row).environment,
     evals: toAssessmentEvals(row.evals),
     headSha,
     baselineSha: row.baselineSha ?? null,

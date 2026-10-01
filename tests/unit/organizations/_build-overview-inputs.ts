@@ -1,5 +1,6 @@
 import {
   AssessmentEnvironment,
+  AssessmentKind,
   AssessmentFormat,
   AssessmentStatus,
 } from "@/lib/enums/assessments";
@@ -46,6 +47,7 @@ export function buildAssessment({
     roleAssessmentVersion: 1,
     expectedHours: 4,
     candidateName: `Candidate ${id}`,
+    kind: AssessmentKind.Code,
     environment: AssessmentEnvironment.Local,
     format: AssessmentFormat.TakeHome,
     dueAt,

@@ -10,6 +10,7 @@ import { EvalReportSkeleton } from "@/app/org/[orgSlug]/assessments/[assessmentI
 import { EvalRerunProvider } from "@/app/org/[orgSlug]/assessments/[assessmentId]/components/eval-rerun-controls";
 import { EvalReviewTourHost } from "@/app/org/[orgSlug]/assessments/[assessmentId]/components/eval-review-tour-host";
 import { EvalTileGrid } from "@/app/org/[orgSlug]/assessments/[assessmentId]/components/eval-tile-grid";
+import { SimulationAttemptBody } from "@/app/org/[orgSlug]/assessments/[assessmentId]/components/simulation-attempt-body";
 import {
   ASSESSMENT_COLLECTED_STATUSES,
   ASSESSMENT_LIVE_STATUSES,
@@ -18,6 +19,7 @@ import {
 import { ORGANIZATION_MANAGER_ROLES } from "@/lib/constants/organizations";
 import { AssessmentEvalRunStatus } from "@/lib/enums/assessment-evals";
 import { AssessmentRecordingKind } from "@/lib/enums/assessment-recordings";
+import { AssessmentKind } from "@/lib/enums/assessments";
 import { TourTarget } from "@/lib/enums/onboarding";
 import { OrgSection } from "@/lib/enums/organizations";
 import { StatusTone } from "@/lib/enums/status";
@@ -53,7 +55,7 @@ type AssessmentDetailPanelProps = {
 // The assessment and its eval board are awaited so a missing one 404s and the
 // eval tiles paint at once; each report streams into the inspector, which
 // stands in for the page while open, and the answer board streams in below
-// the tiles.
+// the tiles. A simulation shows only its recording until its call is transcribed.
 /** Gates access, reads the assessment, and lays out its eval tiles above the answer board. */
 export async function AssessmentDetailPanel({
   orgSlug,
@@ -155,7 +157,17 @@ export async function AssessmentDetailPanel({
                 Provisioning failed: {detail.provisioningError}
               </AlertBanner>
             )}
-            {isAwaitingWork || isCollected ? (
+            {detail.kind === AssessmentKind.Simulation ? (
+              <Suspense fallback={<AssessmentDetailBodySkeleton />}>
+                <SimulationAttemptBody
+                  organizationId={workspace.organizationId}
+                  detail={detail}
+                  recordingPromise={recordingPromise}
+                />
+              </Suspense>
+            ) : null}
+            {detail.kind === AssessmentKind.Code &&
+            (isAwaitingWork || isCollected) ? (
               <EvalTileGrid
                 evals={board.evals}
                 isManager={isManager}
@@ -163,34 +175,36 @@ export async function AssessmentDetailPanel({
                 tourEval={tourEval}
               />
             ) : null}
-            <Suspense fallback={<AssessmentDetailBodySkeleton />}>
-              <AssessmentDetailBody
-                organizationId={workspace.organizationId}
-                detail={detail}
-                dashboardPromise={loadBusinessAssessmentDashboard(scope)}
-                pullRequestsPromise={listAssessmentPullRequestViews(scope)}
-                recordingPromise={recordingPromise}
-                countedCommitsPromise={
-                  isRecordingStarted
-                    ? listCountedCommits(scope)
-                    : Promise.resolve([])
-                }
-                followUpReviewPromise={
-                  isFollowUpStarted
-                    ? loadFollowUpReview({ ...scope, now: serverNow })
-                    : Promise.resolve(null)
-                }
-                followUpRecordingPromise={
-                  isFollowUpStarted
-                    ? loadAssessmentRecording({
-                        ...scope,
-                        kind: AssessmentRecordingKind.FollowUp,
-                        now: serverNow,
-                      })
-                    : Promise.resolve(null)
-                }
-              />
-            </Suspense>
+            {detail.kind === AssessmentKind.Code ? (
+              <Suspense fallback={<AssessmentDetailBodySkeleton />}>
+                <AssessmentDetailBody
+                  organizationId={workspace.organizationId}
+                  detail={detail}
+                  dashboardPromise={loadBusinessAssessmentDashboard(scope)}
+                  pullRequestsPromise={listAssessmentPullRequestViews(scope)}
+                  recordingPromise={recordingPromise}
+                  countedCommitsPromise={
+                    isRecordingStarted
+                      ? listCountedCommits(scope)
+                      : Promise.resolve([])
+                  }
+                  followUpReviewPromise={
+                    isFollowUpStarted
+                      ? loadFollowUpReview({ ...scope, now: serverNow })
+                      : Promise.resolve(null)
+                  }
+                  followUpRecordingPromise={
+                    isFollowUpStarted
+                      ? loadAssessmentRecording({
+                          ...scope,
+                          kind: AssessmentRecordingKind.FollowUp,
+                          now: serverNow,
+                        })
+                      : Promise.resolve(null)
+                  }
+                />
+              </Suspense>
+            ) : null}
           </div>
         }
       />

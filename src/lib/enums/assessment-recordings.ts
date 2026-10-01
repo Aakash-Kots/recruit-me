@@ -133,6 +133,12 @@ export enum RecordingPlayerMode {
   ScreenWithCamera = "screen_with_camera",
 }
 
+/** Which stream fills the recording player, with the other as a picture-in-picture. */
+export enum RecordingPlayerLayout {
+  ScreenMain = "screen_main",
+  CameraMain = "camera_main",
+}
+
 /** The speeds the recording player offers, as `playbackRate` values. */
 export enum RecordingPlaybackSpeed {
   Normal = "1",

@@ -16,6 +16,7 @@ import { CopilotToolName } from "@/lib/enums/copilot";
 import { RoleCandidateTimelineEntryKind } from "@/lib/enums/role-candidates";
 import { toComparableText } from "@/lib/helpers/common/to-comparable-text";
 import { defineTool } from "@/lib/helpers/copilot/define-tool";
+import { toCandidateSimulationExercise } from "@/lib/helpers/simulations/to-candidate-simulation-exercise";
 import {
   compareInputSchema,
   copilotCandidateInputSchema,
@@ -381,7 +382,7 @@ export function buildWorkspaceTools({
     defineTool({
       name: CopilotToolName.ListRoleAssessments,
       description:
-        "List the assessments one role hosts, or every role's, with their role, status, version and stack. Each belongs to exactly one role, and only an active one can be issued to that role's roleCandidates. Archived ones are left out unless you ask for them by status.",
+        "List the assessments one role hosts, or every role's, with their role, kind (code or job simulation), status, version and stack. Each belongs to exactly one role, and only an active one can be issued to that role's roleCandidates. Archived ones are left out unless you ask for them by status.",
       inputSchema: listRoleAssessmentsInputSchema,
       execute: async (input): Promise<CopilotRoleAssessmentRow[]> => {
         const roles = (
@@ -401,6 +402,7 @@ export function buildWorkspaceTools({
             roleId: entry.roleId,
             roleName: roleNames.get(entry.roleId) ?? "",
             title: entry.title,
+            kind: entry.settings.kind,
             status: entry.status,
             version: entry.version,
             stackTags: entry.stackTags,
@@ -410,7 +412,7 @@ export function buildWorkspaceTools({
     defineTool({
       name: CopilotToolName.GetRoleAssessment,
       description:
-        "Read one role assessment: its role, status, stack, template repository, how the role sends it (format, time budget, days to submit, environment, evals, and the recorded follow-up with its window and ordered questions), whether it has been sent (so a content or follow-up question edit makes a new version) and its brief body.",
+        "Read one role assessment: its role, status, stack, template repository, how the role sends it (format, time budget, days to submit, environment, evals, and the recorded follow-up with its window and ordered questions), whether it has been sent (so a content or follow-up question edit makes a new version), and its brief body or, for a job simulation, the case notes the candidate reads.",
       inputSchema: copilotRoleAssessmentInputSchema,
       execute: async (input): Promise<CopilotRoleAssessmentDetail> => {
         const detail = await loadRoleAssessment({
@@ -433,6 +435,8 @@ export function buildWorkspaceTools({
           settings: detail.roleAssessment.settings,
           body: detail.body.slice(0, COPILOT_BRIEF_BODY_MAX_CHARS),
           bodyTruncated: detail.body.length > COPILOT_BRIEF_BODY_MAX_CHARS,
+          exercises:
+            detail.roleAssessment.exercises?.map(toCandidateSimulationExercise) ?? null,
         };
       },
     }),
@@ -548,7 +552,7 @@ export function buildWorkspaceTools({
     defineTool({
       name: CopilotToolName.ListAssessments,
       description:
-        "List this workspace's assessments, most recent activity first, each with its candidate, title, status, environment, due date and submission time. Filter by status, role assessment, or activity in the last N days.",
+        "List this workspace's assessments, most recent activity first, each with its candidate, title, status, kind (coding task or job simulation), environment (null for a simulation), due date and submission time. Filter by status, role assessment, or activity in the last N days.",
       inputSchema: listAssessmentsInputSchema,
       execute: async (input): Promise<CopilotAssessmentList> => {
         const assessments = await listOrganizationAssessments({
@@ -573,6 +577,7 @@ export function buildWorkspaceTools({
             candidateName: entry.candidateName,
             title: entry.briefTitle,
             status: entry.status,
+            kind: entry.kind,
             environment: entry.environment,
             dueAt: entry.dueAt?.toISOString() ?? null,
             isOverdue: entry.isOverdue,

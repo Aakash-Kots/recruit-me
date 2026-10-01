@@ -5,6 +5,8 @@ import {
 } from "@/lib/constants/inngest-events";
 import { AssessmentRecordingKind } from "@/lib/enums/assessment-recordings";
 import {
+  AssessmentEnvironment,
+  AssessmentKind,
   AssessmentRepositoryStatus,
   AssessmentStatus,
 } from "@/lib/enums/assessments";
@@ -66,6 +68,8 @@ const REQUESTED_AT = new Date("2026-10-01T09:00:00.000Z");
 
 const READY_ROW = {
   status: AssessmentStatus.Ready,
+  kind: AssessmentKind.Code,
+  environment: AssessmentEnvironment.Local,
   startBy: START_BY,
   timeLimitMinutes: TIME_LIMIT_MINUTES,
   startedAt: null,
@@ -77,6 +81,8 @@ const RECORDING_READY_ROW = { ...READY_ROW, screenRecordingRequired: true };
 
 const STARTED_ROW = {
   status: AssessmentStatus.InProgress,
+  kind: AssessmentKind.Code,
+  environment: AssessmentEnvironment.Local,
   startBy: START_BY,
   timeLimitMinutes: TIME_LIMIT_MINUTES,
   startedAt: new Date("2026-10-01T09:00:01.000Z"),
@@ -274,7 +280,10 @@ describe("startAssessment", () => {
     );
     findAssessmentForCandidateMock
       .mockResolvedValueOnce(READY_ROW)
-      .mockResolvedValueOnce({ ...READY_ROW, status: AssessmentStatus.Expired });
+      .mockResolvedValueOnce({
+        ...READY_ROW,
+        status: AssessmentStatus.Expired,
+      });
 
     await expect(startReadyAssessment()).rejects.toBeInstanceOf(
       AssessmentStartWindowClosedError,

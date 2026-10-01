@@ -1,6 +1,9 @@
 import type { Octokit } from "@octokit/rest";
+import { addMilliseconds } from "date-fns";
 import { and, eq, inArray } from "drizzle-orm";
+import { ASSESSMENT_RECORDING_UPLOAD_GRACE_MS } from "@/lib/constants/assessment-recordings";
 import { ASSESSMENT_LEGACY_TIME_ZONE } from "@/lib/constants/assessments";
+import { INNGEST_EVENT_ASSESSMENT_RECORDING_FINALIZE } from "@/lib/constants/inngest-events";
 import type {
   AssessmentClockState,
   AssessmentCollectionReason,
@@ -8,13 +11,14 @@ import type {
 import { isAssessmentOverdue } from "@/lib/helpers/assessments/is-assessment-overdue";
 import { resolveAssessmentClock } from "@/lib/helpers/assessments/resolve-assessment-clock";
 import { toAssessmentCollectionReason } from "@/lib/helpers/assessments/to-assessment-collection-reason";
-import { toAssessmentEnvironment } from "@/lib/helpers/assessments/to-assessment-environment";
+import { toAssessmentKindFields } from "@/lib/helpers/assessments/to-assessment-kind-fields";
 import { toAssessmentFormat } from "@/lib/helpers/assessments/to-assessment-format";
 import {
   toAssessmentRepositoryStatus,
   toAssessmentStatus,
 } from "@/lib/helpers/assessments/to-assessment-status";
 import { splitRepositoryFullName } from "@/lib/helpers/github/split-repository-full-name";
+import type { AssessmentRecordingFinalizeEvent } from "@/lib/schemas";
 import type {
   AssessmentMilestones,
   AssessmentRepositoryView,
@@ -89,6 +93,17 @@ type AssessmentGithubContext = {
   repository: AssessmentRepository;
   /** GitHub's own numeric installation id, the one that mints a token. */
   installationId: string;
+};
+
+type BuildRecordingFinalizeEventInput = {
+  assessmentId: string;
+  submittedAt: Date;
+};
+
+type RecordingFinalizeEvent = {
+  id: string;
+  name: typeof INNGEST_EVENT_ASSESSMENT_RECORDING_FINALIZE;
+  data: AssessmentRecordingFinalizeEvent;
 };
 
 // /////////////////////////////////////////////
@@ -298,6 +313,26 @@ export function toAssessmentMilestones(row: Assessment): AssessmentMilestones {
   };
 }
 
+// The id is deterministic, so a collect that re-sends after a lost race is
+// dropped by Inngest's deduplication.
+/** The event that finalizes a collected attempt's work-session recording once its upload grace runs out. */
+export function buildRecordingFinalizeEvent({
+  assessmentId,
+  submittedAt,
+}: BuildRecordingFinalizeEventInput): RecordingFinalizeEvent {
+  return {
+    id: `assessment-recording-finalize-${assessmentId}`,
+    name: INNGEST_EVENT_ASSESSMENT_RECORDING_FINALIZE,
+    data: {
+      assessmentId,
+      finalizeAt: addMilliseconds(
+        submittedAt,
+        ASSESSMENT_RECORDING_UPLOAD_GRACE_MS,
+      ).toISOString(),
+    },
+  };
+}
+
 // An uncollected row has no reason yet; a collected one whose column predates
 // the reason reads as submitted.
 /** Who collected an assessment's submission, or null while it is uncollected. */
@@ -386,7 +421,7 @@ export async function readAssessmentSummaries({
       roleAssessmentVersion: row.roleAssessmentVersion,
       expectedHours: hosted?.expectedHours ?? 0,
       candidateName: candidateNameById.get(row.candidateProfileId) ?? "",
-      environment: toAssessmentEnvironment(row.environment),
+      ...toAssessmentKindFields(row),
       format,
       dueAt: row.dueAt,
       startBy: row.startBy,

@@ -5,6 +5,7 @@ import { CandidateAssessmentScreen } from "@/app/dashboard/(shell)/assessments/[
 import { ASSESSMENT_MIRRORED_STATUSES } from "@/lib/constants/assessments";
 import {
   AssessmentEnvironment,
+  AssessmentKind,
   AssessmentStatus,
 } from "@/lib/enums/assessments";
 import { AssessmentNotFoundError } from "@/lib/errors/assessments";
@@ -46,9 +47,10 @@ async function CandidateAssessmentBody({
   detail,
   serverNow,
 }: CandidateAssessmentBodyProps): Promise<ReactNode> {
-  // Nothing has been read from the repository before work starts, so the mirror
-  // is absent rather than a card full of dashes.
+  // Nothing has been read from the repository before work starts, and a
+  // simulation has no repository, so the mirror is absent rather than all dashes.
   const dashboard: AssessmentDashboard | null =
+    detail.kind === AssessmentKind.Code &&
     ASSESSMENT_MIRRORED_STATUSES.includes(detail.status)
       ? await loadCandidateAssessmentDashboard({
           userId,
@@ -100,8 +102,9 @@ export async function CandidateAssessmentPanel({
   return (
     <AssessmentRecordingSession
       assessmentId={detail.id}
+      kind={detail.kind}
       status={detail.status}
-      isRecordingRequired={detail.recordingConsent !== null}
+      isRecordingRequired={detail.isScreenRecorded}
       dueAt={detail.dueAt}
       serverNow={serverNow}
     >

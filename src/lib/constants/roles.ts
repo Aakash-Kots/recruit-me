@@ -31,6 +31,7 @@ export const ROLE_CATEGORY_LABELS: Record<RoleCategory, string> = {
   [RoleCategory.Sales]: "Sales",
   [RoleCategory.Marketing]: "Marketing",
   [RoleCategory.Operations]: "Operations",
+  [RoleCategory.CustomerSupport]: "Customer support",
   [RoleCategory.People]: "People",
   [RoleCategory.General]: "General",
 };
@@ -139,11 +140,25 @@ export const ROLE_CATEGORY_KEYWORDS: readonly RoleCategoryKeywords[] = [
     ],
   },
   {
+    category: RoleCategory.CustomerSupport,
+    keywords: [
+      "support",
+      "customer service",
+      "customer care",
+      "customer experience",
+      "cx",
+      "helpdesk",
+      "help desk",
+      "service desk",
+      "call center",
+      "contact center",
+    ],
+  },
+  {
     category: RoleCategory.Operations,
     keywords: [
       "operations",
       "ops",
-      "support",
       "success",
       "customer",
       "finance",

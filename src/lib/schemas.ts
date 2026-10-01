@@ -140,6 +140,7 @@ import {
   RoleAssessmentStatus,
   AssessmentEnvironment,
   AssessmentFormat,
+  AssessmentKind,
   AssessmentProvisioningOutcome,
   AssessmentProvisioningStep,
   AssessmentProvisioningStreamEvent,
@@ -263,6 +264,37 @@ import { RoleCandidateStatus } from "@/lib/enums/role-candidates";
 import { UserPrimaryIntent } from "@/lib/enums/onboarding";
 import { OrganizationRole } from "@/lib/enums/organizations";
 import { RoleCategory, RoleStatus } from "@/lib/enums/roles";
+import {
+  SimulationExerciseType,
+  SimulationPersonaTemperament,
+  SimulationPersonaVoice,
+} from "@/lib/enums/simulations";
+import {
+  SIMULATION_BRIEF_POLICIES_MAX_CHARS,
+  SIMULATION_BRIEF_ROLE_MAX_CHARS,
+  SIMULATION_BRIEF_SITUATION_MAX_CHARS,
+  SIMULATION_CALL_MAX_MINUTES,
+  SIMULATION_CALL_MIN_MINUTES,
+  SIMULATION_CALLER_BACKGROUND_MAX_CHARS,
+  SIMULATION_CALLER_NAME_MAX_CHARS,
+  SIMULATION_CALLER_OPENING_LINE_MAX_CHARS,
+  SIMULATION_CALLER_SPEAKING_STYLE_MAX_CHARS,
+  SIMULATION_CALLER_WANTS_MAX_CHARS,
+  SIMULATION_HANGS_UP_MAX_CHARS,
+  SIMULATION_HIDDEN_FACT_MAX_CHARS,
+  SIMULATION_HIDDEN_FACT_REVEAL_MAX_CHARS,
+  SIMULATION_HIDDEN_FACTS_MAX,
+  SIMULATION_MUST_DO_MAX,
+  SIMULATION_MUST_DO_MAX_CHARS,
+  SIMULATION_OFFER_MAX_CHARS,
+  SIMULATION_OFFERS_MAX,
+  SIMULATION_REACTION_MAX_CHARS,
+  SIMULATION_RESOLUTION_MAX_CHARS,
+  SIMULATION_RESOLUTIONS_MAX,
+  SIMULATION_TIME_LIMIT_MAX_MINUTES,
+  SIMULATION_TIME_LIMIT_MIN_MINUTES,
+  SIMULATION_TITLE_MAX_CHARS,
+} from "@/lib/constants/simulations";
 import {
   SearchIntentFacet,
   SearchStage,
@@ -1417,11 +1449,111 @@ export type FollowUpQuestionSnapshot = z.infer<
   typeof followUpQuestionSnapshotSchema
 >;
 
+/** One line a voice call's caller knows but only says when asked the right way. */
+export const simulationHiddenFactSchema = z.object({
+  id: z.string().min(1),
+  fact: z.string().max(SIMULATION_HIDDEN_FACT_MAX_CHARS),
+  revealWhen: z.string().max(SIMULATION_HIDDEN_FACT_REVEAL_MAX_CHARS),
+});
+export type SimulationHiddenFact = z.infer<typeof simulationHiddenFactSchema>;
+
+/** One thing the candidate must do on a voice call, scored by the evaluation. */
+export const simulationMustDoSchema = z.object({
+  id: z.string().min(1),
+  text: z.string().max(SIMULATION_MUST_DO_MAX_CHARS),
+});
+export type SimulationMustDo = z.infer<typeof simulationMustDoSchema>;
+
+/** The case notes a candidate reads before and during a voice call. */
+export const simulationCandidateBriefSchema = z.object({
+  role: z.string().max(SIMULATION_BRIEF_ROLE_MAX_CHARS),
+  situation: z.string().max(SIMULATION_BRIEF_SITUATION_MAX_CHARS),
+  policies: z.string().max(SIMULATION_BRIEF_POLICIES_MAX_CHARS),
+  canOffer: z
+    .array(z.string().max(SIMULATION_OFFER_MAX_CHARS))
+    .max(SIMULATION_OFFERS_MAX),
+  cannotOffer: z
+    .array(z.string().max(SIMULATION_OFFER_MAX_CHARS))
+    .max(SIMULATION_OFFERS_MAX),
+});
+export type SimulationCandidateBrief = z.infer<
+  typeof simulationCandidateBriefSchema
+>;
+
+/** Who the AI caller plays, and how they behave; never shown to the candidate. */
+export const simulationPersonaSchema = z.object({
+  name: z.string().max(SIMULATION_CALLER_NAME_MAX_CHARS),
+  background: z.string().max(SIMULATION_CALLER_BACKGROUND_MAX_CHARS),
+  temperament: z.enum(SimulationPersonaTemperament),
+  speakingStyle: z.string().max(SIMULATION_CALLER_SPEAKING_STYLE_MAX_CHARS),
+  voice: z.enum(SimulationPersonaVoice),
+  /** Empty lets the caller improvise an opening from the background. */
+  openingLine: z.string().max(SIMULATION_CALLER_OPENING_LINE_MAX_CHARS),
+  wants: z.string().max(SIMULATION_CALLER_WANTS_MAX_CHARS),
+  hiddenFacts: z
+    .array(simulationHiddenFactSchema)
+    .max(SIMULATION_HIDDEN_FACTS_MAX),
+  calmsWhen: z.string().max(SIMULATION_REACTION_MAX_CHARS),
+  escalatesWhen: z.string().max(SIMULATION_REACTION_MAX_CHARS),
+  hangsUpWhen: z.string().max(SIMULATION_HANGS_UP_MAX_CHARS),
+});
+export type SimulationPersona = z.infer<typeof simulationPersonaSchema>;
+
+/** The outcomes a voice call is judged against; neither the caller nor the candidate sees them. */
+export const simulationResolutionSchema = z.object({
+  acceptable: z
+    .array(z.string().max(SIMULATION_RESOLUTION_MAX_CHARS))
+    .max(SIMULATION_RESOLUTIONS_MAX),
+  unacceptable: z
+    .array(z.string().max(SIMULATION_RESOLUTION_MAX_CHARS))
+    .max(SIMULATION_RESOLUTIONS_MAX),
+});
+export type SimulationResolution = z.infer<typeof simulationResolutionSchema>;
+
+// Text fields carry only their caps so a half-written draft still autosaves;
+// what a candidate needs is checked by the scenario gaps at publish and issue.
+/** A live phone call with an AI persona, as one exercise inside a simulation. */
+export const voiceCallExerciseSchema = z.object({
+  type: z.literal(SimulationExerciseType.VoiceCall),
+  id: z.string().min(1),
+  title: z.string().max(SIMULATION_TITLE_MAX_CHARS),
+  maxCallMinutes: z
+    .int()
+    .min(
+      SIMULATION_CALL_MIN_MINUTES,
+      `A call must be at least ${SIMULATION_CALL_MIN_MINUTES} minutes`,
+    )
+    .max(
+      SIMULATION_CALL_MAX_MINUTES,
+      `A call can be at most ${SIMULATION_CALL_MAX_MINUTES} minutes`,
+    ),
+  candidateBrief: simulationCandidateBriefSchema,
+  persona: simulationPersonaSchema,
+  resolution: simulationResolutionSchema,
+  mustDos: z.array(simulationMustDoSchema).max(SIMULATION_MUST_DO_MAX),
+});
+export type VoiceCallExercise = z.infer<typeof voiceCallExerciseSchema>;
+
+/** One exercise inside a simulation; the `type` picks its runtime. */
+export const simulationExerciseSchema = z.discriminatedUnion("type", [
+  voiceCallExerciseSchema,
+]);
+export type SimulationExercise = z.infer<typeof simulationExerciseSchema>;
+
+// v1 simulations hold exactly one call; the array leaves room for more (11).
+/** The exercises a simulation role assessment holds, in the order the candidate takes them. */
+export const simulationExercisesSchema = z
+  .array(simulationExerciseSchema)
+  .length(1);
+
 // A take-home keeps no timed fields and a timed one derives its expected hours;
 // the service normalises that, so this only refuses a timed row with no limit.
-/** How a role gives out one of its assessments: its format, time budget, recording, environment, evals and follow-up. */
+// The kind is chosen once at creation; later saves must repeat it unchanged.
+/** How a role gives out one of its assessments: its kind, format, time budget, recording, environment, evals and follow-up. */
 export const roleAssessmentSettingsSchema = z
   .object({
+    // Defaulted so settings proposed before simulations existed still parse.
+    kind: z.enum(AssessmentKind).default(AssessmentKind.Code),
     format: z.enum(AssessmentFormat),
     expectedHours: z
       .int()
@@ -1440,8 +1572,8 @@ export const roleAssessmentSettingsSchema = z
     timeLimitMinutes: z
       .int()
       .min(
-        ASSESSMENT_TIMED_MIN_TIME_LIMIT_MINUTES,
-        `A time limit must be at least ${ASSESSMENT_TIMED_MIN_TIME_LIMIT_MINUTES} minutes`,
+        SIMULATION_TIME_LIMIT_MIN_MINUTES,
+        `A time limit must be at least ${SIMULATION_TIME_LIMIT_MIN_MINUTES} minutes`,
       )
       .max(
         ASSESSMENT_TIMED_MAX_TIME_LIMIT_MINUTES,
@@ -1460,7 +1592,8 @@ export const roleAssessmentSettingsSchema = z
       )
       .nullable(),
     screenRecordingRequired: z.boolean(),
-    environment: z.enum(AssessmentEnvironment),
+    /** Null exactly when the kind is a simulation, which writes no code. */
+    environment: z.enum(AssessmentEnvironment).nullable(),
     enabledEvals: z
       .array(z.enum(AssessmentEval))
       .refine((evals) => new Set(evals).size === evals.length, {
@@ -1505,6 +1638,71 @@ export const roleAssessmentSettingsSchema = z
         message: "Set an AI budget",
       });
     }
+    switch (input.kind) {
+      case AssessmentKind.Code:
+        if (input.environment === null) {
+          context.addIssue({
+            code: "custom",
+            path: ["environment"],
+            message: "Choose where the candidate works",
+          });
+        }
+        if (
+          input.timeLimitMinutes !== null &&
+          input.timeLimitMinutes < ASSESSMENT_TIMED_MIN_TIME_LIMIT_MINUTES
+        ) {
+          context.addIssue({
+            code: "custom",
+            path: ["timeLimitMinutes"],
+            message: `A time limit must be at least ${ASSESSMENT_TIMED_MIN_TIME_LIMIT_MINUTES} minutes`,
+          });
+        }
+        return;
+      case AssessmentKind.Simulation:
+        if (input.format !== AssessmentFormat.Timed) {
+          context.addIssue({
+            code: "custom",
+            path: ["format"],
+            message: "A job simulation is always timed",
+          });
+        }
+        if (
+          input.timeLimitMinutes !== null &&
+          input.timeLimitMinutes > SIMULATION_TIME_LIMIT_MAX_MINUTES
+        ) {
+          context.addIssue({
+            code: "custom",
+            path: ["timeLimitMinutes"],
+            message: `A job simulation can be at most ${SIMULATION_TIME_LIMIT_MAX_MINUTES} minutes`,
+          });
+        }
+        if (input.environment !== null) {
+          context.addIssue({
+            code: "custom",
+            path: ["environment"],
+            message: "A job simulation has no coding environment",
+          });
+        }
+        if (input.followUp.enabled) {
+          context.addIssue({
+            code: "custom",
+            path: ["followUp"],
+            message: "A job simulation has no follow-up",
+          });
+        }
+        if (input.aiKeyProviders.length > 0) {
+          context.addIssue({
+            code: "custom",
+            path: ["aiKeyProviders"],
+            message: "A job simulation has no AI keys",
+          });
+        }
+        return;
+      default: {
+        const unhandled: never = input.kind;
+        throw new Error(`Unhandled assessment kind: ${String(unhandled)}`);
+      }
+    }
   });
 export type RoleAssessmentSettings = z.infer<
   typeof roleAssessmentSettingsSchema
@@ -1520,12 +1718,21 @@ export const roleAssessmentTitleSchema = z
 // Named and set up on its own page, then written in the studio, because the
 // brief is too much to ask for up front.
 /** A draft assessment added to the end of a role's assessments, with how the role gives it out. */
-export const addRoleAssessmentSchema = z.object({
-  organizationId: z.string().min(1),
-  roleId: z.string().min(1),
-  title: roleAssessmentTitleSchema,
-  settings: roleAssessmentSettingsSchema,
-});
+export const addRoleAssessmentSchema = z
+  .object({
+    organizationId: z.string().min(1),
+    roleId: z.string().min(1),
+    title: roleAssessmentTitleSchema,
+    settings: roleAssessmentSettingsSchema,
+    /** The scenario a simulation starts from; null for a code assessment. */
+    exercises: simulationExercisesSchema.nullable().default(null),
+  })
+  .refine(
+    (input) =>
+      (input.settings.kind === AssessmentKind.Simulation) ===
+      (input.exercises !== null),
+    { path: ["exercises"], error: "Pick a scenario for the job simulation" },
+  );
 export type AddRoleAssessmentInput = z.infer<typeof addRoleAssessmentSchema>;
 
 /** New settings for one of a role's assessments; attempts already sent keep theirs. */
@@ -1767,6 +1974,8 @@ export const updateRoleAssessmentContentSchema = z.object({
       "Enter the repository as owner/name",
     )
     .nullable(),
+  /** A simulation's scenario; left out by a code assessment, and to keep the saved one. */
+  exercises: simulationExercisesSchema.optional(),
 });
 export type UpdateRoleAssessmentContentInput = z.infer<
   typeof updateRoleAssessmentContentSchema

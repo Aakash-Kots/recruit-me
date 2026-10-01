@@ -72,8 +72,8 @@ export const ASSESSMENT_FOLLOW_UP_ACCEPTED_DISPLAY_SURFACES: readonly DisplaySur
 ];
 
 // The camera only shows who is speaking, so it is kept small beside the screen.
-/** The camera capture a follow-up asks the browser for, audio aside. */
-export const ASSESSMENT_FOLLOW_UP_CAMERA_CONSTRAINTS: MediaTrackConstraints = {
+/** The camera capture a recording asks the browser for, audio aside. */
+export const ASSESSMENT_RECORDING_CAMERA_CONSTRAINTS: MediaTrackConstraints = {
   width: { ideal: 640 },
   height: { ideal: 360 },
   frameRate: { max: 15 },

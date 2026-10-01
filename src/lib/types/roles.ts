@@ -8,7 +8,10 @@ import type { RoleCandidateStatus } from "@/lib/enums/role-candidates";
 import type { EvalCellSummary } from "@/lib/types/assessment-evals";
 import type { AssessmentSummary } from "@/lib/types/assessments";
 import type { ParsedFilterQuery } from "@/lib/types/filter-query";
-import type { RoleAssessmentSettings } from "@/lib/schemas";
+import type {
+  RoleAssessmentSettings,
+  SimulationExercise,
+} from "@/lib/schemas";
 import type { RoleCandidatePerson } from "@/lib/types/role-candidates";
 
 // /////////////////////////////////////////////
@@ -60,7 +63,9 @@ export type RoleAssessmentSummary = {
   /** Null until first issued; content edits after that bump the version. */
   firstIssuedAt: Date | null;
   settings: RoleAssessmentSettings;
-  /** Whether the brief has any words yet; an empty one cannot be published. */
+  /** A simulation's scenario; null exactly when the kind is code. */
+  exercises: SimulationExercise[] | null;
+  /** Whether it holds what publishing needs: a written brief, or a simulation's complete scenario. */
   hasBrief: boolean;
   updatedAt: Date;
 };

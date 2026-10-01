@@ -1,21 +1,22 @@
 import { CheckCircle, Circle } from "@phosphor-icons/react";
 import type { BriefReadinessItem } from "@/lib/types/assessments";
+import type { SimulationReadinessItem } from "@/lib/types/simulations";
 
 // /////////////////////////////////////////////
 /* Types */
 // /////////////////////////////////////////////
 
 type BriefReadinessChecklistProps = {
-  items: readonly BriefReadinessItem[];
+  items: readonly (BriefReadinessItem | SimulationReadinessItem)[];
 };
 
 // /////////////////////////////////////////////
 /* Component */
 // /////////////////////////////////////////////
 
-// Advisory: nothing here blocks publishing, so it reads as a quiet row of ticks
-// rather than a list of errors.
-/** What a good brief says, ticked off for this one. */
+// Mostly advisory, so it reads as a quiet row of ticks rather than a list of
+// errors; publishing names any gap it refuses on.
+/** What a good brief or scenario has, ticked off for this one. */
 export function BriefReadinessChecklist({ items }: BriefReadinessChecklistProps) {
   const metCount = items.filter((item) => item.isMet).length;
 

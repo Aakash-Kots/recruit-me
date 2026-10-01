@@ -37,6 +37,7 @@
         "cn": "^0.3.0",
         "codemirror": "^6.0.2",
         "date-fns": "^4.4.0",
+        "dequal": "^2.0.3",
         "diff": "^9.0.0",
         "driver.js": "1.8.0",
         "drizzle-orm": "^0.45.1",

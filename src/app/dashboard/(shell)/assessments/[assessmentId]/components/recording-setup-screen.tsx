@@ -14,8 +14,8 @@ import { useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useAssessmentRecordingSession } from "@/hooks/use-assessment-recording-session";
+import { RecordingResumeTimeLeft } from "@/app/dashboard/(shell)/assessments/[assessmentId]/components/recording-resume-time-left";
 import { useCandidateAssessmentActions } from "@/hooks/use-candidate-assessment-actions";
-import { useServerNow } from "@/hooks/use-server-now";
 import {
   ASSESSMENT_RECORDING_ACCEPTED_DISPLAY_SURFACES,
   ASSESSMENT_RECORDING_DISPLAY_MEDIA_REQUEST,
@@ -36,7 +36,6 @@ import { isAcceptedDisplaySurface } from "@/lib/helpers/assessment-recordings/is
 import { pickRecordingMimeType } from "@/lib/helpers/assessment-recordings/pick-recording-mime-type";
 import { resolveRecordingSupport } from "@/lib/helpers/assessment-recordings/resolve-recording-support";
 import { cn } from "@/lib/helpers/common/cn";
-import { formatCountdown } from "@/lib/helpers/common/format-countdown";
 import { Alert, AlertDescription } from "@/shadcn-components/alert";
 import { Button } from "@/shadcn-components/button";
 import { Card, CardContent } from "@/shadcn-components/card";
@@ -66,11 +65,6 @@ type RecordingSetupScreenProps =
       dueAt: Date | null;
       serverNow: Date;
     };
-
-type ResumeTimeLeftProps = {
-  dueAt: Date;
-  serverNow: Date;
-};
 
 type RecordingUnsupportedNoticeProps = {
   support: RecordingSupport.Mobile | RecordingSupport.UnsupportedBrowser;
@@ -160,8 +154,6 @@ const ALERT_REQUIREMENT_DETAILS: Record<NotificationPermissionState, string> = {
     "Blocked in your browser's settings. You'll still hear a chime.",
 };
 
-const RESUME_TICK_MS = 1_000;
-
 const WAITING_STATUSES: readonly RecordingPreflightStatus[] = [
   RecordingPreflightStatus.RequestingScreen,
   RecordingPreflightStatus.ScreenShared,
@@ -177,18 +169,6 @@ function RecordingUnsupportedNotice({ support }: RecordingUnsupportedNoticeProps
     <AlertBanner tone={StatusTone.Amber} icon={Desktop}>
       {UNSUPPORTED_MESSAGES[support]}
     </AlertBanner>
-  );
-}
-
-function ResumeTimeLeft({ dueAt, serverNow }: ResumeTimeLeftProps) {
-  const now = useServerNow({ serverNow, tickMs: RESUME_TICK_MS });
-  return (
-    <p className="text-muted-foreground text-center text-xs text-pretty">
-      <span className="text-foreground font-mono font-medium tabular-nums">
-        {now === null ? "--:--" : formatCountdown((dueAt.getTime() - now.getTime()) / 1000)}
-      </span>{" "}
-      left. The clock keeps running while you&apos;re not recording.
-    </p>
   );
 }
 
@@ -312,6 +292,8 @@ export function RecordingSetupScreen(props: RecordingSetupScreenProps) {
       useAssessmentRecordingStore.getState().setStreams({
         screenStream: new MediaStream([screenTrack, micTrack]),
         cameraStream: null,
+        microphoneStream: null,
+        callAudioMix: null,
       });
       setStatus(RecordingPreflightStatus.Live);
     } catch {
@@ -556,7 +538,7 @@ export function RecordingSetupScreen(props: RecordingSetupScreenProps) {
                       Only the screen you shared is recorded, so keep your work on it.
                     </p>
                   ) : props.dueAt === null ? null : (
-                    <ResumeTimeLeft dueAt={props.dueAt} serverNow={props.serverNow} />
+                    <RecordingResumeTimeLeft dueAt={props.dueAt} serverNow={props.serverNow} />
                   )}
                   {isStarting || isRecording ? null : (
                     <Button

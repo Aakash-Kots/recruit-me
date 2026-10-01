@@ -1,6 +1,7 @@
 import { INNGEST_EVENT_ASSESSMENT_FREEZE } from "@/lib/constants/inngest-events";
 import {
   AssessmentDeadlineJobDecision,
+  AssessmentKind,
   AssessmentStatus,
 } from "@/lib/enums/assessments";
 import {
@@ -9,6 +10,7 @@ import {
   AssessmentNotFoundError,
 } from "@/lib/errors/assessments";
 import { resolveUnstartedExpiry } from "@/lib/helpers/assessments/resolve-unstarted-expiry";
+import { toAssessmentKindFields } from "@/lib/helpers/assessments/to-assessment-kind-fields";
 import { toAssessmentFormat } from "@/lib/helpers/assessments/to-assessment-format";
 import { toAssessmentStatus } from "@/lib/helpers/assessments/to-assessment-status";
 import { db, type DbOrTransaction } from "@/server/db/client";
@@ -35,7 +37,7 @@ type ExpireUnstartedAssessmentInput = {
 // The transition expects the status the row was read in, so a Start or cancel
 // that lands in between wins and the job settles. The freeze takes a `ready`
 // row's write access back; for an `accepted` row it finds no repository and does
-// nothing.
+// nothing. A job simulation has no repository, so it skips the freeze.
 /** Expire a timed assessment nobody started in its window, reporting what the job decided. */
 export async function expireUnstartedAssessment({
   assessmentId,
@@ -72,6 +74,9 @@ export async function expireUnstartedAssessment({
     return AssessmentDeadlineJobDecision.AlreadySettled;
   }
 
+  if (toAssessmentKindFields(found).kind === AssessmentKind.Simulation) {
+    return decision;
+  }
   await inngest.send({
     id: `assessment-freeze-${assessmentId}`,
     name: INNGEST_EVENT_ASSESSMENT_FREEZE,

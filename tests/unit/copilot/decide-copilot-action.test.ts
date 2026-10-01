@@ -10,6 +10,7 @@ import {
   RoleAssessmentStatus,
   AssessmentEnvironment,
   AssessmentFormat,
+  AssessmentKind,
   AssessmentStatus,
 } from "@/lib/enums/assessments";
 import { RoleCandidateSource, RoleCandidateStatus } from "@/lib/enums/role-candidates";
@@ -260,6 +261,7 @@ const CANCEL_PREVIEW: CopilotActionPreview = {
 };
 
 const HOSTED_SETTINGS: RoleAssessmentSettings = {
+  kind: AssessmentKind.Code,
   format: AssessmentFormat.TakeHome,
   expectedHours: 4,
   deadlineDays: 5,
@@ -291,6 +293,7 @@ const HOSTED_ROLE_ASSESSMENT: RoleAssessment = {
   firstIssuedAt: new Date("2026-09-20T12:00:00.000Z"),
   position: 0,
   ...toRoleAssessmentColumns(HOSTED_SETTINGS),
+  exercises: null,
   createdByUserId: ACTOR_ID,
   createdAt: PROPOSED_AT,
   updatedAt: PROPOSED_AT,
@@ -1323,6 +1326,7 @@ describe("decideCopilotAction", () => {
         roleId: ROLE_ID,
         title: "Rate limiter",
         settings: ADD_SETTINGS,
+        exercises: null,
         database: staged.fake.database,
       });
       expect(updateRoleAssessmentContentMock).toHaveBeenCalledWith({

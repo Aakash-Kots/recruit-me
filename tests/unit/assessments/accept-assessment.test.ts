@@ -10,6 +10,7 @@ import {
   AssessmentDisclosureVersion,
   AssessmentEnvironment,
   AssessmentFormat,
+  AssessmentKind,
   AssessmentStatus,
 } from "@/lib/enums/assessments";
 import { AssessmentRecordingConsentRequiredError } from "@/lib/errors/assessment-recordings";
@@ -69,6 +70,7 @@ const LOCKED_TAKE_HOME = {
   roleAssessmentId: "ra_1",
   candidateProfileId: "cand_1",
   status: AssessmentStatus.Invited,
+  kind: AssessmentKind.Code,
   environment: AssessmentEnvironment.Local,
   format: AssessmentFormat.TakeHome,
   timeLimitMinutes: null,

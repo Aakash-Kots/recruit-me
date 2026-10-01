@@ -19,6 +19,7 @@ export enum RoleCategory {
   Sales = "sales",
   Marketing = "marketing",
   Operations = "operations",
+  CustomerSupport = "customer_support",
   People = "people",
   General = "general",
 }

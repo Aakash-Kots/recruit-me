@@ -1,6 +1,7 @@
 import {
   AssessmentEnvironment,
   AssessmentFormat,
+  AssessmentKind,
   AssessmentStatus,
 } from "@/lib/enums/assessments";
 import type { AssessmentMilestones, AssessmentSummary } from "@/lib/types/assessments";
@@ -9,7 +10,10 @@ import type { AssessmentMilestones, AssessmentSummary } from "@/lib/types/assess
 /* Types */
 // /////////////////////////////////////////////
 
-type BuildCohortAssessmentInput = Partial<Omit<AssessmentSummary, "milestones">> & {
+type BuildCohortAssessmentInput = Partial<
+  Omit<AssessmentSummary, "milestones" | "kind" | "environment">
+> & {
+  environment?: AssessmentEnvironment;
   milestones?: Partial<AssessmentMilestones>;
 };
 
@@ -31,6 +35,7 @@ export function buildCohortAssessment({
     roleAssessmentVersion: 1,
     expectedHours: 4,
     candidateName: "Ada Park",
+    kind: AssessmentKind.Code,
     environment: AssessmentEnvironment.Local,
     format: AssessmentFormat.TakeHome,
     dueAt: null,

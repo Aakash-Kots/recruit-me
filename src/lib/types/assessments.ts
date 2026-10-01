@@ -2,11 +2,14 @@ import type {
   AssessmentClockState,
   AssessmentCollectionReason,
   AssessmentDeadlineJob,
+  AssessmentDetailSection,
   AssessmentDisclosureVersion,
   AssessmentEnvironment,
   AssessmentFormat,
+  AssessmentKind,
   AssessmentProvisioningStep,
   AssessmentRepositoryStatus,
+  AssessmentSetupMode,
   AssessmentSetupStep,
   AssessmentStartEligibility,
   AssessmentStatus,
@@ -26,6 +29,7 @@ import type {
 } from "@/lib/enums/assessments";
 import type { AiKeyProvider } from "@/lib/enums/ai-keys";
 import type { AssessmentEval } from "@/lib/enums/assessment-evals";
+import type { AssessmentRecordingStream } from "@/lib/enums/assessment-recordings";
 import type {
   BriefCohortRow,
   BriefCohortSort,
@@ -39,6 +43,7 @@ import type {
   DeclineAssessmentInput,
   FollowUpQuestionSnapshot,
   RetryAssessmentProvisioningInput,
+  SimulationExercise,
   StartAssessmentInput,
   SubmitAssessmentInput,
 } from "@/lib/schemas";
@@ -51,6 +56,11 @@ import type {
 } from "@/lib/types/assessment-follow-ups";
 import type { RoleAssessmentSummary } from "@/lib/types/roles";
 import type { StatusTone } from "@/lib/enums/status";
+import type {
+  CandidateSimulationExercise,
+  SimulationCallRecordingConsent,
+  SimulationDisclosure,
+} from "@/lib/types/simulations";
 import type {
   AvailableWorkbenchDisclosure,
   WorkbenchDisclosure,
@@ -98,8 +108,52 @@ export type AssessmentRepositoryView = {
   status: AssessmentRepositoryStatus;
 };
 
+/** A code assessment's kind: it always names where the code is written. */
+export type CodeAssessmentKindFields = {
+  kind: AssessmentKind.Code;
+  environment: AssessmentEnvironment;
+};
+
+/** A simulation's kind: it has no environment, because no code is written. */
+export type SimulationAssessmentKindFields = {
+  kind: AssessmentKind.Simulation;
+  environment: null;
+};
+
+/** What an assessment is, with the environment only a code assessment has; narrow on `kind`. */
+export type AssessmentKindFields =
+  | CodeAssessmentKindFields
+  | SimulationAssessmentKindFields;
+
+/** The kind and environment columns as a row reads them back. */
+export type StoredAssessmentKindColumns = {
+  kind: string;
+  environment: string | null;
+};
+
+/** What one assessment kind allows, read wherever a surface differs by kind. */
+export type AssessmentKindPolicy = {
+  label: string;
+  /** One line on what the candidate does, as the Type step's card says it. */
+  description: string;
+  /** The evals an attempt of this kind can pin; issue drops the rest. */
+  evals: readonly AssessmentEval[];
+  /** The streams a work-session take of this kind may upload; the rest are refused. */
+  workSessionStreams: readonly AssessmentRecordingStream[];
+  /** The setup wizard's steps when creating one, in order. */
+  setupSteps: readonly AssessmentSetupStep[];
+  /** The answer board sections this kind can show, in page order. */
+  detailSections: readonly AssessmentDetailSection[];
+};
+
+/** Which setup wizard's steps to list: creating or editing, and for which kind. */
+export type ListAssessmentSetupStepsInput = {
+  kind: AssessmentKind;
+  mode: AssessmentSetupMode;
+};
+
 /** One assessment as the business list and role candidate timeline render it. */
-export type AssessmentSummary = {
+export type AssessmentSummary = AssessmentKindFields & {
   id: string;
   roleCandidateId: string;
   status: AssessmentStatus;
@@ -111,7 +165,6 @@ export type AssessmentSummary = {
   /** The role assessment's time budget, so active time can be read against it. */
   expectedHours: number;
   candidateName: string;
-  environment: AssessmentEnvironment;
   /** Take-home or timed, pinned from the role assessment when the attempt was issued. */
   format: AssessmentFormat;
   dueAt: Date | null;
@@ -129,7 +182,7 @@ export type AssessmentSummary = {
 };
 
 /** Everything the business assessment detail page reads. */
-export type AssessmentBusinessDetail = {
+export type AssessmentBusinessDetail = AssessmentKindFields & {
   id: string;
   roleCandidateId: string;
   candidateProfileId: string;
@@ -142,7 +195,6 @@ export type AssessmentBusinessDetail = {
   candidateName: string;
   candidateImage: string | null;
   disclosureVersion: number | null;
-  environment: AssessmentEnvironment;
   /** Take-home or timed, pinned from the role assessment when the attempt was issued. */
   format: AssessmentFormat;
   dueAt: Date | null;
@@ -244,6 +296,8 @@ export type StartedAssessment = {
 
 /** What judging whether a candidate can press Start reads. */
 export type ResolveStartEligibilityInput = {
+  /** A job simulation has no repository to wait on. */
+  kind: AssessmentKind;
   status: AssessmentStatus;
   startBy: Date | null;
   /** Null when no repository row has been recorded yet. */
@@ -258,7 +312,8 @@ export type ResolveStartEligibilityInput = {
 /** What a submission recorded, so a caller can echo it without a second read. */
 export type SubmittedAssessment = {
   submittedAt: Date;
-  submissionHeadSha: string;
+  /** The collected commit; null for a job simulation, which has no repository. */
+  submissionHeadSha: string | null;
   collectionReason: AssessmentCollectionReason;
 };
 
@@ -329,8 +384,11 @@ export type AssessmentCandidateSummary = {
   status: AssessmentStatus;
   workspaceName: string;
   briefTitle: string;
+  kind: AssessmentKind;
   /** Take-home or timed, pinned from the role assessment when the attempt was issued. */
   format: AssessmentFormat;
+  /** A timed attempt's clock once started; null for a take-home. */
+  timeLimitMinutes: number | null;
   dueAt: Date | null;
   /** The instant a timed assessment must be started by; null for a take-home or before accept. */
   startBy: Date | null;
@@ -338,10 +396,32 @@ export type AssessmentCandidateSummary = {
   invitedAt: Date;
 };
 
+/** What a coding task's candidate page reads that a simulation's does not. */
+export type CodeCandidateAssessmentFields = CodeAssessmentKindFields & {
+  /** The disclosure the candidate is shown before accepting. */
+  disclosure: AssessmentVisibilityDisclosure;
+  /** What the candidate agrees to when the attempt records its screen; null when it does not. */
+  recordingConsent: AssessmentRecordingConsent | null;
+};
+
+// The persona, hidden facts, resolution and must-dos stay on the server: the
+// exercise arrives as the candidate projection only.
+/** What a job simulation's candidate page reads that a coding task's does not. */
+export type SimulationCandidateAssessmentFields =
+  SimulationAssessmentKindFields & {
+    disclosure: SimulationDisclosure;
+    /** Always present: every simulation call is recorded. */
+    recordingConsent: SimulationCallRecordingConsent;
+    simulation: CandidateSimulationExercise;
+  };
+
 // Never carries anything from the workspace side: not the role candidate, the stage,
 // notes, or any score.
-/** Everything the candidate assessment page reads. */
-export type AssessmentCandidateDetail = {
+/** Everything the candidate assessment page reads; narrow on `kind`. */
+export type AssessmentCandidateDetail = (
+  | CodeCandidateAssessmentFields
+  | SimulationCandidateAssessmentFields
+) & {
   id: string;
   status: AssessmentStatus;
   workspaceName: string;
@@ -355,8 +435,6 @@ export type AssessmentCandidateDetail = {
   invitationExpiresAt: Date | null;
   /** The zone the sender set deadlines in, so every render shows the same wall clock. */
   displayTimeZone: string;
-  /** Where the work happens, pinned from the role assessment when the attempt was issued. */
-  environment: AssessmentEnvironment;
   /** Take-home or timed, pinned from the role assessment when the attempt was issued. */
   format: AssessmentFormat;
   /** Minutes of working time from Start, pinned at issue; null for a take-home. */
@@ -367,15 +445,13 @@ export type AssessmentCandidateDetail = {
   startBy: Date | null;
   /** When the candidate pressed Start on a timed assessment; null before, and for a take-home. */
   startedAt: Date | null;
+  /** Whether the attempt records the candidate's screen while it runs, pinned at issue. */
+  isScreenRecorded: boolean;
   submittedAt: Date | null;
   /** Who collected the submission; null before it is collected. */
   collectionReason: AssessmentCollectionReason | null;
   /** Whether Start can be pressed now, judged when the page was read. */
   startEligibility: AssessmentStartEligibility;
-  /** The disclosure the candidate is shown before accepting. */
-  disclosure: AssessmentVisibilityDisclosure;
-  /** What the candidate agrees to when the attempt records its screen; null when it does not. */
-  recordingConsent: AssessmentRecordingConsent | null;
   /** Whether the candidate has linked a GitHub account they can be invited with. */
   hasLinkedGithub: boolean;
   // A flag rather than the message: the error is GitHub's text, meant for the workspace.
@@ -395,6 +471,18 @@ export type AssessmentCandidateDetail = {
   /** The candidate's AI key while it works; null before Start, after submission, or when none is given. */
   aiKey: CandidateAiKey | null;
 };
+
+/** A coding task's candidate detail. */
+export type CodeAssessmentCandidateDetail = Extract<
+  AssessmentCandidateDetail,
+  { kind: AssessmentKind.Code }
+>;
+
+/** A job simulation's candidate detail. */
+export type SimulationAssessmentCandidateDetail = Extract<
+  AssessmentCandidateDetail,
+  { kind: AssessmentKind.Simulation }
+>;
 
 // Each takes the action's input and resolves to its envelope, so the server
 // actions fit as they are and the dev demo can stand in fakes.
@@ -809,7 +897,10 @@ export type IsDeadlineEnforcedInput = {
 
 /** What finding the next instant the server's answer about an assessment changes reads. */
 export type ResolveNextRefreshAtInput = {
-  assessment: Pick<AssessmentSummary, "status" | "format" | "dueAt" | "startBy">;
+  assessment: Pick<
+    AssessmentSummary,
+    "status" | "format" | "dueAt" | "startBy"
+  >;
   /** The server's clock, so skew on the reader's machine never shifts the answer. */
   now: Date;
 };
@@ -913,6 +1004,8 @@ export type BriefEditorDraft = {
   body: string;
   stackTags: readonly string[];
   templateRepositoryFullName: string;
+  /** A simulation's scenario; null exactly when the kind is code. */
+  exercises: SimulationExercise[] | null;
 };
 
 /** A canonical brief section's heading and the guidance shown while writing it. */
@@ -958,12 +1051,14 @@ export type BriefReadinessItem = {
 // field reads as a change rather than as zero.
 /** A role assessment's settings as the settings fields hold them before saving. */
 export type RoleAssessmentSettingsDraft = {
+  kind: AssessmentKind;
   format: AssessmentFormat;
   expectedHours: string;
   deadlineDays: string;
   timeLimitMinutes: string;
   startWindowHours: string;
   screenRecordingRequired: boolean;
+  /** Kept while a simulation is picked, so switching back to code restores it. */
   environment: AssessmentEnvironment;
   enabledEvals: readonly AssessmentEval[];
   aiKeyProviders: readonly AiKeyProvider[];
@@ -978,6 +1073,12 @@ export type RoleAssessmentSettingsRawSearchParams = {
   step?: string;
   from?: string;
 };
+
+/** A settings page's raw search params and the kind whose steps the step is checked against. */
+export type ReadRoleAssessmentSettingsUrlStateInput =
+  RoleAssessmentSettingsRawSearchParams & {
+    kind: AssessmentKind;
+  };
 
 /** A role assessment settings page's step and where it returns to, read from its URL. */
 export type RoleAssessmentSettingsUrlState = {

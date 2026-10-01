@@ -5,6 +5,7 @@ import {
   RoleAssessmentStatus,
   AssessmentEnvironment,
   AssessmentFormat,
+  AssessmentKind,
 } from "@/lib/enums/assessments";
 import { RoleStatus } from "@/lib/enums/roles";
 import {
@@ -72,6 +73,7 @@ const HOSTED_TIMED = {
   status: RoleAssessmentStatus.Active,
   version: 2,
   firstIssuedAt: new Date("2026-09-01T00:00:00Z"),
+  kind: AssessmentKind.Code,
   format: AssessmentFormat.Timed,
   environment: AssessmentEnvironment.Workbench,
   timeLimitMinutes: 90,

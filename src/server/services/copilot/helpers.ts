@@ -29,7 +29,6 @@ import {
 import { hasBehavioralDisclosure } from "@/lib/helpers/assessments/has-behavioral-disclosure";
 import { toRoleAssessmentStatus } from "@/lib/helpers/assessments/to-role-assessment-status";
 import { resolveDisclosureVersion } from "@/lib/helpers/assessments/resolve-disclosure-version";
-import { toAssessmentEnvironment } from "@/lib/helpers/assessments/to-assessment-environment";
 import { toAssessmentStatus } from "@/lib/helpers/assessments/to-assessment-status";
 import { escapeLikePattern } from "@/lib/helpers/common/escape-like-pattern";
 import { toOrganizationRole } from "@/lib/helpers/organizations/to-organization-role";
@@ -92,9 +91,7 @@ type ResolveCopilotThreadAccessInput = {
 
 // Search matches by name and focus resolution matches by id; both run the same
 // org-scoped query per kind so a record is labeled identically either way.
-type CopilotEntityFilter =
-  | { ids: readonly string[] }
-  | { query: string };
+type CopilotEntityFilter = { ids: readonly string[] } | { query: string };
 
 type FindCopilotEntitiesInput = {
   organizationId: string;
@@ -172,9 +169,15 @@ async function findCopilotAssessments({
       updatedAt: assessment.updatedAt,
     })
     .from(assessment)
-    .innerJoin(candidateProfile, eq(candidateProfile.id, assessment.candidateProfileId))
+    .innerJoin(
+      candidateProfile,
+      eq(candidateProfile.id, assessment.candidateProfileId),
+    )
     .innerJoin(user, eq(user.id, candidateProfile.userId))
-    .innerJoin(roleAssessment, eq(roleAssessment.id, assessment.roleAssessmentId))
+    .innerJoin(
+      roleAssessment,
+      eq(roleAssessment.id, assessment.roleAssessmentId),
+    )
     .where(and(eq(assessment.organizationId, organizationId), match))
     .orderBy(desc(assessment.updatedAt))
     .limit(limit);
@@ -210,7 +213,10 @@ async function findCopilotCandidates({
       lastTouchedAt,
     })
     .from(roleCandidate)
-    .innerJoin(candidateProfile, eq(candidateProfile.id, roleCandidate.candidateProfileId))
+    .innerJoin(
+      candidateProfile,
+      eq(candidateProfile.id, roleCandidate.candidateProfileId),
+    )
     .innerJoin(user, eq(user.id, candidateProfile.userId))
     .where(and(eq(roleCandidate.organizationId, organizationId), match))
     .groupBy(candidateProfile.id, user.name, candidateProfile.headline)
@@ -247,7 +253,10 @@ async function findCopilotRoleCandidates({
       updatedAt: roleCandidate.updatedAt,
     })
     .from(roleCandidate)
-    .innerJoin(candidateProfile, eq(candidateProfile.id, roleCandidate.candidateProfileId))
+    .innerJoin(
+      candidateProfile,
+      eq(candidateProfile.id, roleCandidate.candidateProfileId),
+    )
     .innerJoin(user, eq(user.id, candidateProfile.userId))
     .innerJoin(role, eq(role.id, roleCandidate.roleId))
     .where(and(eq(roleCandidate.organizationId, organizationId), match))
@@ -345,7 +354,7 @@ function matches(haystack: string, lowerQuery: string): boolean {
 // /////////////////////////////////////////////
 
 // Every assessment tool runs this before touching evidence: the id came from the
-// model, so it is proven to be this workspace's on each call, whatever its environment.
+// model, so it is proven to be this workspace's on each call, whatever its kind.
 /** The assessment's scope, or a model-readable error when the workspace has no such id. */
 export async function requireCopilotAssessment({
   organizationId,
@@ -365,7 +374,6 @@ export async function requireCopilotAssessment({
   return {
     assessmentId: row.id,
     organizationId: row.organizationId,
-    environment: toAssessmentEnvironment(row.environment),
     status: toAssessmentStatus(row.status),
     disclosureVersion: resolveDisclosureVersion(row.disclosureVersion),
   };
@@ -405,7 +413,9 @@ export async function resolveCopilotThreadAccess({
     .limit(1);
   if (thread === undefined) throw new CopilotThreadNotFoundError();
   if (thread.createdByUserId === userId) return CopilotThreadAccess.Author;
-  if (ORGANIZATION_MANAGER_ROLES.includes(toOrganizationRole(membership.role))) {
+  if (
+    ORGANIZATION_MANAGER_ROLES.includes(toOrganizationRole(membership.role))
+  ) {
     return CopilotThreadAccess.Reader;
   }
   throw new CopilotThreadNotFoundError();
@@ -490,7 +500,8 @@ export async function listAssessmentCommitPage({
     return { commits: [], nextCursor: null, totalCount: 0 };
   }
 
-  const offset = cursor === null ? 0 : Math.max(0, Number.parseInt(cursor, 10) || 0);
+  const offset =
+    cursor === null ? 0 : Math.max(0, Number.parseInt(cursor, 10) || 0);
 
   const [countRow] = await database
     .select({ value: count() })

@@ -21,7 +21,7 @@ import { ValidationError } from "@/lib/errors/common";
 import { buildCodeReviewAgentPrompt } from "@/lib/helpers/assessment-evals/build-code-review-agent-prompt";
 import { toAiKeyProviders } from "@/lib/helpers/ai-key/to-ai-key-providers";
 import { toAssessmentCollectionReason } from "@/lib/helpers/assessments/to-assessment-collection-reason";
-import { toAssessmentEnvironment } from "@/lib/helpers/assessments/to-assessment-environment";
+import { requireCodeAssessment } from "@/lib/helpers/assessments/require-code-assessment";
 import { toAssessmentFormat } from "@/lib/helpers/assessments/to-assessment-format";
 import { buildCodeReviewSlotPaths } from "@/lib/helpers/code-review/build-code-review-slot-paths";
 import { splitRepositoryFullName } from "@/lib/helpers/github/split-repository-full-name";
@@ -119,6 +119,7 @@ export async function startCodeReviewSlot({
       startedAt: assessment.startedAt,
       submittedAt: assessment.submittedAt,
       collectionReason: assessment.collectionReason,
+      kind: assessment.kind,
       environment: assessment.environment,
       aiKeyProviders: assessment.aiKeyProviders,
     })
@@ -211,7 +212,7 @@ export async function startCodeReviewSlot({
       startedAt: reviewed.startedAt,
       submittedAt: reviewed.submittedAt,
       collectionReason: toAssessmentCollectionReason(reviewed.collectionReason),
-      environment: toAssessmentEnvironment(reviewed.environment),
+      environment: requireCodeAssessment(reviewed).environment,
       aiKeyProviders: toAiKeyProviders(reviewed.aiKeyProviders),
     },
   });

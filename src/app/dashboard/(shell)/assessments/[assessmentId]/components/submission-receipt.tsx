@@ -4,7 +4,10 @@ import { Check } from "@phosphor-icons/react";
 import { motion, useReducedMotion, type Transition } from "motion/react";
 import Link from "next/link";
 import { SHORT_SHA_LENGTH } from "@/lib/constants/github";
-import { AssessmentCollectionReason } from "@/lib/enums/assessments";
+import {
+  AssessmentCollectionReason,
+  AssessmentKind,
+} from "@/lib/enums/assessments";
 import { AppRoute } from "@/lib/enums/routes";
 import { formatDateTime } from "@/lib/helpers/common/format-date-time";
 import { PrimaryCtaButton } from "@/shared-components/primary-cta-button";
@@ -15,6 +18,7 @@ import { Rise } from "@/shared-components/rise";
 // /////////////////////////////////////////////
 
 type SubmissionReceiptProps = {
+  kind: AssessmentKind;
   workspaceName: string;
   briefTitle: string;
   /** Null only for a submission collected before reasons were recorded, which reads as a Submit. */
@@ -76,6 +80,7 @@ function SuccessBadge() {
 // hands, so it confirms that, notes what was sent, and offers one way back.
 /** The animated confirmation a candidate lands on once their assessment is submitted or collected. */
 export function SubmissionReceipt({
+  kind,
   workspaceName,
   briefTitle,
   collectionReason,
@@ -85,6 +90,7 @@ export function SubmissionReceipt({
 }: SubmissionReceiptProps) {
   const isTimeExpired =
     collectionReason === AssessmentCollectionReason.TimeExpired;
+  const isSimulation = kind === AssessmentKind.Simulation;
   const receivedAt = formatDateTime({
     value: submittedAt,
     timeZone: displayTimeZone,
@@ -95,12 +101,18 @@ export function SubmissionReceipt({
       <SuccessBadge />
       <Rise at={0.2} className="flex max-w-md flex-col gap-3">
         <h1 className="text-3xl font-semibold tracking-tight text-balance">
-          {isTimeExpired
-            ? "Time's up. Your work is in"
-            : "Assessment submitted"}
+          {isSimulation
+            ? isTimeExpired
+              ? "Time's up. You're all done"
+              : "Simulation finished"
+            : isTimeExpired
+              ? "Time's up. Your work is in"
+              : "Assessment submitted"}
         </h1>
         <p className="text-muted-foreground text-pretty">
-          {workspaceName} has your work on{" "}
+          {isSimulation
+            ? `${workspaceName} will review the recording and transcript of your call on `
+            : `${workspaceName} has your work on `}
           <span className="text-foreground font-medium">{briefTitle}</span>.
           There&apos;s nothing more to do.
         </p>

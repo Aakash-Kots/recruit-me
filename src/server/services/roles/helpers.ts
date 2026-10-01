@@ -1,18 +1,26 @@
 import { and, asc, count, eq, inArray, max, ne, sql } from "drizzle-orm";
-import { RoleAssessmentStatus } from "@/lib/enums/assessments";
+import { SIMULATION_KIND_ENABLED } from "@/lib/constants/assessment-kinds";
+import { SIMULATION_SCENARIO_GAP_MESSAGES } from "@/lib/constants/simulations";
+import { AssessmentKind, RoleAssessmentStatus } from "@/lib/enums/assessments";
 import { OrganizationAiKeyMissingError } from "@/lib/errors/ai-keys";
+import {
+  AssessmentKindMismatchError,
+  SimulationUnavailableError,
+} from "@/lib/errors/assessments";
 import { toAiKeyProviders } from "@/lib/helpers/ai-key/to-ai-key-providers";
 import { toAssessmentEvals } from "@/lib/helpers/assessment-evals/to-assessment-eval";
-import { toAssessmentEnvironment } from "@/lib/helpers/assessments/to-assessment-environment";
+import { toAssessmentKindFields } from "@/lib/helpers/assessments/to-assessment-kind-fields";
 import { toAssessmentFormat } from "@/lib/helpers/assessments/to-assessment-format";
 import { toRoleAssessmentStatus } from "@/lib/helpers/assessments/to-role-assessment-status";
 import { normalizeRoleAssessmentSettings } from "@/lib/helpers/assessments/normalize-role-assessment-settings";
 import { RoleNotFoundError } from "@/lib/errors/roles";
 import { toRoleCategory } from "@/lib/helpers/roles/to-role-category";
 import { toRoleStatus } from "@/lib/helpers/roles/to-role-status";
+import { listSimulationExerciseGaps } from "@/lib/helpers/simulations/list-simulation-exercise-gaps";
 import type {
   RoleAssessmentFollowUp,
   RoleAssessmentSettings,
+  SimulationExercise,
 } from "@/lib/schemas";
 import type {
   RemovedRoleAssessment,
@@ -58,7 +66,14 @@ type AppendRoleAssessmentInput = {
   roleId: string;
   title: string;
   settings: RoleAssessmentSettings;
+  /** The scenario a simulation starts from; null for a code assessment. */
+  exercises: SimulationExercise[] | null;
   transaction: DbOrTransaction;
+};
+
+type AssertRoleAssessmentKindInput = {
+  kind: AssessmentKind;
+  exercises: SimulationExercise[] | null;
 };
 
 type AssertOrganizationHoldsAiKeysInput = {
@@ -205,8 +220,34 @@ export function toRoleAssessmentColumns(
   };
 }
 
+// A candidate must be able to take it before it goes out: a code assessment
+// needs its brief written, a simulation every scenario gap closed.
+/** Why a role assessment can't be made active yet, or null when it can. */
+export function findRoleAssessmentPublishBlocker(row: RoleAssessment): string | null {
+  const kindFields = toAssessmentKindFields(row);
+  switch (kindFields.kind) {
+    case AssessmentKind.Code:
+      return row.body.trim() === "" ? "Write the brief before making it active" : null;
+    case AssessmentKind.Simulation: {
+      if (row.exercises === null || row.timeLimitMinutes === null) {
+        return "Pick a scenario and a time limit before making it active";
+      }
+      const { timeLimitMinutes } = row;
+      const [firstGap] = row.exercises.flatMap((exercise) =>
+        listSimulationExerciseGaps({ exercise, timeLimitMinutes }),
+      );
+      return firstGap === undefined ? null : SIMULATION_SCENARIO_GAP_MESSAGES[firstGap];
+    }
+    default: {
+      const unhandled: never = kindFields;
+      throw new Error(`Unhandled assessment kind: ${JSON.stringify(unhandled)}`);
+    }
+  }
+}
+
 /** Flatten a role assessment row into the shape pages render. */
 export function toRoleAssessmentSummary(row: RoleAssessment): RoleAssessmentSummary {
+  const { kind, environment } = toAssessmentKindFields(row);
   return {
     id: row.id,
     roleId: row.roleId,
@@ -217,19 +258,21 @@ export function toRoleAssessmentSummary(row: RoleAssessment): RoleAssessmentSumm
     version: row.version,
     firstIssuedAt: row.firstIssuedAt,
     settings: {
+      kind,
       format: toAssessmentFormat(row.format),
       expectedHours: row.expectedHours,
       deadlineDays: row.deadlineDays,
       timeLimitMinutes: row.timeLimitMinutes,
       startWindowHours: row.startWindowHours,
       screenRecordingRequired: row.screenRecordingRequired,
-      environment: toAssessmentEnvironment(row.environment),
+      environment,
       enabledEvals: toAssessmentEvals(row.enabledEvals),
       aiKeyProviders: toAiKeyProviders(row.aiKeyProviders),
       aiBudgetUsd: row.aiBudgetUsd,
       followUp: toRoleAssessmentFollowUp(row),
     },
-    hasBrief: row.body.trim().length > 0,
+    exercises: row.exercises,
+    hasBrief: findRoleAssessmentPublishBlocker(row) === null,
     updatedAt: row.updatedAt,
   };
 }
@@ -305,6 +348,25 @@ export async function assertOrganizationHoldsAiKeys({
   }
 }
 
+// The table checks refuse the same mismatch, but as a constraint violation
+// rather than an error a manager can read.
+/** Throw when a simulation is switched off here, or exercises do not match the kind. */
+export function assertRoleAssessmentKind({
+  kind,
+  exercises,
+}: AssertRoleAssessmentKindInput): void {
+  if (kind === AssessmentKind.Simulation && !SIMULATION_KIND_ENABLED) {
+    throw new SimulationUnavailableError();
+  }
+  if ((kind === AssessmentKind.Simulation) !== (exercises !== null)) {
+    throw new AssessmentKindMismatchError(
+      kind === AssessmentKind.Simulation
+        ? "A job simulation needs a scenario"
+        : "Only a job simulation has a scenario",
+    );
+  }
+}
+
 /** Put a new draft at the end of a role's assessments with the given settings, inside the caller's transaction. */
 export async function appendRoleAssessment({
   organizationId,
@@ -312,8 +374,10 @@ export async function appendRoleAssessment({
   roleId,
   title,
   settings,
+  exercises,
   transaction,
 }: AppendRoleAssessmentInput): Promise<RoleAssessment> {
+  assertRoleAssessmentKind({ kind: settings.kind, exercises });
   await lockRoleForOrganization({ organizationId, roleId, database: transaction });
   await assertOrganizationHoldsAiKeys({
     organizationId,
@@ -326,6 +390,7 @@ export async function appendRoleAssessment({
     .insert(roleAssessment)
     .values({
       ...toRoleAssessmentColumns(settings),
+      exercises,
       organizationId,
       roleId,
       title,

@@ -15,8 +15,8 @@ import type {
 } from "@/lib/types/assessment-follow-ups";
 import { ScrollArea } from "@/shadcn-components/scroll-area";
 import { Skeleton } from "@/shadcn-components/skeleton";
+import { CameraSelfView } from "@/shared-components/camera-self-view";
 import { PrimaryCtaButton } from "@/shared-components/primary-cta-button";
-import { CameraSelfView } from "./camera-self-view";
 
 // /////////////////////////////////////////////
 /* Types */

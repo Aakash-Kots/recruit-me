@@ -16,7 +16,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { startAssessmentFollowUp } from "@/app/dashboard/actions";
 import {
   ASSESSMENT_FOLLOW_UP_ACCEPTED_DISPLAY_SURFACES,
-  ASSESSMENT_FOLLOW_UP_CAMERA_CONSTRAINTS,
+  ASSESSMENT_RECORDING_CAMERA_CONSTRAINTS,
   ASSESSMENT_FOLLOW_UP_DISPLAY_MEDIA_REQUEST,
   ASSESSMENT_RECORDING_MIME_CANDIDATES,
 } from "@/lib/constants/assessment-recordings";
@@ -49,12 +49,12 @@ import { Button } from "@/shadcn-components/button";
 import { Card, CardContent } from "@/shadcn-components/card";
 import { AlertBanner } from "@/shared-components/alert-banner";
 import { AnimatedCollapse } from "@/shared-components/animated-collapse";
+import { CameraSelfView } from "@/shared-components/camera-self-view";
 import { MicLevelMeter } from "@/shared-components/mic-level-meter";
 import { PrimaryCtaButton } from "@/shared-components/primary-cta-button";
 import { RecordingRequirementRow } from "@/shared-components/recording-requirement-row";
 import { useAssessmentRecordingStore } from "@/stores/assessment-recording-store";
 import { useWorkbenchStore } from "@/stores/workbench-store";
-import { CameraSelfView } from "./camera-self-view";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -288,7 +288,7 @@ export function FollowUpPreflightScreen(props: FollowUpPreflightScreenProps) {
     setStatus(FollowUpPreflightStatus.RequestingDevices);
     try {
       const devices = await navigator.mediaDevices.getUserMedia({
-        video: ASSESSMENT_FOLLOW_UP_CAMERA_CONSTRAINTS,
+        video: ASSESSMENT_RECORDING_CAMERA_CONSTRAINTS,
         audio: true,
       });
       const [micTrack] = devices.getAudioTracks();
@@ -303,6 +303,8 @@ export function FollowUpPreflightScreen(props: FollowUpPreflightScreenProps) {
       useAssessmentRecordingStore.getState().setStreams({
         screenStream: new MediaStream([screenTrack, micTrack]),
         cameraStream: new MediaStream(cameraTracks),
+        microphoneStream: null,
+        callAudioMix: null,
       });
       setStatus(FollowUpPreflightStatus.Live);
     } catch {

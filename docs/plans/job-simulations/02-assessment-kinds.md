@@ -2,6 +2,18 @@
 
 Series: [README](README.md)
 
+## As built
+
+PR1 landed only this doc's schema and migration (`0085`). Everything else here landed in PR2, recovered from the uncommitted PR1 work. Where this section and the design below disagree, this section is true:
+
+- **Helper locations**: `requireCodeAssessment`, `requireCodeLifecycle`, `toAssessmentKindFields` and `listAssessmentSetupSteps` live in `src/lib/helpers/assessments/`. `listAssessmentSetupSteps({ kind, mode })` drops the Type step while the kind is off, and drops Type, Name and Scenario in edit mode.
+- **Refusing the kind**: creating or issuing a simulation while `SIMULATION_KIND_ENABLED` is false throws `SimulationUnavailableError` (`src/lib/errors/simulations.ts`). A kind change on an existing role assessment throws `AssessmentKindMismatchError`.
+- **No Evals step for a simulation** until 10 adds `customer_conversation`. A simulation's create steps are Type → Name → Scenario → Timing → Review, and its policy `evals` is empty.
+- **Moved to 10**: `evals.requested.headSha` becoming nullable and the kind guard in `resolve-eval-eligibility.ts`. Nothing emits an eval for a simulation before then.
+- **Cancel** skips the freeze event for a simulation, because the freeze workflow reads the environment.
+- **`customer_support`** was added to `role_category` in migration `0086`.
+
+
 ## Context
 
 Today every assessment is a coding task. That is not a column; it is an assumption spread across the lifecycle:

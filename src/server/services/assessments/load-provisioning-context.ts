@@ -9,7 +9,7 @@ import {
 import { RoleAssessmentNotFoundError } from "@/lib/errors/roles";
 import { buildAssessmentRepositoryName } from "@/lib/helpers/assessments/build-repository-name";
 import { resolveDisclosureVersion } from "@/lib/helpers/assessments/resolve-disclosure-version";
-import { toAssessmentEnvironment } from "@/lib/helpers/assessments/to-assessment-environment";
+import { requireCodeAssessment } from "@/lib/helpers/assessments/require-code-assessment";
 import { toAssessmentFormat } from "@/lib/helpers/assessments/to-assessment-format";
 import { toGithubAccountType } from "@/lib/helpers/github-app/to-account-type";
 import type { AssessmentProvisioningContext } from "@/lib/types/assessments";
@@ -102,7 +102,7 @@ export async function loadAssessmentProvisioningContext({
     templateRepositoryFullName: brief.templateRepositoryFullName,
     briefTitle: brief.title,
     briefBody: brief.body,
-    environment: toAssessmentEnvironment(row.environment),
+    environment: requireCodeAssessment(row).environment,
     format: toAssessmentFormat(row.format),
     dueAt: row.dueAt?.toISOString() ?? null,
     startBy: row.startBy?.toISOString() ?? null,

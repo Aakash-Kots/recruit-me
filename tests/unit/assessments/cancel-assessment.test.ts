@@ -3,7 +3,12 @@ import {
   INNGEST_EVENT_ASSESSMENT_FOLLOW_UP_CLOSED,
   INNGEST_EVENT_ASSESSMENT_FREEZE,
 } from "@/lib/constants/inngest-events";
-import { AssessmentStatus } from "@/lib/enums/assessments";
+import {
+  AssessmentEnvironment,
+  AssessmentKind,
+  AssessmentStatus,
+} from "@/lib/enums/assessments";
+import type { StoredAssessmentKindColumns } from "@/lib/types/assessments";
 import type { DbOrTransaction } from "@/server/db/client";
 import { cancelAssessment } from "@/server/services/assessments/cancel-assessment";
 
@@ -42,6 +47,16 @@ vi.mock("@/server/inngest", () => ({ inngest: { send: inngestSendMock } }));
 
 const ASSESSMENT_ID = "asm_1";
 
+const CODE_COLUMNS: StoredAssessmentKindColumns = {
+  kind: AssessmentKind.Code,
+  environment: AssessmentEnvironment.Local,
+};
+
+const SIMULATION_COLUMNS: StoredAssessmentKindColumns = {
+  kind: AssessmentKind.Simulation,
+  environment: null,
+};
+
 // Runs the transaction callback against itself, which is all the service needs.
 const DATABASE = {
   transaction: async (run: (transaction: unknown) => Promise<unknown>) =>
@@ -52,8 +67,11 @@ const DATABASE = {
 /* Helpers */
 // /////////////////////////////////////////////
 
-function cancelFrom(status: AssessmentStatus) {
-  lockAssessmentForOrganizationMock.mockResolvedValue({ status });
+function cancelFrom(
+  status: AssessmentStatus,
+  kindColumns: StoredAssessmentKindColumns = CODE_COLUMNS,
+) {
+  lockAssessmentForOrganizationMock.mockResolvedValue({ status, ...kindColumns });
   return cancelAssessment({
     organizationId: "org_1",
     actorUserId: "usr_manager",
@@ -99,6 +117,18 @@ describe("cancelAssessment", () => {
     async (status) => {
       await cancelFrom(status);
 
+      expect(inngestSendMock).not.toHaveBeenCalled();
+    },
+  );
+
+  test.each([AssessmentStatus.Ready, AssessmentStatus.InProgress])(
+    "a job simulation cancelled from %s has no repository to freeze",
+    async (status) => {
+      await cancelFrom(status, SIMULATION_COLUMNS);
+
+      expect(transitionAssessmentMock).toHaveBeenCalledWith(
+        expect.objectContaining({ to: AssessmentStatus.Cancelled }),
+      );
       expect(inngestSendMock).not.toHaveBeenCalled();
     },
   );

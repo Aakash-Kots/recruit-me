@@ -13,6 +13,7 @@ import { ORGANIZATION_MANAGER_ROLES } from "@/lib/constants/organizations";
 import { ROLE_CATEGORY_LABELS } from "@/lib/constants/roles";
 import {
   AssessmentFormat,
+  AssessmentKind,
   AssessmentStatus,
   RoleAssessmentStatus,
 } from "@/lib/enums/assessments";
@@ -342,6 +343,7 @@ function resolveSettingsEdit({
     );
   }
   const next = normalizeRoleAssessmentSettings({
+    kind: current.settings.kind,
     format,
     expectedHours: request.expectedHours ?? current.settings.expectedHours,
     deadlineDays: request.deadlineDays ?? current.settings.deadlineDays,
@@ -843,6 +845,11 @@ export function buildActionTools({
         if (current.status === RoleAssessmentStatus.Archived) {
           throw new RoleAssessmentNotActiveError(
             "An archived assessment can't be edited; restore it first",
+          );
+        }
+        if (current.kind === AssessmentKind.Simulation) {
+          throw new CopilotBriefEditError(
+            "A job simulation's scenario and settings are edited in its studio; the copilot can't change them.",
           );
         }
         const content = await resolveContentEdit({

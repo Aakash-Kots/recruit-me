@@ -1,3 +1,4 @@
+import { ASSESSMENT_KIND_POLICIES } from "@/lib/constants/assessment-kinds";
 import { ASSESSMENT_EVAL_CATALOG } from "@/lib/constants/assessment-evals";
 import { AI_KEY_PROVIDER_LABELS } from "@/lib/constants/ai-keys";
 import { ASSESSMENT_ENVIRONMENT_LABELS } from "@/lib/constants/assessments";
@@ -39,7 +40,9 @@ export function listAssessmentSettingRows(
 ): AssessmentSettingRow[] {
   return [
     ...listTimeBudgetRows(settings),
-    { label: "Environment", value: ASSESSMENT_ENVIRONMENT_LABELS[settings.environment] },
+    settings.environment === null
+      ? { label: "Type", value: ASSESSMENT_KIND_POLICIES[settings.kind].label }
+      : { label: "Environment", value: ASSESSMENT_ENVIRONMENT_LABELS[settings.environment] },
     {
       label: "Evals",
       value:

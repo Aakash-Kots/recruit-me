@@ -1,7 +1,11 @@
-import { ASSESSMENT_EDIT_SETUP_STEPS } from "@/lib/constants/assessments";
-import { AssessmentSetupStep, RoleAssessmentSettingsOrigin } from "@/lib/enums/assessments";
+import {
+  AssessmentSetupMode,
+  AssessmentSetupStep,
+  RoleAssessmentSettingsOrigin,
+} from "@/lib/enums/assessments";
+import { listAssessmentSetupSteps } from "@/lib/helpers/assessments/list-assessment-setup-steps";
 import type {
-  RoleAssessmentSettingsRawSearchParams,
+  ReadRoleAssessmentSettingsUrlStateInput,
   RoleAssessmentSettingsUrlState,
 } from "@/lib/types/assessments";
 
@@ -10,18 +14,22 @@ import type {
 // /////////////////////////////////////////////
 
 // Opens on timing by default, the format being already chosen; a step editing
-// doesn't walk, like the name, falls back to it too.
+// this kind doesn't walk, like the name, falls back to it too.
 /** A role assessment settings page's step and return page, read from its raw search params. */
 export function readRoleAssessmentSettingsUrlState({
   step,
   from,
-}: RoleAssessmentSettingsRawSearchParams): RoleAssessmentSettingsUrlState {
+  kind,
+}: ReadRoleAssessmentSettingsUrlStateInput): RoleAssessmentSettingsUrlState {
   return {
     step:
-      ASSESSMENT_EDIT_SETUP_STEPS.find((entry) => entry === step) ??
-      AssessmentSetupStep.Timing,
+      listAssessmentSetupSteps({
+        kind,
+        mode: AssessmentSetupMode.Edit,
+      }).find((entry) => entry === step) ?? AssessmentSetupStep.Timing,
     from:
-      Object.values(RoleAssessmentSettingsOrigin).find((entry) => entry === from) ??
-      RoleAssessmentSettingsOrigin.Editor,
+      Object.values(RoleAssessmentSettingsOrigin).find(
+        (entry) => entry === from,
+      ) ?? RoleAssessmentSettingsOrigin.Editor,
   };
 }

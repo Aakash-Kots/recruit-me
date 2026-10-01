@@ -2,16 +2,24 @@
 
 import { GearSix, Info, PencilSimple, Plus } from "@phosphor-icons/react";
 import Link from "next/link";
+import type { ReactNode } from "react";
 import { BriefBodyEditor } from "@/app/org/[orgSlug]/roles/[roleId]/assessments/[roleAssessmentId]/components/brief-body-editor";
 import { BriefReadinessChecklist } from "@/app/org/[orgSlug]/roles/[roleId]/assessments/[roleAssessmentId]/components/brief-readiness-checklist";
 import { BriefTitleField } from "@/app/org/[orgSlug]/roles/[roleId]/assessments/[roleAssessmentId]/components/brief-title-field";
+import { SimulationScenarioEditor } from "@/app/org/[orgSlug]/roles/[roleId]/assessments/[roleAssessmentId]/components/simulation-scenario-editor";
 import { StackTagField } from "@/app/org/[orgSlug]/roles/[roleId]/assessments/[roleAssessmentId]/components/stack-tag-field";
 import { TemplateRepositoryField } from "@/app/org/[orgSlug]/roles/[roleId]/assessments/[roleAssessmentId]/components/template-repository-field";
-import { AssessmentSetupStep, RoleAssessmentStatus } from "@/lib/enums/assessments";
+import { SIMULATION_TIME_LIMIT_DEFAULT_MINUTES } from "@/lib/constants/simulations";
+import {
+  AssessmentKind,
+  AssessmentSetupStep,
+  RoleAssessmentStatus,
+} from "@/lib/enums/assessments";
 import { assessBriefReadiness } from "@/lib/helpers/assessments/assess-brief-readiness";
 import { describeAssessmentSettings } from "@/lib/helpers/assessments/describe-assessment-settings";
 import { describeStartWindow } from "@/lib/helpers/assessments/describe-timed-format";
 import { buildOrgRoleAssessmentSettingsRoute } from "@/lib/helpers/routes/build-org-route";
+import { assessSimulationReadiness } from "@/lib/helpers/simulations/assess-simulation-readiness";
 import type { BriefEditorDraft } from "@/lib/types/assessments";
 import type { RoleAssessmentSummary } from "@/lib/types/roles";
 import { Button } from "@/shadcn-components/button";
@@ -34,6 +42,15 @@ type DeliverySettingsRowProps = {
   roleAssessment: RoleAssessmentSummary;
   /** The settings page, or null for an archived assessment, which can't be changed. */
   settingsHref: string | null;
+};
+
+type SimulationStudioFieldsProps = {
+  draft: BriefEditorDraft;
+  timeLimitMinutes: number;
+  deliverySettings: ReactNode;
+  /** Shown once the assessment has been sent; null before. */
+  issuedNote: ReactNode;
+  onDraftChange: (update: Partial<BriefEditorDraft>) => void;
 };
 
 type FollowUpQuestionsSectionProps = {
@@ -126,6 +143,48 @@ function FollowUpQuestionsSection({
   );
 }
 
+// A simulation has no brief body, stack or repository: its scenario is the
+// whole of what the candidate meets, saved and published with the title.
+/** The studio fields of a job simulation: its title, readiness and scenario. */
+function SimulationStudioFields({
+  draft,
+  timeLimitMinutes,
+  deliverySettings,
+  issuedNote,
+  onDraftChange,
+}: SimulationStudioFieldsProps) {
+  const [exercise] = draft.exercises ?? [];
+
+  return (
+    <div className="mx-auto flex w-full max-w-3xl flex-col gap-6">
+      <div className="flex flex-col gap-3">
+        <BriefTitleField
+          value={draft.title}
+          onChange={(title) => onDraftChange({ title })}
+        />
+        {exercise === undefined ? null : (
+          <BriefReadinessChecklist
+            items={assessSimulationReadiness({ exercise, timeLimitMinutes })}
+          />
+        )}
+      </div>
+
+      {exercise === undefined ? null : (
+        <SimulationScenarioEditor
+          exercise={exercise}
+          timeLimitMinutes={timeLimitMinutes}
+          onChange={(next) => onDraftChange({ exercises: [next] })}
+        />
+      )}
+
+      <div className="border-border flex flex-col gap-6 border-t pt-6">
+        {deliverySettings}
+        {issuedNote}
+      </div>
+    </div>
+  );
+}
+
 // /////////////////////////////////////////////
 /* Component */
 // /////////////////////////////////////////////
@@ -139,63 +198,88 @@ export function RoleAssessmentStudioEditor({
   isIssued,
   onDraftChange,
 }: RoleAssessmentStudioEditorProps) {
-  const readiness = assessBriefReadiness({ title: draft.title, body: draft.body });
   const isArchived = roleAssessment.status === RoleAssessmentStatus.Archived;
   const settingsRoute = {
     slug: orgSlug,
     roleId: roleAssessment.roleId,
     roleAssessmentId: roleAssessment.id,
   };
-
-  return (
-    <div className="mx-auto flex w-full max-w-3xl flex-col gap-6">
-      <div className="flex flex-col gap-3">
-        <BriefTitleField
-          value={draft.title}
-          onChange={(title) => onDraftChange({ title })}
-        />
-        <StackTagField
-          tags={[...draft.stackTags]}
-          onChange={(stackTags) => onDraftChange({ stackTags })}
-        />
-        <BriefReadinessChecklist items={readiness} />
-      </div>
-
-      <BriefBodyEditor
-        body={draft.body}
-        onChange={(body) => onDraftChange({ body })}
-      />
-
-      <div className="border-border flex flex-col gap-6 border-t pt-6">
-        <TemplateRepositoryField
-          organizationId={organizationId}
-          value={draft.templateRepositoryFullName}
-          onChange={(templateRepositoryFullName) =>
-            onDraftChange({ templateRepositoryFullName })
-          }
-        />
-        <DeliverySettingsRow
-          roleAssessment={roleAssessment}
-          settingsHref={isArchived ? null : buildOrgRoleAssessmentSettingsRoute(settingsRoute)}
-        />
-        <FollowUpQuestionsSection
-          roleAssessment={roleAssessment}
-          settingsHref={
-            isArchived
-              ? null
-              : buildOrgRoleAssessmentSettingsRoute({
-                  ...settingsRoute,
-                  step: AssessmentSetupStep.FollowUp,
-                })
-          }
-        />
-        {isIssued ? (
-          <p className="text-muted-foreground flex items-center gap-1.5 text-xs">
-            <Info aria-hidden className="size-3.5 shrink-0" />
-            Sent assessments keep their version number and read the new text.
-          </p>
-        ) : null}
-      </div>
-    </div>
+  const deliverySettings = (
+    <DeliverySettingsRow
+      roleAssessment={roleAssessment}
+      settingsHref={isArchived ? null : buildOrgRoleAssessmentSettingsRoute(settingsRoute)}
+    />
   );
+  const issuedNote = isIssued ? (
+    <p className="text-muted-foreground flex items-center gap-1.5 text-xs">
+      <Info aria-hidden className="size-3.5 shrink-0" />
+      Sent assessments keep their version number and read the new text.
+    </p>
+  ) : null;
+
+  switch (roleAssessment.settings.kind) {
+    case AssessmentKind.Code:
+      return (
+        <div className="mx-auto flex w-full max-w-3xl flex-col gap-6">
+          <div className="flex flex-col gap-3">
+            <BriefTitleField
+              value={draft.title}
+              onChange={(title) => onDraftChange({ title })}
+            />
+            <StackTagField
+              tags={[...draft.stackTags]}
+              onChange={(stackTags) => onDraftChange({ stackTags })}
+            />
+            <BriefReadinessChecklist
+              items={assessBriefReadiness({ title: draft.title, body: draft.body })}
+            />
+          </div>
+
+          <BriefBodyEditor
+            body={draft.body}
+            onChange={(body) => onDraftChange({ body })}
+          />
+
+          <div className="border-border flex flex-col gap-6 border-t pt-6">
+            <TemplateRepositoryField
+              organizationId={organizationId}
+              value={draft.templateRepositoryFullName}
+              onChange={(templateRepositoryFullName) =>
+                onDraftChange({ templateRepositoryFullName })
+              }
+            />
+            {deliverySettings}
+            <FollowUpQuestionsSection
+              roleAssessment={roleAssessment}
+              settingsHref={
+                isArchived
+                  ? null
+                  : buildOrgRoleAssessmentSettingsRoute({
+                      ...settingsRoute,
+                      step: AssessmentSetupStep.FollowUp,
+                    })
+              }
+            />
+            {issuedNote}
+          </div>
+        </div>
+      );
+    case AssessmentKind.Simulation:
+      return (
+        <SimulationStudioFields
+          draft={draft}
+          timeLimitMinutes={
+            roleAssessment.settings.timeLimitMinutes ??
+            SIMULATION_TIME_LIMIT_DEFAULT_MINUTES
+          }
+          deliverySettings={deliverySettings}
+          issuedNote={issuedNote}
+          onDraftChange={onDraftChange}
+        />
+      );
+    default: {
+      const unhandled: never = roleAssessment.settings.kind;
+      throw new Error(`Unhandled assessment kind: ${String(unhandled)}`);
+    }
+  }
 }

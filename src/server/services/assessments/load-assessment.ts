@@ -2,8 +2,11 @@ import { and, count, eq } from "drizzle-orm";
 import { NANO_USD_PER_USD } from "@/lib/constants/ai-keys";
 import { ASSESSMENT_LEGACY_TIME_ZONE } from "@/lib/constants/assessments";
 import { AssessmentRecordingKind } from "@/lib/enums/assessment-recordings";
-import { AssessmentStatus } from "@/lib/enums/assessments";
-import { AssessmentNotFoundError } from "@/lib/errors/assessments";
+import { AssessmentKind, AssessmentStatus } from "@/lib/enums/assessments";
+import {
+  AssessmentKindMismatchError,
+  AssessmentNotFoundError,
+} from "@/lib/errors/assessments";
 import { toAiKeyProviders } from "@/lib/helpers/ai-key/to-ai-key-providers";
 import { resolveFollowUpDisclosure } from "@/lib/helpers/assessment-follow-ups/resolve-follow-up-disclosure";
 import { summarizePinnedFollowUp } from "@/lib/helpers/assessment-follow-ups/summarize-pinned-follow-up";
@@ -13,8 +16,11 @@ import { resolveStartEligibility } from "@/lib/helpers/assessments/resolve-start
 import { resolveRecordingConsent } from "@/lib/helpers/assessment-recordings/resolve-recording-consent";
 import { resolveEnvironmentDisclosureVersion } from "@/lib/helpers/assessments/resolve-environment-disclosure-version";
 import { resolveVisibilityDisclosure } from "@/lib/helpers/assessments/resolve-visibility-disclosure";
-import { toAssessmentEnvironment } from "@/lib/helpers/assessments/to-assessment-environment";
+import { toAssessmentKindFields } from "@/lib/helpers/assessments/to-assessment-kind-fields";
 import { toAssessmentFormat } from "@/lib/helpers/assessments/to-assessment-format";
+import { resolveSimulationCallRecordingConsent } from "@/lib/helpers/simulations/resolve-simulation-call-recording-consent";
+import { resolveSimulationDisclosure } from "@/lib/helpers/simulations/resolve-simulation-disclosure";
+import { toCandidateSimulationExercise } from "@/lib/helpers/simulations/to-candidate-simulation-exercise";
 import {
   toAssessmentRepositoryStatus,
   toAssessmentStatus,
@@ -22,8 +28,11 @@ import {
 import type {
   AssessmentBusinessDetail,
   AssessmentCandidateDetail,
+  CodeCandidateAssessmentFields,
+  SimulationCandidateAssessmentFields,
 } from "@/lib/types/assessments";
 import { dbRead, type DbOrTransaction } from "@/server/db/client";
+import type { Assessment } from "@/server/db/types";
 import {
   assessmentCommit,
   candidateProfile,
@@ -64,6 +73,57 @@ type LoadCandidateAssessmentInput = {
   assessmentId: string;
   database?: DbOrTransaction;
 };
+
+// /////////////////////////////////////////////
+/* Helpers */
+// /////////////////////////////////////////////
+
+// Each kind reads the shared disclosure and consent columns against its own
+// versions. A simulation sends only the candidate projection of its exercise.
+/** The candidate fields that differ by kind. */
+function toCandidateKindFields(
+  row: Assessment,
+): CodeCandidateAssessmentFields | SimulationCandidateAssessmentFields {
+  const kindFields = toAssessmentKindFields(row);
+  switch (kindFields.kind) {
+    case AssessmentKind.Code:
+      return {
+        ...kindFields,
+        // Before acceptance nothing is stamped, so the preview falls back to the
+        // version this environment will be accepted under.
+        disclosure: resolveVisibilityDisclosure(
+          row.disclosureVersion ??
+            resolveEnvironmentDisclosureVersion({
+              environment: kindFields.environment,
+              screenRecordingRequired: row.screenRecordingRequired,
+            }),
+        ),
+        recordingConsent: row.screenRecordingRequired
+          ? resolveRecordingConsent(row.recordingConsentVersion)
+          : null,
+      };
+    case AssessmentKind.Simulation: {
+      const [exercise] = row.exercises ?? [];
+      if (!exercise) {
+        throw new AssessmentKindMismatchError(
+          "A job simulation must carry its exercise",
+        );
+      }
+      return {
+        ...kindFields,
+        disclosure: resolveSimulationDisclosure(row.disclosureVersion),
+        recordingConsent: resolveSimulationCallRecordingConsent(
+          row.recordingConsentVersion,
+        ),
+        simulation: toCandidateSimulationExercise(exercise),
+      };
+    }
+    default: {
+      const unhandled: never = kindFields;
+      throw new Error(`Unhandled assessment kind: ${String(unhandled)}`);
+    }
+  }
+}
 
 // /////////////////////////////////////////////
 /* Service */
@@ -147,7 +207,7 @@ export async function loadBusinessAssessment({
     candidateName: candidate?.name ?? "",
     candidateImage: candidate?.image ?? null,
     disclosureVersion: row.disclosureVersion,
-    environment: toAssessmentEnvironment(row.environment),
+    ...toAssessmentKindFields(row),
     format,
     dueAt: row.dueAt,
     startBy: row.startBy,
@@ -231,9 +291,9 @@ export async function loadCandidateAssessment({
     database,
   });
   const status = toAssessmentStatus(row.status);
-  const environment = toAssessmentEnvironment(row.environment);
   const pinnedFollowUp = summarizePinnedFollowUp(row);
   const format = toAssessmentFormat(row.format);
+  const kindFields = toCandidateKindFields(row);
   // Only a ready row that records can be waiting on a take, so nothing else pays
   // for the read.
   const liveRecording =
@@ -257,15 +317,17 @@ export async function loadCandidateAssessment({
     isOverdue: isAssessmentOverdue({ format, clock }),
     invitationExpiresAt: invitation?.expiresAt ?? null,
     displayTimeZone: invitation?.timeZone ?? ASSESSMENT_LEGACY_TIME_ZONE,
-    environment,
+    ...kindFields,
     format,
     timeLimitMinutes: row.timeLimitMinutes,
     startWindowHours: row.startWindowHours,
     startBy: row.startBy,
     startedAt: row.startedAt,
+    isScreenRecorded: row.screenRecordingRequired,
     submittedAt: row.submittedAt,
     collectionReason: readAssessmentCollectionReason(row),
     startEligibility: resolveStartEligibility({
+      kind: kindFields.kind,
       status,
       startBy: row.startBy,
       repositoryStatus: repository
@@ -275,18 +337,6 @@ export async function loadCandidateAssessment({
       isRecordingLive: liveRecording !== null,
       now,
     }),
-    // Before acceptance nothing is stamped, so the preview falls back to the
-    // version this environment will be accepted under.
-    disclosure: resolveVisibilityDisclosure(
-      row.disclosureVersion ??
-        resolveEnvironmentDisclosureVersion({
-          environment,
-          screenRecordingRequired: row.screenRecordingRequired,
-        }),
-    ),
-    recordingConsent: row.screenRecordingRequired
-      ? resolveRecordingConsent(row.recordingConsentVersion)
-      : null,
     hasLinkedGithub: linked !== undefined,
     hasProvisioningFailed: row.provisioningError !== null,
     submissionHeadSha: row.submissionHeadSha,

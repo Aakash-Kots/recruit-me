@@ -36,6 +36,7 @@ import {
   AssessmentDisclosureVersion,
   AssessmentEnvironment,
   AssessmentFormat,
+  AssessmentKind,
   AssessmentRepositoryStatus,
   AssessmentStartEligibility,
   AssessmentStatus,
@@ -270,6 +271,7 @@ export function buildTimedAssessmentDemoFixture(
   return {
     detail: {
       id: TIMED_ASSESSMENT_DEMO_ID,
+      kind: AssessmentKind.Code,
       status,
       workspaceName: TIMED_ASSESSMENT_DEMO_WORKSPACE_NAME,
       briefTitle: TIMED_ASSESSMENT_DEMO_BRIEF_TITLE,
@@ -286,6 +288,7 @@ export function buildTimedAssessmentDemoFixture(
       startWindowHours: TIMED_ASSESSMENT_DEMO_START_WINDOW_HOURS,
       startBy: clock.startBy,
       startedAt: clock.startedAt,
+      isScreenRecorded: scenario.isRecorded,
       submittedAt: clock.submittedAt,
       collectionReason,
       startEligibility: resolveDemoStartEligibility(input),

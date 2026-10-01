@@ -1,6 +1,11 @@
 "use client";
 
-import { Pause, Play, VideoCameraSlash } from "@phosphor-icons/react";
+import {
+  ArrowsLeftRight,
+  Pause,
+  Play,
+  VideoCameraSlash,
+} from "@phosphor-icons/react";
 import {
   type MouseEvent,
   type ReactNode,
@@ -15,6 +20,7 @@ import {
 import {
   RecordingMarkerKind,
   RecordingPlaybackSpeed,
+  RecordingPlayerLayout,
   RecordingPlayerMode,
 } from "@/lib/enums/assessment-recordings";
 import { RecordingSeekContext } from "@/hooks/use-recording-seek";
@@ -60,12 +66,18 @@ type ActiveScreenSegment = {
   startOffsetMs: number;
 };
 
-type CameraPipProps = {
+type CameraVideoProps = {
+  layout: RecordingPlayerLayout;
   cameraSegments: readonly RecordingPlaybackSegment[];
   signedUrls: Record<string, string>;
   playheadMs: number;
   isPlaying: boolean;
   playbackRate: number;
+};
+
+type LayoutSwapButtonProps = {
+  layout: RecordingPlayerLayout;
+  onSwap: () => void;
 };
 
 type RecordingTimelineProps = {
@@ -110,6 +122,15 @@ const MARKER_KIND_CLASSES: Record<RecordingMarkerKind, string> = {
   [RecordingMarkerKind.Question]: "bg-status-amber",
 };
 
+const LAYOUT_SWAP_LABELS: Record<RecordingPlayerLayout, string> = {
+  [RecordingPlayerLayout.ScreenMain]: "Show face",
+  [RecordingPlayerLayout.CameraMain]: "Show screen",
+};
+
+const MAIN_VIDEO_CLASS = "absolute inset-0 h-full w-full object-contain";
+const PIP_VIDEO_CLASS =
+  "border-border bg-muted absolute right-3 bottom-3 z-10 aspect-video w-1/4 rounded-md border object-cover shadow-md";
+
 // Two clocks never agree to the frame; past this the camera is visibly out of
 // step with the screen and is snapped back.
 const CAMERA_MAX_DRIFT_MS = 1_000;
@@ -139,14 +160,17 @@ function activateScreenSegment(
 /* Sub-components */
 // /////////////////////////////////////////////
 
-/** A picture-in-picture camera held in step with the screen's playhead. */
-function CameraPip({
+// The camera holds no playhead of its own, so it can take the main view
+// without moving the recording's clock or its audio, which stay on the screen.
+/** The camera, held in step with the screen's playhead, as the picture-in-picture or the main view. */
+function CameraVideo({
+  layout,
   cameraSegments,
   signedUrls,
   playheadMs,
   isPlaying,
   playbackRate,
-}: CameraPipProps) {
+}: CameraVideoProps) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const segment = cameraSegments.find(
     (entry) =>
@@ -172,7 +196,14 @@ function CameraPip({
     if (!isPlaying && !video.paused) video.pause();
   }, [isPlaying, playbackRate, playheadMs, segmentStartMs]);
 
-  if (segment === undefined) return null;
+  if (segment === undefined) {
+    return layout === RecordingPlayerLayout.CameraMain ? (
+      <div className="text-muted-foreground absolute inset-0 flex flex-col items-center justify-center gap-2 text-sm">
+        <VideoCameraSlash aria-hidden className="size-6" />
+        No camera at this moment
+      </div>
+    ) : null;
+  }
 
   return (
     <video
@@ -181,8 +212,28 @@ function CameraPip({
       src={signedUrls[segment.id]}
       muted
       playsInline
-      className="border-border bg-muted absolute right-3 bottom-3 aspect-video w-1/4 rounded-md border object-cover shadow-md"
+      className={
+        layout === RecordingPlayerLayout.CameraMain
+          ? MAIN_VIDEO_CLASS
+          : PIP_VIDEO_CLASS
+      }
     />
+  );
+}
+
+/** Swaps the camera and the screen between the main view and the picture-in-picture. */
+function LayoutSwapButton({ layout, onSwap }: LayoutSwapButtonProps) {
+  return (
+    <Button
+      type="button"
+      variant="secondary"
+      size="sm"
+      onClick={onSwap}
+      className="absolute top-3 right-3 z-20 cursor-pointer shadow-sm"
+    >
+      <ArrowsLeftRight aria-hidden />
+      {LAYOUT_SWAP_LABELS[layout]}
+    </Button>
   );
 }
 
@@ -314,7 +365,8 @@ function PlaybackControls({
         className="flex-1 cursor-pointer"
       />
       <span className="text-muted-foreground shrink-0 text-xs tabular-nums">
-        {formatCountdown(elapsedMs / 1_000)} / {formatCountdown(windowMs / 1_000)}
+        {formatCountdown(elapsedMs / 1_000)} /{" "}
+        {formatCountdown(windowMs / 1_000)}
       </span>
       <SegmentedControl
         selection={SegmentedControlSelection.Single}
@@ -348,8 +400,7 @@ export function RecordingPlayer({
   const [refreshedUrls, setRefreshedUrls] =
     useState<RecordingSegmentUrls | null>(null);
   const urls =
-    refreshedUrls !== null &&
-    refreshedUrls.expiresAt > playback.urls.expiresAt
+    refreshedUrls !== null && refreshedUrls.expiresAt > playback.urls.expiresAt
       ? refreshedUrls
       : playback.urls;
 
@@ -361,10 +412,12 @@ export function RecordingPlayer({
     ),
   );
   const [playheadMs, setPlayheadMs] = useState(
-    () => screenSegments[0]?.startedAt.getTime() ?? clockWindow.startedAt.getTime(),
+    () =>
+      screenSegments[0]?.startedAt.getTime() ?? clockWindow.startedAt.getTime(),
   );
   const [isPlaying, setIsPlaying] = useState(false);
   const [speed, setSpeed] = useState(RecordingPlaybackSpeed.Normal);
+  const [layout, setLayout] = useState(RecordingPlayerLayout.ScreenMain);
   const screenVideoRef = useRef<HTMLVideoElement>(null);
 
   const activeSegment =
@@ -372,6 +425,7 @@ export function RecordingPlayer({
   const nextSegment =
     active === null ? undefined : screenSegments[active.segmentIndex + 1];
   const playbackRate = Number(speed);
+  const hasCamera = mode === RecordingPlayerMode.ScreenWithCamera;
 
   // The external system is the signing clock: a fresh batch is fetched a margin
   // before the current one lapses, so no segment starts on a dead URL.
@@ -422,6 +476,13 @@ export function RecordingPlayer({
     }
   };
 
+  const handleSwapLayout = () =>
+    setLayout((current) =>
+      current === RecordingPlayerLayout.ScreenMain
+        ? RecordingPlayerLayout.CameraMain
+        : RecordingPlayerLayout.ScreenMain,
+    );
+
   const handleEnded = () => {
     if (active === null || nextSegment === undefined) {
       setIsPlaying(false);
@@ -448,7 +509,7 @@ export function RecordingPlayer({
 
   return (
     <div className="flex flex-col gap-3">
-      <div className="bg-muted relative overflow-hidden rounded-md">
+      <div className="bg-muted relative aspect-video overflow-hidden rounded-md">
         <video
           key={activeSegment.id}
           ref={screenVideoRef}
@@ -466,7 +527,11 @@ export function RecordingPlayer({
             )
           }
           onEnded={handleEnded}
-          className="aspect-video w-full object-contain"
+          className={
+            hasCamera && layout === RecordingPlayerLayout.CameraMain
+              ? PIP_VIDEO_CLASS
+              : MAIN_VIDEO_CLASS
+          }
         />
         {nextSegment === undefined ? null : (
           <video
@@ -477,14 +542,18 @@ export function RecordingPlayer({
             className="hidden"
           />
         )}
-        {mode === RecordingPlayerMode.ScreenWithCamera ? (
-          <CameraPip
-            cameraSegments={playback.cameraSegments}
-            signedUrls={urls.signedUrls}
-            playheadMs={playheadMs}
-            isPlaying={isPlaying}
-            playbackRate={playbackRate}
-          />
+        {hasCamera ? (
+          <>
+            <CameraVideo
+              layout={layout}
+              cameraSegments={playback.cameraSegments}
+              signedUrls={urls.signedUrls}
+              playheadMs={playheadMs}
+              isPlaying={isPlaying}
+              playbackRate={playbackRate}
+            />
+            <LayoutSwapButton layout={layout} onSwap={handleSwapLayout} />
+          </>
         ) : null}
       </div>
       <RecordingTimeline
