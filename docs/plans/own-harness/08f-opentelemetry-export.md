@@ -21,7 +21,7 @@ What OTel adds over hooks and transcripts:
   - `renderCommittedClaudeSettings`;
   - the `repo` token, which the OTLP routes authenticate like hooks;
   - `isOwnHarnessDisclosureVersion`.
-- **Not required:** 08b–08e. The rollup joins on `prompt.id` and `tool_use_id` when those rows exist, and the OTel datapoints stand alone when they don't.
+- **Not required:** 08b–08d or transcript sync ([agentic-data 10](../agentic-data/10-claude-code-transcript.md)). The rollup joins on `prompt.id` and `tool_use_id` when those rows exist, and the OTel datapoints stand alone when they don't.
 
 ## Reconciliation with what shipped (read before coding)
 
@@ -106,5 +106,5 @@ The OTel lines are shown only to candidates on a brief with `captureOtel` on:
 
 ## Open questions
 
-- Should a brief be able to require 08e and 08f, or are they always the candidate-visible defaults set by the business?
+- Should a brief be able to require transcript sync ([agentic-data 10](../agentic-data/10-claude-code-transcript.md)) and 08f, or are they always the candidate-visible defaults set by the business?
 - Should the OTel-conditional disclosure be its own version, as above, or a conditional block inside one version? A conditional block would break the "one version, one fixed copy" rule the other versions keep.

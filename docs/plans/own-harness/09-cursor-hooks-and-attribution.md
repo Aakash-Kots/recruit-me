@@ -217,7 +217,7 @@ The same `repo` token is used, and the file is merged into an existing `.cursor/
 | `afterFileEdit` | `assessment_code_edit { origin: agent_tool, status: applied, toolName: "Write" }`, patch built from `edits[]` with the `diff` package; one row per file |
 | `afterTabFileEdit` | `assessment_code_edit { origin: tab_completion, status: applied }`; patch from `edits[]` using `range` and line numbers |
 | `afterAgentResponse` | `assistant_text` |
-| `afterAgentThought` | `agent_thought { durationMs, chars }`; **text never stored**, as in 08e |
+| `afterAgentThought` | `agent_thought { durationMs, chars }`; **text never stored**, as in [agentic-data 10](../agentic-data/10-claude-code-transcript.md) |
 | `preCompact` | `context_compacted { trigger, contextUsagePercent, contextTokens, isFirstCompaction }` plus a `system_note` row |
 | `stop` | `agent_turn_completed { status, loopCount }`; the snapshot window from 08d |
 | `sessionEnd` | `agent_session_closed { reason, durationMs }` |

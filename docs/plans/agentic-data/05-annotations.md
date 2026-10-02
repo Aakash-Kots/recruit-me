@@ -1,0 +1,217 @@
+# 05 — Annotations (L3)
+
+Part of [README](README.md). Reads L1 ([03](03-canonical-model.md)) and the L2 session record ([04](04-session-record.md)). Read by L4: evals, incidents, Approach, the copilot ([06](06-insight-lineage.md), [07](07-query-api.md)).
+
+An **annotation** is one derived fact about a scope, stored beside the facts it was derived from, never inside them. L3 is where every derived fact lives: numbers computed by code, and labels written by a model. Nothing above L3 computes its own numbers or labels from L1 rows.
+
+This replaces `assessment_activity_metrics` and the `assessment_session_annotation` table that [eval-chain 10](../eval-chain/10-session-record.md#annotations) planned. That table is never built.
+
+## Two producers
+
+| Producer | What it is | Deterministic | When it runs | Example |
+|---|---|---|---|---|
+| `rule` | A pure function over L1 row types | Yes | Live after every projection, and once frozen when the session record is built | `prompt_count = 23` |
+| `model` | A narrow labeller over items in a frozen session record | No, so it runs once per version and its output is kept | On demand, when a consumer first needs the kind | `prompt_intent` on prompt `E:evt_812` = `fix` |
+
+`human` (hand labels) is not a producer in this cut. [eval-chain 09](../eval-chain/09-validation.md) adds it if it stores its hand labels in the database.
+
+## Storage
+
+### `capture_annotation`
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | text pk | Rule rows: derived from `(scope_id, session_record_id, metric_name, version, subject_key)`, so a recompute upserts in place. Model rows: random, since they're never rewritten |
+| `scope_id` | fk → `capture_scope`, cascade | |
+| `session_record_id` | fk → the L2 session record, cascade, nullable | Null for **live** rule rows. Set for **frozen** rule rows and for every model row: a label always names the frozen record it labelled |
+| `run_id` | fk → `capture_annotation_run`, cascade, nullable | Set exactly when `producer = model` |
+| `subject_key` | text, nullable | An L1 evidence key (`E:…`, `D:…`, `S:…`). Null for a scope-level value |
+| `kind` | `capture_annotation_kind` pgEnum + TS enum `CaptureAnnotationKind` | `metric`, `prompt_intent` |
+| `producer` | `capture_annotation_producer` pgEnum + TS enum `CaptureAnnotationProducer` | `rule`, `model` |
+| `version` | integer | The metric's rule version, or the kind's prompt version. A new version writes new rows |
+| `metric_name` | `capture_metric_name` pgEnum + TS enum `CaptureMetricName`, nullable | Set exactly when `kind = metric` |
+| `value_numeric` | numeric, nullable | For metrics. Null means "observable, but nothing to divide by" |
+| `value` | jsonb, nullable, typed per kind | For labels and for metric breakdowns |
+| `quote` | text, nullable | For model labels: the span the verifier checked. Null when `unclear` |
+| `created_at` | timestamp | |
+
+Checks:
+
+- `run_id` is set if and only if `producer = model`.
+- `metric_name` is set if and only if `kind = metric`.
+
+Unique, all `NULLS NOT DISTINCT`:
+
+- rule rows: `(scope_id, session_record_id, kind, metric_name, version, subject_key)`;
+- model rows: `(run_id, subject_key)`.
+
+**Adding a metric** means adding a `CaptureMetricName` value (a generated one-line migration), a constant and a function. No column changes. The README's earlier "not a migration" was wrong under the pgEnum rule.
+
+**No time-range columns yet.** The README's L3 sketch had `range_start` and `range_end` for video. No kind in this cut writes a range (see [Recording observations](#recording-observations)), so they're added with the first kind that does.
+
+**No `confidence` column.** No labeller produces one. A categorical label plus a checked quote is the trust mechanism.
+
+### `capture_annotation_run`
+
+One row per labelling run of one model kind over one frozen record. It records what a model did, and gives L4 one id to cite instead of every row it read.
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | text pk | |
+| `scope_id` | fk → `capture_scope`, cascade | |
+| `session_record_id` | fk → the L2 session record, cascade | |
+| `kind` | `capture_annotation_kind` | |
+| `version` | integer | The kind's prompt version |
+| `status` | `capture_annotation_run_status` pgEnum + TS enum `CaptureAnnotationRunStatus` | `running`, `completed`, `failed` |
+| `model_id` | text, nullable | The model that served the run, not the one requested. Set on completion |
+| `item_count`, `unclear_count` | integer | How many items were labelled, and how many came back `unclear` |
+| `started_at`, `completed_at` | timestamp | |
+
+- **Unique** on `(session_record_id, kind, version)`. A record is labelled once per kind and version.
+- **A failed run is retried in place**: its rows are deleted, it's set back to `running` and rerun. This is the same rule eval-chain 10 uses for a failed record build.
+
+## Rule features
+
+### How they run
+
+A feature is a pure function in `src/lib/helpers/capture-features/`, declared as:
+
+- `name`: a `CaptureMetricName`;
+- `version`: bumped when the function changes;
+- `requires`: the stream capabilities ([01](README.md#l0--raw-capture)) it needs to see anything;
+- `compute(rows)`: L1 rows in, a value out.
+
+Because the session record's types are the L1 row types ([04](04-session-record.md)), the same function runs over live L1 and over a frozen record. It runs at two moments:
+
+- **Live**, at the end of every projection run ([03](03-canonical-model.md#writing)): compute every feature over the scope's L1 rows, upsert them with `session_record_id = null`, and delete live rows the run didn't produce. It runs in the projector's transaction, so live metrics never trail L1. This replaces today's debounced rollup (`recompute-activity-metrics.ts`) and its call at freeze.
+- **Frozen**, as the last step of the session record build: compute every feature over the record and insert the rows with `session_record_id` set. They're never recomputed for that record. A rule version bump writes new frozen rows the next time a record is built.
+
+Evals read frozen rows, so a re-run sees the same numbers. The UI and the copilot read live rows before a record exists, and frozen rows after.
+
+### Seen nothing vs. couldn't see
+
+Today this is a nullable column per disclosure version. Here:
+
+- **No row:** no stream in the scope has the feature's `requires` capabilities. The feature couldn't see anything, so it isn't written.
+- **A row with `value_numeric = null`:** the scope could observe it, but the denominator is empty (a review rate with no agent turns).
+- **A row with a number, including 0:** the value.
+
+Consumers render "couldn't see" from a missing row, never from a zero.
+
+### Today's metrics
+
+Every column of `assessment_activity_metrics` either becomes a metric or is dropped.
+
+| Metric | Computed from L1 | Needs a stream that sees |
+|---|---|---|
+| `prompt_count` | `agent_turn` rows. Absorbs `agent_turn_count`, since L1 has one turn per prompt | prompts |
+| `median_prompt_gap_ms` | Gaps between consecutive turn starts | prompts |
+| `median_prompt_chars` | Turn prompt text length | prompts |
+| `interrupt_count`, `failed_turn_count` | Turn `outcome` | prompts |
+| `plan_mode_prompt_count` | Turn permission mode | prompts |
+| `tool_use_count` | Tool-call spans | tool calls |
+| `permission_prompt_count` | Permission spans | tool calls |
+| `compaction_count` | Compaction spans | tool calls |
+| `session_count` | Top-level `agent_session` rows | prompts |
+| `subagent_count`, `subagent_tool_call_count` | Sub-agent sessions and their tool-call spans | sub-agents |
+| `subagent_type_counts` | Sub-agent sessions by type. `value` holds the `{ type: count }` map; `value_numeric` is null | sub-agents |
+| `rejected_edit_count`, `modified_edit_count` | `code_change` status | edits |
+| `manual_save_count` | `human_action` saves | saves |
+| `manual_lines_changed` | `code_change` rows with origin `human` | saves |
+| `terminal_command_count` | `human_action` terminal commands | terminal |
+
+**Dropped:**
+
+- `worktree_count`, `workbench_commit_share`: workbench only.
+- `first_activity_at`, `last_activity_at`: `capture_stream` carries first and last event times.
+- `computed_through_received_at`: replaced by the projection watermark ([03](03-canonical-model.md#versioning-and-replay)).
+
+**Kept, from the editor extension:** `active_ms`, `idle_ms`, `diff_review_ms`, `diff_review_count` and `review_after_turn_rate` came from workbench browser events. The editor extension emits the same idle and diff-view events, so L1 `human_action` has `idle` and `diff_viewed` rows and these become metrics ([03](03-canonical-model.md#human-activity)). They need a stream that sees idle or diff review.
+
+**Added by [04](04-session-record.md#derived-values)**, replacing the session record's `derived` section: `agent_lines_kept`, `agent_lines_rewritten`, `agent_lines_reverted`, `agent_lines_unknown` (summed from `code_change` retention; need edits), and `recording_coverage_ratio`, `unrecorded_prompt_count`, `unrecorded_edit_count` (from `media_coverage` with turns and changes; need a scope that records).
+
+New metrics are added by the consumer that needs them (for example, [eval-chain 05](../eval-chain/05-incidents.md) or [11](../eval-chain/11-approach.md)), not up front.
+
+## Model labels
+
+### Rules every model kind follows
+
+Carried from [eval-chain 10](../eval-chain/10-session-record.md#annotations), unchanged:
+
+- **Narrow.** A fixed categorical schema about one item, never a free summary of the session.
+- **Unprimed.** The prompt never names a grading dimension.
+- **Quote-checked.** Every label quotes the span it relies on, and code checks that the span is present in the item. A failed check becomes `unclear`.
+- **Versioned.** Each kind has its own prompt version. A new version means a new run and new rows; old rows stay so stored insights can still be traced.
+- **Not graded until validated.** A scoring path may read a kind only after [eval-chain 09](../eval-chain/09-validation.md) measures its agreement with hand labels. Descriptive consumers (Approach) can read it from day one.
+
+### How a labelling run works
+
+One Inngest function per kind, `capture-annotation-label`, keyed by `(session_record_id, kind)`, concurrency 1, `queue` mode. Consumers `step.invoke` it with the record id and get back the run id.
+
+1. `read-or-claim`: if a `completed` run exists for this record, kind and current version, return it. Otherwise insert one, or reset a `failed` one, as `running`.
+2. `label`: send the record's items for this kind in batches of `CAPTURE_ANNOTATION_BATCH_SIZE` (default 40) per structured call.
+3. `verify-and-write`: check each label's quote against the item's text, turn failures into `unclear`, and insert the rows.
+4. `complete`: set `completed`, `model_id` and the counts.
+
+`onFailure` sets `failed`. Consumers carry on without the kind. Approach, for example, falls back to rules that don't need intents.
+
+Regenerating a consumer (an Approach regenerate, an eval re-run) reuses the completed run. Only a prompt version bump labels again.
+
+### `prompt_intent`
+
+The first and only model kind in this cut. One label per user prompt, with `subject_key` = the turn's `E:` key. The schema is [eval-chain 10's](../eval-chain/10-session-record.md#prompt_intent), unchanged:
+
+| Field | Values |
+|---|---|
+| `intent` | `explore`, `plan`, `implement`, `fix`, `verify`, `refactor`, `redirect`, `other`, `unclear` |
+| `scope` | `whole_task`, `one_part`, `small_tweak`, `unclear` |
+
+`PromptIntent` and `PromptScope` stay TS-only enums, because the values live in jsonb.
+
+## Not in this cut
+
+### Recording observations
+
+The README sketched video labels as L3 rows on a time range, joined to agent turns by overlap. That conflicts with [eval-chain 06](../eval-chain/06-targeted-recording-check.md), which drops whole-session observation windows and has Gemini watch only the minutes around each incident, answering questions specific to that incident's kind.
+
+Those answers stay **on the incident (L4)**. They can't be L3:
+
+- incidents are L4 (shipped issues come from the Code eval), and L3 is built only from the layers below it;
+- the questions are chosen by incident kind, so the answers aren't neutral facts about the footage that another consumer could reuse.
+
+A `recording_observation` kind, and the range columns, arrive when there is a video question that doesn't depend on an incident. None exists today.
+
+### `incident_tag`
+
+Dropped from the kind list. Incidents and anything tagged onto them are L4 ([eval-chain 05](../eval-chain/05-incidents.md)).
+
+## Reading annotations
+
+Service functions in `src/server/services/capture-annotations/`:
+
+- `loadScopeMetrics({ scopeId, sessionRecordId })`: a typed `CaptureMetricName` → value map. Missing names mean "couldn't see". With no `sessionRecordId`, it returns the live rows.
+- `loadAnnotationRun({ runId })`: the run and its rows, keyed by `subject_key`.
+
+**Lineage** ([06](06-insight-lineage.md)): an L4 row records its `session_record_id` (which pins every frozen metric it read, by version) and the `run_id` of each model kind it read.
+
+## Effects on eval-chain
+
+- [10](../eval-chain/10-session-record.md)'s `assessment_session_annotation` and `SESSION_ANNOTATION_BATCH_SIZE` are replaced by this doc. Its annotation rules and `prompt_intent` schema carry over unchanged.
+- [11](../eval-chain/11-approach.md)'s `prompt-intent` step invokes `capture-annotation-label` instead.
+- [04](04-session-record.md#eval-chain-docs-to-update) lists the matching updates to the eval-chain docs.
+
+## Open questions
+
+1. **Live rule rows.** Their only readers are the Working with AI card and the copilot, in the ~15 min between submission and the frozen record, plus anything shown mid-session. If nothing needs metrics before the record exists, drop live rows and compute frozen ones only.
+2. **Eager vs. on-demand labelling.** On demand keeps cost at zero for assessments nobody opens. Eagerly labelling when the record is ready would cut ~1 min off Approach.
+
+## Done when
+
+- Every metric in the table reproduces today's value on a fixture scope, apart from `agent_turn_count` (absorbed) and the dropped metrics.
+- A fixture scope with no editor stream writes no `manual_save_count` row, and the Working with AI card shows "couldn't see" for it, not 0.
+- A projection run upserts live rows in place: ids are unchanged and no duplicates appear.
+- Building a session record writes frozen rows; rebuilding the same record version writes none.
+- Two consumers invoking `capture-annotation-label` at once produce one run.
+- A failed run, re-invoked, completes in place with no duplicate rows.
+- Every non-`unclear` `prompt_intent` row carries a quote present in its prompt.
+- Bumping a metric's version writes new rows beside the old ones.

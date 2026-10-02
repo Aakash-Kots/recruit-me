@@ -13,7 +13,7 @@ Shipped against Claude Code 2.1.280. The `claude -p` fixtures in `tests/unit/har
 What it does **not** ship:
 - The `PreToolUse` registration on edit tools and the edit ledger → [08c](08c-per-edit-ai-diffs.md). The `PreToolUse` row in the table below is registered by 08c, not here.
 - Git context, and one worktree per real git worktree → [08d](08d-working-tree-snapshots.md). Every sub-agent inherits its parent's worktree. Top-level sessions keep 01's single default worktree until 08d.
-- Top-level token totals → [08e](08e-transcript-sync.md) or [08f](08f-opentelemetry-export.md). This PR fills the token columns for children only, from the parent's `Agent` tool response.
+- Top-level token totals → transcript sync ([agentic-data 10](../agentic-data/10-claude-code-transcript.md)) or [08f](08f-opentelemetry-export.md). This PR fills the token columns for children only, from the parent's `Agent` tool response.
 - `rejectedEditCount` → [08c](08c-per-edit-ai-diffs.md), which adds it with the ledger that feeds it. A column that is always null until then would be dead code.
 - Absent-metric *reasons*. No reason mechanism exists yet, so a metric the harness cannot observe is stored as null and renders "—". Reasons stay doc-06 work.
 
@@ -47,7 +47,7 @@ What it does **not** ship:
 - **`ensure-harness-agent-session.ts`** is at `src/server/services/harness/`. (08's older "Depends on" put it in `src/lib/helpers/workbench/`.) 07's line references into it may have drifted, so re-read before editing.
 - **`assessment_agent_session` already has `input_tokens` and `output_tokens`** (`bigint`, `NOT NULL DEFAULT 0`, from workbench 06a), plus `reported_cost_nano_usd`.
   - This PR **reuses** them for child totals and adds only the missing nullable columns (below).
-  - A zero in `input_tokens` on a harness session therefore means "not observed" until 08e or 08f. Rollups must read child totals only from sessions whose `model` is set, and must never average zeros.
+  - A zero in `input_tokens` on a harness session therefore means "not observed" until transcript sync ([agentic-data 10](../agentic-data/10-claude-code-transcript.md)) or 08f. Rollups must read child totals only from sessions whose `model` is set, and must never average zeros.
 - **The existing partial unique index** `assessment_agent_session_provider_session_idx` is on `(assessment_id, provider_session_id)` where `provider_session_id is not null`. The migration drops and recreates it (07 §2).
 - **`HARNESS_MAX_SESSIONS_PER_ASSESSMENT = 50`** is in `src/lib/constants/harness.ts`.
 - **`compute-workbench-metrics.ts`** is a pure helper in `src/lib/helpers/workbench/`, not a service. It counts `promptCount` from `prompt_submitted` events keyed by `agentSessionId`. The child-session exclusion needs the session's parent link passed in, so the recompute service loads it.
@@ -89,7 +89,7 @@ Transport is http unless the event forbids it, or unless it blocks the loop. Tim
 - `FileChanged`: needs literal filenames; 08d covers file changes.
 - `DirectoryAdded`: rare; revisit if `/add-dir` shows up in fixtures.
 - `Elicitation` and `ElicitationResult`: MCP-internal, carrying server-supplied content we do not want.
-- `MessageDisplay`: it holds display "until your hook returns", and an async command hook per streamed batch is heavy. 08e gets intermediate text from the transcript instead.
+- `MessageDisplay`: it holds display "until your hook returns", and an async command hook per streamed batch is heavy. Transcript sync ([agentic-data 10](../agentic-data/10-claude-code-transcript.md)) gets intermediate text from the transcript instead.
 - `TeammateIdle`: agent teams are rare in an assessment. Teammates are separate sessions and captured as such.
 
 **Enums and schemas.**

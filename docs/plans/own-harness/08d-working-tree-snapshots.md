@@ -14,7 +14,7 @@ On its first run per session it also sends doc 07's git context. That ships **07
 - the base branch and merge-base.
 
 What it does **not** ship:
-- Transcript sync through the same script → [08e](08e-transcript-sync.md).
+- Transcript sync through the same script → [agentic-data 10](../agentic-data/10-claude-code-transcript.md) (formerly 08e).
 - The Cursor snapshot hook that reuses this mechanism → doc [09](09-cursor-hooks-and-attribution.md) 09b.
 - Commit attribution of hand edits after the last `Stop` → doc 09 09a.
 
@@ -39,7 +39,7 @@ Where this section and the rest of the doc disagree, this section describes the 
   - otherwise → insert a keyed `w-…` row.
   - A top-level session bound elsewhere is **re-pointed** with its sub-agents, their session events and their code edits. So the first http hook, which usually lands before the first snapshot, never leaves an empty `main` row behind.
   - `load-harness-identity` (`/me`) has no git context and stays on `ensureDefaultWorktree`.
-- **The boundary comes from argv**, and the origin and repo token are baked into the rendered script. The command is `sh "$CLAUDE_PROJECT_DIR/.claude/hooks/telos-snapshot.sh" snapshot prompt|stop`. Running it through `sh` means a lost exec bit is harmless, and `snapshot` as the mode leaves room for 08e.
+- **The boundary comes from argv**, and the origin and repo token are baked into the rendered script. The command is `sh "$CLAUDE_PROJECT_DIR/.claude/hooks/telos-snapshot.sh" snapshot prompt|stop`. Running it through `sh` means a lost exec bit is harmless, and `snapshot` as the mode leaves room for `transcript` ([agentic-data 10](../agentic-data/10-claude-code-transcript.md)).
 - **The git work is synchronous, but the upload is a backgrounded `curl`**, so a prompt never waits on the network. Git context rides **every** upload, not only the first, so the branch stays current after a `git switch`.
 - **The chain file is `$gitdir/telos/last`**, holding `<tree> <head|-> <boundary>` and written with an atomic `mv`. The stale-lock break is one minute.
 - **The window kind comes from the (previous, current) boundary pair.**
@@ -185,6 +185,6 @@ V7 is the previous version plus:
      - the candidate's `git status` clean of our state;
      - the V7 disclosure at accept.
 
-## Open questions carried to 08e / 09
+## Open questions carried to agentic-data 10 / 09
 
 - Should the snapshot also run on `SessionEnd` so the final between-turn window is not left to commit attribution? It shares the 1.5 s budget.
