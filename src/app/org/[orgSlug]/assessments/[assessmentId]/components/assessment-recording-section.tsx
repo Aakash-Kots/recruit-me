@@ -4,6 +4,7 @@ import {
   AssessmentAnswerCardVariant,
   AssessmentDetailSection,
 } from "@/lib/enums/assessments";
+import { describeUnrecordedAgentActivity } from "@/lib/helpers/assessment-recordings/describe-recording-coverage";
 import { positionOnRecordingClock } from "@/lib/helpers/assessment-recordings/position-on-recording-clock";
 import { formatDurationMs } from "@/lib/helpers/common/format-duration-ms";
 import { formatTimeOfDay } from "@/lib/helpers/common/format-time-of-day";
@@ -111,6 +112,10 @@ export function AssessmentRecordingCard({
     );
   }
 
+  const unrecordedLine = describeUnrecordedAgentActivity(
+    reading.unrecordedActivity,
+  );
+
   return (
     <AssessmentAnswerCard
       variant={AssessmentAnswerCardVariant.Content}
@@ -132,6 +137,11 @@ export function AssessmentRecordingCard({
         gaps={gaps}
         displayTimeZone={displayTimeZone}
       />
+      {unrecordedLine === null ? null : (
+        <p className="text-muted-foreground text-xs text-pretty">
+          {unrecordedLine}
+        </p>
+      )}
     </AssessmentAnswerCard>
   );
 }

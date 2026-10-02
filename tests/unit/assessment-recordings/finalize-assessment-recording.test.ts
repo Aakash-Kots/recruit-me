@@ -98,6 +98,12 @@ function respondTo({ takes, stamps = [], steps = [] }: FinalizeScenario) {
         ? [{ ...LIVE_TAKE, ...query.set }]
         : [...takes];
     }
+    if (query.table === "assessment_session_event") {
+      return [{ at: at(10) }, { at: at(35) }];
+    }
+    if (query.table === "assessment_code_edit") {
+      return [{ at: at(30) }, { at: at(40) }, { at: null }];
+    }
     if (query.operation === RecordedOperation.Delete) {
       steps.push("delete-rows");
       return [];
@@ -221,6 +227,8 @@ describe("finalizeAssessmentRecording", () => {
             reason: RecordingGapReason.ShareStopped,
           },
         ],
+        unrecordedPromptCount: 1,
+        unrecordedEditCount: 1,
         finalizedAt: NOW,
       },
     ]);

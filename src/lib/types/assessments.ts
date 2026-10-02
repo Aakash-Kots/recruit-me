@@ -1081,7 +1081,6 @@ export type RoleAssessmentSettingsDraft = {
   deadlineDays: string;
   timeLimitMinutes: string;
   startWindowHours: string;
-  screenRecordingRequired: boolean;
   /** Kept while a simulation is picked, so switching back to code restores it. */
   environment: AssessmentEnvironment;
   enabledEvals: readonly AssessmentEval[];

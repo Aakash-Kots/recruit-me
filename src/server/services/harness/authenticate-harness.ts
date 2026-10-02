@@ -89,5 +89,7 @@ export async function authenticateHarness({
     isCaptureCommitted: captureSettingsSha !== null,
     disclosureVersion: resolveDisclosureVersion(row.disclosureVersion),
     acceptedAt: row.acceptedAt,
+    isScreenRecorded: row.screenRecordingRequired,
+    status: toAssessmentStatus(row.status),
   };
 }

@@ -74,6 +74,13 @@ function toStampedPlayback(row: AssessmentRecordingCoverage): MeasuredPlayback {
     },
     stamp: {
       gaps,
+      unrecordedActivity:
+        row.unrecordedPromptCount === null || row.unrecordedEditCount === null
+          ? null
+          : {
+              promptCount: row.unrecordedPromptCount,
+              editCount: row.unrecordedEditCount,
+            },
       finalizedAt: row.finalizedAt,
       footageDeletedAt: row.footageDeletedAt,
     },

@@ -21,7 +21,6 @@ export function toRoleAssessmentSettings(
       draft.timeLimitMinutes.trim() === "" ? null : Number(draft.timeLimitMinutes),
     startWindowHours:
       draft.startWindowHours.trim() === "" ? null : Number(draft.startWindowHours),
-    screenRecordingRequired: draft.screenRecordingRequired,
     environment: draft.environment,
     enabledEvals: [...draft.enabledEvals],
     aiKeyProviders: [...draft.aiKeyProviders],

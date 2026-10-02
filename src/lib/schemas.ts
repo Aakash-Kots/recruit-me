@@ -1562,7 +1562,7 @@ export const simulationExercisesSchema = z
 // A take-home keeps no timed fields and a timed one derives its expected hours;
 // the service normalises that, so this only refuses a timed row with no limit.
 // The kind is chosen once at creation; later saves must repeat it unchanged.
-/** How a role gives out one of its assessments: its kind, format, time budget, recording, environment, evals and follow-up. */
+/** How a role gives out one of its assessments: its kind, format, time budget, environment, evals and follow-up. */
 export const roleAssessmentSettingsSchema = z
   .object({
     // Defaulted so settings proposed before simulations existed still parse.
@@ -1604,7 +1604,6 @@ export const roleAssessmentSettingsSchema = z
         `A start window can be at most ${ASSESSMENT_MAX_START_WINDOW_HOURS} hours`,
       )
       .nullable(),
-    screenRecordingRequired: z.boolean(),
     /** Null exactly when the kind is a simulation, which writes no code. */
     environment: z.enum(AssessmentEnvironment).nullable(),
     // Normalised so copilot proposals stored before the catalog changed still parse.
@@ -5867,7 +5866,7 @@ export const addRoleAssessmentInputSchema = z
     format: z
       .enum(AssessmentFormat)
       .describe(
-        "take_home, or timed for a clock that runs from when they press Start.",
+        "take_home, or timed for a clock that runs from when they press Start. A timed one always screen records the candidate; a take-home never does.",
       ),
     expectedHours: copilotExpectedHoursSchema
       .nullable()
@@ -5894,12 +5893,6 @@ export const addRoleAssessmentInputSchema = z
       .describe(
         "Hours after submitting to record the follow-up; null for the default.",
       ),
-    screenRecordingRequired: z
-      .boolean()
-      .nullable()
-      .describe(
-        "Timed only: record the candidate's whole screen and mic from Start until the work is collected; null for the default (on).",
-      ),
     activate: z
       .boolean()
       .describe(
@@ -5915,16 +5908,6 @@ export const addRoleAssessmentInputSchema = z
         code: "custom",
         path: ["timeLimitMinutes"],
         message: "A timed assessment needs a time limit.",
-      });
-    }
-    if (
-      input.format !== AssessmentFormat.Timed &&
-      input.screenRecordingRequired !== null
-    ) {
-      context.addIssue({
-        code: "custom",
-        path: ["screenRecordingRequired"],
-        message: "Screen recording only applies to timed assessments.",
       });
     }
   });
@@ -5975,7 +5958,12 @@ export const updateRoleAssessmentInputSchema = copilotRoleAssessmentInputSchema
       .describe(
         "owner/name of a GitHub template repository candidates start from; an empty string for a blank repository; null keeps it.",
       ),
-    format: z.enum(AssessmentFormat).nullable(),
+    format: z
+      .enum(AssessmentFormat)
+      .nullable()
+      .describe(
+        "A timed one always screen records the candidate; a take-home never does. Null keeps it.",
+      ),
     expectedHours: copilotExpectedHoursSchema.nullable(),
     timeLimitMinutes: copilotTimeLimitSchema
       .nullable()
@@ -5988,12 +5976,6 @@ export const updateRoleAssessmentInputSchema = copilotRoleAssessmentInputSchema
       .max(ASSESSMENT_MAX_START_WINDOW_HOURS)
       .nullable()
       .describe("Hours after accepting by which a timed one must be started."),
-    screenRecordingRequired: z
-      .boolean()
-      .nullable()
-      .describe(
-        "Timed only: turn recording the candidate's whole screen and mic on or off; null keeps it.",
-      ),
     environment: z
       .enum(AssessmentEnvironment)
       .nullable()

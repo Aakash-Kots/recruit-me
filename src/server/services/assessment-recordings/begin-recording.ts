@@ -15,6 +15,7 @@ import {
 import { isDeadlinePassed } from "@/lib/helpers/assessments/is-deadline-passed";
 import { toAssessmentStatus } from "@/lib/helpers/assessments/to-assessment-status";
 import type { BegunAssessmentRecording } from "@/lib/types/assessment-recordings";
+import { markWorkSessionRecordingLive } from "@/server/cache/work-session-recording-live";
 import { db, type DbOrTransaction } from "@/server/db/client";
 import { assessmentRecording } from "@/server/db/schema";
 import type { Assessment } from "@/server/db/types";
@@ -117,7 +118,8 @@ async function assertFollowUpRecordable({
 
 // A take still live here was orphaned by a reload or a crashed tab, so it is
 // ended where its last segment stopped before the new one starts. The assessment
-// lock serialises two tabs racing to begin.
+// lock serialises two tabs racing to begin. A work session is marked live at
+// once, since its first segment only lands a minute in.
 /** Start a new take of one kind while its work session or follow-up records. */
 export async function beginRecording({
   userId,
@@ -126,7 +128,7 @@ export async function beginRecording({
   now,
   database = db,
 }: BeginRecordingInput): Promise<BegunAssessmentRecording> {
-  return database.transaction(async (transaction) => {
+  const begun = await database.transaction(async (transaction) => {
     const locked = await lockAssessmentForCandidate({
       userId,
       assessmentId,
@@ -176,4 +178,8 @@ export async function beginRecording({
     if (!created) throw new AssessmentNotFoundError();
     return created;
   });
+  if (kind === AssessmentRecordingKind.WorkSession) {
+    await markWorkSessionRecordingLive(assessmentId);
+  }
+  return begun;
 }

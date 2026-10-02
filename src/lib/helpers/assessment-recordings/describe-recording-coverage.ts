@@ -10,10 +10,11 @@ import { pluralize } from "@/lib/helpers/common/pluralize";
 import type {
   DescribeRecordingCoverageInput,
   RecordingCoverageReading,
+  UnrecordedAgentActivity,
 } from "@/lib/types/assessment-recordings";
 
 // /////////////////////////////////////////////
-/* Helper */
+/* Helpers */
 // /////////////////////////////////////////////
 
 // The percentage is floored, so a recording that missed a few seconds never
@@ -100,5 +101,24 @@ export function describeRecordingCoverage({
       (gap) => gap.reason === RecordingGapReason.StillUploading,
     ),
     footageDeletedAt,
+    unrecordedActivity: playback.stamp?.unrecordedActivity ?? null,
   };
+}
+
+/** The card's line on prompts and agent edits made while nothing was recording, or null when there were none. */
+export function describeUnrecordedAgentActivity(
+  activity: UnrecordedAgentActivity | null,
+): string | null {
+  if (activity === null) return null;
+  const { promptCount, editCount } = activity;
+  if (promptCount > 0 && editCount > 0) {
+    return `${pluralize(promptCount, "prompt")} and ${pluralize(editCount, "agent edit")} happened while nothing was recording.`;
+  }
+  if (promptCount > 0) {
+    return `${pluralize(promptCount, "prompt")} ${promptCount === 1 ? "was" : "were"} sent while nothing was recording.`;
+  }
+  if (editCount > 0) {
+    return `${pluralize(editCount, "agent edit")} landed while nothing was recording.`;
+  }
+  return null;
 }

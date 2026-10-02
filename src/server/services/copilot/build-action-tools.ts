@@ -150,7 +150,6 @@ type RoleAssessmentSettingsRequest = Pick<
   | "deadlineDays"
   | "followUpQuestions"
   | "followUpWindowHours"
-  | "screenRecordingRequired"
 >;
 
 type ResolveContentEditInput = {
@@ -251,9 +250,6 @@ function toRequestedRoleAssessmentSettings(
     timeLimitMinutes: request.timeLimitMinutes,
     deadlineDays:
       request.deadlineDays ?? ROLE_ASSESSMENT_DEFAULT_SETTINGS.deadlineDays,
-    screenRecordingRequired:
-      request.screenRecordingRequired ??
-      ROLE_ASSESSMENT_DEFAULT_SETTINGS.screenRecordingRequired,
     followUp: {
       enabled: (request.followUpQuestions ?? []).length > 0,
       windowHours:
@@ -334,14 +330,6 @@ function resolveSettingsEdit({
       "A timed assessment needs a time limit; pass timeLimitMinutes.",
     );
   }
-  if (
-    format !== AssessmentFormat.Timed &&
-    request.screenRecordingRequired !== null
-  ) {
-    throw new CopilotBriefEditError(
-      "Screen recording only applies to timed assessments.",
-    );
-  }
   const followUp = {
     enabled: request.followUpEnabled ?? current.settings.followUp.enabled,
     windowHours:
@@ -361,9 +349,6 @@ function resolveSettingsEdit({
     timeLimitMinutes,
     startWindowHours:
       request.startWindowHours ?? current.settings.startWindowHours,
-    screenRecordingRequired:
-      request.screenRecordingRequired ??
-      current.settings.screenRecordingRequired,
     environment: request.environment ?? current.settings.environment,
     enabledEvals:
       request.enabledEvals === null

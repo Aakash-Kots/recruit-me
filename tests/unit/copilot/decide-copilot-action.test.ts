@@ -269,7 +269,6 @@ const HOSTED_SETTINGS: RoleAssessmentSettings = {
   deadlineDays: 5,
   timeLimitMinutes: null,
   startWindowHours: null,
-  screenRecordingRequired: true,
   environment: AssessmentEnvironment.Workbench,
   enabledEvals: [AssessmentEval.Code, AssessmentEval.AiCollaboration],
   aiKeyProviders: [],

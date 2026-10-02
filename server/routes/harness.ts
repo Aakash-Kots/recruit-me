@@ -8,8 +8,10 @@ import {
   HARNESS_SNAPSHOT_SINCE_DISCLOSURE_VERSION,
   HARNESS_TELEMETRY_RATE_LIMIT_PER_MINUTE,
   HOOK_BODY_LIMIT_BYTES,
+  UNRECORDED_PROMPT_BLOCK_REASON,
 } from "@/lib/constants/harness";
 import {
+  ClaudeHookDecision,
   HarnessHookHost,
   HarnessHookTransport,
   HarnessRouteSegment,
@@ -18,6 +20,7 @@ import {
 import { SessionEventSource } from "@/lib/enums/workbench";
 import { HarnessNotConnectableError } from "@/lib/errors/harness";
 import { detectHookProvider } from "@/lib/helpers/harness/detect-hook-provider";
+import { shouldGateUnrecordedPrompt } from "@/lib/helpers/harness/should-gate-unrecorded-prompt";
 import { partitionSessionEvents } from "@/lib/helpers/workbench/partition-session-events";
 import {
   claudeHookEventSchema,
@@ -31,6 +34,7 @@ import {
 import type { HarnessPushGrant } from "@/lib/types/harness";
 import type { SessionEventIngestResult } from "@/lib/types/workbench";
 import { env } from "@/env";
+import { isWorkSessionRecordingLive } from "@/server/cache/work-session-recording-live";
 import { exchangeHarnessSetupToken } from "@/server/services/harness/exchange-harness-setup-token";
 import { ingestClaudeHookEvent } from "@/server/services/harness/ingest-claude-hook-event";
 import { loadHarnessIdentity } from "@/server/services/harness/load-harness-identity";
@@ -166,6 +170,8 @@ export const harnessRoutes = new Hono<HarnessAuthEnv>()
         isCaptureCommitted,
         disclosureVersion,
         acceptedAt,
+        isScreenRecorded,
+        status,
       } = c.get("harness");
       const provider = detectHookProvider(c.req.header("User-Agent"));
 
@@ -179,6 +185,26 @@ export const harnessRoutes = new Hono<HarnessAuthEnv>()
       // leftover one-liner install would otherwise record every turn twice.
       if (isCaptureCommitted && purpose === HarnessTokenPurpose.Push) {
         return c.json({}, 200);
+      }
+
+      // A timed attempt is only worked on camera, so a prompt sent while nothing
+      // records is refused before it reaches the agent, and is not ingested.
+      if (
+        shouldGateUnrecordedPrompt({
+          hookEventName: event.hook_event_name,
+          purpose,
+          isScreenRecorded,
+          status,
+        }) &&
+        !(await isWorkSessionRecordingLive(assessmentId))
+      ) {
+        return c.json(
+          {
+            decision: ClaudeHookDecision.Block,
+            reason: UNRECORDED_PROMPT_BLOCK_REASON,
+          },
+          200,
+        );
       }
 
       try {

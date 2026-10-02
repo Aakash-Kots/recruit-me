@@ -19,7 +19,6 @@ export function toRoleAssessmentSettingsDraft(
       settings.timeLimitMinutes === null ? "" : String(settings.timeLimitMinutes),
     startWindowHours:
       settings.startWindowHours === null ? "" : String(settings.startWindowHours),
-    screenRecordingRequired: settings.screenRecordingRequired,
     environment: settings.environment ?? ASSESSMENT_DEFAULT_ENVIRONMENT,
     enabledEvals: settings.enabledEvals,
     aiKeyProviders: settings.aiKeyProviders,

@@ -181,7 +181,6 @@ export const ROLE_ASSESSMENT_SETTING_SETUP_STEPS: Record<
   deadlineDays: AssessmentSetupStep.Timing,
   timeLimitMinutes: AssessmentSetupStep.Timing,
   startWindowHours: AssessmentSetupStep.Timing,
-  screenRecordingRequired: AssessmentSetupStep.Timing,
   environment: AssessmentSetupStep.Environment,
   enabledEvals: AssessmentSetupStep.Evals,
   aiKeyProviders: AssessmentSetupStep.AiKeys,
@@ -207,7 +206,6 @@ export const ROLE_ASSESSMENT_DEFAULT_SETTINGS: RoleAssessmentSettings = {
   deadlineDays: ASSESSMENT_BRIEF_DEFAULT_DEADLINE_DAYS,
   timeLimitMinutes: null,
   startWindowHours: null,
-  screenRecordingRequired: true,
   environment: ASSESSMENT_DEFAULT_ENVIRONMENT,
   enabledEvals: Object.values(AssessmentEval),
   aiKeyProviders: [],
@@ -219,7 +217,7 @@ export const ROLE_ASSESSMENT_DEFAULT_SETTINGS: RoleAssessmentSettings = {
   },
 };
 
-// Timed with no environment, recording, AI keys or follow-up: everything a
+// Timed with no environment, AI keys or follow-up: everything a
 // coding task alone has is off, matching what the service stores.
 /** How a new job simulation starts before anyone changes it. */
 export const ROLE_ASSESSMENT_SIMULATION_DEFAULT_SETTINGS: RoleAssessmentSettings =
@@ -229,7 +227,6 @@ export const ROLE_ASSESSMENT_SIMULATION_DEFAULT_SETTINGS: RoleAssessmentSettings
     format: AssessmentFormat.Timed,
     expectedHours: 1,
     timeLimitMinutes: SIMULATION_TIME_LIMIT_DEFAULT_MINUTES,
-    screenRecordingRequired: false,
     environment: null,
     enabledEvals: [],
   };

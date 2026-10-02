@@ -1,5 +1,8 @@
 import type { StructuredPatchHunk } from "diff";
-import type { AssessmentDisclosureVersion } from "@/lib/enums/assessments";
+import type {
+  AssessmentDisclosureVersion,
+  AssessmentStatus,
+} from "@/lib/enums/assessments";
 import type { GitTreeFileMode } from "@/lib/enums/github";
 import type {
   ClaudeCompactTrigger,
@@ -85,6 +88,17 @@ export type AuthenticatedHarness = {
   disclosureVersion: AssessmentDisclosureVersion;
   /** When the candidate accepted, the floor for correcting an event's clock. */
   acceptedAt: Date | null;
+  /** Whether the attempt screen records its work session, pinned at issue. */
+  isScreenRecorded: boolean;
+  status: AssessmentStatus;
+};
+
+/** Input to deciding whether a Claude hook must wait on the attempt's recording. */
+export type ShouldGateUnrecordedPromptInput = {
+  hookEventName: ClaudeHookEventName;
+  purpose: AuthenticatedHarness["purpose"];
+  isScreenRecorded: boolean;
+  status: AssessmentStatus;
 };
 
 /** The assessment a verified setup token lets the install one-liner connect. */

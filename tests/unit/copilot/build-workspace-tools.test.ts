@@ -262,7 +262,6 @@ const ROLE_ASSESSMENT_SETTINGS: RoleAssessmentSettings = {
   deadlineDays: 5,
   timeLimitMinutes: null,
   startWindowHours: null,
-  screenRecordingRequired: true,
   environment: AssessmentEnvironment.Workbench,
   enabledEvals: [AssessmentEval.Code],
   aiKeyProviders: [],

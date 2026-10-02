@@ -107,6 +107,19 @@ export const ASSESSMENT_RECORDING_SEGMENT_MAX_BYTES = 26_214_400;
 /** How long after submission a recording may still upload its buffered segments, in milliseconds. */
 export const ASSESSMENT_RECORDING_UPLOAD_GRACE_MS = 10 * 60 * 1_000;
 
+/** Redis key namespace for the flag saying a work session is recording right now. */
+export const WORK_SESSION_RECORDING_LIVE_PREFIX = "recording-live";
+
+// Refreshed on each uploaded screen segment, which can land a held rotation plus
+// a slow upload after the last, so the flag outlives two of them before lapsing.
+/** How long a work session counts as recording after its last sign of life, in seconds. */
+export const WORK_SESSION_RECORDING_LIVE_TTL_SECONDS =
+  (2 * (ASSESSMENT_RECORDING_SEGMENT_MS + ASSESSMENT_RECORDING_SEGMENT_SLACK_MS)) /
+  1_000;
+
+/** How long a prompt waits on the recording flag before it is let through, in milliseconds. */
+export const WORK_SESSION_RECORDING_LIVE_READ_TIMEOUT_MS = 250;
+
 /** The bucket folder every recording segment is stored under, one subfolder per assessment. */
 export const ASSESSMENT_RECORDING_STORAGE_PREFIX = "assessment-recordings";
 

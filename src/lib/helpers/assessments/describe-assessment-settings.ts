@@ -1,6 +1,6 @@
 import { ASSESSMENT_KIND_POLICIES } from "@/lib/constants/assessment-kinds";
 import { ASSESSMENT_ENVIRONMENT_LABELS } from "@/lib/constants/assessments";
-import { AssessmentFormat } from "@/lib/enums/assessments";
+import { AssessmentFormat, AssessmentKind } from "@/lib/enums/assessments";
 import { describeStartWindow } from "@/lib/helpers/assessments/describe-timed-format";
 import { formatUsd } from "@/lib/helpers/common/format-usd";
 import { pluralize } from "@/lib/helpers/common/pluralize";
@@ -36,8 +36,8 @@ export function describeAssessmentSettings(
 ): string[] {
   return [
     ...describeAssessmentTimeBudget(settings),
-    ...(settings.format === AssessmentFormat.Timed &&
-    settings.screenRecordingRequired
+    ...(settings.kind === AssessmentKind.Code &&
+    settings.format === AssessmentFormat.Timed
       ? ["screen + audio recorded"]
       : []),
     settings.environment === null
