@@ -56,12 +56,13 @@ A timed candidate can still work off camera: by closing the tab mid-assessment, 
   - Store it with the existing coverage (`assessment_recording_coverage`) as `unrecordedPromptCount` and `unrecordedEditCount`.
   - The recruiter sees it on the Recording card: "6 prompts were sent while nothing was recording."
   - Incidents in those stretches are judged on telemetry alone ([06](06-targeted-recording-check.md)).
-- **Open: block prompts while nothing is recording.**
+- **Decided (2026-10-01): block prompts while nothing is recording.**
   - The Claude Code hook route already answers in Claude Code's hook-output shape (`server/routes/harness.ts:146-195`). A `UserPromptSubmit` reply of `{ "decision": "block", "reason": "Recording stopped. Return to Telos to keep working." }` stops the prompt and shows the reason.
-  - This needs a fast "is a take live" read: a Redis key set by segment uploads with a ~2-minute TTL. It must **fail open** on any error or timeout, because a hook blocks the candidate's turn.
+  - This needs a fast "is a take live" read: a Redis key set when a take starts and refreshed by segment uploads, with a 4-minute TTL. It must **fail open** on any error or timeout, because a hook blocks the candidate's turn.
   - **Applies to timed attempts only.** Take-home hooks never block.
-  - **Recommendation:** block. The resume gate already expects the tab open, and blocking makes off-camera agent use impossible rather than merely flagged.
-  - We first need to verify that `decision: block` on an http `UserPromptSubmit` hook behaves as documented in the Claude Code version our committed settings target.
+  - **Why block:** the resume gate already expects the tab open, and blocking makes off-camera agent use impossible rather than merely flagged.
+  - Verified on Claude Code 2.1.286: an http `UserPromptSubmit` hook's `decision: block` drops the prompt and shows the reason.
+  - Only the committed settings file's http hooks can block. The one-liner's async curl hooks are never read, so their prompts are counted, not refused.
 
 ### Take-homes
 
@@ -81,5 +82,5 @@ A timed candidate can still work off camera: by closing the tab mid-assessment, 
 
 - A new timed code assessment is always recorded, and the wizard has no switch.
 - A new take-home is never recorded, and the wizard says so.
-- Agent prompts sent outside any take during a timed attempt are counted and shown. If blocking is approved, they're refused with the reason, and the route fails open when Redis is down.
+- Agent prompts sent outside any take during a timed attempt are counted and shown. Committed-capture prompts are refused with the reason, and the route fails open when Redis is down.
 - Old unrecorded timed attempts still render, with "not recorded".

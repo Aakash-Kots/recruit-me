@@ -23,6 +23,11 @@ Submission
    │
    ├─► Engineering process ─────────────── independent, unchanged
    │
+   ├─► Session record ──────── no AI. One frozen timeline of everything captured,
+   │      │                    built once after telemetry settles; every analysis
+   │      │                    of how they worked reads it (10)
+   │      └─► Approach ─────── not an eval. How they went at the problem: phases,
+   │                           plan, key decisions, how they asked (11)
    ▼
 1. Code ──────────────────── finds issues in the submitted code, each with exact lines
    │                         + severity + confidence
@@ -42,6 +47,8 @@ Submission
 
 Steps 2–4 are stages **inside the AI-collaboration run**. Only one hand-off crosses between evals: "the code run finished, so start AI collaboration". See [03](03-chain-orchestration.md).
 
+**The session record** ([10](10-session-record.md)) is the shared input underneath. It's built with no LLM, and every item carries an evidence key, so incidents and Approach cite the same edits and prompts and can link to each other. Model-made labels that more than one analysis can reuse (the first is each prompt's intent) are stored beside it as **annotations**: narrow, categorical, quote-checked, and never inside the record itself.
+
 **The incident** is the record that runs through steps 2–4. Each step adds to it, and the recruiter sees a list of incidents. Each one shows:
 
 - the code;
@@ -59,6 +66,7 @@ Steps 2–4 are stages **inside the AI-collaboration run**. Only one hand-off cr
 | **Engineering process** | commit history | unchanged |
 | Observed workflow | its own score | **gone as a score.** The recording stays fully visible, and incidents cite moments in it |
 | Runnability | listed, never built | **removed** |
+| **Approach** | — | **new, not an eval**: an answer card and sheet showing how they went at the problem. A phase strip, the first minutes, the plan, key decisions and how they asked, all cited and descriptive, never scored ([11](11-approach.md)) |
 
 ## Docs
 
@@ -73,7 +81,9 @@ Steps 2–4 are stages **inside the AI-collaboration run**. Only one hand-off cr
 | [07 — AI-collaboration judge](07-ai-collaboration-judge.md) | Per-incident questions, the three dimensions, the level rule, timing context, and what's deleted (digests) |
 | [08 — Incident report UI](08-incident-report-ui.md) | The AI-collaboration report as an incident list, Jump to moment, incident markers on the recording, and code → incident links |
 | [09 — Validation](09-validation.md) | How we know it's trustworthy: contrasting runs, repeatability, ablation, gaming probe, and the regression harness |
-| [PR plan](pr-plan.md) | How 01–09 ship: five build PRs and one validation PR, with scope, migration and post-merge state for each |
+| [10 — Session record](10-session-record.md) | The shared, frozen, LLM-free timeline every analysis of the session reads; `D:` edit keys; annotations, starting with `prompt_intent` |
+| [11 — Approach](11-approach.md) | The informative "how they approached it" section: work units, rule-set phase kinds, decision candidates, the opening on the recording, and the cited narrative |
+| [PR plan](pr-plan.md) | How 01–11 ship: six build PRs and one validation PR, with scope, migration and post-merge state for each |
 
 Where a doc and this README disagree, the doc wins.
 
@@ -83,10 +93,11 @@ See [pr-plan.md](pr-plan.md). In short:
 
 1. Catalog cleanup (01).
 2. Mandatory recording (02), in parallel with 1.
-3. Chain + incidents (03, 05, and the read side of 04).
+3. Session record, chain and incidents (10, 03, 05, and the read side of 04).
 4. Recording check + judge, behind a flag (06, 07).
 5. Incident report UI (08).
 6. Validation, then the flag comes off (09).
+7. Approach (11), any time after 3, in parallel with 4–6.
 
 ## Decisions
 
@@ -98,7 +109,10 @@ See [pr-plan.md](pr-plan.md). In short:
 | Rename the eval `code_quality` → `code` (label "Code"). The **code review mechanism** keeps its name (`code-review` services, reviewer VM, `CODE_REVIEW_*`) | Decided 2026-10-01 (mechanism naming kept: proposed, see 01) |
 | Remove `runnability` entirely; revisit later | Decided 2026-10-01 |
 | Screen recording is mandatory for every **timed** code assessment; take-homes stay unrecorded and are judged on telemetry | Decided 2026-10-01 |
+| Own-harness prompts are blocked while a timed attempt isn't recording, failing open ([02](02-mandatory-recording.md)) | Decided 2026-10-01 |
 | Engineering process stays independent of the chain | Proposed |
+| A shared session record underneath every analysis of how they worked. It's deterministic and LLM-free; reusable model labels are separate, narrow annotations ([10](10-session-record.md)) | Proposed 2026-10-01 |
+| An informative Approach section, not an eval. Its structure is computed by fixed rules, and the LLM writes only the cited, descriptive words ([11](11-approach.md)) | Proposed 2026-10-01 |
 | The AI-collaboration level is set by a fixed rule over per-incident answers, not by the LLM | Proposed |
 | Bad code the **candidate** wrote counts in Code only, not against AI collaboration | Proposed (see 05) |
 | The whole-recording phase timeline (recording-analysis 03) is dropped; only incident windows are watched | Proposed (see 06) |
@@ -108,7 +122,6 @@ See [pr-plan.md](pr-plan.md). In short:
 
 ## Open questions
 
-1. **Off-camera work in timed assessments** ([02](02-mandatory-recording.md)): should own-harness prompts be blocked while no recording is live, or only flagged as unrecorded work?
-2. **The enum migration** ([01](01-eval-catalog-changes.md)): it needs the generated SQL hand-fixed (`RENAME VALUE`, data cleanup), the same exception as migration 0067. Approve when we get there.
-3. **Planted traps**: known-answer probes in starter repos (a test that's easy to weaken, a requirement agents usually miss). They're the strongest trust lever, but they need brief and repo authoring. Not in this series; [09](09-validation.md) notes where they'd plug in.
-4. **Follow-up comprehension**: should the recorded follow-up ("explain or change the code the agent wrote") feed AI collaboration? Not in this series.
+1. **The enum migration** ([01](01-eval-catalog-changes.md)): it needs the generated SQL hand-fixed (`RENAME VALUE`, data cleanup), the same exception as migration 0067. Approve when we get there.
+2. **Planted traps**: known-answer probes in starter repos (a test that's easy to weaken, a requirement agents usually miss). They're the strongest trust lever, but they need brief and repo authoring. Not in this series; [09](09-validation.md) notes where they'd plug in.
+3. **Follow-up comprehension**: should the recorded follow-up ("explain or change the code the agent wrote") feed AI collaboration? Not in this series.
