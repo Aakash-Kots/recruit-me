@@ -123,6 +123,7 @@ The record is built after **ingest closes** for the scope: `scope.ended_at + CAP
   3. **`await-recording`.** If the scope records, wait for the coverage stamp (3a's `awaitRecordingEvalStamp`). On timeout, carry on: the record says the recording isn't finalized.
   4. **`project`.** `step.invoke` `project-capture-scope` with `{ scopeId }`. It queues behind any running projection, then projects everything committed, at the current projector version.
   5. **`build`.** [Freeze](#freezing), store, then write the frozen rule features ([05](05-annotations.md#how-they-run)) in the same transaction.
+  6. **`announce`.** Send `capture/session-record.ready` with the record id, which starts the eager model labels ([05](05-annotations.md#how-a-labelling-run-works)). The build doesn't wait for them.
 - **Failure:** `onFailure` sets `failed`. Consumers settle as `failed` with "Couldn't assemble the session". A re-run re-invokes the build, which reopens the row (3a).
 
 ### Freezing
@@ -147,7 +148,7 @@ The record never crosses an Inngest step. The build returns `{ sessionRecordId }
 
 ## What happens to PR 3a
 
-3a's branch (`aakasheval-chain-pr3-plan` in the `brasilia-v2` worktree) is uncommitted and builds the record from today's tables. It isn't merged. Once the foundation (01–03, 08) lands, it's rebased and cut down:
+3a's branch (`aakasheval-chain-pr3-plan` in the `brasilia-v2` worktree) is uncommitted and builds the record from today's tables. It isn't merged. Its pieces are folded into the [cut over](08-migration.md#building-it):
 
 | 3a piece | Fate |
 |---|---|
@@ -164,7 +165,7 @@ The record never crosses an Inngest step. The build returns `{ sessionRecordId }
 | `VERIFY_COMMAND_PATTERN` in `eval-chain.ts` | Moves to `src/lib/constants/capture.ts` with the per-segment match ([03](03-canonical-model.md#verification)) |
 | `D:` key plumbing (enum, key helpers, resolver, chip, `code-patch-view.tsx`) | Kept. The resolver reads `code_change` |
 | `session-record-strip.tsx` | Kept |
-| `evaluate-ai-collaboration.ts` invoking the build; deleting `read-ai-collaboration-settle-state.ts` | Kept |
+| `evaluate-ai-collaboration.ts` invoking the build; deleting `read-ai-collaboration-settle-state.ts` | The invoke waits for eval-chain PR 3, since AI collaboration is [paused](08-migration.md#ai-collaboration-paused-until-eval-chain-07); the build runs from `assessment/evals.requested`. The settle-state delete goes with the digest pipeline |
 
 ## Eval-chain docs to update
 
@@ -179,7 +180,7 @@ Each update lands with the PR that implements the doc it changes, not in one swe
 | [07](../eval-chain/07-ai-collaboration-judge.md) | Coverage and missing-input lines read `sources` capabilities and the frozen recording metrics, not disclosure-version branches |
 | [08](../eval-chain/08-incident-report-ui.md) | Chips for `E:` spans, `D:`, `V:`; no `M:` chip |
 | [11](../eval-chain/11-approach.md) | `assessment_approach.session_record_id` → fk to `session_record`. Phases read `indexSessionRecord`'s active spans. `prompt_intent` via `capture-annotation-label` ([05](05-annotations.md#effects-on-eval-chain)) |
-| [pr-plan](../eval-chain/pr-plan.md) | PR 3a becomes "session record on L1" and depends on the agentic-data foundation |
+| [pr-plan](../eval-chain/pr-plan.md) | PR 3a is folded into the agentic-data cut over ([08](08-migration.md#building-it)); PR 3 onward build on it |
 
 ## Files
 
