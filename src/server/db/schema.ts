@@ -1378,11 +1378,6 @@ export const roleAssessment = pgTable(
     // Hours after accepting by which a timed assessment must be started; null
     // means the invitation expiry is the limit.
     startWindowHours: integer("start_window_hours"),
-    // Whether a timed attempt records the candidate's screen and mic from Start
-    // until collection; never read for a take-home.
-    screenRecordingRequired: boolean("screen_recording_required")
-      .notNull()
-      .default(true),
     // Every eval on by default, including ones whose pipeline has not shipped. Read at
     // insert time: a literal naming a just-added enum value fails inside its migration.
     enabledEvals: assessmentEvalEnum("enabled_evals")
@@ -1734,8 +1729,8 @@ export const assessment = pgTable(
     // Stamped at accept when a follow-up is pinned: the follow-up disclosure the
     // candidate was shown alongside the environment one.
     followUpDisclosureVersion: integer("follow_up_disclosure_version"),
-    // Pinned at issue: true only for a timed attempt whose role assessment
-    // records, so attempts issued before the setting existed stay unrecorded.
+    // Pinned at issue: true for every timed attempt, false for a take-home. A
+    // timed attempt issued while recording was an opt-out setting keeps its false.
     screenRecordingRequired: boolean("screen_recording_required")
       .notNull()
       .default(false),
@@ -2788,6 +2783,10 @@ export const assessmentRecordingCoverage = pgTable(
     coveredMs: integer("covered_ms").notNull(),
     coverageRatio: real("coverage_ratio").notNull(),
     gaps: jsonb("gaps").$type<StampedRecordingGap[]>().notNull(),
+    // Candidate prompts and landed agent edits inside the clock window but in a
+    // gap; null on a stamp written before they were counted.
+    unrecordedPromptCount: integer("unrecorded_prompt_count"),
+    unrecordedEditCount: integer("unrecorded_edit_count"),
     finalizedAt: timestamp("finalized_at").notNull(),
     footageDeletedAt: timestamp("footage_deleted_at"),
     createdAt: timestamp("created_at").notNull().defaultNow(),
