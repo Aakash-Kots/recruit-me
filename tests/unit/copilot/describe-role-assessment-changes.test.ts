@@ -1,7 +1,6 @@
 import { describe, expect, test } from "vitest";
 import { ROLE_ASSESSMENT_DEFAULT_SETTINGS } from "@/lib/constants/assessments";
 import { describeRoleAssessmentChanges } from "@/lib/helpers/copilot/describe-role-assessment-changes";
-import { AssessmentFormat } from "@/lib/enums/assessments";
 import type { RoleAssessmentSettings } from "@/lib/schemas";
 
 // /////////////////////////////////////////////
@@ -16,13 +15,6 @@ const QUESTIONS = [
 const WITH_FOLLOW_UP: RoleAssessmentSettings = {
   ...ROLE_ASSESSMENT_DEFAULT_SETTINGS,
   followUp: { enabled: true, windowHours: 72, questions: QUESTIONS },
-};
-
-const TIMED: RoleAssessmentSettings = {
-  ...ROLE_ASSESSMENT_DEFAULT_SETTINGS,
-  format: AssessmentFormat.Timed,
-  expectedHours: 2,
-  timeLimitMinutes: 90,
 };
 
 // /////////////////////////////////////////////
@@ -73,34 +65,5 @@ describe("describeRoleAssessmentChanges follow-up", () => {
         },
       }),
     ).toEqual(["rewrite the follow-up questions"]);
-  });
-});
-
-describe("describeRoleAssessmentChanges recording", () => {
-  test("names recording turned off", () => {
-    expect(
-      describeRoleAssessmentChanges({
-        from: TIMED,
-        to: { ...TIMED, screenRecordingRequired: false },
-      }),
-    ).toEqual(["stop recording the candidate's screen"]);
-  });
-
-  test("names recording turned on", () => {
-    expect(
-      describeRoleAssessmentChanges({
-        from: { ...TIMED, screenRecordingRequired: false },
-        to: TIMED,
-      }),
-    ).toEqual(["record the candidate's screen and mic"]);
-  });
-
-  test("ignores the flag on a take-home, which never records", () => {
-    expect(
-      describeRoleAssessmentChanges({
-        from: ROLE_ASSESSMENT_DEFAULT_SETTINGS,
-        to: { ...ROLE_ASSESSMENT_DEFAULT_SETTINGS, screenRecordingRequired: false },
-      }),
-    ).toEqual([]);
   });
 });

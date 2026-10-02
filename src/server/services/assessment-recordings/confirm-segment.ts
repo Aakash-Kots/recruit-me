@@ -1,11 +1,19 @@
 import { and, eq } from "drizzle-orm";
 import { ASSESSMENT_RECORDING_SEGMENT_MAX_BYTES } from "@/lib/constants/assessment-recordings";
-import { AssessmentRecordingSegmentStatus } from "@/lib/enums/assessment-recordings";
+import {
+  AssessmentRecordingKind,
+  AssessmentRecordingSegmentStatus,
+  AssessmentRecordingStream,
+} from "@/lib/enums/assessment-recordings";
 import {
   AssessmentRecordingNotFoundError,
   AssessmentRecordingSegmentIncompleteError,
 } from "@/lib/errors/assessment-recordings";
-import { toAssessmentRecordingKind } from "@/lib/helpers/assessment-recordings/to-assessment-recording-enums";
+import {
+  toAssessmentRecordingKind,
+  toAssessmentRecordingStream,
+} from "@/lib/helpers/assessment-recordings/to-assessment-recording-enums";
+import { markWorkSessionRecordingLive } from "@/server/cache/work-session-recording-live";
 import { db, type DbOrTransaction } from "@/server/db/client";
 import {
   assessment,
@@ -35,7 +43,8 @@ type ConfirmSegmentInput = {
 
 /**
  * Verify a segment's bytes landed at their declared size, then mark it uploaded.
- * Size is re-read from storage because the browser declared the original.
+ * Size is re-read from storage because the browser declared the original. A
+ * work session's screen segment also keeps its live-recording flag fresh.
  */
 export async function confirmSegment({
   userId,
@@ -73,9 +82,10 @@ export async function confirmSegment({
   if (owned.segment.status === AssessmentRecordingSegmentStatus.Uploaded) {
     return;
   }
+  const kind = toAssessmentRecordingKind(owned.kind);
   await assertRecordingUploadWindow({
     assessment: owned.assessment,
-    kind: toAssessmentRecordingKind(owned.kind),
+    kind,
     now,
     database,
   });
@@ -97,4 +107,11 @@ export async function confirmSegment({
       uploadedAt: now,
     })
     .where(eq(assessmentRecordingSegment.id, segmentId));
+  if (
+    kind === AssessmentRecordingKind.WorkSession &&
+    toAssessmentRecordingStream(owned.segment.stream) ===
+      AssessmentRecordingStream.Screen
+  ) {
+    await markWorkSessionRecordingLive(assessmentId);
+  }
 }

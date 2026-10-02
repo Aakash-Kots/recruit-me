@@ -100,6 +100,11 @@ export enum HarnessHookTransport {
   Command = "command",
 }
 
+/** A decision an http hook reply hands back to Claude Code. */
+export enum ClaudeHookDecision {
+  Block = "block",
+}
+
 /** The URL path segment a harness's hook and setup routes live under; Copilot shares Claude Code's. */
 export enum HarnessRouteSegment {
   ClaudeCode = "claude-code",

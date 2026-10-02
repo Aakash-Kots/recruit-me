@@ -256,6 +256,10 @@ export const HARNESS_CAPTURE_CONFIG_PATHS = [
 /** Largest Claude hook request body the endpoint accepts, in bytes. */
 export const HOOK_BODY_LIMIT_BYTES = 8 * 1024 * 1024;
 
+/** What Claude Code shows a candidate whose prompt was refused because nothing was recording. */
+export const UNRECORDED_PROMPT_BLOCK_REASON =
+  "Recording stopped. Return to Telos to keep working.";
+
 // A fixed namespace makes uuidv5 deterministic across processes, so the same
 // hook key always yields the same client event id and dedups on redelivery.
 /** The uuidv5 namespace that turns a hook's natural key into a stable client event id. */

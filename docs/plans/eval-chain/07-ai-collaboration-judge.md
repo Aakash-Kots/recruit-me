@@ -101,7 +101,7 @@ These are digest-era code with no other callers. Each one's removal is confirmed
 
 - **Tables:** `assessment_ai_collaboration_digest` (`schema.ts:2431`). Generated migration.
 - **Workflow steps:** `list-sessions`, `list-windows`, `digest-window-*`, `roll-up-session-*`, and their activities.
-- **Services:** `digest-ai-collaboration-window.ts`, `roll-up-ai-collaboration-session.ts`, `store-ai-collaboration-digest.ts`, `load-ai-collaboration-session-windows.ts`, `load-ai-collaboration-window.ts`, `list-ai-collaboration-sessions.ts`, and the digest parts of `load-ai-collaboration-inputs.ts`.
+- **Services:** `digest-ai-collaboration-window.ts`, `roll-up-ai-collaboration-session.ts`, `store-ai-collaboration-digest.ts`, `load-ai-collaboration-session-windows.ts`, `load-ai-collaboration-window.ts`, `list-ai-collaboration-sessions.ts`, and the digest parts of `load-ai-collaboration-inputs.ts`. Its remaining coverage and retention reads move onto the session record ([10](10-session-record.md)).
 - **Helpers:**
   - `build-window-digest-messages.ts`
   - `render-ai-collaboration-digest.ts`
@@ -110,7 +110,7 @@ These are digest-era code with no other callers. Each one's removal is confirmed
   - `verify-session-digest-citations.ts`
   - `select-ai-collaboration-sessions.ts`
   - `summarize-ai-collaboration-turns.ts`, including the regex signals `FILE_REFERENCE_PATTERN` and `PLAN_REQUEST_PATTERN`; `VERIFY_COMMAND_PATTERN` moves to [05](05-incidents.md).
-- **Kept:** `summarize-agent-edit-retention.ts` (kept, rewritten and reverted lines). It's a session fact shown on the report, not graded. [05](05-incidents.md)'s attribution helper shares its pool walk; extract the shared part rather than copy it.
+- **Kept:** `summarize-agent-edit-retention.ts` (kept, rewritten and reverted lines). It's a session fact shown on the report, not graded. It now runs inside the session-record builder and lands in `derived.retention` ([10](10-session-record.md)). [05](05-incidents.md)'s attribution helper shares its pool walk; extract the shared part rather than copy it.
 - **Constants:** `AI_COLLABORATION_DIGEST_LISTS` and the old dimension descriptors.
 
 ## Done when

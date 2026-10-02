@@ -85,9 +85,13 @@ A scripted gaming session on a fixture repo:
   The run file goes in the PR description, with the `eval:diff` against the last accepted run.
 - **Thresholds** (`EVAL_CHAIN_*` constants) are tuned only against these fixtures, and the tuning run is kept.
 
+## 7. Approach
+
+Approach ([11](11-approach.md)) isn't graded, so it doesn't gate the flag. It reuses these fixtures, each with two more hand labels: the phase kind of each work unit, and the key decisions. Its checks are in [11 → Validation](11-approach.md#validation). `prompt_intent` agreement runs as a stage of `eval:chain`.
+
 ## Where planted traps would plug in
 
-Not in this series (README, open question 3). A starter repo with a known agent trap gives every candidate the same `shipped_issue` or `test_tampering` opportunity. Examples:
+Not in this series (README, open question 2). A starter repo with a known agent trap gives every candidate the same `shipped_issue` or `test_tampering` opportunity. Examples:
 
 - a test that's tempting to weaken;
 - a requirement agents usually skip.

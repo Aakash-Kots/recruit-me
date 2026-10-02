@@ -115,8 +115,7 @@ function pinAttemptColumns({
         ...kindFields,
         format,
         // Only a timed assessment is ever recorded.
-        screenRecordingRequired:
-          format === AssessmentFormat.Timed && hosted.screenRecordingRequired,
+        screenRecordingRequired: format === AssessmentFormat.Timed,
         evals: toAssessmentEvals(hosted.enabledEvals).filter((evalKey) =>
           kindEvals.includes(evalKey),
         ),

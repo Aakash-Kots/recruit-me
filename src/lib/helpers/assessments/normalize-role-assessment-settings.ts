@@ -12,8 +12,7 @@ const MINUTES_PER_HOUR = 60;
 /* Helper */
 // /////////////////////////////////////////////
 
-// A take-home keeps no timed fields and resets recording to its default, so a
-// later switch to timed starts recorded; a timed one keeps a whole-hour
+// A take-home keeps no timed fields; a timed one keeps a whole-hour
 // `expectedHours` so lists and the copilot still read a number; and no AI
 // providers means no AI budget. A simulation drops everything that only a
 // coding task has.
@@ -26,7 +25,6 @@ export function normalizeRoleAssessmentSettings(
       ...settings,
       format: AssessmentFormat.Timed,
       environment: null,
-      screenRecordingRequired: false,
       aiKeyProviders: [],
       aiBudgetUsd: null,
       followUp: { ...settings.followUp, enabled: false, questions: [] },
@@ -48,7 +46,6 @@ export function normalizeRoleAssessmentSettings(
       ...settings,
       timeLimitMinutes: null,
       startWindowHours: null,
-      screenRecordingRequired: true,
       aiBudgetUsd,
     };
   }

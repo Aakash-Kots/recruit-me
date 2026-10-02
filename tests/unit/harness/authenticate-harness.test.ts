@@ -36,6 +36,7 @@ type FakeAssessmentRow = {
   closedAt: Date | null;
   disclosureVersion: number | null;
   acceptedAt: Date | null;
+  screenRecordingRequired: boolean;
 };
 
 type FakeJoinedRow = {
@@ -87,6 +88,7 @@ function rowOf(overrides: Partial<FakeAssessmentRow> = {}): FakeAssessmentRow {
     closedAt: null,
     disclosureVersion: AssessmentDisclosureVersion.V5,
     acceptedAt: ACCEPTED_AT,
+    screenRecordingRequired: true,
     ...overrides,
   };
 }
@@ -116,6 +118,8 @@ describe("authenticateHarness", () => {
       isCaptureCommitted: false,
       disclosureVersion: AssessmentDisclosureVersion.V5,
       acceptedAt: ACCEPTED_AT,
+      isScreenRecorded: true,
+      status: AssessmentStatus.InProgress,
     });
   });
 
@@ -153,6 +157,8 @@ describe("authenticateHarness", () => {
       isCaptureCommitted: false,
       disclosureVersion: AssessmentDisclosureVersion.V5,
       acceptedAt: ACCEPTED_AT,
+      isScreenRecorded: true,
+      status: AssessmentStatus.Submitted,
     });
   });
 
@@ -221,6 +227,8 @@ describe("authenticateHarness", () => {
       isCaptureCommitted: true,
       disclosureVersion: AssessmentDisclosureVersion.V5,
       acceptedAt: ACCEPTED_AT,
+      isScreenRecorded: true,
+      status: AssessmentStatus.InProgress,
     });
   });
 

@@ -19,13 +19,18 @@ const {
   lockAssessmentForCandidateMock,
   findLiveRecordingMock,
   lockFollowUpByAssessmentIdMock,
+  markWorkSessionRecordingLiveMock,
 } = vi.hoisted(() => ({
   lockAssessmentForCandidateMock: vi.fn(),
   findLiveRecordingMock: vi.fn(),
   lockFollowUpByAssessmentIdMock: vi.fn(),
+  markWorkSessionRecordingLiveMock: vi.fn(),
 }));
 
 vi.mock("@/server/db/client", () => ({ db: {}, dbRead: {} }));
+vi.mock("@/server/cache/work-session-recording-live", () => ({
+  markWorkSessionRecordingLive: markWorkSessionRecordingLiveMock,
+}));
 vi.mock("@/server/services/assessments/helpers", () => ({
   lockAssessmentForCandidate: lockAssessmentForCandidateMock,
 }));
@@ -105,6 +110,7 @@ describe("beginRecording", () => {
   beforeEach(() => {
     lockAssessmentForCandidateMock.mockReset();
     findLiveRecordingMock.mockReset().mockResolvedValue(null);
+    markWorkSessionRecordingLiveMock.mockReset().mockResolvedValue(undefined);
   });
 
   test.each([AssessmentStatus.Ready, AssessmentStatus.InProgress])(
@@ -127,8 +133,20 @@ describe("beginRecording", () => {
       await expect(beginWorkSession()).rejects.toBeInstanceOf(
         AssessmentRecordingWindowClosedError,
       );
+      expect(markWorkSessionRecordingLiveMock).not.toHaveBeenCalled();
     },
   );
+
+  test("a work-session take marks the session live before its first segment lands", async () => {
+    lockAssessmentForCandidateMock.mockResolvedValue({
+      ...CONSENTED_ROW,
+      status: AssessmentStatus.InProgress,
+    });
+
+    await beginWorkSession();
+
+    expect(markWorkSessionRecordingLiveMock).toHaveBeenCalledWith(ASSESSMENT_ID);
+  });
 });
 
 describe("beginRecording for a follow-up", () => {
@@ -136,10 +154,12 @@ describe("beginRecording for a follow-up", () => {
     lockAssessmentForCandidateMock.mockReset().mockResolvedValue(SUBMITTED_ROW);
     lockFollowUpByAssessmentIdMock.mockReset().mockResolvedValue(CONSENTED_FOLLOW_UP);
     findLiveRecordingMock.mockReset().mockResolvedValue(null);
+    markWorkSessionRecordingLiveMock.mockReset().mockResolvedValue(undefined);
   });
 
   test("a consented pending follow-up before its due date begins a take", async () => {
     await expect(beginFollowUp()).resolves.toEqual({ recordingId: "rec_1", startedAt: NOW });
+    expect(markWorkSessionRecordingLiveMock).not.toHaveBeenCalled();
   });
 
   test("an in-progress follow-up inside its take limit begins a take past the due date", async () => {

@@ -1,8 +1,8 @@
 # 05 — Incidents
 
-Part of [README](README.md). Shipped-issue incidents depend on [04](04-code-eval-output-contract.md). Every other kind can be built and tested before 04 lands.
+Part of [README](README.md). Reads the session record ([10](10-session-record.md)). Shipped-issue incidents depend on [04](04-code-eval-output-contract.md). Every other kind can be built and tested before 04 lands.
 
-An **incident** is one moment in the session where working with the agent could have gone right or wrong. Incidents are found **without an LLM**: from the edit ledger, the transcript, and the code eval's issues. Later stages add to each incident: what the recording shows ([06](06-targeted-recording-check.md)) and the judge's answers ([07](07-ai-collaboration-judge.md)).
+An **incident** is one moment in the session where working with the agent could have gone right or wrong. Incidents are found **without an LLM**, from the session record ([10](10-session-record.md)) and the code eval's issues. The record supplies the edit ledger, the turns with their tool calls and verify commands, and the permission pairing. Later stages add to each incident: what the recording shows ([06](06-targeted-recording-check.md)) and the judge's answers ([07](07-ai-collaboration-judge.md)).
 
 This replaces window digests as the AI-collaboration eval's evidence. The judge no longer reads a summary of the session. It reads a short list of specific moments, each with its raw material attached.
 
@@ -37,7 +37,7 @@ Attribution answers one question: **who put this line at HEAD — the agent, the
 ### Inputs
 
 - The issue's cited `headLines` ([04](04-code-eval-output-contract.md)).
-- Every landed (`applied` or `modified`) row in `assessment_code_edit`, ordered by `occurredAt`.
+- Every landed (`applied` or `modified`) row in the record's `edits` ([10](10-session-record.md)), ordered by `occurredAt`.
   - Agent rows are origin `agent_tool` or `agent_shell`.
   - Candidate rows are origin `human`, from working-tree snapshots (V7+).
 
@@ -68,15 +68,15 @@ The candidate's commits don't say who wrote a line. Agents commit for them, and 
 
 ## Finding each kind
 
-These are all pure helpers in `src/lib/helpers/eval-chain/`. Each takes loaded rows and returns candidate incidents.
+These are all pure helpers in `src/lib/helpers/eval-chain/`. Each takes the session record ([10](10-session-record.md)) and returns candidate incidents. Turns, verify commands and permission pairing are defined once, in the record; the finders don't re-derive them.
 
 - **`caught_mistake`**
-  - **Strong signals:** the edit row is `rejected` (declined at the permission prompt), or `modified` (`proposed_patch` differs from what landed).
+  - **Strong signals:** the edit row is `rejected` (declined at the permission prompt, read from the record's permission pairing), or `modified` (`proposed_patch` differs from what landed).
   - **Revert or rewrite:** ≥ `EVAL_CHAIN_CAUGHT_MIN_LINES` (default 3) of one agent row's added lines were removed, by a candidate (`human`) edit or by an agent edit in a **later turn**, within `EVAL_CHAIN_CAUGHT_WINDOW` (default 20 min).
   - An agent rewriting itself in the same turn is not a catch. That's the agent iterating.
   - The candidate's prompt between the two turns is attached. [07](07-ai-collaboration-judge.md) decides whether it named a fault, so feature changes don't count as catches.
 - **`agent_failure`**
-  - A `tool_result` with `isError: true` whose `tool_use` is a shell command matching `VERIFY_COMMAND_PATTERN` (moved to `src/lib/constants/eval-chain.ts`).
+  - A verify command in the record's turn that failed: a shell `tool_use` matching `VERIFY_COMMAND_PATTERN` (moved to `src/lib/constants/eval-chain.ts`, and applied once by the record builder) whose `tool_result` has `isError: true`.
   - Or a `turn_result` with outcome `interrupted` or `error`.
   - Consecutive failures within one turn merge into one incident.
 - **`false_success`**
@@ -104,7 +104,7 @@ A new table, `assessment_eval_incident`, so stages write as they go and the UI c
 | `started_at`, `ended_at` | timestamp | The incident's moment. For `shipped_issue` this is the authoring turn; it widens to the next prompt |
 | `agent_session_id` | fk, set null | |
 | `prompt_ordinal` | integer, nullable | The user prompt that started the turn |
-| `code_edit_ids` | text[] | Ledger rows involved |
+| `code_edit_ids` | text[] | Ledger rows involved, cited as `D:` keys ([10](10-session-record.md)) |
 | `code_issue_id` | text, nullable | `I3` from the code run; `shipped_issue` only |
 | `evidence` | jsonb `EvalIncidentEvidence` | Typed per kind: cited lines and attribution, prompt text (truncated), the failing command and its output tail, the final assistant text, the patch excerpt |
 | `recording` | jsonb, nullable | Written by [06](06-targeted-recording-check.md) |
@@ -119,12 +119,12 @@ A new table, `assessment_eval_incident`, so stages write as they go and the UI c
 These steps replace `list-sessions`, `digest-window-*` and `roll-up-session-*`:
 
 1. `load-code-issues`: calls `loadCodeEvalIssues` and records `code_run_attempt` ([03](03-chain-orchestration.md)).
-2. `build-incidents`: one step that loads the ledger and transcript, runs attribution and every finder, applies caps, and inserts the rows. It's deterministic; a retry produces the same keys.
+2. `build-incidents`: one step that loads the session record ([10](10-session-record.md)), runs attribution and every finder, applies caps, and inserts the rows. The record is frozen, so the step is deterministic and a retry produces the same keys. The run invokes the record build right after `claim` ([03](03-chain-orchestration.md)).
 3. If there are **zero incidents**, the run still goes to the judge. "Nothing went wrong and nothing was big enough to need review" is a real result. The judge sees the session's coverage and says so plainly; the level rule handles it ([07](07-ai-collaboration-judge.md)).
 
 ## Done when
 
-- Fixture ledgers (in `tests/unit/eval-chain/fixtures/`) cover:
+- Fixture sessions (raw rows in `tests/unit/eval-chain/fixtures/`, built into records by `buildSessionRecord`, [10](10-session-record.md)) cover:
   - agent-authored, candidate-authored, mixed, starter and unknown attribution;
   - a rejected edit, a modified edit, a revert by hand and a corrective re-prompt;
   - an agent rewriting itself in the same turn, which must **not** count as a catch;

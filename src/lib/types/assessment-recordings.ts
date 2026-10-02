@@ -149,9 +149,24 @@ export type StampedRecordingGap = {
   reason: RecordingGapReason;
 };
 
+/** Candidate prompts and landed agent edits that happened while nothing was recording. */
+export type UnrecordedAgentActivity = {
+  promptCount: number;
+  editCount: number;
+};
+
+/** Input to counting the agent activity that fell inside a recording's gaps. */
+export type CountUnrecordedAgentActivityInput = {
+  gaps: readonly RecordingSpan[];
+  promptTimes: readonly Date[];
+  editTimes: readonly Date[];
+};
+
 /** A recording's coverage as stamped once its upload window closed. */
 export type RecordingCoverageStamp = {
   gaps: RecordingGapView[];
+  /** Null on a stamp written before unrecorded activity was counted. */
+  unrecordedActivity: UnrecordedAgentActivity | null;
   finalizedAt: Date;
   /** When retention deleted the footage; null while it can still be replayed. */
   footageDeletedAt: Date | null;
@@ -261,6 +276,8 @@ export type RecordingCoverageReading =
       isStillUploading: boolean;
       /** When retention deleted the footage, leaving only the stamped coverage. */
       footageDeletedAt: Date | null;
+      /** Null until finalized, and on a stamp written before it was counted. */
+      unrecordedActivity: UnrecordedAgentActivity | null;
     };
 
 /** Input to describing a recording's coverage for the answer card. */

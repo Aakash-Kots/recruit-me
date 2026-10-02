@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray } from "drizzle-orm";
+import { and, asc, eq, gte, inArray, lt } from "drizzle-orm";
 import {
   AssessmentRecordingEndReason,
   AssessmentRecordingKind,
@@ -6,8 +6,11 @@ import {
   AssessmentRecordingStatus,
   AssessmentRecordingStream,
 } from "@/lib/enums/assessment-recordings";
+import { CodeEditOrigin, CodeEditStatus } from "@/lib/enums/harness";
+import { AssessmentSessionEventKind } from "@/lib/enums/workbench";
 import { AssessmentNotFoundError } from "@/lib/errors/assessments";
 import { AssessmentRecordingUploadWindowOpenError } from "@/lib/errors/assessment-recordings";
+import { countUnrecordedAgentActivity } from "@/lib/helpers/assessment-recordings/count-unrecorded-agent-activity";
 import { isRecordingUploadWindowOpen } from "@/lib/helpers/assessment-recordings/is-recording-upload-window-open";
 import { listRecordingGaps } from "@/lib/helpers/assessment-recordings/list-recording-gaps";
 import { resolveRecordingClockWindow } from "@/lib/helpers/assessment-recordings/resolve-recording-clock-window";
@@ -15,13 +18,16 @@ import { resolveRecordingCoverage } from "@/lib/helpers/assessment-recordings/re
 import { toAssessmentStatus } from "@/lib/helpers/assessments/to-assessment-status";
 import type {
   FinalizedAssessmentRecording,
+  RecordingSpan,
   StampedRecordingGap,
 } from "@/lib/types/assessment-recordings";
 import { db, type DbOrTransaction } from "@/server/db/client";
 import {
+  assessmentCodeEdit,
   assessmentRecording,
   assessmentRecordingCoverage,
   assessmentRecordingSegment,
+  assessmentSessionEvent,
 } from "@/server/db/schema";
 import {
   closeLiveRecording,
@@ -41,6 +47,17 @@ type FinalizeAssessmentRecordingInput = {
   database?: DbOrTransaction;
 };
 
+type LoadAgentActivityTimesInput = {
+  assessmentId: string;
+  clockWindow: RecordingSpan;
+  database: DbOrTransaction;
+};
+
+type AgentActivityTimes = {
+  promptTimes: Date[];
+  editTimes: Date[];
+};
+
 // /////////////////////////////////////////////
 /* Constants */
 // /////////////////////////////////////////////
@@ -50,6 +67,62 @@ const NOTHING_FINALIZED: FinalizedAssessmentRecording = {
   droppedSegmentCount: 0,
   coverageRatio: 0,
 };
+
+const LANDED_AGENT_EDIT_ORIGINS = [
+  CodeEditOrigin.AgentTool,
+  CodeEditOrigin.AgentShell,
+];
+
+const LANDED_AGENT_EDIT_STATUSES = [
+  CodeEditStatus.Applied,
+  CodeEditStatus.Modified,
+];
+
+// /////////////////////////////////////////////
+/* Helpers */
+// /////////////////////////////////////////////
+
+// Finalize runs before late telemetry stops being accepted, so a hook that
+// arrives after it goes uncounted; live http hooks land long before then.
+/** When the candidate sent each prompt and each agent edit landed, inside the clock. */
+async function loadAgentActivityTimes({
+  assessmentId,
+  clockWindow,
+  database,
+}: LoadAgentActivityTimesInput): Promise<AgentActivityTimes> {
+  const [prompts, edits] = await Promise.all([
+    database
+      .select({ at: assessmentSessionEvent.occurredAt })
+      .from(assessmentSessionEvent)
+      .where(
+        and(
+          eq(assessmentSessionEvent.assessmentId, assessmentId),
+          eq(
+            assessmentSessionEvent.kind,
+            AssessmentSessionEventKind.PromptSubmitted,
+          ),
+          gte(assessmentSessionEvent.occurredAt, clockWindow.startedAt),
+          lt(assessmentSessionEvent.occurredAt, clockWindow.endedAt),
+        ),
+      ),
+    database
+      .select({ at: assessmentCodeEdit.resolvedAt })
+      .from(assessmentCodeEdit)
+      .where(
+        and(
+          eq(assessmentCodeEdit.assessmentId, assessmentId),
+          inArray(assessmentCodeEdit.origin, LANDED_AGENT_EDIT_ORIGINS),
+          inArray(assessmentCodeEdit.status, LANDED_AGENT_EDIT_STATUSES),
+          gte(assessmentCodeEdit.resolvedAt, clockWindow.startedAt),
+          lt(assessmentCodeEdit.resolvedAt, clockWindow.endedAt),
+        ),
+      ),
+  ]);
+  return {
+    promptTimes: prompts.map((prompt) => prompt.at),
+    editTimes: edits.flatMap((edit) => (edit.at === null ? [] : [edit.at])),
+  };
+}
 
 // /////////////////////////////////////////////
 /* Service */
@@ -175,12 +248,19 @@ export async function finalizeAssessmentRecording({
     reason: gap.reason,
   }));
 
+  const unrecorded = countUnrecordedAgentActivity({
+    gaps: coverage.gaps,
+    ...(await loadAgentActivityTimes({ assessmentId, clockWindow, database })),
+  });
+
   const stamp = {
     windowStartedAt: clockWindow.startedAt,
     windowEndedAt: clockWindow.endedAt,
     coveredMs: coverage.coveredMs,
     coverageRatio: coverage.coverageRatio,
     gaps,
+    unrecordedPromptCount: unrecorded.promptCount,
+    unrecordedEditCount: unrecorded.editCount,
     finalizedAt: now,
   };
   await database

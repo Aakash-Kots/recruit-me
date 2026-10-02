@@ -1,5 +1,8 @@
 import { describe, expect, test } from "vitest";
-import { ROLE_ASSESSMENT_DEFAULT_SETTINGS } from "@/lib/constants/assessments";
+import {
+  ROLE_ASSESSMENT_DEFAULT_SETTINGS,
+  ROLE_ASSESSMENT_SIMULATION_DEFAULT_SETTINGS,
+} from "@/lib/constants/assessments";
 import { AiKeyProvider } from "@/lib/enums/ai-keys";
 import { AssessmentEnvironment, AssessmentFormat } from "@/lib/enums/assessments";
 import {
@@ -67,7 +70,7 @@ describe("describeAssessmentSettings", () => {
     ).toEqual(["~6h", "7 days", "Browser workbench", "$10.00 AI key"]);
   });
 
-  test("notes the recording on a timed assessment that records", () => {
+  test("notes the recording on every timed coding assessment", () => {
     expect(
       describeAssessmentSettings({
         ...TAKE_HOME,
@@ -78,15 +81,9 @@ describe("describeAssessmentSettings", () => {
     ).toEqual(["90 min timed", "start within 3 days", "screen + audio recorded", "Browser workbench"]);
   });
 
-  test("leaves the recording out when a timed assessment does not record", () => {
+  test("leaves the screen recording out of a simulation, which records its call", () => {
     expect(
-      describeAssessmentSettings({
-        ...TAKE_HOME,
-        format: AssessmentFormat.Timed,
-        timeLimitMinutes: 90,
-        startWindowHours: 72,
-        screenRecordingRequired: false,
-      }),
+      describeAssessmentSettings(ROLE_ASSESSMENT_SIMULATION_DEFAULT_SETTINGS),
     ).not.toContain("screen + audio recorded");
   });
 

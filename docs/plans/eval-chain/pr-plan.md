@@ -1,6 +1,6 @@
 # PR plan
 
-Part of [README](README.md). How docs 01–09 ship: five build PRs, then one validation PR that waits on hand-recorded fixtures.
+Part of [README](README.md). How docs 01–11 ship: six build PRs for the chain, one validation PR that waits on hand-recorded fixtures, and the Approach PR beside them.
 
 The area docs hold the detail: file lists, schemas and rules. This doc says what each PR takes from them, what state the product is in after it merges, and how to check it. Where this doc and an area doc disagree on **scope**, this doc wins. On **design**, the area doc wins.
 
@@ -10,19 +10,26 @@ The area docs hold the detail: file lists, schemas and rules. This doc says what
 |---|---|---|---|---|
 | 1 | Eval catalog cleanup | [01](01-eval-catalog-changes.md), and the deletions in [06](06-targeted-recording-check.md) and [08](08-incident-report-ui.md) | **Hand-fixed** | — |
 | 2 | Mandatory recording for timed | [02](02-mandatory-recording.md) | Generated | — |
-| 3 | Chain + incidents | [03](03-chain-orchestration.md), [05](05-incidents.md), and the read side of [04](04-code-eval-output-contract.md) | Generated | 1 |
+| 3a | Session record | [10](10-session-record.md), minus annotations | Generated | — |
+| 3 | Chain + incidents | [03](03-chain-orchestration.md), [05](05-incidents.md), and the read side of [04](04-code-eval-output-contract.md) | Generated | 1, 3a |
 | 4 | Recording check + judge, flagged | [06](06-targeted-recording-check.md), [07](07-ai-collaboration-judge.md) | Generated | 2, 3 |
 | 5 | Incident report UI | [08](08-incident-report-ui.md) | None | 4 |
 | 6 | Validation + flag off | [09](09-validation.md) | None | 4, plus recorded fixtures |
+| 7 | Approach | [11](11-approach.md), and [10](10-session-record.md)'s annotations | Generated | 1, 3a |
 
 ```text
-1 ──► 3 ──► 4 ──► 5
-2 ─────────►┘     │
-                  └──► 6   (fixtures can be recorded once 2 lands)
+1 ──┬───────► 3 ──► 4 ──► 5
+    │         ▲     ▲     │
+    │   3a ───┤     │     └──► 6   (fixtures can be recorded once 2 lands)
+    │         ▼     │
+    └───────► 7     │                (7 runs in parallel with 3–6)
+                    │
+2 ──────────────────┘
 ```
 
-- **1 and 2** are independent and can be built in parallel.
-- **3** needs 1, because the `after-code` trigger filters on `eval == 'code'`.
+- **1, 2 and 3a** are independent and can be built in parallel.
+- **3** needs 1, because the `after-code` trigger filters on `eval == 'code'`. It needs 3a, because the incident finders read the session record.
+- **7** needs 3a for the record, and 1 because PR 1 decides which recording primitives survive. It doesn't touch the chain, so it can ship before, during or after 3–6.
 - **4** needs 2, for the unrecorded-activity counts and the take-home rule.
 
 Every PR with a migration: the agent edits `schema.ts` only. You run `db:generate`, hand-fix if the PR says so, then `db:migrate`.
@@ -34,6 +41,7 @@ Every PR with a migration: the agent edits `schema.ts` only. You run `db:generat
   - From PR 4 until PR 6, recruiters see "In calibration" and no AI-collaboration level.
   - Hold either PR if a demo depends on what it removes.
 - **04 is unbuilt.** Nothing is on the code-eval branch yet. PR 3 takes the contract's read side, so the chain isn't blocked (see [Decisions](#decisions)).
+- **Approach is the demo-friendly piece.** PR 7 adds something recruiters can see without waiting for the chain or the calibration flag. It only needs 1 and 3a.
 
 ---
 
@@ -112,6 +120,8 @@ Push the fixed migration to main before running `db:migrate`, or it gets overwri
 
 `feat(assessments): always record timed assessments`
 
+Build plan, checked against the code after PR 1: [pr2-mandatory-recording.md](pr2-mandatory-recording.md).
+
 ### Scope
 
 All of [02](02-mandatory-recording.md):
@@ -122,13 +132,11 @@ All of [02](02-mandatory-recording.md):
 - wizard copy: static lines for timed and take-home, and "Recorded ·" follows the format. The Gemini provider note moves here. PR 1 left it as a constant, or inline it if PR 1 dropped it;
 - **unrecorded agent activity**: `unrecordedPromptCount` and `unrecordedEditCount` on `assessment_recording_coverage`, and the line on the Recording card.
 
-**Prompt blocking** (02's open question): **in scope if approved before the PR starts.** If so:
+**Prompt blocking** (approved 2026-10-01, in scope):
 
-- first check that `decision: "block"` on an http `UserPromptSubmit` hook works in the Claude Code version the committed settings target;
-- then add the Redis "take is live" key, set by segment uploads with a ~2 min TTL;
-- the block applies to timed attempts only and fails open on any error.
-
-Otherwise it's a later follow-up, and nothing else in the series depends on it.
+- `decision: "block"` on an http `UserPromptSubmit` hook is verified on Claude Code 2.1.286;
+- a Redis "take is live" key, set when a take starts and refreshed by segment uploads, with a 4 min TTL;
+- the block applies to timed attempts' committed-capture hooks only and fails open on any error.
 
 ### Migration
 
@@ -143,6 +151,44 @@ Generated: one column drop, and two integer columns on the coverage table.
 ### Done when
 
 02's "Done when".
+
+---
+
+## PR 3a — Session record
+
+`feat(evals): build a frozen session record per submission`
+
+### Scope
+
+All of [10](10-session-record.md) except annotations:
+
+- `SessionRecord` and `buildSessionRecord`, pure, with the fixture rows in `tests/unit/eval-chain/fixtures/`. PR 3 reuses the same fixtures;
+- `loadSessionRecordRows` and `loadSessionRecord`;
+- the `assessment_session_record` table and the `session_record_status` pgEnum with `SessionRecordStatus`;
+- the `assessment-session-record-build` function, triggered by `evals.requested` and invokable, with `queue` concurrency per assessment;
+- the normalisation [10](10-session-record.md) moves into the builder:
+  - `VERIFY_COMMAND_PATTERN` moves to `src/lib/constants/eval-chain.ts`;
+  - permission pairing, rebuilt from PR 1's deleted `build-decision-points.ts`, which is in git history. If 3a lands first, extract it before PR 1 deletes it;
+  - the retention pool walk, extracted from `summarize-agent-edit-retention.ts` so PR 3's attribution shares it;
+- `D:<codeEditId>` keys: the enum, `toEvalEvidenceKey` / `parseEvalEvidenceKey`, the resolver, and a patch chip.
+
+**In the AI-collaboration run:** `read-settle-state-0` and `await-late-telemetry` are replaced by a `session-record` invoke right after `claim`. `read-ai-collaboration-settle-state.ts` is deleted. The digest steps still read their own tables until PR 4 deletes them.
+
+**Inspector:** `eval-inspector.tsx` shows the record's id, version, cutoff, byte size and per-part counts.
+
+### Migration
+
+Generated: the record table and its enum.
+
+### After merge
+
+- Nothing recruiter-visible changes.
+- Every submission gets a `ready` record ~15 min after submit.
+- AI collaboration waits on the record, not on its own sleep, so its timing is unchanged.
+
+### Done when
+
+10's "Done when", minus the `prompt_intent` item.
 
 ---
 
@@ -178,11 +224,11 @@ The code-eval branch **writes** `issues` (reviewer output, verification, `headLi
 - the `assessment_eval_incident` table, with the `eval_incident_kind` pgEnum and `EvalIncidentKind`;
 - `attribute-head-lines.ts`, sharing the pool walk extracted from `summarize-agent-edit-retention.ts`;
 - the six finders and the caps;
-- `isTestFilePath` and the test patterns. `VERIFY_COMMAND_PATTERN` moves to `src/lib/constants/eval-chain.ts`;
+- `isTestFilePath` and the test patterns;
 - the computed `resolved` and `revertedLater` facts from [07](07-ai-collaboration-judge.md) also land here, because they're telemetry-only;
-- the permission-pairing logic for "rejected at the prompt", rebuilt from PR 1's deleted `build-decision-points.ts`. It's in git history.
+- the finders read the session record from PR 3a. Permission pairing, verify commands and the shared pool walk are already there.
 
-**In the AI-collaboration run:** add `load-code-issues` and `build-incidents` **before** the existing digest steps. The digest judge still sets the level. Incidents are stored and nothing reads them yet.
+**In the AI-collaboration run:** add `load-code-issues` and `build-incidents` **before** the existing digest steps, after PR 3a's `session-record` invoke. The digest judge still sets the level. Incidents are stored and nothing reads them yet.
 
 **Inspector:** `eval-inspector.tsx` gets a raw incident list (kind, times, edit ids, evidence). This is the only way to check incidents on real sessions before PR 4 grades on them.
 
@@ -195,7 +241,7 @@ Generated:
 
 ### After merge
 
-- AI collaboration lands ~10–20 min after submit, once Code is terminal.
+- AI collaboration lands ~17–20 min after submit, once Code is terminal and the record is ready. That's about the same as today, because the telemetry grace was already the long pole.
 - Re-running Code re-runs AI collaboration.
 - Its level still comes from the digest judge.
 - Incidents are visible in the inspector.
@@ -319,6 +365,51 @@ If a target fails, the PR ships the script and fixtures with the flag still off,
 
 ---
 
+## PR 7 — Approach
+
+`feat(assessments): show how the candidate approached the problem`
+
+### Scope
+
+All of [11](11-approach.md), plus [10](10-session-record.md)'s annotations:
+
+- **Annotations:**
+  - the `assessment_session_annotation` table, with the `session_annotation_kind` pgEnum and `SessionAnnotationKind`;
+  - the annotation build function;
+  - `prompt_intent`, with `PromptIntent` and `PromptScope`, the quote check and its prompt version.
+- **Approach:**
+  - the `assessment_approach` table (reusing `assessment_eval_run_status`);
+  - the `assessment-approach` function and the `approach.requested` event;
+  - `segmentWorkUnits`, `assignPhaseKind`, `listDecisionCandidates`, all pure;
+  - the opening observation (`openingObservationSchema`, `O:OP:` moments). Whichever of PR 4 and PR 7 lands first moves the `O:` parser to `O:<clip>:<n>`;
+  - the narrative call and `verifyApproachNarrative`;
+  - the `NoCapturedActivity` settle reason;
+  - constants in `src/lib/constants/approach.ts` and enums in `src/lib/enums/approach.ts`.
+- **UI:**
+  - the Approach answer card with its pending variant;
+  - the `?section=approach` sheet and its skeleton;
+  - `AssessmentDetailSection.Approach`;
+  - Regenerate for managers;
+  - the inspector's Approach view.
+- **Incident links** ("Incident X3 →") render only when incident rows exist. Before PR 3 they never do, so nothing waits on the chain.
+
+### Migration
+
+Generated: the annotation table and its enum, and the approach table.
+
+### After merge
+
+- Every instrumented code submission gets an Approach card ~16–18 min after submit.
+- It has no level and doesn't touch the eval tiles.
+
+### Done when
+
+- 11's "Done when".
+- 10's `prompt_intent` item.
+- Run `eval:chain`'s `prompt_intent` stage once PR 6's fixtures exist. Until then, hand-check the labels on one dev session in the inspector.
+
+---
+
 ## Decisions
 
 | Decision | Status |
@@ -327,5 +418,7 @@ If a target fails, the PR ships the script and fixtures with the flag still off,
 | PR 3 owns the 04 contract's read side (schema, enums, `issues` column, loader); the code-eval branch only writes `issues` | Proposed. Without it, PR 3 ships with no `shipped_issue` and 04 stays fully on the code branch |
 | PR 1 keeps the Gemini, clip and moment primitives without callers until PR 4 | Proposed |
 | The internal flag is a constant, not an env var or a per-org setting | Proposed |
-| Prompt blocking goes in PR 2 if approved before it starts, else a later follow-up | Open: 02's open question |
+| Prompt blocking goes in PR 2 | Decided 2026-10-01 |
 | PR 1's hand-fixed enum migration | Open: approve when PR 1 is ready |
+| The session record is its own PR (3a), ahead of the chain, so Approach doesn't wait on PR 1 → 3 | Proposed 2026-10-01 |
+| Approach ships as PR 7, independent of the chain and the calibration flag | Proposed 2026-10-01 |

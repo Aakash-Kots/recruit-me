@@ -78,7 +78,6 @@ const HOSTED_TIMED = {
   environment: AssessmentEnvironment.Workbench,
   timeLimitMinutes: 90,
   startWindowHours: 24,
-  screenRecordingRequired: true,
   enabledEvals: [AssessmentEval.Code],
   deadlineDays: 5,
   expectedHours: 2,
@@ -238,20 +237,7 @@ describe("issueAssessment", () => {
     });
   });
 
-  test("pins no recording on a timed attempt whose role assessment does not record", async () => {
-    lockRoleAssessmentForOrganizationMock.mockResolvedValue({
-      ...HOSTED_TIMED,
-      screenRecordingRequired: false,
-    });
-    const { result, queries } = issue({ dueAt: null });
-
-    await result;
-    expect(insertsOf(queries())[0]?.values[0]).toMatchObject({
-      screenRecordingRequired: false,
-    });
-  });
-
-  test("pins no recording on a take-home, whatever the flag reads", async () => {
+  test("pins no recording on a take-home", async () => {
     lockRoleAssessmentForOrganizationMock.mockResolvedValue({
       ...HOSTED_TIMED,
       format: AssessmentFormat.TakeHome,
@@ -266,11 +252,10 @@ describe("issueAssessment", () => {
     });
   });
 
-  test("pins the enabled evals whether or not the attempt is recorded", async () => {
+  test("pins the enabled evals", async () => {
     const enabledEvals = [AssessmentEval.Code, AssessmentEval.AiCollaboration];
     lockRoleAssessmentForOrganizationMock.mockResolvedValue({
       ...HOSTED_TIMED,
-      screenRecordingRequired: false,
       enabledEvals,
     });
     const { result, queries } = issue({ dueAt: null });

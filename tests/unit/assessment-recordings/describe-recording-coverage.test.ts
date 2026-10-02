@@ -9,10 +9,14 @@ import {
   AssessmentStatus,
 } from "@/lib/enums/assessments";
 import { StatusTone } from "@/lib/enums/status";
-import { describeRecordingCoverage } from "@/lib/helpers/assessment-recordings/describe-recording-coverage";
+import {
+  describeRecordingCoverage,
+  describeUnrecordedAgentActivity,
+} from "@/lib/helpers/assessment-recordings/describe-recording-coverage";
 import type {
   AssessmentRecordingPlayback,
   RecordingGapView,
+  UnrecordedAgentActivity,
 } from "@/lib/types/assessment-recordings";
 
 // /////////////////////////////////////////////
@@ -59,7 +63,27 @@ function playbackCovering(
 function purgedPlaybackCovering(coveredMs: number): AssessmentRecordingPlayback {
   return {
     ...playbackCovering(coveredMs, 0),
-    stamp: { gaps: [], finalizedAt: at(110), footageDeletedAt: DELETED_AT },
+    stamp: {
+      gaps: [],
+      unrecordedActivity: null,
+      finalizedAt: at(110),
+      footageDeletedAt: DELETED_AT,
+    },
+  };
+}
+
+function stampedPlaybackCovering(
+  coveredMs: number,
+  unrecordedActivity: UnrecordedAgentActivity | null,
+): AssessmentRecordingPlayback {
+  return {
+    ...playbackCovering(coveredMs),
+    stamp: {
+      gaps: [],
+      unrecordedActivity,
+      finalizedAt: at(110),
+      footageDeletedAt: null,
+    },
   };
 }
 
@@ -273,5 +297,60 @@ describe("describeRecordingCoverage", () => {
       variant: AssessmentAnswerCardVariant.Pending,
       pill: { tone: StatusTone.Red, label: "No recording" },
     });
+  });
+
+  test("carries no unrecorded activity before the recording is finalized", () => {
+    expect(
+      describeRecordingCoverage({
+        status: AssessmentStatus.InProgress,
+        startedAt: at(0),
+        playback: playbackCovering(50 * MINUTE_MS),
+        gaps: [],
+        isUploadWindowOpen: true,
+      }),
+    ).toMatchObject({ unrecordedActivity: null });
+  });
+
+  test("carries the stamped unrecorded activity once finalized", () => {
+    const unrecordedActivity = { promptCount: 6, editCount: 3 };
+    expect(
+      describeRecordingCoverage({
+        status: AssessmentStatus.Submitted,
+        startedAt: at(0),
+        playback: stampedPlaybackCovering(90 * MINUTE_MS, unrecordedActivity),
+        gaps: [gapOf(RecordingGapReason.ShareStopped)],
+        isUploadWindowOpen: false,
+      }),
+    ).toMatchObject({ unrecordedActivity });
+  });
+});
+
+describe("describeUnrecordedAgentActivity", () => {
+  test("names prompts and agent edits together", () => {
+    expect(
+      describeUnrecordedAgentActivity({ promptCount: 6, editCount: 3 }),
+    ).toBe("6 prompts and 3 agent edits happened while nothing was recording.");
+  });
+
+  test("names prompts alone, in the singular for one", () => {
+    expect(
+      describeUnrecordedAgentActivity({ promptCount: 1, editCount: 0 }),
+    ).toBe("1 prompt was sent while nothing was recording.");
+  });
+
+  test("names agent edits alone", () => {
+    expect(
+      describeUnrecordedAgentActivity({ promptCount: 0, editCount: 2 }),
+    ).toBe("2 agent edits landed while nothing was recording.");
+  });
+
+  test("has no line when nothing happened off camera", () => {
+    expect(
+      describeUnrecordedAgentActivity({ promptCount: 0, editCount: 0 }),
+    ).toBeNull();
+  });
+
+  test("has no line on a stamp written before activity was counted", () => {
+    expect(describeUnrecordedAgentActivity(null)).toBeNull();
   });
 });

@@ -1,6 +1,6 @@
 # 03 — Chain orchestration
 
-Part of [README](README.md). Depends on [01](01-eval-catalog-changes.md) for the enum. Can be built alongside [05](05-incidents.md).
+Part of [README](README.md). Depends on [01](01-eval-catalog-changes.md) for the enum and [10](10-session-record.md) for the session record. Can be built alongside [05](05-incidents.md).
 
 AI collaboration reads the code eval's issues. So its run starts only once the code run for the same head is **terminal** (`completed`, `citation_failed`, `failed`, `skipped` or `not_assessable`), or when there is no code run at all.
 
@@ -15,19 +15,25 @@ The first sketch had one coordinator that `step.invoke`s Code, then AI collabora
 Instead the chain is one hand-off, driven by run rows and one new event:
 
 ```text
-run-evals ──► eval-run.requested (code, engineering_process)
-                │
-                ▼
-            code run terminal ──► eval-run.finished ──► assessment-evals-after-code
-                                                          │
-                                                          ▼
-                                       eval-run.requested (ai_collaboration)
-                                                          │
-                                                          ▼
-                                 AI-collaboration run: incidents → recording check → judge
+evals.requested ─┬─► run-evals ──► eval-run.requested (code, engineering_process)
+                 │                   │
+                 │                   ▼
+                 │               code run terminal ──► eval-run.finished ──► assessment-evals-after-code
+                 │                                                             │
+                 │                                                             ▼
+                 │                                          eval-run.requested (ai_collaboration)
+                 │                                                             │
+                 │                                                             ▼
+                 │                    AI-collaboration run: session record → incidents → recording check → judge
+                 │                                              ▲
+                 ├─► session-record build ──────────────────────┤ (step.invoke)
+                 │   (waits out the telemetry grace)            │
+                 └─► Approach (11) ─────────────────────────────┘
 ```
 
 The incident stages ([05](05-incidents.md)–[07](07-ai-collaboration-judge.md)) are steps **inside** the AI-collaboration function, not separate evals or runs.
+
+The session record ([10](10-session-record.md)) isn't an eval and has no run row. It starts building at submit. AI collaboration and Approach ([11](11-approach.md)) `step.invoke` it, and get it at once if it's built or wait in its queue if it isn't. Code and Engineering process read the repository and never touch it, so they start at submit as today.
 
 ## The `eval-run.finished` event
 
@@ -94,7 +100,7 @@ Caught mistakes, agent failures and large unchecked changes ([05](05-incidents.m
 
 **Recording.** The AI-collaboration run waits for recording finalize with the same handshake `evaluate-observed-workflow.ts:71-90` uses today: read the stamp, `waitForEvent` if unstamped, then re-read. That code moves into the AI-collaboration function. Take-homes are never recorded ([02](02-mandatory-recording.md)), so they skip the wait. No footage doesn't stop the run; incidents are judged on telemetry and marked ([06](06-targeted-recording-check.md)).
 
-**Telemetry settle.** The existing `await-late-telemetry` sleep stays first. By the time code is done it has almost always passed.
+**Telemetry settle.** The `await-late-telemetry` sleep **moves into the session-record build** ([10](10-session-record.md)), because the record is what needs settled telemetry. After `claim`, the AI-collaboration run `step.invoke`s the build. By the time Code is done, the record is almost always ready, so the invoke returns at once.
 
 ## Staleness in the UI
 
@@ -103,19 +109,23 @@ Caught mistakes, agent failures and large unchecked changes ([05](05-incidents.m
 
 ## Timing
 
-- **Today:** submit → all evals in parallel; AI collaboration lands in ~2–5 min.
-- **After:** code review (batched VM, ~5–15 min) + incidents (seconds) + targeted recording check (one Gemini call per incident window, in turn, ~1–3 min) + judge (~1 min).
+- **Today:** submit → all evals in parallel. AI collaboration first sleeps out the 15 min telemetry grace (`WORKBENCH_TELEMETRY_LATE_GRACE_MS`), so it lands ~17–20 min after submit.
+- **After:**
+  - AI collaboration starts at the later of Code finishing (batched VM, ~5–15 min) and the session record being ready (the 15 min grace, plus seconds).
+  - Then incidents (seconds), the targeted recording check (one Gemini call per incident window, in turn, ~1–3 min) and the judge (~1 min).
 
-AI collaboration lands ~10–20 min after submit. Recruiters don't read results within minutes of a submission, and the live code-review stream already covers the wait.
+AI collaboration still lands ~17–20 min after submit. The chain costs almost nothing extra, because the grace was already the long pole. Approach ([11](11-approach.md)) lands at about the same time. A shorter settle ([10 → Open questions](10-session-record.md#open-questions)) would bring both forward. Recruiters don't read results within minutes of a submission, and the live code-review stream already covers the wait.
 
 ## Removed
 
 - The `ai_collaboration` path in `run-evals` that requested it immediately.
 - `evaluate-observed-workflow.ts` ([01](01-eval-catalog-changes.md)); its finalize handshake moves here.
+- The AI-collaboration function's `read-settle-state-0` and `await-late-telemetry` steps, and `read-ai-collaboration-settle-state.ts`. The grace now lives in the session-record build ([10](10-session-record.md)).
 
 ## Done when
 
 - A new submission with all three evals: AI collaboration starts only after Code's run row is terminal, and its `code_run_attempt` equals the code attempt.
+- AI collaboration and Approach on the same head read the same `assessment_session_record` row.
 - Re-running Code re-runs AI collaboration once Code finishes. That holds even if AI collaboration was mid-run at the time.
 - Re-running AI collaboration while Code is running starts nothing until Code finishes.
 - A brief without Code still produces an AI-collaboration result, with the missing-input line.

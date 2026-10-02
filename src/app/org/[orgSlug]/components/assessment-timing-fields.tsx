@@ -1,7 +1,7 @@
 "use client";
 
-import { useId } from "react";
 import { PresetNumberField } from "@/app/org/[orgSlug]/components/preset-number-field";
+import { RECORDING_ANALYSIS_PROVIDER_NOTE } from "@/lib/constants/assessment-evals";
 import {
   ASSESSMENT_BRIEF_DEADLINE_DAYS_PRESETS,
   ASSESSMENT_BRIEF_EXPECTED_HOURS_PRESETS,
@@ -25,8 +25,6 @@ import { AssessmentFormat, AssessmentKind } from "@/lib/enums/assessments";
 import { describeStartWindow } from "@/lib/helpers/assessments/describe-timed-format";
 import { pluralize } from "@/lib/helpers/common/pluralize";
 import type { RoleAssessmentSettingsDraft } from "@/lib/types/assessments";
-import { Label } from "@/shadcn-components/label";
-import { Switch } from "@/shadcn-components/switch";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -35,6 +33,11 @@ import { Switch } from "@/shadcn-components/switch";
 type AssessmentTimingFieldsProps = {
   value: RoleAssessmentSettingsDraft;
   onChange: (next: RoleAssessmentSettingsDraft) => void;
+};
+
+type RecordingNoteProps = {
+  title: string;
+  description: string;
 };
 
 // /////////////////////////////////////////////
@@ -68,32 +71,20 @@ function TakeHomeFields({ value, onChange }: AssessmentTimingFieldsProps) {
         value={value.deadlineDays}
         onChange={(deadlineDays) => onChange({ ...value, deadlineDays })}
       />
+      <RecordingNote
+        title="Not recorded"
+        description="Take-homes aren't recorded. How they work with the agent is judged from session telemetry."
+      />
     </>
   );
 }
 
-/** Whether a timed attempt records the candidate's screen and mic. */
-function ScreenRecordingSwitch({ value, onChange }: AssessmentTimingFieldsProps) {
-  const switchId = useId();
-
+// The format alone decides recording, so this states it rather than asking.
+function RecordingNote({ title, description }: RecordingNoteProps) {
   return (
-    <div className="border-border flex items-center gap-3 rounded-lg border px-4 py-3">
-      <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-        <Label htmlFor={switchId} className="cursor-pointer">
-          Record screen + audio
-        </Label>
-        <p className="text-muted-foreground text-xs text-pretty">
-          Their whole screen and mic, from Start until their work is collected.
-        </p>
-      </div>
-      <Switch
-        id={switchId}
-        checked={value.screenRecordingRequired}
-        className="cursor-pointer"
-        onCheckedChange={(screenRecordingRequired) =>
-          onChange({ ...value, screenRecordingRequired })
-        }
-      />
+    <div className="border-border flex flex-col gap-0.5 rounded-lg border px-4 py-3">
+      <p className="text-sm font-medium">{title}</p>
+      <p className="text-muted-foreground text-xs text-pretty">{description}</p>
     </div>
   );
 }
@@ -135,12 +126,15 @@ function TimedFields({ value, onChange }: AssessmentTimingFieldsProps) {
         onChange={(timeLimitMinutes) => onChange({ ...value, timeLimitMinutes })}
       />
       <StartWindowField value={value} onChange={onChange} />
-      <ScreenRecordingSwitch value={value} onChange={onChange} />
+      <RecordingNote
+        title="Screen + audio recorded"
+        description={`Their whole screen and mic, from Start until their work is collected. ${RECORDING_ANALYSIS_PROVIDER_NOTE}`}
+      />
     </>
   );
 }
 
-// The call itself is recorded, so there is no screen recording switch.
+// The call itself is recorded, so there is no screen recording note.
 function SimulationFields({ value, onChange }: AssessmentTimingFieldsProps) {
   return (
     <>

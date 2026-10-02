@@ -53,11 +53,6 @@ export function describeRoleAssessmentChanges({
       : to.startWindowHours === null
         ? "let it start any time before the invitation lapses"
         : `require a start within ${describeStartWindow(to.startWindowHours)}`,
-    !isTimed || from.screenRecordingRequired === to.screenRecordingRequired
-      ? null
-      : to.screenRecordingRequired
-        ? "record the candidate's screen and mic"
-        : "stop recording the candidate's screen",
     from.deadlineDays === to.deadlineDays
       ? null
       : `give ${pluralize(to.deadlineDays, "day")} to submit`,
