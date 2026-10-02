@@ -1,6 +1,6 @@
 # 07 — Query API
 
-Part of [README](README.md). Reads L1 ([03](03-canonical-model.md)), L2 ([04](04-session-record.md)) and L3 ([05](05-annotations.md)). Replaces the copilot tools [08](08-migration.md#copilot-and-mcp) ports in place.
+Part of [README](README.md). Reads L1 ([03](03-canonical-model.md)), L2 ([04](04-session-record.md)) and L3 ([05](05-annotations.md)). Replaces today's copilot tools at the [cut over](08-migration.md#copilot-and-mcp).
 
 No LLM consumer gets a whole session in context. They get a few read functions that **find** what matters (a filtered list of turns, a file's change history, a text search) and then **fetch** only that evidence (a window of rows, a batch of keys). Every function has a hard output budget, and pages instead of overflowing.
 
@@ -107,11 +107,11 @@ Plus the caller's character budget: the copilot passes `COPILOT_TOOL_RESULT_MAX_
 
 ## Copilot tools
 
-The tools [08](08-migration.md#copilot-and-mcp) ports in place are replaced. All read a live view of the assessment's scope and keep today's per-call scope check (`requireBehavioral`).
+Today's assessment tools are replaced at the cut over. All read a live view of the assessment's scope and keep today's per-call scope check (`requireBehavioral`).
 
 | Tool | Function | Replaces |
 |---|---|---|
-| `get_assessment_overview` | Metrics, part counts, stream coverage and capabilities | Itself, minus workbench metrics |
+| `get_assessment_overview` | Metrics, L1 counts, stream coverage and capabilities | Itself, minus workbench metrics |
 | `list_agent_sessions` | `view.rows.agentSessions`, with turn counts and the parent of each sub-agent | Itself |
 | `list_turns` | `listTurns` with the filter above | `list_prompts` |
 | `get_window` | `getWindow`; patches opt-in | `get_transcript_window` |

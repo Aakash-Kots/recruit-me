@@ -1,6 +1,6 @@
 # 06 — Insight lineage (L4)
 
-Part of [README](README.md). Reads L2 ([04](04-session-record.md)) and L3 ([05](05-annotations.md)). Applies to every L4 row: eval runs, incidents ([eval-chain 05](../eval-chain/05-incidents.md)), Approach ([eval-chain 11](../eval-chain/11-approach.md)) and copilot answers.
+Part of [README](README.md). Reads L2 ([04](04-session-record.md)) and L3 ([05](05-annotations.md)). Ships with the [cut over](08-migration.md#building-it); eval-chain PR 3 is the first eval to write its column, since AI collaboration is [paused](08-migration.md#ai-collaboration-paused-until-eval-chain-07) until then. Applies to every L4 row: eval runs, incidents ([eval-chain 05](../eval-chain/05-incidents.md)), Approach ([eval-chain 11](../eval-chain/11-approach.md)) and copilot answers.
 
 An insight is model output about a candidate. When someone disputes one ("it says they never ran the tests"), we need to answer from what the model actually read, not from what the data says today. L1 changes under a projector replay, and live metrics change with every projection, so "today" isn't good enough. This doc says what each L4 row records about its inputs, and how its citations resolve against them.
 
@@ -67,7 +67,7 @@ The eval inspector ([A1](../timed-assessments/analytics/a1-answer-board-evals.md
 | File | Change |
 |---|---|
 | `src/server/db/schema.ts` | `assessment_eval_run.session_record_id`; `inputs_pinned` on `assessment_eval_run_event_kind`; `assessment_approach.prompt_intent_run_id` (when 11 lands) |
-| `src/lib/enums/assessment-evals.ts` | `AssessmentEvalRunEventKind.InputsPinned` |
+| `src/lib/enums/assessment-evals.ts` | `AssessmentEvalRunEventKind`, the missing TS mirror of `assessment_eval_run_event_kind` (`main` has only the pgEnum), with `InputsPinned` |
 | `src/lib/schemas.ts` | The `inputs_pinned` payload |
 | `src/server/services/assessment-evals/pin-eval-run-inputs.ts` | **new**: writes the columns and the event in one transaction |
 | `src/server/services/assessment-evals/resolve-eval-evidence-keys.ts` | Checks against the pinned record |
@@ -76,7 +76,7 @@ The eval inspector ([A1](../timed-assessments/analytics/a1-answer-board-evals.md
 
 ## Done when
 
-- An AI-collaboration run stores its `session_record_id` and an `inputs_pinned` event before its first model call.
+- An eval that reads the record stores its `session_record_id` and an `inputs_pinned` event before its first model call. Until eval-chain PR 3 there's no such eval, so this is checked by a unit test on `pinEvalRunInputs`.
 - After a projector bump and a manager re-run, the run row points at the new record, and the event log still names the old one for the earlier attempt.
 - A citation of a row a replay deleted still resolves on the eval report, from the record, with the "since corrected" marker.
 - A judgement citing a key that exists in the pinned record but not in live L1 is accepted; one citing a key in neither is rejected.

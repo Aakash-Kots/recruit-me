@@ -198,7 +198,7 @@ One table, `capture_annotation`, for every derived fact about a scope, whether c
 Two producers:
 
 - **`rule`: pure functions over L1 row types.** They run **live** at the end of every projection (upserted in place) and **frozen** once when the session record is built (tied to that record). Evals read the frozen rows. `assessment_activity_metrics` becomes `metric` rows in long format: one row per metric per scope per version. A missing row means no stream could see it; a null value means an empty denominator.
-- **`model`: narrow labellers over a frozen session record.** Each runs once per `(record, kind, version)` as a `capture_annotation_run`, on demand, and its rows are kept. The first kind is `prompt_intent` from eval-chain 10, unchanged in its rules (narrow, unprimed, quote-checked, versioned, not graded until validated).
+- **`model`: narrow labellers over a frozen session record.** Each runs once per `(record, kind, version)` as a `capture_annotation_run`, right after the record is built, and its rows are kept. The first kind is `prompt_intent` from eval-chain 10, unchanged in its rules (narrow, unprimed, quote-checked, versioned, not graded until validated).
 
 Every annotation is on an L1 evidence key (`E:…`, `D:…`, `S:…`) or on the whole scope.
 
@@ -265,18 +265,16 @@ Organised by area, not by PR. The PR split comes after.
 | [04 — Session record on L1 (L2)](04-session-record.md) | The record as a frozen copy of L1, keyed by scope, head and both versions; the build steps; what happens to PR 3a; the eval-chain doc updates |
 | [05 — Annotations (L3)](05-annotations.md) | `capture_annotation` and `capture_annotation_run`, live and frozen rule metrics, `prompt_intent`, why video stays on incidents |
 | [06 — Insight lineage (L4)](06-insight-lineage.md) | What each insight records about its inputs, per-attempt pinning, citations resolved against the frozen record |
-| [07 — Query API](07-query-api.md) | Pure read functions over a record or live L1, rendering budgets, the copilot tools that replace the ported ones |
-| [08 — Cut over from today's tables](08-migration.md) | What's dropped, what stays workbench-only, every reader that switches, the migration, the purge script, deploy order |
+| [07 — Query API](07-query-api.md) | Pure read functions over a record or live L1, rendering budgets, the copilot tools that replace today's |
+| [08 — Cut over from today's tables](08-migration.md) | One cut over for the whole series: what's dropped, what stays workbench-only, every reader that switches, the AI-collaboration pause, the migration, the purge script, the build order |
 | [09 — Analytics export](09-analytics-export.md) | Shape rules 01–05 keep now; when and how to export; free text stays in Postgres |
 | [10 — Claude Code transcript sync](10-claude-code-transcript.md) | The `agent_transcript` source end to end: committed-script upload, ingest, projection into L1, disclosure. Moved from own-harness 08e |
 
 ## Sequencing
 
-1. **This series is planned and its foundation ships first:** scope, streams, L0, L1, projectors (docs 01–03, 08). Transcript sync (10) ships after the foundation, whenever it's ready: L1 treats it as optional.
-2. **Eval-chain docs are updated to build on it.** PR 3a (session record) becomes doc 04 here: a builder over L1. PRs 3–7 read L1, L2 and L3 instead of the raw tables.
-3. **Annotations (05) ship before the eval-chain annotation work** (`prompt_intent`, Approach).
-4. **Lineage (06) and the query API (07) ship with the first eval-chain consumer that needs them.**
-5. **The analytics export (09) waits for a real need.**
+1. **One cut over ships the whole series** (01–08 and 10) in one PR, built layer by layer and checked on real sessions at each step ([08](08-migration.md#building-it)). Nothing is bridged: the AI-collaboration eval is paused until eval-chain 07, and the copilot gets 07's tools directly.
+2. **Eval-chain PR 3 onward build on it.** PR 3a (session record) is doc 04 here and is folded into the cut over. PRs 3–7 read L1, L2 and L3 instead of the raw tables, and pin their inputs as 06 says.
+3. **The analytics export (09) waits for a real need.**
 
 Eval-chain PRs 1 and 2 are already merged and unaffected.
 
@@ -289,6 +287,9 @@ Eval-chain PRs 1 and 2 are already merged and unaffected.
 | Cut over, no backfill: today's capture tables and their data are deleted | Decided 2026-10-02 |
 | `follow_up` is a scope in the first cut, beside `assessment`. Simulations are `assessment` scopes, not a kind of their own | Proposed |
 | This layer ships before eval-chain PR 3a onward; eval-chain docs are updated to build on it | Decided 2026-10-02 |
+| The whole series (01–08, 10) ships as one cut over, with no bridging work; downtime is acceptable while the product is in testing | Decided 2026-10-02 |
+| The AI-collaboration eval is paused (settles `BeingRebuilt`) from the cut over until eval-chain 07, rather than ported to L1 | Decided 2026-10-02 |
+| Model labels run eagerly after each session record is built, so the copilot can filter by them | Decided 2026-10-02 |
 | Five layers, each built only from the one below; only L0 is written by ingest | Proposed |
 | No model writes L1 or L2; model output is L3 or L4 | Proposed |
 | `capture_scope` replaces `assessment_id` as the parent of capture data | Proposed |
@@ -316,4 +317,3 @@ Each area doc keeps its own. The ones that cut across the series:
 1. **Retire the capture CLI** ([01](01-scope-and-streams.md#open-questions)). The committed settings and transcript sync capture everything `@recruit-me/harness` does, with nothing installed. Recommendation: retire it with the cut over rather than keep a source that posts pre-mapped events.
 2. **Can a brief require transcript sync, or turn it off** ([10](10-claude-code-transcript.md#open-questions)).
 3. **Keep the workbench's tables, or remove the workbench with the cut over** ([08](08-migration.md#open-questions)). Recommendation: keep them; remove the workbench in its own plan.
-4. **Port AI collaboration to L1 until eval-chain 07, or pause it** ([08](08-migration.md#open-questions)). Recommendation: port.

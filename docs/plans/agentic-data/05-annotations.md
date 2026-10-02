@@ -11,7 +11,7 @@ This replaces `assessment_activity_metrics` and the `assessment_session_annotati
 | Producer | What it is | Deterministic | When it runs | Example |
 |---|---|---|---|---|
 | `rule` | A pure function over L1 row types | Yes | Live after every projection, and once frozen when the session record is built | `prompt_count = 23` |
-| `model` | A narrow labeller over items in a frozen session record | No, so it runs once per version and its output is kept | On demand, when a consumer first needs the kind | `prompt_intent` on prompt `E:evt_812` = `fix` |
+| `model` | A narrow labeller over items in a frozen session record | No, so it runs once per version and its output is kept | After each session record is built, and on demand by a consumer | `prompt_intent` on prompt `E:evt_812` = `fix` |
 
 `human` (hand labels) is not a producer in this cut. [eval-chain 09](../eval-chain/09-validation.md) adds it if it stores its hand labels in the database.
 
@@ -146,7 +146,10 @@ Carried from [eval-chain 10](../eval-chain/10-session-record.md#annotations), un
 
 ### How a labelling run works
 
-One Inngest function per kind, `capture-annotation-label`, keyed by `(session_record_id, kind)`, concurrency 1, `queue` mode. Consumers `step.invoke` it with the record id and get back the run id.
+One Inngest function, `capture-annotation-label`, keyed by `(session_record_id, kind)`, concurrency 1, `queue` mode. Two triggers:
+
+- **`capture/session-record.ready`**, sent by the record build after it stores a `ready` row ([04](04-session-record.md#the-function)). It labels every kind in `CAPTURE_EAGER_ANNOTATION_KINDS` (`prompt_intent` today). Eager, because the copilot's `list_turns` intent filter ([07](07-query-api.md#listturns)) reads labels inside a chat reply, which can't wait on a model.
+- **`step.invoke`** by a consumer with the record id, which gets back the run id. If the eager run already finished, that's immediate; if it's running, the invoke queues behind it.
 
 1. `read-or-claim`: if a `completed` run exists for this record, kind and current version, return it. Otherwise insert one, or reset a `failed` one, as `running`.
 2. `label`: send the record's items for this kind in batches of `CAPTURE_ANNOTATION_BATCH_SIZE` (default 40) per structured call.
@@ -203,7 +206,6 @@ Service functions in `src/server/services/capture-annotations/`:
 ## Open questions
 
 1. **Live rule rows.** Their only readers are the Working with AI card and the copilot, in the ~15 min between submission and the frozen record, plus anything shown mid-session. If nothing needs metrics before the record exists, drop live rows and compute frozen ones only.
-2. **Eager vs. on-demand labelling.** On demand keeps cost at zero for assessments nobody opens. Eagerly labelling when the record is ready would cut ~1 min off Approach.
 
 ## Done when
 
@@ -211,7 +213,8 @@ Service functions in `src/server/services/capture-annotations/`:
 - A fixture scope with no editor stream writes no `manual_save_count` row, and the Working with AI card shows "couldn't see" for it, not 0.
 - A projection run upserts live rows in place: ids are unchanged and no duplicates appear.
 - Building a session record writes frozen rows; rebuilding the same record version writes none.
-- Two consumers invoking `capture-annotation-label` at once produce one run.
+- Building a record triggers a `prompt_intent` run without any consumer asking.
+- Two consumers invoking `capture-annotation-label` at once, or one racing the eager run, produce one run.
 - A failed run, re-invoked, completes in place with no duplicate rows.
 - Every non-`unclear` `prompt_intent` row carries a quote present in its prompt.
 - Bumping a metric's version writes new rows beside the old ones.
