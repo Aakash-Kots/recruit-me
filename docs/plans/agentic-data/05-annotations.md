@@ -152,7 +152,7 @@ One Inngest function, `capture-annotation-label`, keyed by `(session_record_id, 
 - **`step.invoke`** by a consumer with the record id, which gets back the run id. If the eager run already finished, that's immediate; if it's running, the invoke queues behind it.
 
 1. `read-or-claim`: if a `completed` run exists for this record, kind and current version, return it. Otherwise insert one, or reset a `failed` one, as `running`.
-2. `label`: send the record's items for this kind in batches of `CAPTURE_ANNOTATION_BATCH_SIZE` (default 40) per structured call.
+2. `label`: send the record's items for this kind, in record order, in batches of `CAPTURE_ANNOTATION_BATCH_SIZE` (default 40) per structured call. Each kind defines its items and the context each one carries.
 3. `verify-and-write`: check each label's quote against the item's text, turn failures into `unclear`, and insert the rows.
 4. `complete`: set `completed`, `model_id` and the counts.
 
@@ -160,9 +160,28 @@ One Inngest function, `capture-annotation-label`, keyed by `(session_record_id, 
 
 Regenerating a consumer (an Approach regenerate, an eval re-run) reuses the completed run. Only a prompt version bump labels again.
 
+### Model
+
+Every kind's primary call goes to `MODEL_UNION_ALPHA` through OpenRouter, like every other production stage. The fallback is a new constant, `MODEL_CAPTURE_ANNOTATION`, in `src/lib/constants/models.ts`. Picking a category from a fixed list is easy work, so it sits on the flash tier (`MODEL_COMMIT_SUMMARY`'s), not the eval judges' tier.
+
+Items are candidate data, so calls send `OPENROUTER_PROVIDER_PREFERENCES` (ZDR). A `:free` model is never used here, because free endpoints log prompts.
+
+At flash prices a session's prompts take one or two calls and cost about a cent. Long pasted prompts raise the input, but it stays in cents.
+
 ### `prompt_intent`
 
-The first and only model kind in this cut. One label per user prompt, with `subject_key` = the turn's `E:` key. The schema is [eval-chain 10's](../eval-chain/10-session-record.md#prompt_intent), unchanged:
+The first and only model kind in this cut. One label per user prompt, with `subject_key` = the turn's `E:` key.
+
+**Items.** Every `agent_turn` in the record except `blocked` ones. A blocked prompt never reached the agent ([03](03-canonical-model.md#turns)), so it gets no row and doesn't count in `item_count`. Sub-agent prompts aren't turns, so they're never labelled.
+
+**Context.** Each item carries:
+
+- `prompt_text`, the text that's labelled;
+- the previous turn's `final_reply` in the same session, clipped to its last `CAPTURE_ANNOTATION_REPLY_CONTEXT_CHARS` (1,000) characters. It's null for a session's first turn.
+
+The reply is there because short prompts ("yes", "no, the other one", "continue") carry their intent in what they answer: "yes" after a proposed plan is `implement`. Without it, those prompts would come back `unclear`. The quote check runs against `prompt_text` only, so a label can't rest on the agent's words.
+
+The schema is [eval-chain 10's](../eval-chain/10-session-record.md#prompt_intent), unchanged:
 
 | Field | Values |
 |---|---|
@@ -206,6 +225,7 @@ Service functions in `src/server/services/capture-annotations/`:
 ## Open questions
 
 1. **Live rule rows.** Their only readers are the Working with AI card and the copilot, in the ~15 min between submission and the frozen record, plus anything shown mid-session. If nothing needs metrics before the record exists, drop live rows and compute frozen ones only.
+2. **Defer `prompt_intent`.** At the cut over its only reader is the copilot's `list_turns` intent filter ([07](07-query-api.md#listturns)). It affects no score, and every reader carries on without it. Approach ([eval-chain 11](../eval-chain/11-approach.md)) is the reader it's built for. Shipping L3 with rule metrics only, and adding `prompt_intent` with Approach, removes the only model call from the cut over.
 
 ## Done when
 
@@ -217,4 +237,6 @@ Service functions in `src/server/services/capture-annotations/`:
 - Two consumers invoking `capture-annotation-label` at once, or one racing the eager run, produce one run.
 - A failed run, re-invoked, completes in place with no duplicate rows.
 - Every non-`unclear` `prompt_intent` row carries a quote present in its prompt.
+- A blocked turn gets no `prompt_intent` row, and the run's `item_count` excludes it.
+- On a fixture, a "yes" prompt answering a proposed plan is labelled `implement`, not `unclear`.
 - Bumping a metric's version writes new rows beside the old ones.
