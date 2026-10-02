@@ -4,6 +4,8 @@ Part of [README](README.md). Covers moving from today's capture tables to the wh
 
 **Cut over, no backfill, old data deleted** (decided 2026-10-02). There's no dual-write window. Old rows aren't converted: nothing reads them after the switch, and the data is dev and test data. Every reader switches in the same change that drops its table, so `main` is never half-migrated.
 
+**Superseded by [pr-plan](pr-plan.md):** the series ships as six stacked PRs. Today's tables are written beside L0 until PR 6, which is this doc's cut over. The two paragraphs below describe PR 6. The purge script lives in `scripts/ops/`, and its step 3 ships early as PR 1's scope backfill.
+
 **One cut over, everything at once** (decided 2026-10-02). The product is still in testing and downtime doesn't matter, so nothing is bridged: no reader is ported to keep working until a later doc replaces it. Every doc in the series except [09](09-analytics-export.md), which has no code, ships in one PR. The AI-collaboration eval is [paused](#ai-collaboration-paused-until-eval-chain-07) rather than ported, and the copilot gets [07](07-query-api.md)'s tools directly.
 
 ## What's dropped, what stays
@@ -129,6 +131,8 @@ Step 3 is what makes in-flight attempts keep working: without a scope, their nex
 The script is idempotent: a second run deletes nothing new and inserts no scopes. It's a script rather than SQL in the migration because migrations are generated, never hand-written.
 
 ## Building it
+
+Superseded by [pr-plan](pr-plan.md), which merges after each step below instead of building them all on one branch. The steps and checks still hold.
 
 One PR, built in layer order on one branch. Each step is checked on real sessions before the next is built on it, so a wrong eval at the end has one place to look, not four:
 
