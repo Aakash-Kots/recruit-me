@@ -23,7 +23,6 @@ export enum AppNavIcon {
   Github = "github",
   Resume = "resume",
   Assessments = "assessments",
-  AgenticProfile = "agentic-profile",
   Roles = "roles",
   Search = "search",
   Settings = "settings",
