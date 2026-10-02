@@ -42,15 +42,6 @@ export const CANDIDATE_NAV_GROUPS: readonly AppNavGroup[] = [
         icon: AppNavIcon.Resume,
         match: { type: AppNavMatch.Prefix, prefixes: [AppRoute.Resume] },
       },
-      {
-        label: "Agentic profile",
-        href: AppRoute.AgenticProfile,
-        icon: AppNavIcon.AgenticProfile,
-        match: {
-          type: AppNavMatch.Prefix,
-          prefixes: [AppRoute.AgenticProfile],
-        },
-      },
     ],
   },
 ];

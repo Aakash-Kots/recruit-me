@@ -254,15 +254,6 @@ export function deriveAssessmentAiKeySecret(assessmentId: string): string {
     .digest("hex");
 }
 
-// Its own "agentic-setup:" prefix, so no harness, AI-key or sandbox token can
-// ever verify as an agentic-profile setup token.
-/** The per-candidate secret an agentic-profile setup token is signed and verified under. */
-export function deriveAgenticSetupSecret(candidateProfileId: string): string {
-  return createHmac("sha256", env.WORKBENCH_DAEMON_SECRET)
-    .update(`agentic-setup:${candidateProfileId}`)
-    .digest("hex");
-}
-
 /** The short-lived credential the browser presents at the daemon's socket upgrade. */
 export async function mintSandboxAccessToken({
   assessmentId,

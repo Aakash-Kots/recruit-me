@@ -7,7 +7,6 @@
     "postinstall": "bun scripts/dev/copy-pdf-assets.ts",
     "dev": "bun scripts/dev/run-next.ts",
     "dev:seed": "bun scripts/dev/seed-test-data.ts",
-    "dev:seed-agentic-profile": "bun scripts/dev/seed-agentic-profile.ts",
     "dev:render-voice-samples": "bun scripts/dev/render-simulation-voice-samples.ts",
     "build": "next build",
     "start": "next start",

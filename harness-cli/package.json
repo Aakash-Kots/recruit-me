@@ -1,7 +1,7 @@
 {
   "name": "@telos/cli",
   "version": "0.3.0",
-  "description": "Capture Telos assessments and build your Agentic profile from your terminal.",
+  "description": "Capture Telos assessments from your terminal.",
   "type": "module",
   "bin": {
     "telos": "./dist/telos.js"

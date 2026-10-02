@@ -4,8 +4,6 @@ import {
   RateLimiterRedis,
   RateLimiterRes,
 } from "rate-limiter-flexible";
-import { env } from "@/env";
-import { AGENTIC_CONNECT_COMMAND } from "@/lib/constants/agentic-profile";
 import {
   INNGEST_EVENT_CHUNKS_EMBED,
   INNGEST_EVENT_CLAIMS_EXTRACT,
@@ -23,7 +21,6 @@ import {
   RESUME_UPLOAD_RATE_LIMIT,
   RESUME_UPLOAD_RATE_LIMIT_WINDOW_SECONDS,
 } from "@/lib/constants/resume";
-import { AgenticCaptureConsentVersion } from "@/lib/enums/agentic-profile";
 import { ResumeUploadRateLimitError } from "@/lib/errors/resume";
 import {
   ResumeAnalysisRateLimitError,
@@ -62,16 +59,13 @@ import {
   resumeUploadConfirmationSchema,
   resumeUploadRequestSchema,
   retryAssessmentProvisioningSchema,
-  revokeAgenticDeviceSchema,
   searchVisibilitySchema,
-  setAgenticProjectStatusSchema,
   startAssessmentSchema,
   startFollowUpSchema,
   startSimulationCallSchema,
   checkSimulationPreflightSchema,
   submitAssessmentSchema,
 } from "@/lib/schemas";
-import type { AgenticConnectCommand } from "@/lib/types/agentic-profile";
 import type { ResumeDocumentUrlResult } from "@/lib/types/resume";
 import type {
   ResumeRevisionAnalysisResult,
@@ -81,10 +75,6 @@ import type {
 import { createAuthenticatedAction } from "@/server/action-helpers";
 import { inngest } from "@/server/inngest";
 import { redis } from "@/server/redis";
-import { deleteAllAgenticData } from "@/server/services/agentic-profile/delete-all-agentic-data";
-import { mintAgenticSetupToken } from "@/server/services/agentic-profile/mint-agentic-setup-token";
-import { revokeAgenticDevice } from "@/server/services/agentic-profile/revoke-agentic-device";
-import { setAgenticProjectStatus } from "@/server/services/agentic-profile/set-agentic-project-status";
 import { advanceFollowUpQuestion } from "@/server/services/assessment-follow-ups/advance-follow-up-question";
 import { consentToFollowUp } from "@/server/services/assessment-follow-ups/consent-to-follow-up";
 import { finishFollowUp } from "@/server/services/assessment-follow-ups/finish-follow-up";
@@ -114,7 +104,6 @@ import { openWorkbench } from "@/server/services/workbench/open-workbench";
 import { refreshWorkbenchAccess } from "@/server/services/workbench/refresh-workbench-access";
 import { renameWorktree } from "@/server/services/workbench/rename-worktree";
 import { revokeAgentCredential } from "@/server/services/workbench/revoke-agent-credential";
-import { ensureCandidateProfile } from "@/server/services/candidate-profile/ensure-candidate-profile";
 import { setCandidateProfileDetails } from "@/server/services/candidate-profile/set-candidate-profile-details";
 import { setProfileSearchability } from "@/server/services/candidate-profile/set-profile-searchability";
 import { createResumeUpload } from "@/server/services/resume/create-resume-upload";
@@ -800,61 +789,3 @@ export const confirmAssessmentWorktreeMaterialized = createAuthenticatedAction({
     }),
 });
 
-// Not optimistic: the page needs the token back before it has anything to show.
-// The origin rides along so a command copied from a dev stack reaches that stack
-// rather than the production origin the CLI defaults to.
-/** Mint a setup token and return the connect command the candidate copies. */
-export const createAgenticConnectCommand = createAuthenticatedAction({
-  schema: argumentlessActionSchema,
-  handler: async ({ user }): Promise<AgenticConnectCommand> => {
-    const profile = await ensureCandidateProfile({ userId: user.id });
-    const { setupToken, expiresAt } = await mintAgenticSetupToken({
-      candidateProfileId: profile.id,
-      consentVersion: AgenticCaptureConsentVersion.V1,
-    });
-    const apiOrigin = env.WORKBENCH_API_PUBLIC_URL;
-    const command = apiOrigin
-      ? `${AGENTIC_CONNECT_COMMAND} ${setupToken} --api ${apiOrigin}`
-      : `${AGENTIC_CONNECT_COMMAND} ${setupToken}`;
-
-    return { command, expiresAt };
-  },
-});
-
-/** Revoke one of the candidate's connected machines; its uploaded data stays. */
-export const revokeAgenticDeviceAction = createAuthenticatedAction({
-  schema: revokeAgenticDeviceSchema,
-  refreshRouter: true,
-  handler: async ({ input, user }) => {
-    const profile = await ensureCandidateProfile({ userId: user.id });
-    await revokeAgenticDevice({
-      candidateProfileId: profile.id,
-      deviceId: input.deviceId,
-    });
-  },
-});
-
-/** Keep, re-review or exclude a captured project; excluding deletes its sessions. */
-export const setAgenticProjectStatusAction = createAuthenticatedAction({
-  schema: setAgenticProjectStatusSchema,
-  refreshRouter: true,
-  handler: async ({ input, user, receivedAt }) => {
-    const profile = await ensureCandidateProfile({ userId: user.id });
-    await setAgenticProjectStatus({
-      candidateProfileId: profile.id,
-      projectId: input.projectId,
-      status: input.status,
-      receivedAt,
-    });
-  },
-});
-
-/** Delete every device, project, session and stored transcript the candidate has. */
-export const deleteAllAgenticDataAction = createAuthenticatedAction({
-  schema: argumentlessActionSchema,
-  refreshRouter: true,
-  handler: async ({ user }) => {
-    const profile = await ensureCandidateProfile({ userId: user.id });
-    await deleteAllAgenticData({ candidateProfileId: profile.id });
-  },
-});
