@@ -49,10 +49,12 @@ L0  Raw capture   capture_stream + append-only capture_event envelopes;
 Rules that hold across layers:
 
 - **Only L0 is written by the outside world.** Ingest routes never write L1+ directly.
-- **L1 is a pure function of L0.** A projector change bumps a version and replays L0 into fresh L1 rows. While L0 is still retained, L1 can always be rebuilt.
+- **Consent is enforced at ingest.** L0 is source-faithful in shape, not in scope: what the accepted disclosure doesn't allow, or what redaction removes, is never written, as the hook mapper does today.
+- **L1 is a pure function of L0.** A projector change bumps a version and replays L0 into fresh L1 rows. While L0 is still retained, L1 can always be rebuilt. Nothing a projector reads may change after ingest, so a replay gives the same answer (see [Clock](#clock)).
 - **No model writes L1 or L2.** Model output is L3 (labels) or L4 (insights), always beside the facts, never inside them.
-- **Every L1 row's id is its evidence key.** Anything above can cite it, and the existing resolver (`resolve-eval-evidence-keys.ts`) resolves it.
-- **Every L4 row records what it read.** Session record id, annotation kinds and versions, prompt version, model. A disputed score can be traced back to the exact facts.
+- **Every L1 row's id is its evidence key, and the id is deterministic.** It's derived from the L0 identity of the event that opens the row, so a replay recreates the same id and every stored citation still resolves (see [Evidence keys](#evidence-keys)).
+- **L1 never points into L0.** Anything L1 or L3 needs to keep is copied into L1 when projected, because L0 expires (see [Retention](#retention)).
+- **Every L4 row records what it read.** Session record id, the annotation rows read, prompt version, model. A disputed score can be traced back to the exact facts.
 
 ## Scope
 
@@ -64,7 +66,9 @@ Today every capture table has an `assessment_id` foreign key. The layer introduc
 | `follow_up` | The recorded follow-up session after submission | `assessment_follow_up` |
 | `simulation` | A job-simulation voice call | `simulation_conversation` |
 
-`capture_scope` is a small table (`id`, `kind`, `subject_id`, `candidate_profile_id`, `organization_id`, consent and disclosure version, `started_at`, `ended_at`). Every L0–L3 table hangs off `scope_id`, so the follow-up and simulation calls use the same model as the main attempt instead of growing their own tables. Whether `follow_up` and `simulation` move in the first PR or later is an [open question](#open-questions).
+`capture_scope` is a small table (`id`, `kind`, `candidate_profile_id`, `organization_id`, consent and disclosure version, `started_at`, `ended_at`). Every L0–L3 table hangs off `scope_id`, so the follow-up and simulation calls use the same model as the main attempt instead of growing their own tables.
+
+The subject is **typed nullable foreign keys, not a polymorphic `subject_id`**: `assessment_id`, `follow_up_id`, `simulation_conversation_id`, each cascading, with a check that exactly one is set and matches `kind`. A polymorphic id has no foreign key, so deleting an assessment would leave its capture data behind. Whether `follow_up` and `simulation` move in the first PR or later is an [open question](#open-questions).
 
 Agentic-profile capture (candidates' own projects outside an assessment) was **removed on 2026-10-02** and is not a scope.
 
@@ -80,8 +84,11 @@ Two tables plus Storage.
 | `source` | pgEnum: `claude_code_hooks`, `claude_code_transcript`, `claude_code_otel`, `editor_extension`, `working_tree_snapshot`, `copilot`, `screen_recorder`, `camera_recorder`, `github`, `voice_call`, `server` |
 | `provider_session_id` | e.g. the Claude session id; null for sources without one |
 | `capabilities` | What this stream *could* observe (e.g. `prompts`, `edits`, `tool_results`, `human_saves`). Lets every consumer tell "didn't happen" from "couldn't see". Replaces the nullable-by-disclosure columns in `assessment_activity_metrics` |
-| `clock_offset_ms` | Server clock minus the emitter clock, measured at ingest from `sentAt` vs `receivedAt` and refined per batch |
-| `first_event_at`, `last_event_at`, `event_count` | Cheap counters |
+| `first_event_at`, `last_event_at` | Cheap counters |
+| `event_count` | Events accepted on this stream. Incremented in the same transaction as the insert, by the number actually inserted (duplicates don't count). The ingest side of the [watermark](#projection-watermark) |
+| `projected_event_count`, `projected_version`, `projected_at` | How many of this stream's events the last projection read, with which projector version, and when. The projection side of the watermark |
+
+Unique on `(scope_id, source, provider_session_id)` with `NULLS NOT DISTINCT`, so two concurrent first events for a source with no session id find one stream instead of creating two.
 
 **`capture_event`**: the append-only envelope.
 
@@ -92,23 +99,38 @@ Two tables plus Storage.
 | `kind` | pgEnum, **source-faithful** (what the source called it), not our vocabulary. Workbench-only kinds are dropped |
 | `payload_version` | Schema version of `payload` for this kind |
 | `payload` | jsonb, small. Large bodies (transcript ranges, patches, media) go to Storage and are referenced by `blob_key` + `blob_sha256` |
-| `occurred_at` | Emitter clock, as sent |
+| `emitter_occurred_at` | Emitter clock, as sent. Kept for audit; projectors never read it |
+| `sent_at` | Emitter clock when the batch left, as sent. Null for sources that don't batch (hooks) |
 | `received_at` | Server clock |
+| `occurred_at` | Server clock, corrected once at ingest and never changed (see [Clock](#clock)). The only time projectors read |
 
-**What stays outside L0:** recording media (segments are already blobs with server-clock bounds; they become a stream whose events are segments), and GitHub data we pull rather than receive (commits, pull requests, check runs stay in their tables and are projected into L1 `commit`).
+**What stays outside L0:** recording media (segments are already blobs with server-clock bounds; they become a stream whose events are segments), and GitHub data we pull rather than receive (commits, pull requests, check runs stay in their tables and are projected into L1 `commit`). These are L0-equivalent inputs: projectors read them like L0, and they keep their own retention (footage is deleted on its own schedule).
 
-**Retention.** L0 rows and blobs are deleted after a raw retention window. L1 and above survive. This mirrors recording footage today, where `assessment_recording_coverage` outlives the deleted segments. **Decided 2026-10-02.**
+### Clock
+
+Every source's times have to land on one clock, or agent activity can't be joined to video. The correction happens **once, at ingest**, and its result is stored:
+
+- **Batched sources** (editor extension, recorder): the batch carries `sentAt`; the server notes `receivedAt`. Their difference is the emitter's skew. Each event's `occurred_at` is its emitter time shifted by that skew, clamped between the candidate's acceptance and `receivedAt`. This is today's `correctEventOccurredAt` rule, unchanged.
+- **Hooks**: already stamped with the server's `receivedAt`, so `occurred_at = received_at`.
+
+There's no stream-level offset that's refined over time. A mutable offset would make a replay next week produce different times from the original projection, and L1 would stop being a pure function of L0.
+
+### Retention
+
+L0 rows and blobs are deleted after a raw retention window. L1 and above survive. This mirrors recording footage today, where `assessment_recording_coverage` outlives the deleted segments. **Decided 2026-10-02.**
+
+Because L0 expires, **L1 copies in what it keeps**: prompt text, final assistant text, plan text, patches and verification output tails are stored on the L1 row (or in an L1-owned Storage prefix with L1's lifetime), never as a pointer into an L0 blob. Otherwise every quote, citation and annotation on those rows would dangle the day L0 is deleted.
 
 ## L1 — Canonical model
 
-The vocabulary, defined once, as typed rows. Projector functions (Inngest, keyed by scope, `queue` mode, idempotent upserts) read L0 and write L1. Every timestamp here is on the **server clock** (`occurred_at + clock_offset_ms`).
+The vocabulary, defined once, as typed rows. Projector functions read L0 and write L1. Every timestamp here is on the **server clock**: L0's corrected `occurred_at`, copied as-is.
 
 The vocabulary borrows the OpenTelemetry GenAI semantic conventions (session, operation, tool call, token usage) for naming. We don't adopt OTel infrastructure.
 
 | Table | One row per | Key fields | Evidence key |
 |---|---|---|---|
 | `agent_session` | Agent session or sub-agent | provider, model, effort, permission mode, `parent_session_id`, `parent_span_id`, token and cost totals | `S:<id>` |
-| `agent_turn` | User prompt to next prompt or turn end | prompt text (or blob ref), permission mode at the time, outcome (`completed`, `interrupted`, `failed`), start, end, final assistant text, plan text if it exited plan mode | `E:` for the prompt event |
+| `agent_turn` | User prompt to next prompt or turn end | prompt text (copied in, never an L0 blob ref), permission mode at the time, outcome (`completed`, `interrupted`, `failed`), start, end, final assistant text, plan text if it exited plan mode | `E:` for the prompt event |
 | `agent_span` | Tool call, permission decision, compaction, task, sub-agent launch inside a turn | `turn_id`, `parent_span_id`, kind, tool name, target paths, outcome, start, end | `M:<sessionId>#<ordinal>` or `E:` |
 | `code_change` | File touched by one edit (today's ledger) | origin (`agent_tool`, `agent_shell`, `human`), status, path, patch, proposed patch, lines, `turn_id`, `span_id` | `D:<id>` |
 | `verification_run` | Test, build, lint or typecheck run | who ran it (agent or candidate), command, pass/fail, output tail, `turn_id` | `V:<id>` |
@@ -122,17 +144,49 @@ Normalisation done once, here, and nowhere else:
 - **Permission pairing.** Each permission request is paired with the edit or command it gated.
 - **Verify commands.** Identified by one pattern constant and the tool result.
 - **Edit outcome.** `proposed` → `applied` / `modified` / `rejected` / `failed`, with retention (kept, rewritten, reverted lines) computed per change.
-- **Clock.** Server clock everywhere.
+- **Clock.** Server clock everywhere, already corrected in L0.
 
 L1 columns that analytics filters on are **typed columns, never inside jsonb**, so the tables can be exported to a columnar store unchanged (see [Analytics](#analytics)).
 
-**Projector versioning.** Each L1 table carries `projector_version`. A projector change ships with a version bump and a replay job that rebuilds L1 for scopes whose L0 is still retained. Scopes past retention keep their old L1 rows, marked with the version that built them.
+### Projection
+
+A projector is ordinary deterministic code, no model: sort the scope's events by `(occurred_at, stream, seq)`, walk them, and emit rows. Same events in, same rows out.
+
+- **Full recompute per scope, not incremental.** A turn's end, a permission's pairing and an edit's outcome depend on events that arrive later and on other streams (hooks live, editor batches late, snapshots on their own schedule). Recomputing the whole scope from L0 every run makes arrival order irrelevant. A scope is a few thousand events, so this is cheap. Today's metrics rollup already works this way.
+- **Triggering.** Ingest sends `capture/scope.appended` after commit. The projector is debounced on it, keyed by `scope_id`, concurrency limit 1. During a live session L1 trails L0 by about the debounce period.
+- **Writing.** One transaction per run: upsert every row the run produced (by deterministic id), delete the scope's rows the run didn't produce, then set the [watermark](#projection-watermark).
+
+### Evidence keys
+
+Keys name **L1 rows, never L0 rows**, because L0 expires. An L1 row's id is derived from the L0 identity of the event that opens it, so a replay recreates the same id:
+
+- `agent_turn` and `human_action` take the id of their opening event, which keeps today's `E:<eventId>` keys valid. The resolver looks `E:` up in L1, not in L0.
+- `agent_span` takes `M:<sessionId>#<ordinal>` or the opening event's id.
+- `code_change` takes the edit's client key (session + tool use, as `client_edit_id` is today).
+- `agent_session` takes its stream plus the provider's session or sub-agent id.
+- `commit` is its sha; `verification_run` and `media_coverage` take their opening event or segment.
+
+No L1 id is ever a fresh random UUID. Otherwise a replay would orphan every citation stored in evals and incidents.
+
+### Projection watermark
+
+A projector runs a little after ingest, so L1 can trail L0. The watermark says whether it's caught up, exactly:
+
+- `capture_stream.event_count` is bumped in the **same transaction** that inserts the events.
+- The projector reads a stream's events and its `event_count` in **one snapshot**, so it sees both or neither of any in-flight insert. It stores what it read as `projected_event_count`, with `projected_version`.
+- A stream is **caught up** when `projected_event_count = event_count` and `projected_version` is the current projector version. A scope is caught up when every stream is.
+
+Counts, not timestamps. An ingest can stamp `received_at = 10:04:30` but commit at `10:04:33`. A projector reading at `10:04:32` misses it, yet a "projected through 10:04:32" mark would claim it's covered.
+
+**Projector versioning.** Each L1 table carries `projector_version`. A projector change ships with a version bump and a replay job that rebuilds L1 for scopes whose L0 is still retained. Because ids are deterministic, the replay updates rows in place and citations keep resolving. Scopes past retention keep their old L1 rows, marked with the version that built them, so cross-candidate analytics either filters on `projector_version` or accepts the mix.
 
 ## L2 — Snapshots
 
 The session record from [eval-chain 10](../eval-chain/10-session-record.md), unchanged in purpose: one frozen, LLM-free timeline per `(scope, head_sha, version)`, built once after telemetry settles, read by every eval so a re-run reproduces.
 
-What changes: **it's built from L1, not from the raw tables.** The builder becomes a selection and freeze over L1 rows up to a cutoff, not a second normaliser. Its types (`SessionRecord`) are the L1 row types, so there's one vocabulary.
+What changes: **it's built from L1, not from the raw tables.** The builder becomes a selection and freeze over L1 rows, not a second normaliser. Its types (`SessionRecord`) are the L1 row types, so there's one vocabulary.
+
+**The cutoff is a watermark, not a time.** After the late-telemetry grace, the builder `step.invoke`s the scope's projector, which queues behind any running projection and then projects everything committed so far. The builder freezes the resulting L1 and stores the per-stream `projected_event_count` it froze at. A record is then exact about what it covers ("812 of the 815 events on this stream; 3 arrived later"). It never silently misses events still waiting for projection.
 
 ## L3 — Annotations
 
@@ -166,7 +220,7 @@ What moves here:
 Evals, incidents, Approach and copilot answers. They read L2 and L3, cite L1 keys, and store their inputs:
 
 - `session_record_id` (the frozen L2 row);
-- the annotation kinds and versions read;
+- the annotation rows read (ids, or the labelling run that wrote them). Kind and version alone don't pin them: a model labeller re-run at the same version writes different rows;
 - prompt version and model.
 
 `assessment_eval_run` gains the input columns. The incident record from [eval-chain 05](../eval-chain/05-incidents.md) is L4. `assessment_ai_collaboration_digest` is deleted, as eval-chain 07 already plans.
@@ -216,9 +270,9 @@ To be written, organised by area, not by PR. The PR split comes after.
 
 | Doc | Area |
 |---|---|
-| 01 — Scope and streams | `capture_scope`, `capture_stream`, capabilities, clock offset, consent and disclosure on the scope |
-| 02 — Raw capture (L0) | The envelope, source-faithful kinds, blob storage, idempotency, ingest route changes, raw retention |
-| 03 — Canonical model (L1) | Every L1 table, the normalisation rules, evidence keys, projectors, versioning and replay |
+| 01 — Scope and streams | `capture_scope` (typed subject FKs), `capture_stream`, capabilities, consent and disclosure on the scope |
+| 02 — Raw capture (L0) | The envelope, source-faithful kinds, consent gate, clock correction at ingest, blob storage, idempotency, ingest route changes, raw retention |
+| 03 — Canonical model (L1) | Every L1 table, the normalisation rules, deterministic ids and evidence keys, projectors, the watermark, versioning and replay |
 | 04 — Session record on L1 (L2) | How eval-chain 10's builder changes to read L1; what the eval-chain docs need updating |
 | 05 — Annotations (L3) | `capture_annotation`, metrics in long format, `prompt_intent`, recording observations on time ranges |
 | 06 — Insight lineage (L4) | Input columns on eval runs and incidents |
@@ -246,7 +300,12 @@ Eval-chain PRs 1 and 2 are already merged and unaffected.
 | Five layers, each built only from the one below; only L0 is written by ingest | Proposed |
 | No model writes L1 or L2; model output is L3 or L4 | Proposed |
 | `capture_scope` replaces `assessment_id` as the parent of capture data | Proposed |
-| All L1 times are on the server clock, reconciled at projection | Proposed |
+| All times are corrected to the server clock once at ingest and stored on L0; projectors never re-derive them | Proposed |
+| L1 ids are deterministic (derived from L0 identity) and are the evidence keys; keys never name L0 rows | Proposed |
+| L1 copies in any body it keeps; nothing above L0 points into an L0 blob | Proposed |
+| Projectors do a full recompute per scope, debounced; caught-up is a count watermark per stream | Proposed |
+| L2's cutoff is the projection watermark, reached by invoking the projector before freezing | Proposed |
+| `capture_scope` uses typed nullable FKs per subject, not a polymorphic id | Proposed |
 | One annotation table for rule features, model labels and video observations, keyed by evidence key or time range | Proposed |
 | Metrics move to long-format annotations; `assessment_activity_metrics` is dropped | Proposed |
 | Stay on Postgres for analytics until a concrete query needs more | Proposed |
