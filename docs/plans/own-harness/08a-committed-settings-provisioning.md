@@ -22,7 +22,7 @@ What it does **not** ship, by sibling:
 - The full hook set, the sub-agent tree, and session model, mode and effort → [08b](08b-full-hook-set-and-subagents.md). `HARNESS_CLAUDE_HOOK_EVENTS` is introduced here with the doc-02 events. 08b widens it.
 - Per-edit AI diffs and the `assessment_code_edit` ledger → [08c](08c-per-edit-ai-diffs.md).
 - The committed snapshot script, and the switch to the Git Data API for a two-file commit → [08d](08d-working-tree-snapshots.md). This PR commits one file through `repos.createOrUpdateFileContents`.
-- Transcript sync → [08e](08e-transcript-sync.md). OpenTelemetry → [08f](08f-opentelemetry-export.md).
+- Transcript sync → [agentic-data 10](../agentic-data/10-claude-code-transcript.md). OpenTelemetry → [08f](08f-opentelemetry-export.md).
 
 ## Depends on
 
@@ -164,7 +164,7 @@ Applies to an assessment with `capture_settings_sha` set:
   - If a stale one-liner was run anyway, the settings files merge and every event arrives twice. Keyed events already dedupe on deterministic ids (02 §6).
   - For the random-v4 events, this PR makes `SessionStart`'s id deterministic on `session_id|source|<transcript_path>`. Its remaining risk, two genuine resumes of one session, is one lost duplicate lifecycle row.
   - `ingest-claude-hook-event.ts` also drops a `Push`-channel event for a session the `Repo` channel has already delivered.
-- **CLI (03):** `connect` reads `/me` and refuses with the same message. Using the CLI's spool and transcript enrichment alongside the committed file is an open question; 08e covers most of what the CLI added.
+- **CLI (03):** `connect` reads `/me` and refuses with the same message. Using the CLI's spool and transcript enrichment alongside the committed file is an open question; Transcript sync ([agentic-data 10](../agentic-data/10-claude-code-transcript.md)) covers most of what the CLI added.
 
 **Subdirectory launches.**
 - The connect card and the committed file's `$comment` both say "start `claude` at the repository root".
@@ -275,5 +275,5 @@ captureConfigModifiedAt: timestamp("capture_config_modified_at"),
 
 ## Open questions carried to 08b–08f
 
-- Should the CLI (03) coexist with committed capture, contributing its offline spool, or retire for committed repositories? 08e covers its enrichment role.
+- Should the CLI (03) coexist with committed capture, contributing its offline spool, or retire for committed repositories? Transcript sync ([agentic-data 10](../agentic-data/10-claude-code-transcript.md)) covers its enrichment role.
 - Does Claude Code for Windows run command hooks through a POSIX shell (Git Bash)? If not, `SessionStart` degrades there (and 08d with it), and the coverage note must say so.

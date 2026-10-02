@@ -40,20 +40,20 @@ Each PR has its own implementation doc.
 | **08b** | [`08b-full-hook-set-and-subagents.md`](08b-full-hook-set-and-subagents.md) | The full hook event set; sub-agent tree (07 dimension 4); session model, permission mode and effort; new session-event kinds; sub-agent-aware metrics; V5 | yes (12 event-kind enum values, 07's `assessment_agent_session` columns plus model/mode/effort/token columns) |
 | **08c** | [`08c-per-edit-ai-diffs.md`](08c-per-edit-ai-diffs.md) | Per-edit AI diffs: `PreToolUse` on edit tools plus `tool_response` file snapshots into a new `assessment_code_edit` ledger; V6 | yes (new table, two enums) |
 | **08d** | [`08d-working-tree-snapshots.md`](08d-working-tree-snapshots.md) | Committed snapshot script: private-index working-tree snapshots at turn boundaries (shell-driven and hand edits), git context and real worktrees (07 dimensions 1–3), Git Data API two-file commit; V7 | yes (`code_edit_origin` values, 07's `assessment_worktree` columns) |
-| **08e** | [`08e-transcript-sync.md`](08e-transcript-sync.md) | Transcript sync through the same script: token usage, model per message, intermediate assistant text, sub-agent transcripts; V8 | no |
+| **08e** | Moved to [agentic-data 10](../agentic-data/10-claude-code-transcript.md) | Transcript sync through the same script: token usage, model per message, intermediate assistant text, sub-agent transcripts; now V9/V10, an L0 source of the agentic data layer | no |
 | **08f** | [`08f-opentelemetry-export.md`](08f-opentelemetry-export.md) | Opt-in OpenTelemetry export to an OTLP/HTTP-JSON receiver; per-brief `captureOtel`; V9 when on | yes (one table, `capture_otel` on brief and assessment) |
 
 **Dependency graph:**
 - 08a is the spine.
 - 08b and 08c can ship in either order after it.
 - 08d builds on 08c's ledger.
-- 08e builds on 08d's script.
+- Transcript sync ([agentic-data 10](../agentic-data/10-claude-code-transcript.md), formerly 08e) builds on 08d's script.
 - 08f needs only 08a.
-- 08e and 08f are optional depth.
+- Transcript sync and 08f are optional depth.
 
-**Implementation order:** **08a**, then **08b ∥ 08c**, then **08d**, then **08e ∥ 08f**.
+**Implementation order:** **08a**, then **08b ∥ 08c**, then **08d**, then **agentic-data 10 ∥ 08f**.
 
-Every sub-PR works with nothing installed on the candidate's machine. 08d and 08e need only `git`, `curl` and a POSIX shell, which the README already assumes.
+Every sub-PR works with nothing installed on the candidate's machine. 08d and transcript sync need only `git`, `curl` and a POSIX shell, which the README already assumes.
 
 ## Depends on (series-wide)
 
@@ -173,7 +173,7 @@ One generator, `renderCommittedClaudeSettings` (08a), and one event table, `HARN
 | 08b | every other registered event in 08b's table, except `PreToolUse` | bumped |
 | 08c | `PreToolUse` on `Edit\|MultiEdit\|Write\|NotebookEdit` | bumped |
 | 08d | `.claude/hooks/telos-snapshot.sh`; synchronous command hooks on `UserPromptSubmit` and `Stop`; the commit moves to the Git Data API | bumped |
-| 08e | `transcript` mode in the script; async command hooks on `Stop`, `SubagentStop`, `SessionEnd` | bumped |
+| agentic-data 10 | `transcript` mode in the script; async command hooks on `Stop`, `SubagentStop`, `SessionEnd` | bumped |
 | 08f | an `env` block, only when the brief has `captureOtel` | bumped |
 
 A repository keeps the file it was provisioned with. `assessment_repository.capture_settings_version` records which one it has.
@@ -233,7 +233,7 @@ This series and doc 07 both need new versions. 08a takes V4.
 | V5 | 08b | slash commands and skills; sub-agents with model and tokens; model, mode, compaction, permission prompts, instruction files, task list |
 | V6 | 08c | every proposed edit, its accept/change/reject, and the diff |
 | V7 | 08d | between-prompt file changes, including hand edits; branch, worktrees and cut point |
-| V8 | 08e | token usage per turn; intermediate replies |
+| V9, V10 | [agentic-data 10](../agentic-data/10-claude-code-transcript.md) | token usage per turn; intermediate replies. V8 went to screen recording, so the transcript adds a variant of V7 and of V8 |
 | V9 | 08f | Claude Code's own usage metrics, **only on briefs with `captureOtel`** |
 
 The numbers follow merge order. If 08c merges before 08b, it takes V5. Doc 07's CLI-only git dimensions and doc 09's Cursor lines take the next free version after whatever has shipped.
@@ -266,7 +266,7 @@ Each sub-doc has the exact definitions.
 | 08b | `assessment_agent_session`: 07's `agent_id`, `agent_type`, `parent_agent_session_id` with the rewritten index; plus nullable `model`, `permission_mode`, `effort_level`, `cache_read_tokens`, `cache_creation_tokens`, `total_duration_ms` (the existing `input_tokens`/`output_tokens` are reused) | `assessment_session_event_kind` +12 |
 | 08c | new `assessment_code_edit` | new `code_edit_origin` (`agent_tool`), `code_edit_status` |
 | 08d | `assessment_worktree`: 07's four columns and git-key index | `code_edit_origin` + `agent_shell`, `human` |
-| 08e | — | — |
+| agentic-data 10 | Transcript kinds on `capture_event_kind`; `projected_unmatched_count` on `capture_stream` | — |
 | 08f | new `assessment_otel_datapoint`; `capture_otel` on `assessment_brief` and `assessment` | — |
 
 > After editing `src/server/db/schema.ts`, the user runs `bun run db:generate` then `bun run db:migrate`. Never hand-edit `src/server/db/migrations/`.
@@ -320,4 +320,4 @@ Each open question lives in the sub-doc that must answer it:
 - `agent_type` as a pgEnum → [08b](08b-full-hook-set-and-subagents.md).
 - The `PreToolUse` latency budget → [08c](08c-per-edit-ai-diffs.md).
 - Snapshot on `SessionEnd` → [08d](08d-working-tree-snapshots.md).
-- Whether a brief can require 08e/08f, and the shape of the OTel-conditional disclosure → [08e](08e-transcript-sync.md), [08f](08f-opentelemetry-export.md).
+- Whether a brief can require transcript sync or 08f, and the shape of the OTel-conditional disclosure → [agentic-data 10](../agentic-data/10-claude-code-transcript.md), [08f](08f-opentelemetry-export.md).
