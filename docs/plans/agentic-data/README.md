@@ -269,10 +269,12 @@ Organised by area, not by PR. The PR split comes after.
 | [08 — Cut over from today's tables](08-migration.md) | One cut over for the whole series: what's dropped, what stays workbench-only, every reader that switches, the AI-collaboration pause, the migration, the purge script, the build order |
 | [09 — Analytics export](09-analytics-export.md) | Shape rules 01–05 keep now; when and how to export; free text stays in Postgres |
 | [10 — Claude Code transcript sync](10-claude-code-transcript.md) | The `agent_transcript` source end to end: committed-script upload, ingest, projection into L1, disclosure. Moved from own-harness 08e |
+| [PR plan](pr-plan.md) | How 01–08 and 10 ship: six stacked PRs, dual-write until the cut over |
+| [PR 1 — Scope + raw capture](pr1-scope-and-raw-capture.md) | Build doc for PR 1, checked against the code |
 
 ## Sequencing
 
-1. **One cut over ships the whole series** (01–08 and 10) in one PR, built layer by layer and checked on real sessions at each step ([08](08-migration.md#building-it)). Nothing is bridged: the AI-collaboration eval is paused until eval-chain 07, and the copilot gets 07's tools directly.
+1. **Six stacked PRs ship the series** (01–08 and 10), one layer each, checked on real sessions before the next is built ([pr-plan](pr-plan.md)). Today's tables are written beside L0 until PR 6, the one hard cut. There, the AI-collaboration eval is paused until eval-chain 07, and the copilot switches to 07's tools.
 2. **Eval-chain PR 3 onward build on it.** PR 3a (session record) is doc 04 here and is folded into the cut over. PRs 3–7 read L1, L2 and L3 instead of the raw tables, and pin their inputs as 06 says.
 3. **The analytics export (09) waits for a real need.**
 
@@ -287,7 +289,9 @@ Eval-chain PRs 1 and 2 are already merged and unaffected.
 | Cut over, no backfill: today's capture tables and their data are deleted | Decided 2026-10-02 |
 | `follow_up` is a scope in the first cut, beside `assessment`. Simulations are `assessment` scopes, not a kind of their own | Proposed |
 | This layer ships before eval-chain PR 3a onward; eval-chain docs are updated to build on it | Decided 2026-10-02 |
-| The whole series (01–08, 10) ships as one cut over, with no bridging work; downtime is acceptable while the product is in testing | Decided 2026-10-02 |
+| ~~The whole series (01–08, 10) ships as one cut over~~ Superseded: six stacked PRs, today's tables dual-written until PR 6's cut over ([pr-plan](pr-plan.md)) | Decided 2026-10-02 |
+| The capture CLI (`harness-cli/`, `@telos/cli`) is deleted in PR 1 | Decided 2026-10-02 |
+| The editor extension stores nothing until V9/V10 disclose it (PR 3); no own-harness disclosure mentions it today | Decided 2026-10-02 |
 | The AI-collaboration eval is paused (settles `BeingRebuilt`) from the cut over until eval-chain 07, rather than ported to L1 | Decided 2026-10-02 |
 | Model labels run eagerly after each session record is built, so the copilot can filter by them | Decided 2026-10-02 |
 | Five layers, each built only from the one below; only L0 is written by ingest | Proposed |
@@ -314,6 +318,6 @@ Eval-chain PRs 1 and 2 are already merged and unaffected.
 
 Each area doc keeps its own. The ones that cut across the series:
 
-1. **Retire the capture CLI** ([01](01-scope-and-streams.md#open-questions)). The committed settings and transcript sync capture everything `@recruit-me/harness` does, with nothing installed. Recommendation: retire it with the cut over rather than keep a source that posts pre-mapped events.
+1. ~~**Retire the capture CLI**~~ Resolved 2026-10-02: `harness-cli/` is deleted in PR 1 ([pr-plan](pr-plan.md#pr-1--scope--raw-capture-l0)).
 2. **Can a brief require transcript sync, or turn it off** ([10](10-claude-code-transcript.md#open-questions)).
 3. **Keep the workbench's tables, or remove the workbench with the cut over** ([08](08-migration.md#open-questions)). Recommendation: keep them; remove the workbench in its own plan.
