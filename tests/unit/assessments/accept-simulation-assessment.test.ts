@@ -9,6 +9,7 @@ import {
   AssessmentKind,
   AssessmentStatus,
 } from "@/lib/enums/assessments";
+import { CaptureScopeKind } from "@/lib/enums/capture";
 import {
   SimulationCallRecordingConsentVersion,
   SimulationDisclosureVersion,
@@ -90,10 +91,12 @@ const INVITED_SIMULATION = {
 /* Helpers */
 // /////////////////////////////////////////////
 
-// Every guarded update lands; nothing else should be read.
+// Every guarded update lands and returns the moved row; nothing else should be read.
 function accept({ acknowledgedRecording }: AcceptInput) {
   const recording = createRecordingDatabase((query: RecordedQuery) =>
-    query.operation === RecordedOperation.Update ? [{ id: ASSESSMENT_ID }] : [],
+    query.operation === RecordedOperation.Update
+      ? [{ ...INVITED_SIMULATION, ...query.set }]
+      : [],
   );
   const result = acceptAssessment({
     userId: USER_ID,
@@ -124,12 +127,13 @@ describe("acceptAssessment on a job simulation", () => {
     inngestSendMock.mockReset().mockResolvedValue(undefined);
   });
 
-  test("never reads a GitHub link: the only queries are the two status moves", async () => {
+  test("never reads a GitHub link: the only queries are the two status moves and the scope", async () => {
     const { result, queries } = accept({ acknowledgedRecording: true });
 
     await expect(result).resolves.toBeUndefined();
     expect(queries().map((query) => query.operation)).toEqual([
       RecordedOperation.Update,
+      RecordedOperation.Insert,
       RecordedOperation.Update,
     ]);
     expect(queries().some((query) => query.table === "github_account")).toBe(
@@ -166,6 +170,27 @@ describe("acceptAssessment on a job simulation", () => {
     expect(accepted && toWhereParams(accepted)).toEqual([
       ASSESSMENT_ID,
       AssessmentStatus.Invited,
+    ]);
+  });
+
+  test("opens the capture scope at the accept, from the accepted row", async () => {
+    const { result, queries } = accept({ acknowledgedRecording: true });
+
+    await result;
+    const scope = queries().find((query) => query.table === "capture_scope");
+    expect(scope?.values).toEqual([
+      {
+        kind: CaptureScopeKind.Assessment,
+        assessmentId: ASSESSMENT_ID,
+        followUpId: null,
+        organizationId: "org_1",
+        candidateProfileId: "cand_without_github",
+        roleAssessmentId: "ra_simulation",
+        disclosureVersion: SimulationDisclosureVersion.V2,
+        recordingConsentVersion: SimulationCallRecordingConsentVersion.V2,
+        startedAt: REQUESTED_AT,
+        endedAt: null,
+      },
     ]);
   });
 

@@ -1,4 +1,4 @@
-import { getTableName, type SQL, type Table } from "drizzle-orm";
+import { type Column, getTableName, type SQL, type Table } from "drizzle-orm";
 import { PgDialect } from "drizzle-orm/pg-core";
 import { vi } from "vitest";
 import type { DbOrTransaction } from "@/server/db/client";
@@ -30,6 +30,14 @@ export type RecordedQuery = {
   /** The columns an update sets. */
   set: Record<string, unknown> | null;
   where: SQL | null;
+  /** The columns an `onConflictDoNothing` named, or null when it named none. */
+  conflictTarget: readonly string[] | null;
+  /** Whether the statement ignores a conflicting row instead of failing. */
+  isConflictIgnored: boolean;
+  /** Whether the chain asked for the written rows back. */
+  isReturning: boolean;
+  /** How many `withRecordedTransaction` callbacks the query ran inside. */
+  transactionDepth: number;
 };
 
 /** Answers one recorded query with the rows its awaited chain resolves to. */
@@ -47,9 +55,19 @@ export type RecordingDatabase = {
 
 const dialect = new PgDialect();
 
+// Each recording database's view one transaction deeper, for
+// `withRecordedTransaction` to hand its callback.
+const nestedDatabases = new WeakMap<object, () => DbOrTransaction>();
+
 // /////////////////////////////////////////////
 /* Helpers */
 // /////////////////////////////////////////////
+
+function toConflictTarget(target: unknown): readonly string[] | null {
+  if (target === undefined) return null;
+  const columns = Array.isArray(target) ? target : [target];
+  return columns.map((column: Column) => column.name);
+}
 
 function toNextQuery(
   query: RecordedQuery,
@@ -71,6 +89,16 @@ function toNextQuery(
       return { ...query, set: first as Record<string, unknown> };
     case "where":
       return { ...query, where: (first as SQL | undefined) ?? null };
+    case "onConflictDoNothing":
+      return {
+        ...query,
+        isConflictIgnored: true,
+        conflictTarget: toConflictTarget(
+          (first as { target?: unknown } | undefined)?.target,
+        ),
+      };
+    case "returning":
+      return { ...query, isReturning: true };
     default:
       return query;
   }
@@ -105,6 +133,7 @@ function toChain(
 function startQuery(
   operation: RecordedOperation,
   table: Table | null,
+  transactionDepth: number,
 ): RecordedQuery {
   return {
     operation,
@@ -112,25 +141,39 @@ function startQuery(
     values: [],
     set: null,
     where: null,
+    conflictTarget: null,
+    isConflictIgnored: false,
+    isReturning: false,
+    transactionDepth,
   };
 }
 
-/** A query-builder fake that records every awaited chain and answers it through `respond`. */
-export function createRecordingDatabase(respond: QueryResponder): RecordingDatabase {
-  const record = vi.fn(respond);
+function toRecordingDatabase(
+  record: QueryResponder,
+  transactionDepth: number,
+): DbOrTransaction {
+  const start = (operation: RecordedOperation, table: Table | null) =>
+    toChain(startQuery(operation, table, transactionDepth), record);
   const database = {
-    execute: () =>
-      toChain(startQuery(RecordedOperation.Execute, null), record),
-    select: () => toChain(startQuery(RecordedOperation.Select, null), record),
-    insert: (table: Table) =>
-      toChain(startQuery(RecordedOperation.Insert, table), record),
-    update: (table: Table) =>
-      toChain(startQuery(RecordedOperation.Update, table), record),
-    delete: (table: Table) =>
-      toChain(startQuery(RecordedOperation.Delete, table), record),
+    execute: () => start(RecordedOperation.Execute, null),
+    select: () => start(RecordedOperation.Select, null),
+    insert: (table: Table) => start(RecordedOperation.Insert, table),
+    update: (table: Table) => start(RecordedOperation.Update, table),
+    delete: (table: Table) => start(RecordedOperation.Delete, table),
   } as unknown as DbOrTransaction;
+  nestedDatabases.set(database, () =>
+    toRecordingDatabase(record, transactionDepth + 1),
+  );
+  return database;
+}
+
+/** A query-builder fake that records every awaited chain and answers it through `respond`. */
+export function createRecordingDatabase(
+  respond: QueryResponder,
+): RecordingDatabase {
+  const record = vi.fn(respond);
   return {
-    database,
+    database: toRecordingDatabase(record, 0),
     queries: () => record.mock.calls.map(([query]) => query),
   };
 }
@@ -148,11 +191,15 @@ export function echoInsertedRows(query: RecordedQuery): unknown[] {
   }));
 }
 
-/** The recording database with `transaction` running its callback against the same fake. */
-export function withRecordedTransaction(database: DbOrTransaction): DbOrTransaction {
+/** The recording database with `transaction` running its callback one level deeper in the same fake. */
+export function withRecordedTransaction(
+  database: DbOrTransaction,
+): DbOrTransaction {
+  const toNested = nestedDatabases.get(database);
   return {
     ...database,
-    transaction: async (run: (transaction: DbOrTransaction) => Promise<unknown>) =>
-      run(database),
+    transaction: async (
+      run: (transaction: DbOrTransaction) => Promise<unknown>,
+    ) => run(toNested ? withRecordedTransaction(toNested()) : database),
   } as unknown as DbOrTransaction;
 }

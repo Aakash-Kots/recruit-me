@@ -17,7 +17,7 @@ Part of [README](README.md). Covers moving from today's capture tables to the wh
 | `assessment_code_edit`; `code_edit_origin`, `code_edit_status` | L1 `code_change`; `code_change_origin`, `code_change_status` with the same values ([03](03-canonical-model.md#code_change)) |
 | `assessment_activity_metrics` | L3 `metric` rows ([05](05-annotations.md#todays-metrics)) |
 | `assessment_recording_coverage.unrecorded_prompt_count`, `unrecorded_edit_count` | Frozen metrics `unrecorded_prompt_count`, `unrecorded_edit_count` ([04](04-session-record.md#derived-values)) |
-| `assessment_worktree.last_snapshot_at` | Snapshot classification in the projector ([03](03-canonical-model.md#edit-outcome)) |
+| `assessment_worktree.last_snapshot_at` | Snapshot attribution in the projector ([03](03-canonical-model.md#snapshot-attribution)) |
 | `assessment_ai_collaboration_digest` | Dropped now, not by [eval-chain 07](../eval-chain/07-ai-collaboration-judge.md): the digest pipeline is deleted with the [pause](#ai-collaboration-paused-until-eval-chain-07), so nothing writes it |
 | `ai_collaboration` rows of `assessment_eval_run` (and their `assessment_eval_run_event` rows) | Deleted: their `E:` and `M:` citations point into deleted data. `code` and `engineering_process` runs stay: they cite files, `C:`, `P:` and `T:`, which survive |
 
@@ -73,7 +73,7 @@ Every reader of the dropped tables, and every reader outside the workbench of th
 
 | File | After |
 |---|---|
-| `resolve-eval-evidence-keys.ts` | Checks keys against the run's pinned session record through `resolveEvidence` ([06](06-insight-lineage.md#citations-resolve-against-the-record)): `E:` turns, spans and human actions; `S:`, `D:`, `V:`, `R:` their rows; `M:` removed ([03](03-canonical-model.md#deterministic-ids)) |
+| `resolve-eval-evidence-keys.ts` | Checks keys against the run's pinned session record through `resolveEvidence` ([06](06-insight-lineage.md#citations-resolve-against-the-record)): `E:` turns, spans and human actions; `S:`, `D:`, `R:` their rows; `M:` removed ([03](03-canonical-model.md#deterministic-ids)) |
 | `src/lib/helpers/assessment-evals/to-eval-evidence-key.ts`, `classify-evidence-key.ts`, `verify-evidence-key-citations.ts` | New key kinds; `M:` removed |
 | The AI-collaboration digest pipeline, including `verify-session-digest-citations.ts` | Deleted ([below](#ai-collaboration-paused-until-eval-chain-07)) |
 | `summarize-ai-collaboration-turns.ts`, `summarize-agent-edit-retention.ts` | Deleted. Their rules are in the projector and the metric feature functions |
@@ -111,7 +111,7 @@ Today's AI-collaboration eval digests windows of `assessment_agent_message` and 
 
 One generated migration, from `schema.ts` alone. It needs no hand fix:
 
-- **New types and tables** (01–05): `capture_scope`, `capture_stream`, `capture_event`, the eight L1 tables, `session_record`, `capture_annotation`, `capture_annotation_run`, and every new pgEnum. All are new types, so their values can be used in the same migration; the Postgres rule against using a value added by `ADD VALUE` in the same transaction doesn't apply.
+- **New types and tables** (01–05): `capture_scope`, `capture_stream`, `capture_event`, the seven L1 tables, `session_record`, `capture_annotation`, `capture_annotation_run`, and every new pgEnum. All are new types, so their values can be used in the same migration; the Postgres rule against using a value added by `ADD VALUE` in the same transaction doesn't apply.
 - **Lineage** (06): `assessment_eval_run.session_record_id`, and `inputs_pinned` added to the kept `assessment_eval_run_event_kind` with `ADD VALUE`. Nothing in the migration uses the value, so the same-transaction rule isn't hit.
 - **Drops:** `assessment_code_edit`, `assessment_activity_metrics`, `assessment_ai_collaboration_digest`, `code_edit_origin`, `code_edit_status`, the two coverage columns, `last_snapshot_at`, and any enum only the digest table used. Drizzle orders `DROP TABLE` before `DROP TYPE`.
 - **No enum value renames or removals on kept types.** The workbench-only tables keep their enums as they are, including the harness kinds nothing writes any more. Removing values from a kept enum means drizzle-kit's drop-and-recreate, which fails on existing rows and had to be hand-fixed in [migration 0090](../eval-chain/01-eval-catalog-changes.md); it waits for the workbench's removal.

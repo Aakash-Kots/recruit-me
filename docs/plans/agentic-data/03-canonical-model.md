@@ -75,9 +75,10 @@ Everything that happens inside a turn, in one table with a `kind`. Evidence key 
 | `tool_use_id` | text, nullable. Joins hooks to the transcript |
 | `target_paths` | text array. Files the call reads or writes, scope-relative |
 | `outcome` | `agent_span_outcome` pgEnum, nullable: `succeeded`, `failed`, `interrupted`, `allowed`, `denied`, `open` |
+| `verification_category` | `verification_category` pgEnum, nullable: `test`, `build`, `lint`, `typecheck`. Set on a `Bash` tool call whose command runs a check ([Verification](#verification)); its pass or fail is `outcome` |
 | `started_at`, `ended_at` | |
 | `text` | text, nullable. For `assistant_message`: the reply, copied in ([10](10-claude-code-transcript.md)) |
-| `detail` | jsonb, typed per kind: a tool call's redacted input summary, a compaction's trigger and pre-compact tokens, a task's subject, an API error's status and retry |
+| `detail` | jsonb, typed per kind: a tool call's redacted input summary (plus, on a check, its output tail), a compaction's trigger and pre-compact tokens, a task's subject, an API error's status and retry |
 
 ### `code_change`
 
@@ -85,7 +86,9 @@ One per file per edit. Today's `assessment_code_edit` ledger, without `worktree_
 
 | Column | Notes |
 |---|---|
-| `origin` | `code_change_origin` pgEnum: `agent_tool`, `agent_shell`, `human` (today's values) |
+| `origin` | `code_change_origin` pgEnum: `agent_tool`, `agent_shell`, `human` (today's values), plus `unattributed` ([Snapshot attribution](#snapshot-attribution)) |
+| `attribution_basis` | `code_change_attribution_basis` pgEnum: `edit_hook`, `command_window`, `turn_window`, `no_agent_writer`, `inferred`. How the origin was decided, so an assumption is never silent |
+| `candidate_span_ids` | text[], nullable. For `unattributed`: the agent spans that could have written it. For a turn-window `agent_shell`: the turn's Bash spans |
 | `status` | `code_change_status` pgEnum: `proposed`, `applied`, `modified`, `rejected`, `failed` (today's values) |
 | `path` | Scope-relative |
 | `turn_id`, `span_id` | Nullable. The turn and tool call it belongs to |
@@ -97,20 +100,6 @@ One per file per edit. Today's `assessment_code_edit` ledger, without `worktree_
 | `kept_lines`, `rewritten_lines`, `reverted_lines` | integer, nullable. Agent rows only ([Edit retention](#edit-retention)) |
 | `proposed_at`, `resolved_at` | |
 
-### `verification_run`
-
-One per test, build, lint or typecheck run. Evidence key `V:<id>`.
-
-| Column | Notes |
-|---|---|
-| `runner` | `verification_runner` pgEnum: `agent`, `candidate`, `ci` |
-| `turn_id`, `span_id` | Nullable. Set for agent runs |
-| `command` | Redacted. For CI: the check run's name |
-| `category` | `verification_category` pgEnum: `test`, `build`, `lint`, `typecheck`, `other` |
-| `passed` | boolean, nullable. Null when the outcome wasn't observable |
-| `output_tail` | text, nullable. Copied in, the last `CAPTURE_OUTPUT_TAIL_CHARS` (1,000) characters |
-| `started_at`, `ended_at` | |
-
 ### `human_action`
 
 One per candidate-side action. Evidence key `E:<id>`.
@@ -121,6 +110,7 @@ One per candidate-side action. Evidence key `E:<id>`.
 | `path` | Nullable |
 | `command` | Nullable. Redacted terminal command |
 | `exit_code` | Nullable |
+| `verification_category` | `verification_category` pgEnum, nullable. Set on a terminal command that runs a check ([Verification](#verification)); its pass or fail is `exit_code` |
 | `started_at`, `ended_at` | Equal for point actions; an interval for `idle` and `diff_viewed` |
 | `duration_ms` | |
 
@@ -167,7 +157,27 @@ Today's merge rules (`merge-code-edit.ts`) move here unchanged:
 - Observed outcomes outrank an inferred one and never replace one another. `PreToolUse` is async, so it may come after its own `PostToolUse`; a late proposal only fills `proposed_at` and `proposed_patch`.
 - **Rejected is inferred at turn end:** a change still `proposed` when its turn closes is `rejected`.
 
-**Snapshot classification moves here.** A `snapshot_window` event's patch is split into hunks; each hunk explained by a landed agent edit to the same path *since the previous window* is subtracted (`subtract-explained-hunks.ts`); what's left becomes `agent_shell` changes if a turn was open across the window, else `human`. Because the projector sees every event before it classifies, a snapshot that arrived before the hook that explains it gives the same answer as one that arrived after. Today's `last_snapshot_at` guard isn't needed.
+### Snapshot attribution
+
+Replaces today's classification (`classify-snapshot-window.ts`), which labels everything left in a window `agent_shell` if a turn spanned it, else `human`. That rule credits a candidate's hand edit during a turn to the agent, even in a turn with no Bash at all, and credits a background task's writes after `Stop` to the candidate.
+
+1. **Rebuild each checkout's chain.** A `working_tree_snapshot` stream is one checkout ([01](01-scope-and-streams.md#sources)). Order its windows by their paired hook event's `occurred_at` ([02](02-raw-capture.md#clock-correction)) and check each link: a window's `prevTree` must be the previous window's `tree`. A missing link marks that range as a gap; nothing in it is attributed.
+2. **Subtract explained hunks.** Split each window's patch into hunks and subtract those explained by landed agent edits to the same path within the window (`subtract-explained-hunks.ts`). What's left is the window's residue.
+3. **Build writer intervals** for the checkout from `agent_hooks`, across every session whose `cwd` is in it:
+   - a foreground Bash call: its `PostToolUse` `occurred_at` minus `duration_ms`, to that `PostToolUse`;
+   - a background shell (`run_in_background`, `backgroundTaskId`): from launch until a hook shows it finished, else session end;
+   - a background sub-agent: `SubagentStart` to `SubagentStop`, and anything still listed in `Stop`'s `background_tasks`;
+   - an MCP tool call: its Pre to its Post.
+4. **Label each residue hunk by the agent writers overlapping its window:**
+   - **none → `human`**, basis `no_agent_writer`;
+   - **one → `agent_shell`** on that span, basis `command_window` when the window is that command's own Pre/Post bracket, else `turn_window`;
+   - **two or more → `unattributed`**, basis `turn_window`, with `candidate_span_ids`. If exactly one candidate's command names the path (`sed -i … f`, `biome format f`), it is `agent_shell` with basis `inferred`.
+5. **A lost edit hook is not a human.** A residue hunk in a window holding an edit tool's `PreToolUse` with no landed `PostToolUse` is matched against that proposal; if it doesn't match, it is `unattributed`, not `human`.
+6. **Turn-level windows use the same rule.** Before V9/V10 there is no per-command snapshot ([pr-plan, PR 3](pr-plan.md#pr-3--transcript--editor-extension)): one Bash call in the turn gets the residue; none, and no background task, makes it `human`; several make it turn-level `agent_shell` with basis `turn_window` and every Bash span as a candidate.
+
+With per-command windows, only a hand edit made *while* a command runs stays mixed, and it is `unattributed`. From V9/V10 an `editor_file_saved` on the same path inside the window makes it `human`.
+
+Because the projector sees every event before it attributes, a snapshot that arrived before the hook that explains it gives the same answer as one that arrived after. Today's `last_snapshot_at` guard isn't needed.
 
 ### Edit retention
 
@@ -175,11 +185,13 @@ Walk landed changes in time order. Every line an `agent_tool` change adds goes i
 
 ### Verification
 
-- **Agent:** a `Bash` tool call whose command runs a verifier. `VERIFY_COMMAND_PATTERN` (moved from `summarize-ai-collaboration-turns.ts` to `src/lib/constants/capture.ts`) is matched against the **program and its script name** of each `&&`/`;`/`|` segment (`bun run test`, `npx vitest`, `cargo test`), after stripping env assignments, not anywhere in the string. Today's whole-string match counts `ls tests/` and `cat build.log` as verify runs. `passed` is false on `PostToolUseFailure` or a non-zero exit code in the response, true otherwise.
-- **Candidate:** an `editor_terminal_command` matching the same pattern. `passed` is `exit_code = 0`, null when the extension saw no exit code.
-- **CI:** each check run from the GitHub input. `passed` from its conclusion.
+A check (a test, build, lint or typecheck run) is a **label on the row that ran it**, not a row of its own. Every check is already a Bash span or a terminal command; a separate table would copy the command a second time to attach one fact. `toVerificationCategory(command)` is the one definition, and the projector sets `verification_category` with it:
 
-`category` comes from which alternative of the pattern matched.
+- **Agent:** on a `Bash` tool call span. `VERIFY_COMMAND_PATTERN` (moved from `summarize-ai-collaboration-turns.ts` to `src/lib/constants/capture.ts`) is matched against the **program and its script name** of each `&&`/`;`/`|` segment (`bun run test`, `npx vitest`, `cargo test`), after stripping env assignments, not anywhere in the string. Today's whole-string match counts `ls tests/` and `cat build.log` as verify runs. The span's `outcome` is its result: `failed` on `PostToolUseFailure` or a non-zero exit code in the response, else `succeeded`. Its `detail` keeps the last `CAPTURE_OUTPUT_TAIL_CHARS` (1,000) characters of output.
+- **Candidate:** on an `editor_terminal_command` `human_action` matching the same pattern ([pr-plan, PR 3](pr-plan.md#pr-3--transcript--editor-extension)). `exit_code` is its result, null when the extension saw no exit code.
+- **CI:** not projected. Check runs stay in the GitHub mirror (`assessment_check_run`), which the engineering-process eval already reads.
+
+The category comes from which alternative of the pattern matched.
 
 ### Keyless hook dedup
 
@@ -205,14 +217,13 @@ No L1 id is random. Each is UUIDv5 over the L0 identity of what opens the row, i
 | `agent_turn` | The prompt event's id |
 | `agent_span` | The opening event's id: `PreToolUse` (or `PostToolUse` when the pre-hook is missing, keyed by `tool_use_id` so either opens the same id), `PermissionRequest`, `SubagentStart`, `PreCompact`, a transcript line |
 | `code_change` | Session + tool-use id + path, as `client_edit_id` is today; for snapshot changes, the window's event id + path + hunk index |
-| `verification_run` | Its span's or terminal action's id; for CI, the check run id |
 | `human_action` | The opening event's id |
 | `commit` | The sha |
 | `media_coverage` | The segment id + covered/gap + start |
 
 **Ordinal keys are dropped.** Today's transcript key `M:<sessionId>#<ordinal>` names a position. A late event that lands earlier in the session shifts every ordinal after it, so a stored citation would silently point at a different row after the next projection. Spans take `E:<id>` instead. `ordinal` stays as a display column. The [README](README.md#evidence-keys) is updated to match.
 
-**Key prefixes.** `E:` (turns, spans, human actions; `resolveEvidence` looks up the id across the three tables), `S:`, `D:`, `V:`, `R:` are new or redefined; `C:` is unchanged; `P:`, `T:` and `O:` aren't capture keys and are untouched.
+**Key prefixes.** `E:` (turns, spans, human actions; `resolveEvidence` looks up the id across the three tables, so a check is cited by its span's or action's `E:` key), `S:`, `D:`, `R:` are new or redefined; `C:` is unchanged; `P:`, `T:` and `O:` aren't capture keys and are untouched.
 
 ## Projector
 
@@ -223,8 +234,8 @@ src/lib/helpers/capture-projector/
   project-scope.ts            pure: (events, external inputs) → L1 rows
   project-turns.ts            turns, sub-agent attribution
   pair-permissions.ts
-  project-code-changes.ts     edit outcome, snapshot classification, retention
-  project-verification-runs.ts
+  project-code-changes.ts     edit outcome, snapshot attribution, retention
+  to-verification-category.ts the check pattern, per command segment
   project-human-actions.ts
   project-transcript.ts       [10]
 src/server/services/capture/
@@ -252,7 +263,7 @@ A full recompute is a few thousand events per scope. If a scope ever gets large 
 
 ### Watermark for external inputs
 
-External inputs have no `event_count`. The projector stores what it read on `capture_scope`: `projected_recording_segment_count`, `projected_commit_count`, `projected_check_run_count`. The session record compares them with the live counts to report coverage the same way it does for streams.
+External inputs have no `event_count`. The projector stores what it read on `capture_scope`: `projected_recording_segment_count`, `projected_commit_count`. The session record compares them with the live counts to report coverage the same way it does for streams.
 
 ### Versioning and replay
 
@@ -281,14 +292,14 @@ A stream is caught up when `projected_event_count = event_count` and `projected_
 
 | File | Change |
 |---|---|
-| `src/server/db/schema.ts` | The eight tables; `agent_turn_outcome`, `agent_span_kind`, `agent_span_outcome`, `verification_runner`, `verification_category`, `human_action_kind`, `claude_permission_mode`, `claude_session_start_source`, `claude_stop_failure_kind` pgEnums; `code_change_origin`/`code_change_status` replace the `code_edit_*` enums with the same values; external-input counts on `capture_scope` |
+| `src/server/db/schema.ts` | The seven tables; `agent_turn_outcome`, `agent_span_kind`, `agent_span_outcome`, `verification_category` (a column on `agent_span` and `human_action`), `human_action_kind`, `claude_permission_mode`, `claude_session_start_source`, `claude_stop_failure_kind` pgEnums; `code_change_origin`/`code_change_status` replace the `code_edit_*` enums (origin gains `unattributed`); `code_change_attribution_basis`; external-input counts on `capture_scope` |
 | `src/lib/enums/capture.ts` | The matching TS enums (reusing the existing Claude enums where they exist) |
 | `src/lib/types/capture.ts` | L1 row types. These are the session record's types too ([04](04-session-record.md#contents)) |
 | `src/lib/constants/capture.ts` | Projector version, debounce, keyless dedup window, `VERIFY_COMMAND_PATTERN`, text caps |
 | `src/lib/helpers/capture-projector/*` | **new**, see [layout](#projector-layout) |
 | `src/server/services/capture/load-scope-events.ts`, `write-scope-projection.ts` | **new** |
 | `workers/workflows/capture/project-capture-scope.ts`, `replay-capture-projection.ts` | **new** |
-| `src/lib/helpers/assessment-evals/to-eval-evidence-key.ts` | `S:`, `D:`, `V:`, `R:`; `E:` resolves across turns, spans and human actions; `M:` removed |
+| `src/lib/helpers/assessment-evals/to-eval-evidence-key.ts` | `S:`, `D:`, `R:`; `E:` resolves across turns, spans and human actions; `M:` removed |
 
 ## Done when
 
@@ -296,6 +307,14 @@ A stream is caught up when `projected_event_count = event_count` and `projected_
 - A snapshot arriving before the hook that explains its hunks yields the same `code_change` rows as one arriving after.
 - Replaying a scope at the same version is a no-op; at a new version, every id that existed before still exists.
 - Fixture tests cover: a sub-agent turn, a permission allow and deny, an interrupted turn, a blocked prompt, a modified edit, a rejected edit, a hand edit between turns, an agent shell edit, a verify pass and fail, idle and diff spans.
+- Snapshot attribution fixtures cover:
+  - a hand edit during a turn with no Bash → `human`;
+  - one Bash call's Pre/Post window → `agent_shell` on that span, `command_window`;
+  - two sub-agents' overlapping Bash calls → `unattributed` with both spans;
+  - a background sub-agent still running at `Stop` writing before the next prompt → not `human`;
+  - two sessions' windows interleaved in one checkout's stream form one chain;
+  - a missing link → a gap, nothing attributed;
+  - an edit `PreToolUse` with a lost `PostToolUse` → `unattributed`.
 - The watermark reports caught up exactly when every committed event has been projected at the current version.
 
 ## Open questions

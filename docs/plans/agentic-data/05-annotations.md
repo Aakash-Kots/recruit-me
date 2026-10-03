@@ -98,6 +98,8 @@ Today this is a nullable column per disclosure version. Here:
 
 Consumers render "couldn't see" from a missing row, never from a zero.
 
+**Unattributed changes are partly "couldn't see".** A `code_change` with origin `unattributed` ([03](03-canonical-model.md#snapshot-attribution)) is never folded into the human or the agent side. Line counts and shares by origin are computed over attributed lines only, and `attributed_line_coverage` is reported beside them: "94% of changed lines attributed; 6% unattributed (two agents' commands overlapped)". Evals get the `unattributed` rows and their candidate spans as they are.
+
 ### Today's metrics
 
 Every column of `assessment_activity_metrics` either becomes a metric or is dropped.
@@ -117,7 +119,8 @@ Every column of `assessment_activity_metrics` either becomes a metric or is drop
 | `subagent_type_counts` | Sub-agent sessions by type. `value` holds the `{ type: count }` map; `value_numeric` is null | sub-agents |
 | `rejected_edit_count`, `modified_edit_count` | `code_change` status | edits |
 | `manual_save_count` | `human_action` saves | saves |
-| `manual_lines_changed` | `code_change` rows with origin `human` | saves |
+| `manual_lines_changed` | `code_change` rows with origin `human`. Never includes `unattributed` | saves |
+| `attributed_line_coverage` | **New.** Lines in `code_change` rows not `unattributed`, over all changed lines. `value_numeric` is null when nothing changed | working tree |
 | `terminal_command_count` | `human_action` terminal commands | terminal |
 
 **Dropped:**

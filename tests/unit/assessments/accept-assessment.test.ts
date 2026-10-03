@@ -13,6 +13,7 @@ import {
   AssessmentKind,
   AssessmentStatus,
 } from "@/lib/enums/assessments";
+import { CaptureScopeKind } from "@/lib/enums/capture";
 import { AssessmentRecordingConsentRequiredError } from "@/lib/errors/assessment-recordings";
 import { roleAssessment } from "@/server/db/schema";
 import { acceptAssessment } from "@/server/services/assessments/accept-assessment";
@@ -21,6 +22,7 @@ const {
   lockAssessmentForCandidateMock,
   readAssessmentClockMock,
   transitionAssessmentMock,
+  createCaptureScopeMock,
   inngestSendMock,
   fromMock,
   limitMock,
@@ -33,6 +35,7 @@ const {
     lockAssessmentForCandidateMock: vi.fn(),
     readAssessmentClockMock: vi.fn(),
     transitionAssessmentMock: vi.fn(),
+    createCaptureScopeMock: vi.fn(),
     inngestSendMock: vi.fn(),
     fromMock: from,
     limitMock: limit,
@@ -53,6 +56,9 @@ vi.mock("@/server/services/assessments/helpers", () => ({
 }));
 vi.mock("@/server/services/assessments/transition-assessment", () => ({
   transitionAssessment: transitionAssessmentMock,
+}));
+vi.mock("@/server/services/capture/create-capture-scope", () => ({
+  createCaptureScope: createCaptureScopeMock,
 }));
 vi.mock("@/server/inngest", () => ({ inngest: { send: inngestSendMock } }));
 
@@ -114,6 +120,7 @@ describe("acceptAssessment", () => {
       .mockResolvedValueOnce([{ id: "gh_1" }])
       .mockResolvedValueOnce([{ deadlineDays: 3 }]);
     transitionAssessmentMock.mockReset().mockResolvedValue({});
+    createCaptureScopeMock.mockReset().mockResolvedValue(undefined);
     inngestSendMock.mockReset().mockResolvedValue(undefined);
   });
 
@@ -263,5 +270,29 @@ describe("acceptAssessment", () => {
 
     const [transition] = transitionAssessmentMock.mock.calls[0] ?? [];
     expect(transition).not.toHaveProperty("followUpDisclosureVersion");
+  });
+
+  test("opens the capture scope at the accept, from the accepted row", async () => {
+    const accepted = { ...LOCKED_TAKE_HOME, status: AssessmentStatus.Accepted };
+    lockAssessmentForCandidateMock.mockResolvedValue(LOCKED_TAKE_HOME);
+    transitionAssessmentMock.mockResolvedValue(accepted);
+
+    await acceptAssessment({
+      userId: USER_ID,
+      assessmentId: ASSESSMENT_ID,
+      acknowledgedRecording: false,
+      requestedAt: REQUESTED_AT,
+    });
+
+    expect(createCaptureScopeMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        subject: {
+          kind: CaptureScopeKind.Assessment,
+          assessmentId: ASSESSMENT_ID,
+        },
+        attempt: accepted,
+        startedAt: REQUESTED_AT,
+      }),
+    );
   });
 });

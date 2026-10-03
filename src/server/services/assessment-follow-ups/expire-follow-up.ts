@@ -56,13 +56,18 @@ export async function expireFollowUp({
     return resolution;
   }
 
+  // One transaction, so the status and the capture scope's end land together;
+  // the retry stays outside it so a lost race re-reads committed state.
   try {
-    await transitionFollowUp({
-      followUpId: followUp.id,
-      to: AssessmentFollowUpStatus.Expired,
-      expectedFrom: status,
-      database,
-    });
+    await database.transaction((transaction) =>
+      transitionFollowUp({
+        followUpId: followUp.id,
+        to: AssessmentFollowUpStatus.Expired,
+        expectedFrom: status,
+        milestoneAt: now,
+        database: transaction,
+      }),
+    );
   } catch (error) {
     if (!(error instanceof AssessmentFollowUpInvalidTransitionError))
       throw error;

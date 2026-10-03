@@ -109,7 +109,8 @@ export const stopFailureAuthenticationFixture: ClaudeHookEvent = {
   cwd: CWD,
   prompt_id: PROMPT_ID,
   error: "authentication_failed",
-  last_assistant_message: "Failed to authenticate. API Error: 401 API key is invalid.",
+  last_assistant_message:
+    "Failed to authenticate. API Error: 401 API key is invalid.",
 };
 
 /** The SessionEnd when the candidate exits `claude`. */
@@ -322,7 +323,8 @@ export const postCompactFixture: ClaudeHookEvent = {
   cwd: CWD,
   prompt_id: PROMPT_ID,
   trigger: "manual",
-  compact_summary: "<summary>\nThe user asked for a one-sentence greeting to Alice.\n</summary>",
+  compact_summary:
+    "<summary>\nThe user asked for a one-sentence greeting to Alice.\n</summary>",
 };
 
 /** The project CLAUDE.md loading at session start. */
@@ -466,7 +468,10 @@ export const postToolUseWriteUpdateFixture: ClaudeHookEvent = {
   cwd: CWD,
   prompt_id: PROMPT_ID,
   tool_name: "Write",
-  tool_input: { file_path: `${CWD}/src/overwrite.txt`, content: "new contents\n" },
+  tool_input: {
+    file_path: `${CWD}/src/overwrite.txt`,
+    content: "new contents\n",
+  },
   tool_response: {
     type: "update",
     filePath: `${CWD}/src/overwrite.txt`,
@@ -494,7 +499,11 @@ export const postToolUseNotebookEditFixture: ClaudeHookEvent = {
   cwd: CWD,
   prompt_id: PROMPT_ID,
   tool_name: "NotebookEdit",
-  tool_input: { notebook_path: `${CWD}/src/nb.ipynb`, cell_id: "c1", new_source: "x = 2" },
+  tool_input: {
+    notebook_path: `${CWD}/src/nb.ipynb`,
+    cell_id: "c1",
+    new_source: "x = 2",
+  },
   tool_response: {
     new_source: "x = 2",
     old_source: "x = 1\n",
@@ -549,4 +558,30 @@ export const preToolUseSubagentEditFixture: ClaudeHookEvent = {
     replace_all: false,
   },
   tool_use_id: "toolu_01LHTULhrt3UJ8TzYPzh9FDD",
+};
+
+// Shaped after Claude Code's Bash result rather than re-captured: check `interrupted`
+// and `backgroundTaskId` against a live hook body before relying on them.
+/** A background Bash call whose stdout runs past the tool output cap. */
+export const postToolUseBashFixture: ClaudeHookEvent = {
+  hook_event_name: ClaudeHookEventName.PostToolUse,
+  session_id: SESSION_ID,
+  cwd: CWD,
+  prompt_id: PROMPT_ID,
+  tool_name: "Bash",
+  tool_input: {
+    command: "bun run dev",
+    description: "Start the dev server",
+    timeout: 120000,
+    run_in_background: true,
+  },
+  tool_response: {
+    stdout: "ready\n".repeat(4_000),
+    stderr: "",
+    interrupted: false,
+    isImage: false,
+    backgroundTaskId: "bash_01DEVSERVER",
+  },
+  tool_use_id: "toolu_01BASHBG",
+  duration_ms: 41,
 };

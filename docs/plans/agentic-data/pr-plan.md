@@ -9,8 +9,8 @@ The area docs hold the detail: file lists, schemas, rules. This doc says what ea
 | # | PR | Docs | Migration | Needs |
 |---|---|---|---|---|
 | 1 | Scope + raw capture (L0) | [01](01-scope-and-streams.md); [02](02-raw-capture.md) for hooks and snapshots; CLI deletion. Build doc: [pr1](pr1-scope-and-raw-capture.md) | Generated, additive | — |
-| 2 | Canonical model + live metrics | [03](03-canonical-model.md) for hooks, snapshots and the external inputs; [05](05-annotations.md)'s rule features, live; `capture/scope.appended` and the projector | Generated, additive | 1 |
-| 3 | Transcript + editor extension | [10](10-claude-code-transcript.md); the extension's L0 mapping and its L1 projection; V9/V10 disclose both | Generated, `ADD VALUE` on PR 1's enums | 2 |
+| 2 | Canonical model + live metrics | [03](03-canonical-model.md) for hooks, snapshots and the external inputs; [05](05-annotations.md)'s rule features, live; `capture/scope.appended` and the projector. Build doc: [pr2](pr2-canonical-model.md) | Generated, additive | 1 |
+| 3 | Transcript + editor extension | [10](10-claude-code-transcript.md); the extension's L0 mapping and its L1 projection; snapshots around each Bash call; V9/V10 disclose all three | Generated, `ADD VALUE` on PR 1's enums | 2 |
 | 4 | Session record + frozen metrics + `prompt_intent` | [04](04-session-record.md); [05](05-annotations.md)'s model labels | Generated | 3 |
 | 5 | Query API + copilot tools | [07](07-query-api.md) | None expected | 4 |
 | 6 | Cut over | [08](08-migration.md): every reader switches, [06](06-insight-lineage.md) lineage, the AI-collaboration pause, drops, the purge | Generated; answer **create** at every rename prompt | 5 |
@@ -44,13 +44,15 @@ Build doc: [pr1-scope-and-raw-capture.md](pr1-scope-and-raw-capture.md).
 ### Scope
 
 - `capture_scope`, `capture_stream` and `capture_event`, with their pgEnums and TS enums. Only the `agent_hooks` and `working_tree_snapshot` sources, their capabilities and their kinds.
+- **Snapshot streams are keyed by checkout.** `capture_stream.source_key` (not `provider_session_id`) is the session id for hooks and the `worktreeKey` for snapshots. The snapshot seq is `<boundary>:<session_id>:<tool_use_id or prompt_id>:<prevTree>..<tree>`, so PR 3's per-command windows fit without a format change. Both are fixed before any row exists, because L1 ids derive from them ([pr1, Corrections](pr1-scope-and-raw-capture.md#corrections-to-01-and-02)).
+- Payloads keep what PR 2 needs to know who else was writing: a snapshot's firing hook (`session_id`, `prompt_id`, `agent_id`, `tool_use_id`, `tool_name`, `cwd`), `Stop`'s `background_tasks` list, and Bash's `interrupted`, `backgroundTaskId` and `run_in_background`.
 - Scopes are created at accept and at follow-up start, inside those transactions. `ended_at` is stamped by the services that end the subject.
-- Harness auth resolves the scope. The late-telemetry grace reads `scope.ended_at`.
-- `appendCaptureEvents`: redaction, blobs, an idempotent insert and the counters. The hook and snapshot routes call it beside today's mapping.
+- Harness auth resolves the scope. Ingest stays open while the attempt is InProgress and for the grace after `scope.ended_at`; Accepted and Ready still get a 401.
+- `appendCaptureEvents`: redaction, blobs, an idempotent insert and the counters. Every edit tool's content goes to a blob; a sensitive path gets none. The hook and snapshot routes call it beside today's mapping.
 - `/telemetry` is gated shut: the extension is not disclosed.
-- `harness-cli/` is deleted, with its publish workflow, check step and tool-card line.
+- `harness-cli/` is deleted, with its publish workflow, check step and tool-card line, and so is the transcript reader only it used.
 - A daily cron sweeps orphaned `capture/<scope>/` blobs.
-- The org events page reads L0.
+- The org events page reads L0, with keyset Older/Newer paging.
 - `scripts/ops/backfill-capture-scopes.ts` gives in-flight attempts a scope.
 
 ### Migration
@@ -69,6 +71,7 @@ Generated and purely additive: new types and tables only.
 - A replayed hook or snapshot changes no row and no count.
 - An extension batch stores nothing anywhere.
 - Today's metrics, evals and pages behave exactly as before.
+- Two Claude sessions in one checkout write one `working_tree_snapshot` stream.
 
 ---
 
@@ -76,20 +79,25 @@ Generated and purely additive: new types and tables only.
 
 `feat(capture): L1 projector and live rule metrics`
 
+Build doc: [pr2-canonical-model.md](pr2-canonical-model.md).
+
 ### Scope
 
 - [03](03-canonical-model.md) for what PR 1 captures:
-  - `agent_session`, `agent_turn`, `agent_span`, `code_change`, `verification_run` (agent-run and CI), `commit`, `media_coverage`;
+  - `agent_session`, `agent_turn`, `agent_span`, `code_change`, `commit`, `media_coverage`. A check (test, build, lint, typecheck) is a `verification_category` column on the Bash span, not its own table; CI check runs stay in `assessment_check_run`;
   - the deterministic ids and evidence keys;
   - `projectScope`, with one projector file per source and per external input (recording, GitHub);
   - the keyless-hook dedup;
   - versioning and replay.
 - The mapping helpers (`map-claude-hook-event.ts`, `map-claude-edit-hook.ts`, `merge-code-edit.ts`, `classify-snapshot-window.ts`, `subtract-explained-hunks.ts`, `split-snapshot-patch.ts`, `to-snapshot-code-edits.ts`) are **copied** into `src/lib/helpers/capture-projector/` and adapted there. The originals stay until PR 6 deletes the old path.
-- `capture/scope.appended`, sent by `appendCaptureEvents` after commit, plus the debounced projector function.
+- `capture/scope.appended`, sent by `appendCaptureEvents` after commit, plus the debounced projector function. The external-input writers send it too: `confirmSegment`, the recording finalize and the GitHub commit ingest. Check-run upserts don't, because CI isn't projected. Otherwise a commit or a finished recording landing after the last hook is never projected until PR 4's record build forces it.
+- **Blobs are fetched once, then cached.** Edit and snapshot content lives in L0 blobs, which never change. The projector reads them through a Redis cache keyed by blob key, so Storage is hit once per blob per cache lifetime. Reusing content from L1 can't work: every run needs each snapshot window's whole patch, and a fully explained window leaves no L1 row to reuse.
 - The watermark columns (`projected_event_count`, `projected_version`, `projected_at`) on `capture_stream`, plus the external-input counts on `capture_scope`.
 - `human_action` and `human_action_kind` wait for PR 3, which is the first PR that writes them.
-- `capture_annotation` and `capture_annotation_run`, with [05](05-annotations.md)'s rule features computed live after each projection.
-- `code_change_origin` and `code_change_status` are new pgEnums, created beside today's `code_edit_*` enums. PR 6 drops the old ones.
+- **Transcript-only columns wait for PR 3** too: `agent_turn.model`, the token columns on `agent_turn` and `agent_session`, `thinking_block_count` and `thinking_chars`, and the `assistant_message` and `api_error` span kinds. Hooks carry none of them. `model_switch` ships in PR 2 from the `PostModelSwitch` hook, and `agent_session.model` from `SessionStart` then `PostModelSwitch` (V5+).
+- `capture_annotation` for live rule rows only, with [05](05-annotations.md)'s rule features computed live after each projection. It ships without `session_record_id` and `run_id`, and its unique key is `(scope_id, kind, metric_name, version, subject_key)`: both columns point at tables that only exist from PR 4, and only frozen and model rows set them.
+- `code_change_origin` and `code_change_status` are new pgEnums, created beside today's `code_edit_*` enums. PR 6 drops the old ones. `code_change_origin` adds `unattributed`.
+- **Snapshot attribution** ([03](03-canonical-model.md#snapshot-attribution)) replaces `classify-snapshot-window.ts`'s turn rule: chains rebuilt per checkout with gap detection, writer intervals from `agent_hooks`, and each leftover hunk labelled by how many agent writers overlap its window. Adds `code_change.attribution_basis` (its own pgEnum) and `candidate_span_ids`, and [05](05-annotations.md)'s `attributed_line_coverage`.
 
 ### Migration
 
@@ -102,7 +110,7 @@ Generated, additive.
 ### Done when
 
 - On two or three real attempts, L1 matches the old mapped rows: turns ↔ `assessment_session_event` prompt and stop pairs, `code_change` ↔ `assessment_code_edit`, live metric annotations ↔ `assessment_activity_metrics`.
-- Every difference is either explained by the source-faithful design (03 lists what changes on purpose) or fixed.
+- Every difference is either explained by the source-faithful design (03 lists what changes on purpose) or fixed. Expected on purpose: in-turn hand edits move from `agent_shell` to `human`, background-task writes after `Stop` move off `human`, and overlapping writers become `unattributed`.
 - Replaying a scope with the same projector version writes identical rows.
 - A snapshot that arrives before the hook that explains it gives the same L1 as one that arrives after.
 
@@ -110,7 +118,7 @@ Generated, additive.
 
 ## PR 3 — Transcript + editor extension
 
-`feat(capture): transcript sync, extension capture and V9/V10`
+`feat(capture): transcript sync, extension, per-command snapshots, V9/V10`
 
 ### Scope
 
@@ -119,18 +127,28 @@ Generated, additive.
   - `POST /api/harness/hooks/claude-code/transcript`;
   - the `agent_transcript` source, its kinds and capabilities;
   - `project-transcript.ts`;
-  - `projected_unmatched_count` on `capture_stream`.
+  - `projected_unmatched_count` on `capture_stream`;
+  - the transcript-only L1 columns PR 2 left out: `agent_turn.model`, the token columns on `agent_turn` and `agent_session`, `thinking_block_count`, `thinking_chars`, and the `assistant_message` and `api_error` values of `agent_span_kind`.
 - **The extension, disclosed:**
   - V9/V10 also add the extension's lines to **seen**: "the files you save, the terminal commands you run, when you're idle, which diffs you view".
   - `/telemetry` maps the extension's events into L0 on an `editor_extension` stream (02's kinds; `workbench_heartbeat` dropped; `seq` = the extension's `clientEventId`).
   - `correct-event-occurred-at.ts` moves to `src/lib/helpers/capture/` and corrects their clock.
-- **Projection of the extension:** the `human_action` table and its enum, plus candidate-run `verification_run` rows from terminal commands.
+- **Projection of the extension:** the `human_action` table and its enum, with `verification_category` set on terminal commands that run a check. An `editor_file_saved` on a path inside a mixed snapshot window makes that hunk `human` ([03](03-canonical-model.md#snapshot-attribution)).
+- **Per-command Bash snapshots.** Claude Code uses Bash constantly, so a turn-level window can't say which command changed what. The committed script snapshots on Bash's `PreToolUse` and on its `PostToolUse` / `PostToolUseFailure` too (the matcher is one constant):
+  - **Only the freeze blocks:** one `rev-parse` for toplevel, gitdir and HEAD, the lock, `git add -A` into the private index, `write-tree`, and writing `last`. `diff-tree`, the reflog scan, `merge-base`, `symbolic-ref`, the hash and `curl` move into the background subshell, for `prompt` and `stop` too. Trees are immutable, so the deferred diff can't race the next snapshot.
+  - **A tool observation uploads only when `(tree, HEAD)` changed.** Most Bash calls (tests, grep, ls) change nothing and cost no event. The upload carries `openedBy` (`boundary`, `session_id`, hook key of the observation that opened the window, read from `last`) so the projector knows where a window began.
+  - **The lock waits in 50 ms steps and gives up after about 1 s,** instead of up to five 1 s sleeps. A skipped observation only widens a window.
+  - **Both hooks stay sync.** Pre must be; an async Post races the next tool call in the same message, whose writes would land in this command's window.
+  - Measured on a 3k-file repo: about 35–40 ms per observation, 70–80 ms per Bash call; about 180 ms per call at 25k files.
+  - `SnapshotBoundary` appends `tool_pre` and `tool_post`; PR 1's seq already holds them.
+- **V9/V10 wording for snapshots.** V7/V8 say diffs are taken "when you send a prompt or the agent finishes" (`src/lib/constants/assessments.ts`). V9/V10 say "…when you send a prompt, before and after each shell command the agent runs, and when the agent finishes".
+- **`shell_diffs` capability** on `working_tree_snapshot` at V9/V10, so consumers can tell per-command attempts from turn-level ones.
 - `resolveEnvironmentDisclosureVersion` picks V9/V10 for own-harness attempts provisioned with the new settings.
 - `resolveStreamCapabilities` gains the V9/V10 rows.
 
 ### Migration
 
-Generated. It appends values to PR 1's `capture_source`, `capture_capability` and `capture_event_kind` with `ADD VALUE`. Nothing in the migration uses them, so the same-transaction rule isn't hit. `projected_unmatched_count` is a plain column add.
+Generated. It appends values to PR 1's `capture_source`, `capture_capability` (including `shell_diffs`) and `capture_event_kind`, and to PR 2's `agent_span_kind` and `capture_metric_name` (the save, terminal and idle metrics), with `ADD VALUE`. Nothing in the migration uses them, so the same-transaction rule isn't hit. `projected_unmatched_count` and the transcript columns are plain column adds.
 
 ### After merge
 
@@ -141,6 +159,8 @@ Generated. It appends values to PR 1's `capture_source`, `capture_capability` an
 - [10](10-claude-code-transcript.md#verification)'s list, minus its `harness-cli` check.
 - A V9/V10 attempt's extension events reach L0 and project to `human_action`.
 - A V7/V8 attempt's extension batch still stores nothing.
+- On a V9/V10 attempt, a turn with several file-changing Bash calls yields one `snapshot_window` per changing command, each `agent_shell` on its own span with basis `command_window`. Bash calls that change nothing upload nothing.
+- A hand edit made while the agent is thinking, between two Bash calls, projects as `human`.
 
 ---
 
@@ -154,12 +174,13 @@ Generated. It appends values to PR 1's `capture_source`, `capture_capability` an
   - `session_record` as a frozen copy of L1;
   - the build steps, which invoke the projector before freezing;
   - the frozen-metrics run.
+- `capture_annotation_run`, plus `capture_annotation.session_record_id` and `run_id`, with 05's checks and both unique keys. The live-row unique key widens to include `session_record_id`.
 - Eval-chain PR 3a, which was never built, is replaced by this.
 - [05](05-annotations.md)'s model labels: `prompt_intent`, run eagerly after each record is built, with the model, context and items the README pins.
 
 ### Migration
 
-Generated.
+Generated. It appends `prompt_intent` and `model` to PR 2's `capture_annotation_kind` and `capture_annotation_producer`, and the retention and recording metrics to `capture_metric_name`, with `ADD VALUE`.
 
 ### Done when
 
@@ -225,5 +246,9 @@ Generated; answer **create** at every rename prompt ([08](08-migration.md#the-mi
 | `harness-cli/` (`@telos/cli`) is deleted in PR 1, with its publish workflow; the candidate CLI plan recreates a package without capture | Decided 2026-10-02 |
 | The editor extension stores nothing until V9/V10 disclose it (PR 3) | Decided 2026-10-02 |
 | Both scope kinds ship in PR 1 | Decided 2026-10-02 |
+| Copilot gets Claude Code's capabilities until a capture shows otherwise | Decided 2026-10-03 |
 | Data scripts live in `scripts/ops/`, not `scripts/db/` (tooling only) | Decided 2026-10-02 |
-| Each column and enum value lands with the PR that first writes it: watermark in PR 2, `projected_unmatched_count` and the transcript and extension values in PR 3 | Decided 2026-10-02 |
+| Each column and enum value lands with the PR that first writes it: watermark in PR 2, `projected_unmatched_count` and the transcript and extension values (including the transcript-only L1 columns) in PR 3, `capture_annotation_run` and the annotation's `session_record_id`/`run_id` in PR 4 | Decided 2026-10-03 |
+| A check (test, build, lint, typecheck) is a `verification_category` label on the span or terminal command that ran it; there is no `verification_run` table, and CI check runs stay in `assessment_check_run` | Decided 2026-10-03 |
+| The projector reads L0 blobs through a Redis cache keyed by blob key; Storage is hit once per blob per cache lifetime | Decided 2026-10-03 |
+| The recording and GitHub writers send `capture/scope.appended`, so external inputs are projected without waiting for a hook | Decided 2026-10-03 |

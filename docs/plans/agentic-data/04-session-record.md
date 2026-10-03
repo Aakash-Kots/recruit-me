@@ -27,7 +27,6 @@ An eval that read live L1 on Monday and is re-run on Friday could see different 
 | `turns` | `AgentTurnRow[]` | `agent_turn` |
 | `spans` | `AgentSpanRow[]`: tool calls, permissions, sub-agent launches, tasks, compactions, intermediate replies, API errors | `agent_span` |
 | `codeChanges` | `CodeChangeRow[]` with per-change retention | `code_change` |
-| `verificationRuns` | `VerificationRunRow[]`: agent, candidate and CI | `verification_run` |
 | `humanActions` | `HumanActionRow[]` | `human_action` |
 | `commits` | `CommitRow[]` | `commit` |
 | `mediaCoverage` | `MediaCoverageRow[]`: covered spans and gaps with reasons | `media_coverage` |
@@ -39,7 +38,7 @@ Every row keeps its id, which is its evidence key without the prefix ([03](03-ca
 
 | Eval-chain 10 / PR 3a | Here |
 |---|---|
-| `turns[]` with nested `toolCalls`, `verifyCommands`, `readPaths`, landed and rejected edit keys, line totals | Flat `turns`, `spans`, `codeChanges`, `verificationRuns`. `indexSessionRecord` ([Reading it](#reading-it)) groups them by turn |
+| `turns[]` with nested `toolCalls`, `verifyCommands`, `readPaths`, landed and rejected edit keys, line totals | Flat `turns`, `spans`, `codeChanges`. Verify commands are the spans with a `verification_category`. `indexSessionRecord` ([Reading it](#reading-it)) groups them by turn |
 | `edits[]` from `assessment_code_edit`, keyed `D:<random ledger id>` | `codeChanges`, keyed `D:<deterministic id>` |
 | `permissionDecisions[]`, paired by the builder | `permission` spans, paired by the projector, with the gated tool call as `parent_span_id` |
 | `tasks[]` | `task` spans |
@@ -56,7 +55,7 @@ Eval-chain 10's `derived` held facts more than one consumer needs. Each goes to 
 |---|---|
 | `retention` (kept, rewritten, reverted, unknown lines) | Per change on `code_change` (L1). Totals become frozen metrics `agent_lines_kept`, `agent_lines_rewritten`, `agent_lines_reverted`, `agent_lines_unknown` ([05](05-annotations.md#todays-metrics)) |
 | `recording.coverageRatio`, `unrecordedPromptCount`, `unrecordedEditCount` | Frozen metrics `recording_coverage_ratio`, `unrecorded_prompt_count`, `unrecorded_edit_count`. They need a scope that records; a scope that doesn't writes no row ("couldn't see"), not 0 |
-| `firstLandedEditKey`, `firstVerifyCommandKey` | `indexSessionRecord`: the first landed agent `code_change` and the first agent `verification_run` in the ordered rows |
+| `firstLandedEditKey`, `firstVerifyCommandKey` | `indexSessionRecord`: the first landed agent `code_change` and the first span with a `verification_category` in the ordered rows |
 | `activeSpans` | `indexSessionRecord`: the scope's time split at idle gaps of `CAPTURE_IDLE_GAP_MS` (5 min, renamed from `SESSION_RECORD_IDLE_GAP_MS`) between any two L1 rows. Also split at `human_action` `idle` spans when an editor stream exists |
 
 Metrics go to L3 because the UI, the copilot and analytics read them across candidates. The `indexSessionRecord` values are pure functions of the frozen rows, so they reproduce without being stored. A change to how they're computed is a consumer change, versioned by that consumer's prompt version.
@@ -142,7 +141,7 @@ The record never crosses an Inngest step. The build returns `{ sessionRecordId }
 
 - `loadSessionRecord({ sessionRecordId })` in `src/server/services/session-record/`: the parsed record. Consumers call it inside the step that needs it.
 - `loadSessionRecordSummary({ assessmentId })`: the newest `ready` row's id, versions, `part_counts` and `built_at`, for the detail page strip (3a).
-- `indexSessionRecord(record)` in `src/lib/helpers/session-record/`: pure lookup maps every consumer needs — rows by key, spans, changes and verification runs by turn, sub-agent sessions by parent — plus the [derived values](#derived-values). It adds no facts; it saves each consumer building the same maps.
+- `indexSessionRecord(record)` in `src/lib/helpers/session-record/`: pure lookup maps every consumer needs — rows by key, spans (and the checks among them) and changes by turn, sub-agent sessions by parent — plus the [derived values](#derived-values). It adds no facts; it saves each consumer building the same maps.
 
 **Consumers** invoke the build with `{ assessmentId, headSha }` and get the record id back, as in 3a. Already built returns at once; still building queues. They store the id as lineage ([06](06-insight-lineage.md)).
 
@@ -173,12 +172,12 @@ Each update lands with the PR that implements the doc it changes, not in one swe
 
 | Doc | Change |
 |---|---|
-| [10](../eval-chain/10-session-record.md) | Contents, storage and building point here. Normalisation points to [03](03-canonical-model.md#normalisation-rules). Annotations point to [05](05-annotations.md) (`assessment_session_annotation` is replaced). Evidence keys: `M:` gone, `D:` deterministic, `S:`, `V:`, `R:` added |
+| [10](../eval-chain/10-session-record.md) | Contents, storage and building point here. Normalisation points to [03](03-canonical-model.md#normalisation-rules). Annotations point to [05](05-annotations.md) (`assessment_session_annotation` is replaced). Evidence keys: `M:` gone, `D:` deterministic, `S:`, `R:` added; a check is cited by its span's `E:` key |
 | [03](../eval-chain/03-chain-orchestration.md) | The late-telemetry wait is the record's `await-ingest-close`, keyed off `CAPTURE_LATE_GRACE_MS` |
-| [05](../eval-chain/05-incidents.md) | Reads `turns`, `spans`, `codeChanges`, `verificationRuns` and the frozen retention metrics. `assessment_eval_incident.agent_session_id` → `agent_session_key`; `code_edit_ids` → `code_change_keys`; `prompt_ordinal` → `turn_key` (ordinals aren't keys). All are evidence keys as text, not foreign keys ([06](06-insight-lineage.md#citations-resolve-against-the-record)). The pool walk is imported from `capture-projector/` |
+| [05](../eval-chain/05-incidents.md) | Reads `turns`, `spans` (checks by `verification_category`), `codeChanges` and the frozen retention metrics. `assessment_eval_incident.agent_session_id` → `agent_session_key`; `code_edit_ids` → `code_change_keys`; `prompt_ordinal` → `turn_key` (ordinals aren't keys). All are evidence keys as text, not foreign keys ([06](06-insight-lineage.md#citations-resolve-against-the-record)). The pool walk is imported from `capture-projector/` |
 | [06](../eval-chain/06-targeted-recording-check.md) | Covered spans and gaps come from `mediaCoverage`; windows are bounded by turn times as before |
 | [07](../eval-chain/07-ai-collaboration-judge.md) | Coverage and missing-input lines read `sources` capabilities and the frozen recording metrics, not disclosure-version branches |
-| [08](../eval-chain/08-incident-report-ui.md) | Chips for `E:` spans, `D:`, `V:`; no `M:` chip |
+| [08](../eval-chain/08-incident-report-ui.md) | Chips for `E:` spans (checks included), `D:`; no `M:` chip |
 | [11](../eval-chain/11-approach.md) | `assessment_approach.session_record_id` → fk to `session_record`. Phases read `indexSessionRecord`'s active spans. `prompt_intent` via `capture-annotation-label` ([05](05-annotations.md#effects-on-eval-chain)) |
 | [pr-plan](../eval-chain/pr-plan.md) | PR 3a is folded into the agentic-data cut over ([08](08-migration.md#building-it)); PR 3 onward build on it |
 

@@ -191,9 +191,10 @@ describe("collectAssessment on a job simulation", () => {
         collectionReason: reason,
       });
       const [update] = queries();
-      // The guarded move, then ending any call still live.
+      // The guarded move, ending its capture scope, then any call still live.
       expect(queries().map((query) => query.table)).toEqual([
         "assessment",
+        "capture_scope",
         "simulation_conversation",
       ]);
       expect(update?.table).toBe("assessment");

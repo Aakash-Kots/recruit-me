@@ -25,17 +25,22 @@ import { classifyClaudeTool } from "@/lib/helpers/workbench/classify-claude-tool
 import { redactSecrets } from "@/lib/helpers/workbench/redact-secrets";
 import { isSensitiveFilePath } from "@/lib/helpers/harness/is-sensitive-file-path";
 import { redactToolUseDetail } from "@/lib/helpers/harness/redact-tool-use-detail";
+import { toCappedText } from "@/lib/helpers/harness/to-capped-text";
+import { toClaudeHookDiscriminator } from "@/lib/helpers/harness/to-claude-hook-discriminator";
 import { toStoredPromptText } from "@/lib/helpers/harness/to-stored-prompt-text";
 import { toCwdRelativePath } from "@/lib/helpers/harness/to-cwd-relative-path";
 import { toHarnessClientEventId } from "@/lib/helpers/harness/to-harness-client-event-id";
-import { truncateToolOutput } from "@/lib/helpers/workbench/truncate-tool-output";
+import { toToolOutput } from "@/lib/helpers/harness/to-tool-output";
 import type {
   AgentTranscriptEntryInput,
   ClaudeHookEvent,
   SessionEventInput,
   TruncatedText,
 } from "@/lib/schemas";
-import type { HarnessStopMetrics, MappedClaudeHookEvent } from "@/lib/types/harness";
+import type {
+  HarnessStopMetrics,
+  MappedClaudeHookEvent,
+} from "@/lib/types/harness";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -62,11 +67,6 @@ type MapClaudeHookEventInput = {
   disclosureVersion: AssessmentDisclosureVersion;
 };
 
-type ToCappedTextInput = {
-  value: string;
-  maxChars: number;
-};
-
 type ToTurnEntriesInput = {
   agentSessionId: string;
   occurredAt: string;
@@ -84,20 +84,6 @@ const EMPTY_OUTPUT: TruncatedText = { text: "", omittedChars: 0 };
 // /////////////////////////////////////////////
 /* Helpers */
 // /////////////////////////////////////////////
-
-// A tool output is any JSON the tool returned; a non-string is stringified so the
-// transcript always stores text, then redacted and capped to the frame budget.
-function toToolOutput(raw: unknown): TruncatedText {
-  if (raw === undefined || raw === null) return EMPTY_OUTPUT;
-  const text = typeof raw === "string" ? raw : JSON.stringify(raw);
-  return truncateToolOutput(redactSecrets(text));
-}
-
-// Well-formed after the cut, since a slice can split a surrogate pair and the
-// event schema rejects a lone one.
-function toCappedText({ value, maxChars }: ToCappedTextInput): string {
-  return redactSecrets(value).slice(0, maxChars).toWellFormed();
-}
 
 function toEventLabel(value: string): string {
   return toCappedText({ value, maxChars: HARNESS_EVENT_LABEL_MAX_CHARS });
@@ -193,8 +179,11 @@ export async function mapClaudeHookEvent({
     closesSession: false,
   };
   const isFullHookSet = disclosureVersion >= AssessmentDisclosureVersion.V5;
+  const discriminator = toClaudeHookDiscriminator(event);
   const envelope = { occurredAt, worktreeId, agentSessionId };
-  const eventOnly = (sessionEvent: SessionEventInput): MappedClaudeHookEvent => ({
+  const eventOnly = (
+    sessionEvent: SessionEventInput,
+  ): MappedClaudeHookEvent => ({
     sessionEvents: [sessionEvent],
     transcriptEntries: [],
     closesSession: false,
@@ -205,12 +194,10 @@ export async function mapClaudeHookEvent({
       // A compact keeps the same session and starts no new turn; PostCompact
       // records the compaction itself, and ingest reads this start's model.
       if (event.source === ClaudeSessionStartSource.Compact) return empty;
-      // Keyed so a copy from a second settings file dedups; two genuine resumes
-      // of one session collapse to one row, which only loses a lifecycle marker.
       const clientEventId = await toHarnessClientEventId({
         sessionId,
         hookEventName: event.hook_event_name,
-        discriminator: `${event.source ?? ""}|${event.transcript_path ?? ""}`,
+        discriminator,
       });
       const sessionEvent: SessionEventInput = {
         kind: AssessmentSessionEventKind.AgentSessionStarted,
@@ -245,7 +232,11 @@ export async function mapClaudeHookEvent({
             : {}),
         },
       };
-      return { sessionEvents: [sessionEvent], transcriptEntries: [], closesSession: false };
+      return {
+        sessionEvents: [sessionEvent],
+        transcriptEntries: [],
+        closesSession: false,
+      };
     }
 
     case ClaudeHookEventName.UserPromptSubmit: {
@@ -253,7 +244,7 @@ export async function mapClaudeHookEvent({
       const clientEventId = await toHarnessClientEventId({
         sessionId,
         hookEventName: event.hook_event_name,
-        discriminator: event.prompt_id ?? null,
+        discriminator,
       });
       const trimmed = event.prompt.trim();
       const sessionEvent: SessionEventInput = {
@@ -301,7 +292,10 @@ export async function mapClaudeHookEvent({
       const isError =
         event.hook_event_name === ClaudeHookEventName.PostToolUseFailure;
       const detail = redactToolUseDetail(
-        classifyClaudeTool({ toolName: event.tool_name, input: event.tool_input }),
+        classifyClaudeTool({
+          toolName: event.tool_name,
+          input: event.tool_input,
+        }),
       );
       const absolutePath = readStringField(event.tool_input, "file_path");
       const toolUseId = event.tool_use_id ?? crypto.randomUUID();
@@ -309,7 +303,7 @@ export async function mapClaudeHookEvent({
       const clientEventId = await toHarnessClientEventId({
         sessionId,
         hookEventName: event.hook_event_name,
-        discriminator: event.tool_use_id ?? null,
+        discriminator,
       });
 
       // A failure carries `error`; a success carries `tool_output`, with
@@ -378,7 +372,7 @@ export async function mapClaudeHookEvent({
       const clientEventId = await toHarnessClientEventId({
         sessionId,
         hookEventName: event.hook_event_name,
-        discriminator: event.prompt_id ?? null,
+        discriminator,
       });
       const sessionEvent: SessionEventInput = {
         kind: AssessmentSessionEventKind.AgentTurnCompleted,
@@ -419,7 +413,7 @@ export async function mapClaudeHookEvent({
       const clientEventId = await toHarnessClientEventId({
         sessionId,
         hookEventName: event.hook_event_name,
-        discriminator: event.prompt_id ?? null,
+        discriminator,
       });
       const sessionEvent: SessionEventInput = {
         kind: AssessmentSessionEventKind.AgentTurnFailed,
@@ -458,7 +452,7 @@ export async function mapClaudeHookEvent({
       const clientEventId = await toHarnessClientEventId({
         sessionId,
         hookEventName: event.hook_event_name,
-        discriminator: null,
+        discriminator,
       });
       const sessionEvent: SessionEventInput = {
         kind: AssessmentSessionEventKind.AgentSessionClosed,
@@ -479,7 +473,7 @@ export async function mapClaudeHookEvent({
       const clientEventId = await toHarnessClientEventId({
         sessionId,
         hookEventName: event.hook_event_name,
-        discriminator: event.prompt_id ?? null,
+        discriminator,
       });
       return eventOnly({
         kind: AssessmentSessionEventKind.AgentCommandExpanded,
@@ -503,7 +497,7 @@ export async function mapClaudeHookEvent({
       const clientEventId = await toHarnessClientEventId({
         sessionId,
         hookEventName: event.hook_event_name,
-        discriminator: null,
+        discriminator,
       });
       return eventOnly({
         kind: AssessmentSessionEventKind.AgentPermissionRequested,
@@ -523,7 +517,7 @@ export async function mapClaudeHookEvent({
       const clientEventId = await toHarnessClientEventId({
         sessionId,
         hookEventName: event.hook_event_name,
-        discriminator: null,
+        discriminator,
       });
       return eventOnly({
         kind: AssessmentSessionEventKind.AgentPermissionDenied,
@@ -546,11 +540,10 @@ export async function mapClaudeHookEvent({
     }
 
     case ClaudeHookEventName.PostToolBatch: {
-      // The first call's id is unique to this batch, so a redelivery dedups.
       const clientEventId = await toHarnessClientEventId({
         sessionId,
         hookEventName: event.hook_event_name,
-        discriminator: event.tool_calls[0]?.tool_use_id ?? null,
+        discriminator,
       });
       return eventOnly({
         kind: AssessmentSessionEventKind.AgentToolBatchCompleted,
@@ -564,7 +557,7 @@ export async function mapClaudeHookEvent({
       const clientEventId = await toHarnessClientEventId({
         sessionId,
         hookEventName: event.hook_event_name,
-        discriminator: null,
+        discriminator,
       });
       return eventOnly({
         kind: AssessmentSessionEventKind.AgentNotification,
@@ -578,7 +571,7 @@ export async function mapClaudeHookEvent({
       const clientEventId = await toHarnessClientEventId({
         sessionId,
         hookEventName: event.hook_event_name,
-        discriminator: event.agent_id,
+        discriminator,
       });
       return eventOnly({
         kind: AssessmentSessionEventKind.AgentSessionStarted,
@@ -588,7 +581,9 @@ export async function mapClaudeHookEvent({
           provider,
           resumed: false,
           isSubagent: true,
-          ...(event.agent_type ? { agentType: toEventLabel(event.agent_type) } : {}),
+          ...(event.agent_type
+            ? { agentType: toEventLabel(event.agent_type) }
+            : {}),
         },
       });
     }
@@ -643,7 +638,7 @@ export async function mapClaudeHookEvent({
       const clientEventId = await toHarnessClientEventId({
         sessionId,
         hookEventName: event.hook_event_name,
-        discriminator: null,
+        discriminator,
       });
       return eventOnly({
         kind: AssessmentSessionEventKind.ContextCompacted,
@@ -665,7 +660,7 @@ export async function mapClaudeHookEvent({
       const clientEventId = await toHarnessClientEventId({
         sessionId,
         hookEventName: event.hook_event_name,
-        discriminator: null,
+        discriminator,
       });
       const summary = event.compact_summary
         ? toCappedText({
@@ -703,12 +698,11 @@ export async function mapClaudeHookEvent({
       };
     }
 
-    // A resume reloads the same files for the same reason, so it dedups.
     case ClaudeHookEventName.InstructionsLoaded: {
       const clientEventId = await toHarnessClientEventId({
         sessionId,
         hookEventName: event.hook_event_name,
-        discriminator: `${event.load_reason}|${event.file_path}`,
+        discriminator,
       });
       return eventOnly({
         kind: AssessmentSessionEventKind.AgentInstructionsLoaded,
@@ -729,7 +723,7 @@ export async function mapClaudeHookEvent({
       const clientEventId = await toHarnessClientEventId({
         sessionId,
         hookEventName: event.hook_event_name,
-        discriminator: null,
+        discriminator,
       });
       return eventOnly({
         kind: AssessmentSessionEventKind.AgentConfigChanged,
@@ -749,7 +743,7 @@ export async function mapClaudeHookEvent({
       const clientEventId = await toHarnessClientEventId({
         sessionId,
         hookEventName: event.hook_event_name,
-        discriminator: null,
+        discriminator,
       });
       return eventOnly({
         kind: AssessmentSessionEventKind.AgentModelSwitched,
@@ -768,7 +762,7 @@ export async function mapClaudeHookEvent({
       const clientEventId = await toHarnessClientEventId({
         sessionId,
         hookEventName: event.hook_event_name,
-        discriminator: null,
+        discriminator,
       });
       return eventOnly({
         kind: AssessmentSessionEventKind.AgentCwdChanged,
@@ -788,7 +782,7 @@ export async function mapClaudeHookEvent({
       const clientEventId = await toHarnessClientEventId({
         sessionId,
         hookEventName: event.hook_event_name,
-        discriminator: event.task_id,
+        discriminator,
       });
       const payload = {
         taskId: toEventLabel(event.task_id),

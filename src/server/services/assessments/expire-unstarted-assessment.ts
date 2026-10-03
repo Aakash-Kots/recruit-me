@@ -61,14 +61,17 @@ export async function expireUnstartedAssessment({
   }
   if (decision !== AssessmentDeadlineJobDecision.Act) return decision;
 
+  // One transaction, so the status and the capture scope's end land together.
   try {
-    await transitionAssessment({
-      assessmentId,
-      to: AssessmentStatus.Expired,
-      expectedFrom: status,
-      milestoneAt: now,
-      database,
-    });
+    await database.transaction((transaction) =>
+      transitionAssessment({
+        assessmentId,
+        to: AssessmentStatus.Expired,
+        expectedFrom: status,
+        milestoneAt: now,
+        database: transaction,
+      }),
+    );
   } catch (error) {
     if (!(error instanceof AssessmentInvalidTransitionError)) throw error;
     return AssessmentDeadlineJobDecision.AlreadySettled;

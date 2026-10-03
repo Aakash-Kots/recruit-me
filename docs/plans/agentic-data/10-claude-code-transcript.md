@@ -76,7 +76,7 @@ Transcript lines carry the device's clock. Each line's `occurred_at` is its `tim
 
 ## Projection
 
-`project-transcript.ts` ([03](03-canonical-model.md#projector-layout)) runs inside `projectScope` after turns and spans are built from the hooks. The hook stream and the transcript stream of one session share `provider_session_id` ([01](01-scope-and-streams.md#sources)).
+`project-transcript.ts` ([03](03-canonical-model.md#projector-layout)) runs inside `projectScope` after turns and spans are built from the hooks. The hook stream and the transcript stream of one session share `source_key`, the session id ([01](01-scope-and-streams.md#sources)).
 
 **Joining lines to turns.**
 

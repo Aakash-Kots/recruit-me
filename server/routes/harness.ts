@@ -17,11 +17,9 @@ import {
   HarnessRouteSegment,
   HarnessTokenPurpose,
 } from "@/lib/enums/harness";
-import { SessionEventSource } from "@/lib/enums/workbench";
 import { HarnessNotConnectableError } from "@/lib/errors/harness";
 import { detectHookProvider } from "@/lib/helpers/harness/detect-hook-provider";
 import { shouldGateUnrecordedPrompt } from "@/lib/helpers/harness/should-gate-unrecorded-prompt";
-import { partitionSessionEvents } from "@/lib/helpers/workbench/partition-session-events";
 import {
   claudeHookEventSchema,
   claudeHookSetupQuerySchema,
@@ -36,12 +34,14 @@ import type { SessionEventIngestResult } from "@/lib/types/workbench";
 import { env } from "@/env";
 import { isWorkSessionRecordingLive } from "@/server/cache/work-session-recording-live";
 import { exchangeHarnessSetupToken } from "@/server/services/harness/exchange-harness-setup-token";
+import { captureClaudeHookEvent } from "@/server/services/capture/capture-claude-hook-event";
+import { captureSnapshotWindow } from "@/server/services/capture/capture-snapshot-window";
 import { ingestClaudeHookEvent } from "@/server/services/harness/ingest-claude-hook-event";
 import { loadHarnessIdentity } from "@/server/services/harness/load-harness-identity";
 import { recordSnapshotWindow } from "@/server/services/harness/record-snapshot-window";
 import { verifyHarnessSetupToken } from "@/server/services/harness/verify-harness-setup-token";
-import { ingestTelemetryBatch } from "@/server/services/workbench/ingest-telemetry-batch";
 import { rateLimitByAssessment } from "../lib/helpers/api/rate-limit-by-assessment";
+import { logRejectedIngests } from "../lib/helpers/harness/log-rejected-ingests";
 import { renderClaudeSetupScript } from "../lib/helpers/harness/render-claude-setup-script";
 import { toHarnessErrorResponse } from "../lib/helpers/api/to-harness-error-response";
 import {
@@ -54,7 +54,7 @@ import {
 // /////////////////////////////////////////////
 
 // The same ceiling the daemon uses: two hundred events of the largest stored
-// payload, plus the transcript and session envelopes that ride the batch.
+// payload, so an extension batch still parses before it is acknowledged.
 const TELEMETRY_BODY_LIMIT_BYTES = 2 * 1024 * 1024;
 
 // One second short of a minute so the window is a rolling per-minute rate; a
@@ -104,27 +104,20 @@ export const harnessRoutes = new Hono<HarnessAuthEnv>()
       message: "Too many telemetry batches.",
     }),
     zValidator("json", harnessTelemetryBatchSchema),
-    async (c) => {
-      const receivedAt = new Date();
+    (c) => {
       const batch = c.req.valid("json");
-      const { assessmentId, acceptedAt } = c.get("harness");
-      const { events, rejectedCount } = partitionSessionEvents(batch.events);
-
-      try {
-        const ingest = await ingestTelemetryBatch({
-          emitter: { source: SessionEventSource.Harness, assessmentId, acceptedAt },
-          events,
-          transcript: batch.transcript,
-          sessions: batch.sessions,
-          sentAt: new Date(batch.sentAt),
-          receivedAt,
-          preRejectedCount: rejectedCount,
-          deferRollup: true,
-        });
-        return c.json<{ data: SessionEventIngestResult }>({ data: ingest }, 200);
-      } catch (error) {
-        return toHarnessErrorResponse(c, error);
-      }
+      // Acknowledged so the extension drains its queue, never stored: its events
+      // have no capture source yet, and an empty answer is all it reads.
+      return c.json<{ data: SessionEventIngestResult }>(
+        {
+          data: {
+            acceptedCount: 0,
+            duplicateCount: 0,
+            rejectedCount: batch.events.length,
+          },
+        },
+        200,
+      );
     },
   )
   .get(
@@ -164,6 +157,7 @@ export const harnessRoutes = new Hono<HarnessAuthEnv>()
     async (c) => {
       const receivedAt = new Date();
       const event = c.req.valid("json");
+      const harness = c.get("harness");
       const {
         assessmentId,
         purpose,
@@ -172,7 +166,7 @@ export const harnessRoutes = new Hono<HarnessAuthEnv>()
         acceptedAt,
         isScreenRecorded,
         status,
-      } = c.get("harness");
+      } = harness;
       const provider = detectHookProvider(c.req.header("User-Agent"));
 
       // Cursor replays Claude's settings file, so its copy of a session is dropped
@@ -188,7 +182,8 @@ export const harnessRoutes = new Hono<HarnessAuthEnv>()
       }
 
       // A timed attempt is only worked on camera, so a prompt sent while nothing
-      // records is refused before it reaches the agent, and is not ingested.
+      // records is refused before it reaches the agent; only the raw capture keeps
+      // it, marked blocked, and the reply waits on that write.
       if (
         shouldGateUnrecordedPrompt({
           hookEventName: event.hook_event_name,
@@ -198,6 +193,17 @@ export const harnessRoutes = new Hono<HarnessAuthEnv>()
         }) &&
         !(await isWorkSessionRecordingLive(assessmentId))
       ) {
+        logRejectedIngests(
+          await Promise.allSettled([
+            captureClaudeHookEvent({
+              harness,
+              event,
+              provider,
+              receivedAt,
+              blocked: true,
+            }),
+          ]),
+        );
         return c.json(
           {
             decision: ClaudeHookDecision.Block,
@@ -207,19 +213,27 @@ export const harnessRoutes = new Hono<HarnessAuthEnv>()
         );
       }
 
-      try {
-        await ingestClaudeHookEvent({
-          assessmentId,
-          event,
-          receivedAt,
-          provider,
-          disclosureVersion,
-          acceptedAt,
-        });
-      } catch {
-        // A hook blocks the candidate's turn until we answer, so an ingest fault
-        // is swallowed to a 200 rather than held open or surfaced as a retry.
-      }
+      // A hook blocks the candidate's turn until we answer, so an ingest fault is
+      // logged and answered 200 rather than held open or surfaced as a retry.
+      logRejectedIngests(
+        await Promise.allSettled([
+          captureClaudeHookEvent({
+            harness,
+            event,
+            provider,
+            receivedAt,
+            blocked: false,
+          }),
+          ingestClaudeHookEvent({
+            assessmentId,
+            event,
+            receivedAt,
+            provider,
+            disclosureVersion,
+            acceptedAt,
+          }),
+        ]),
+      );
       return c.json({}, 200);
     },
   )
@@ -238,7 +252,8 @@ export const harnessRoutes = new Hono<HarnessAuthEnv>()
     }),
     async (c) => {
       const receivedAt = new Date();
-      const { assessmentId, purpose, disclosureVersion } = c.get("harness");
+      const harness = c.get("harness");
+      const { assessmentId, purpose, disclosureVersion } = harness;
 
       // Only the committed script holds a repo token, and only a V7 candidate was
       // told their working tree is diffed; Cursor's replay of the hook is dropped.
@@ -250,17 +265,16 @@ export const harnessRoutes = new Hono<HarnessAuthEnv>()
         return c.json({}, 200);
       }
 
-      try {
-        await recordSnapshotWindow({
-          assessmentId,
-          upload: c.req.valid("form"),
-          provider: detectHookProvider(c.req.header("User-Agent")),
-          receivedAt,
-        });
-      } catch {
-        // An ingest fault loses this window's changes; the script has already
-        // moved its chain on, so later windows are unaffected.
-      }
+      // An ingest fault loses this window's changes; the script has already
+      // moved its chain on, so later windows are unaffected.
+      const upload = c.req.valid("form");
+      const provider = detectHookProvider(c.req.header("User-Agent"));
+      logRejectedIngests(
+        await Promise.allSettled([
+          captureSnapshotWindow({ harness, upload, provider, receivedAt }),
+          recordSnapshotWindow({ assessmentId, upload, provider, receivedAt }),
+        ]),
+      );
       return c.json({}, 200);
     },
   )
