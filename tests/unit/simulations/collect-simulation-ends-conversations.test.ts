@@ -163,6 +163,7 @@ describe("collectAssessment ends a simulation's live calls", () => {
     await result;
     expect(queries().map((query) => query.table)).toEqual([
       "assessment",
+      "capture_scope",
       "simulation_conversation",
     ]);
   });

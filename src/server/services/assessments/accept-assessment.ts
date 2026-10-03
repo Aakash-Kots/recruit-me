@@ -17,6 +17,7 @@ import {
   AssessmentKind,
   AssessmentStatus,
 } from "@/lib/enums/assessments";
+import { CaptureScopeKind } from "@/lib/enums/capture";
 import { resolveAcceptedDueAt } from "@/lib/helpers/assessments/resolve-accepted-due-at";
 import { resolveAssessmentClock } from "@/lib/helpers/assessments/resolve-assessment-clock";
 import { resolveEnvironmentDisclosureVersion } from "@/lib/helpers/assessments/resolve-environment-disclosure-version";
@@ -40,6 +41,7 @@ import {
   readAssessmentClock,
 } from "@/server/services/assessments/helpers";
 import { transitionAssessment } from "@/server/services/assessments/transition-assessment";
+import { createCaptureScope } from "@/server/services/capture/create-capture-scope";
 import { inngest } from "@/server/inngest";
 
 // /////////////////////////////////////////////
@@ -171,7 +173,7 @@ async function acceptCodeAttempt({
           }),
         };
 
-  await transitionAssessment({
+  const accepted = await transitionAssessment({
     assessmentId: locked.id,
     to: AssessmentStatus.Accepted,
     expectedFrom: AssessmentStatus.Invited,
@@ -187,6 +189,12 @@ async function acceptCodeAttempt({
       ? {}
       : { followUpDisclosureVersion: ASSESSMENT_FOLLOW_UP_DISCLOSURE_VERSION }),
     milestoneAt: requestedAt,
+    database,
+  });
+  await createCaptureScope({
+    subject: { kind: CaptureScopeKind.Assessment, assessmentId: locked.id },
+    attempt: accepted,
+    startedAt: requestedAt,
     database,
   });
   return { needsProvisioning: true, startBy: deadline.startBy };
@@ -209,7 +217,7 @@ async function acceptSimulationAttempt({
     timeZone,
   });
 
-  await transitionAssessment({
+  const accepted = await transitionAssessment({
     assessmentId: locked.id,
     to: AssessmentStatus.Accepted,
     expectedFrom: AssessmentStatus.Invited,
@@ -218,6 +226,12 @@ async function acceptSimulationAttempt({
     disclosureVersion: SIMULATION_DISCLOSURE_VERSION,
     recordingConsentVersion: SIMULATION_CALL_RECORDING_CONSENT_VERSION,
     milestoneAt: requestedAt,
+    database,
+  });
+  await createCaptureScope({
+    subject: { kind: CaptureScopeKind.Assessment, assessmentId: locked.id },
+    attempt: accepted,
+    startedAt: requestedAt,
     database,
   });
   await transitionAssessment({

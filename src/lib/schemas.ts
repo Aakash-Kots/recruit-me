@@ -58,6 +58,7 @@ import {
   AI_BUDGET_MIN_USD,
   ORGANIZATION_AI_KEY_MAX_CHARACTERS,
 } from "@/lib/constants/ai-keys";
+import { CAPTURE_EVENT_CURSOR_PATTERN } from "@/lib/constants/capture";
 import {
   CODE_REVIEW_ERROR_TAIL_CHARS,
   CODE_REVIEW_MAX_CITATION_LINES,
@@ -141,6 +142,7 @@ import {
   ObservedDecisionOutcome,
   ReviewDepth,
 } from "@/lib/enums/recording-observations";
+import { CaptureEventKind } from "@/lib/enums/capture";
 import { CodeReviewSlotOutcome } from "@/lib/enums/code-review";
 import {
   CompanyDocumentType,
@@ -148,7 +150,6 @@ import {
   UrlSourceMode,
 } from "@/lib/enums/company-context";
 import {
-  ClaudeCompactTrigger,
   ClaudeHookEventName,
   HarnessHookTransport,
   HarnessTokenPurpose,
@@ -191,7 +192,6 @@ import {
   SandboxProviderKind,
   SandboxPurpose,
   SandboxTerminationReason,
-  SessionEventSource,
   TelemetrySurface,
   TerminalClientFrameKind,
   TerminalClosedReason,
@@ -4278,16 +4278,13 @@ export const harnessGitContextSchema = z.object({
 });
 export type HarnessGitContext = z.infer<typeof harnessGitContextSchema>;
 
-/** One harness session the batch references, upserted before its rows land. */
+/** One harness session a hook or snapshot names, upserted before its rows land. */
 export const harnessSessionInputSchema = z.object({
   providerSessionId: z.string().min(1),
   provider: z.enum(AgentProviderKind),
   // The harness's working directory, taken from the first session seen; the
   // assessment's one worktree is created at this path.
   worktreePath: z.string().min(1).optional(),
-  // The capture CLI redacts on-device before pushing; the server records the fact
-  // once per session so a recruiter knows the text was scrubbed before it left.
-  redactedOnDevice: z.boolean().optional(),
   // Set for a sub-agent: the child session nests under the one named by
   // providerSessionId and inherits its worktree.
   agentId: z.string().min(1).optional(),
@@ -4297,22 +4294,12 @@ export const harnessSessionInputSchema = z.object({
 });
 export type HarnessSessionInput = z.infer<typeof harnessSessionInputSchema>;
 
-// The daemon batch plus the sessions it references: a harness names its own
-// sessions by provider id, where a sandbox daemon rode a single known session.
+// Parsed only to be acknowledged: the extension's batches are not stored.
 /** A batch pushed from a candidate's own harness, its assessment named by the token. */
 export const harnessTelemetryBatchSchema = z.object({
   sentAt: z.iso.datetime(),
   events: z.array(z.unknown()).max(WORKBENCH_TELEMETRY_MAX_BATCH_EVENTS),
-  transcript: z
-    .array(agentTranscriptEntryInputSchema)
-    .max(WORKBENCH_TELEMETRY_MAX_BATCH_EVENTS)
-    .default([]),
-  sessions: z
-    .array(harnessSessionInputSchema)
-    .max(WORKBENCH_TELEMETRY_MAX_BATCH_EVENTS)
-    .default([]),
 });
-export type HarnessTelemetryBatch = z.infer<typeof harnessTelemetryBatchSchema>;
 
 /** One recent agent file-write the extension matches a save against to suppress it. */
 export const harnessAgentFileWriteSchema = z.object({
@@ -4650,6 +4637,256 @@ export type ClaudeAgentToolResponse = z.infer<
   typeof claudeAgentToolResponseSchema
 >;
 
+// A Stop names every task still running, so the projector can tell which other
+// writers were live across the window that follows it.
+/** One background task a Claude Code `Stop` reports as still running. */
+export const claudeBackgroundTaskSchema = z.looseObject({
+  id: z.string().min(1),
+  type: z.string().optional(),
+  status: z.string().optional(),
+  agent_type: z.string().optional(),
+});
+
+/** The `Bash` tool result fields that say whether it was cut short or left running. */
+export const claudeBashToolResponseSchema = z.looseObject({
+  interrupted: z.boolean().optional(),
+  backgroundTaskId: z.string().optional(),
+});
+
+/** Any JSON value a capture payload stores as the provider sent it, redacted. */
+export const captureJsonSchema = z.json();
+export type CaptureJson = z.infer<typeof captureJsonSchema>;
+
+// Held in Storage rather than inline so the full content survives: a projector
+// rebuilds each code edit, with its before and after hashes, from this alone.
+/** The blob an edit tool's capture event carries: its whole input and the edit fields of its result. */
+export const captureEditBlobSchema = z.object({
+  tool_input: captureJsonSchema,
+  tool_response: captureJsonSchema.optional(),
+});
+export type CaptureEditBlob = z.infer<typeof captureEditBlobSchema>;
+
+// Each hook payload keeps Claude Code's own field names, trimmed to what the
+// projector reads; the stream carries the session id, so no payload repeats it.
+const captureHookPayloadBaseSchema = z.object({
+  cwd: z.string().optional(),
+  prompt_id: z.string().optional(),
+  agent_id: z.string().optional(),
+  agent_type: z.string().optional(),
+  permission_mode: z.string().optional(),
+  effort: z.object({ level: z.string().optional() }).optional(),
+  // Set when the route refused the hook, as it does an unrecorded timed prompt.
+  blocked: z.boolean(),
+});
+
+/** A parent's `Agent` tool result, trimmed to the child session's id, model and totals. */
+export const captureAgentResultSchema = z.object({
+  agentId: z.string(),
+  status: z.string().optional(),
+  resolvedModel: z.string().optional(),
+  totalDurationMs: z.number().optional(),
+  usage: z
+    .object({
+      input_tokens: z.number().optional(),
+      output_tokens: z.number().optional(),
+      cache_creation_input_tokens: z.number().optional(),
+      cache_read_input_tokens: z.number().optional(),
+    })
+    .optional(),
+});
+export type CaptureAgentResult = z.infer<typeof captureAgentResultSchema>;
+
+/** One background task as a captured `Stop` keeps it. */
+export const captureBackgroundTaskSchema = z.object({
+  id: z.string(),
+  type: z.string().optional(),
+  status: z.string().optional(),
+  agent_type: z.string().optional(),
+});
+export type CaptureBackgroundTask = z.infer<typeof captureBackgroundTaskSchema>;
+
+// The edit tools keep only their path inline; the full input and result ride in
+// the event's blob. Every other tool's input is redacted with each string capped.
+/** The payload of one raw `agent_hooks` capture event, by Claude Code hook name. */
+export const captureHookPayloadSchema = z.discriminatedUnion(
+  "hook_event_name",
+  [
+    captureHookPayloadBaseSchema.extend({
+      hook_event_name: z.literal(ClaudeHookEventName.SessionStart),
+      source: z.string().optional(),
+      model: z.string().optional(),
+      seconds_since_last_response: z.number().optional(),
+      context_tokens: z.number().optional(),
+    }),
+    // The counts are of the prompt as sent, before redaction and the length cap.
+    captureHookPayloadBaseSchema.extend({
+      hook_event_name: z.literal(ClaudeHookEventName.UserPromptSubmit),
+      prompt: z.string(),
+      prompt_truncated: z.boolean(),
+      prompt_char_count: z.number().int().nonnegative(),
+      prompt_word_count: z.number().int().nonnegative(),
+    }),
+    captureHookPayloadBaseSchema.extend({
+      hook_event_name: z.literal(ClaudeHookEventName.PreToolUse),
+      tool_name: z.string(),
+      tool_use_id: z.string().optional(),
+      tool_input: captureJsonSchema,
+    }),
+    captureHookPayloadBaseSchema.extend({
+      hook_event_name: z.literal(ClaudeHookEventName.PostToolUse),
+      tool_name: z.string(),
+      tool_use_id: z.string().optional(),
+      tool_input: captureJsonSchema,
+      duration_ms: z.number().optional(),
+      tool_output: truncatedTextSchema.optional(),
+      interrupted: z.boolean().optional(),
+      background_task_id: z.string().optional(),
+      agent_result: captureAgentResultSchema.optional(),
+    }),
+    captureHookPayloadBaseSchema.extend({
+      hook_event_name: z.literal(ClaudeHookEventName.PostToolUseFailure),
+      tool_name: z.string(),
+      tool_use_id: z.string().optional(),
+      tool_input: captureJsonSchema,
+      duration_ms: z.number().optional(),
+      error: truncatedTextSchema,
+      is_interrupt: z.boolean().optional(),
+      interrupted: z.boolean().optional(),
+      background_task_id: z.string().optional(),
+    }),
+    captureHookPayloadBaseSchema.extend({
+      hook_event_name: z.literal(ClaudeHookEventName.Stop),
+      last_assistant_message: z.string().optional(),
+      background_tasks: z.array(captureBackgroundTaskSchema).optional(),
+      session_cron_count: z.number().int().nonnegative().optional(),
+    }),
+    captureHookPayloadBaseSchema.extend({
+      hook_event_name: z.literal(ClaudeHookEventName.StopFailure),
+      error: z.string().optional(),
+      error_type: z.string().optional(),
+      error_details: z.string().optional(),
+      last_assistant_message: z.string().optional(),
+    }),
+    captureHookPayloadBaseSchema.extend({
+      hook_event_name: z.literal(ClaudeHookEventName.SessionEnd),
+      reason: z.string().optional(),
+    }),
+    captureHookPayloadBaseSchema.extend({
+      hook_event_name: z.literal(ClaudeHookEventName.UserPromptExpansion),
+      expansion_type: z.string(),
+      command_name: z.string(),
+      command_args: z.string().optional(),
+      command_source: z.string().optional(),
+    }),
+    captureHookPayloadBaseSchema.extend({
+      hook_event_name: z.literal(ClaudeHookEventName.PermissionRequest),
+      tool_name: z.string(),
+      tool_input: captureJsonSchema,
+    }),
+    captureHookPayloadBaseSchema.extend({
+      hook_event_name: z.literal(ClaudeHookEventName.PermissionDenied),
+      tool_name: z.string(),
+      tool_input: captureJsonSchema,
+      reason: z.string().optional(),
+    }),
+    captureHookPayloadBaseSchema.extend({
+      hook_event_name: z.literal(ClaudeHookEventName.PostToolBatch),
+      tool_calls: z.array(
+        z.object({
+          tool_name: z.string(),
+          tool_use_id: z.string().optional(),
+        }),
+      ),
+    }),
+    captureHookPayloadBaseSchema.extend({
+      hook_event_name: z.literal(ClaudeHookEventName.Notification),
+      notification_type: z.string(),
+    }),
+    captureHookPayloadBaseSchema.extend({
+      hook_event_name: z.literal(ClaudeHookEventName.SubagentStart),
+    }),
+    captureHookPayloadBaseSchema.extend({
+      hook_event_name: z.literal(ClaudeHookEventName.SubagentStop),
+      last_assistant_message: z.string().optional(),
+    }),
+    captureHookPayloadBaseSchema.extend({
+      hook_event_name: z.literal(ClaudeHookEventName.PreCompact),
+      trigger: z.string(),
+      custom_instructions: z.string().optional(),
+    }),
+    captureHookPayloadBaseSchema.extend({
+      hook_event_name: z.literal(ClaudeHookEventName.PostCompact),
+      trigger: z.string(),
+      compact_summary: z.string().optional(),
+      compact_summary_char_count: z.number().int().nonnegative().optional(),
+    }),
+    captureHookPayloadBaseSchema.extend({
+      hook_event_name: z.literal(ClaudeHookEventName.InstructionsLoaded),
+      file_path: z.string(),
+      memory_type: z.string(),
+      load_reason: z.string(),
+    }),
+    captureHookPayloadBaseSchema.extend({
+      hook_event_name: z.literal(ClaudeHookEventName.ConfigChange),
+      source: z.string(),
+      file_path: z.string().optional(),
+    }),
+    captureHookPayloadBaseSchema.extend({
+      hook_event_name: z.literal(ClaudeHookEventName.PostModelSwitch),
+      from_model: z.string().optional(),
+      to_model: z.string(),
+    }),
+    captureHookPayloadBaseSchema.extend({
+      hook_event_name: z.literal(ClaudeHookEventName.CwdChanged),
+      old_cwd: z.string().optional(),
+      new_cwd: z.string(),
+    }),
+    captureHookPayloadBaseSchema.extend({
+      hook_event_name: z.literal(ClaudeHookEventName.TaskCreated),
+      task_id: z.string(),
+      task_subject: z.string(),
+      teammate_name: z.string().optional(),
+    }),
+    captureHookPayloadBaseSchema.extend({
+      hook_event_name: z.literal(ClaudeHookEventName.TaskCompleted),
+      task_id: z.string(),
+      task_subject: z.string(),
+      teammate_name: z.string().optional(),
+    }),
+  ],
+);
+export type CaptureHookPayload = z.infer<typeof captureHookPayloadSchema>;
+
+// The tool fields pair a window with its tool hook on the agent stream, whose
+// time is the window's true one: the upload itself can trail by seconds.
+/** The hook that fired a working-tree snapshot, as its window keeps it. */
+export const captureSnapshotHookSchema = z.object({
+  hook_event_name: z.enum(ClaudeHookEventName),
+  session_id: z.string(),
+  prompt_id: z.string().optional(),
+  agent_id: z.string().optional(),
+  tool_use_id: z.string().optional(),
+  tool_name: z.string().optional(),
+  cwd: z.string().optional(),
+});
+export type CaptureSnapshotHook = z.infer<typeof captureSnapshotHookSchema>;
+
+// The patch itself rides in the event's blob, redacted, with credential files dropped.
+/** The payload of one raw `snapshot_window` capture event. */
+export const snapshotWindowPayloadSchema = harnessGitContextSchema.extend({
+  boundary: z.enum(SnapshotBoundary),
+  prevBoundary: z.enum(SnapshotBoundary),
+  tree: gitShaSchema,
+  prevTree: gitShaSchema.optional(),
+  headMoved: z.boolean(),
+  patchTruncated: z.boolean(),
+  // The patch would not parse, so no blob was kept for it.
+  patchParseFailed: z.boolean(),
+  provider: z.enum(AgentProviderKind),
+  hook: captureSnapshotHookSchema,
+});
+export type SnapshotWindowPayload = z.infer<typeof snapshotWindowPayloadSchema>;
+
 /** How many sub-agents of each `agent_type` an assessment's sessions started. */
 export const subagentTypeCountsSchema = z.record(
   z.string(),
@@ -4680,13 +4917,27 @@ export const harnessSetupExchangeSchema = z.object({
   token: z.string().min(1),
 });
 
+// The cursor is decoded here, so the service compares real instants and ids.
+/** An events page cursor, read from its URL as an occurred-at instant and an event id. */
+export const captureEventCursorSchema = z
+  .string()
+  .regex(CAPTURE_EVENT_CURSOR_PATTERN)
+  .transform((value) => {
+    const separatorIndex = value.indexOf("_");
+    return {
+      occurredAt: new Date(value.slice(0, separatorIndex)),
+      id: value.slice(separatorIndex + 1),
+    };
+  });
+
 // Every field falls back rather than failing, so a hand-edited URL shows the
-// unfiltered first page instead of an error.
-/** The business session event log's filter and page, read from its URL. */
-export const sessionEventLogSearchParamsSchema = z.object({
-  source: z.enum(SessionEventSource).nullable().catch(null),
-  kind: z.enum(AssessmentSessionEventKind).nullable().catch(null),
-  page: z.coerce.number().int().min(1).catch(1),
+// unfiltered newest page instead of an error.
+/** The business capture event log's filter and cursor, read from its URL. */
+export const captureEventLogSearchParamsSchema = z.object({
+  stream: z.string().min(1).nullable().catch(null),
+  kind: z.enum(CaptureEventKind).nullable().catch(null),
+  before: captureEventCursorSchema.nullable().catch(null),
+  after: captureEventCursorSchema.nullable().catch(null),
 });
 
 // The shell hook base64-encodes the command because bash cannot JSON-escape

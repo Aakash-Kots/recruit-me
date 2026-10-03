@@ -3,6 +3,7 @@ import {
   type AssessmentCollectionReason,
   AssessmentStatus,
 } from "@/lib/enums/assessments";
+import { CaptureScopeKind } from "@/lib/enums/capture";
 import {
   AssessmentInvalidTransitionError,
   AssessmentNotFoundError,
@@ -11,6 +12,7 @@ import { resolveAssessmentTransition } from "@/lib/helpers/assessments/resolve-a
 import { db, type DbOrTransaction } from "@/server/db/client";
 import { assessment } from "@/server/db/schema";
 import type { Assessment } from "@/server/db/types";
+import { endCaptureScope } from "@/server/services/capture/end-capture-scope";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -51,15 +53,25 @@ type MilestoneColumn =
 
 // Which timestamp a move stamps. The three terminal branches all record the same
 // closedAt; invited has no milestone of its own beyond the row's invitedAt.
-const MILESTONE_BY_STATUS: Partial<Record<AssessmentStatus, MilestoneColumn>> = {
-  [AssessmentStatus.Accepted]: "acceptedAt",
-  [AssessmentStatus.InProgress]: "startedAt",
-  [AssessmentStatus.Submitted]: "submittedAt",
-  [AssessmentStatus.Completed]: "completedAt",
-  [AssessmentStatus.Declined]: "closedAt",
-  [AssessmentStatus.Expired]: "closedAt",
-  [AssessmentStatus.Cancelled]: "closedAt",
-};
+const MILESTONE_BY_STATUS: Partial<Record<AssessmentStatus, MilestoneColumn>> =
+  {
+    [AssessmentStatus.Accepted]: "acceptedAt",
+    [AssessmentStatus.InProgress]: "startedAt",
+    [AssessmentStatus.Submitted]: "submittedAt",
+    [AssessmentStatus.Completed]: "completedAt",
+    [AssessmentStatus.Declined]: "closedAt",
+    [AssessmentStatus.Expired]: "closedAt",
+    [AssessmentStatus.Cancelled]: "closedAt",
+  };
+
+// The moves after which the candidate does no more work in the attempt, so its
+// capture scope ends; Completed only follows Submitted, which already ended it.
+const CAPTURE_ENDING_STATUSES: readonly AssessmentStatus[] = [
+  AssessmentStatus.Submitted,
+  AssessmentStatus.Declined,
+  AssessmentStatus.Expired,
+  AssessmentStatus.Cancelled,
+];
 
 // /////////////////////////////////////////////
 /* Service */
@@ -112,10 +124,7 @@ export async function transitionAssessment({
       ...(provisioningError !== undefined ? { provisioningError } : {}),
     })
     .where(
-      and(
-        eq(assessment.id, assessmentId),
-        eq(assessment.status, expectedFrom),
-      ),
+      and(eq(assessment.id, assessmentId), eq(assessment.status, expectedFrom)),
     )
     .returning();
 
@@ -130,6 +139,14 @@ export async function transitionAssessment({
       .limit(1);
     if (!current) throw new AssessmentNotFoundError();
     throw new AssessmentInvalidTransitionError();
+  }
+
+  if (CAPTURE_ENDING_STATUSES.includes(to)) {
+    await endCaptureScope({
+      subject: { kind: CaptureScopeKind.Assessment, assessmentId },
+      endedAt: stampedAt,
+      database,
+    });
   }
 
   return updated;

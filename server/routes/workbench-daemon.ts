@@ -154,12 +154,14 @@ export const workbenchDaemonRoutes = new Hono<SandboxAuthEnv>()
           },
           events,
           transcript: batch.transcript,
-          sessions: [],
           sentAt: new Date(batch.sentAt),
           receivedAt,
           preRejectedCount: rejectedCount,
         });
-        return c.json<{ data: SessionEventIngestResult }>({ data: ingest }, 200);
+        return c.json<{ data: SessionEventIngestResult }>(
+          { data: ingest },
+          200,
+        );
       } catch (error) {
         return toDaemonErrorResponse(c, error);
       }

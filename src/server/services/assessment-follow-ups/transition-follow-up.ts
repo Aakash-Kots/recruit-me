@@ -1,5 +1,6 @@
 import { and, eq } from "drizzle-orm";
 import { AssessmentFollowUpStatus } from "@/lib/enums/assessment-follow-ups";
+import { CaptureScopeKind } from "@/lib/enums/capture";
 import {
   AssessmentFollowUpInvalidTransitionError,
   AssessmentFollowUpNotFoundError,
@@ -8,6 +9,7 @@ import { resolveFollowUpTransition } from "@/lib/helpers/assessment-follow-ups/r
 import { db, type DbOrTransaction } from "@/server/db/client";
 import { assessmentFollowUp } from "@/server/db/schema";
 import type { AssessmentFollowUp } from "@/server/db/types";
+import { endCaptureScope } from "@/server/services/capture/end-capture-scope";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -36,6 +38,12 @@ const MILESTONE_BY_STATUS: Partial<
   [AssessmentFollowUpStatus.Completed]: "completedAt",
 };
 
+/** The moves after which the take records no more work, so its capture scope ends. */
+const CAPTURE_ENDING_STATUSES: readonly AssessmentFollowUpStatus[] = [
+  AssessmentFollowUpStatus.Completed,
+  AssessmentFollowUpStatus.Expired,
+];
+
 // /////////////////////////////////////////////
 /* Service */
 // /////////////////////////////////////////////
@@ -54,12 +62,13 @@ export async function transitionFollowUp({
     throw new AssessmentFollowUpInvalidTransitionError();
   }
 
+  const stampedAt = milestoneAt ?? new Date();
   const milestone = MILESTONE_BY_STATUS[to];
   const [updated] = await database
     .update(assessmentFollowUp)
     .set({
       status: to,
-      ...(milestone ? { [milestone]: milestoneAt ?? new Date() } : {}),
+      ...(milestone ? { [milestone]: stampedAt } : {}),
     })
     .where(
       and(
@@ -77,6 +86,14 @@ export async function transitionFollowUp({
       .limit(1);
     if (!current) throw new AssessmentFollowUpNotFoundError();
     throw new AssessmentFollowUpInvalidTransitionError();
+  }
+
+  if (CAPTURE_ENDING_STATUSES.includes(to)) {
+    await endCaptureScope({
+      subject: { kind: CaptureScopeKind.FollowUp, followUpId },
+      endedAt: stampedAt,
+      database,
+    });
   }
 
   return updated;

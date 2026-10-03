@@ -18,6 +18,9 @@ import type {
   assessmentRecordingCoverage,
   assessmentRecordingSegment,
   assessmentWorktree,
+  captureEvent,
+  captureScope,
+  captureStream,
   candidateAgentCredential,
   candidateProfile,
   claimEvidence,
@@ -175,3 +178,9 @@ export type RoleCandidate = InferSelectModel<typeof roleCandidate>;
 export type RoleAssessment = InferSelectModel<typeof roleAssessment>;
 
 export type RoleCandidateNote = InferSelectModel<typeof roleCandidateNote>;
+
+export type CaptureScope = InferSelectModel<typeof captureScope>;
+
+export type CaptureStream = InferSelectModel<typeof captureStream>;
+
+export type CaptureEvent = InferSelectModel<typeof captureEvent>;

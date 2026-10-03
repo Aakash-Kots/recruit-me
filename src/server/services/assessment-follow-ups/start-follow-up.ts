@@ -2,6 +2,7 @@ import { eq } from "drizzle-orm";
 import { AssessmentFollowUpStatus } from "@/lib/enums/assessment-follow-ups";
 import { AssessmentRecordingKind } from "@/lib/enums/assessment-recordings";
 import { AssessmentStatus } from "@/lib/enums/assessments";
+import { CaptureScopeKind } from "@/lib/enums/capture";
 import {
   AssessmentFollowUpClosedError,
   AssessmentFollowUpNotFoundError,
@@ -15,11 +16,15 @@ import { toAssessmentFollowUpStatus } from "@/lib/helpers/assessment-follow-ups/
 import { isDeadlinePassed } from "@/lib/helpers/assessments/is-deadline-passed";
 import { toAssessmentStatus } from "@/lib/helpers/assessments/to-assessment-status";
 import { db, type DbOrTransaction } from "@/server/db/client";
-import { assessmentFollowUp, assessmentFollowUpAnswer } from "@/server/db/schema";
+import {
+  assessmentFollowUp,
+  assessmentFollowUpAnswer,
+} from "@/server/db/schema";
 import { lockFollowUpByAssessmentId } from "@/server/services/assessment-follow-ups/helpers";
 import { transitionFollowUp } from "@/server/services/assessment-follow-ups/transition-follow-up";
 import { findLiveRecording } from "@/server/services/assessment-recordings/helpers";
 import { lockAssessmentForCandidate } from "@/server/services/assessments/helpers";
+import { createCaptureScope } from "@/server/services/capture/create-capture-scope";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -89,13 +94,23 @@ export async function startFollowUp({
       milestoneAt: startedAt,
       database: transaction,
     });
+    await createCaptureScope({
+      subject: { kind: CaptureScopeKind.FollowUp, followUpId: followUp.id },
+      attempt: locked,
+      startedAt,
+      database: transaction,
+    });
     await transaction
       .update(assessmentFollowUp)
       .set({ recordingId: liveRecording.id })
       .where(eq(assessmentFollowUp.id, followUp.id));
     await transaction
       .insert(assessmentFollowUpAnswer)
-      .values({ followUpId: followUp.id, questionId: firstQuestion.id, startedAt })
+      .values({
+        followUpId: followUp.id,
+        questionId: firstQuestion.id,
+        startedAt,
+      })
       .onConflictDoNothing();
   });
 }

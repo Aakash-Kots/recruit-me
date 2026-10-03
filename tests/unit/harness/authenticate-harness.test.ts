@@ -1,5 +1,5 @@
 import { describe, expect, test, vi } from "vitest";
-import { WORKBENCH_TELEMETRY_LATE_GRACE_MS } from "@/lib/constants/workbench";
+import { CAPTURE_LATE_GRACE_MS } from "@/lib/constants/capture";
 import {
   AssessmentDisclosureVersion,
   AssessmentEnvironment,
@@ -39,9 +39,24 @@ type FakeAssessmentRow = {
   screenRecordingRequired: boolean;
 };
 
+type FakeScope = {
+  id: string;
+  disclosureVersion: number;
+  startedAt: Date;
+  endedAt: Date | null;
+};
+
 type FakeJoinedRow = {
   row: FakeAssessmentRow;
   captureSettingsSha: string | null;
+  scope: FakeScope | null;
+};
+
+type FakeDatabaseInput = {
+  row: FakeAssessmentRow;
+  /** The attempt's capture scope; null for an attempt accepted before scopes existed. */
+  scope?: FakeScope | null;
+  captureSettingsSha?: string | null;
 };
 
 // /////////////////////////////////////////////
@@ -51,32 +66,48 @@ type FakeJoinedRow = {
 const ASSESSMENT_ID = "asm_1";
 const SUBMITTED_AT = new Date("2026-09-12T10:00:00.000Z");
 const ACCEPTED_AT = new Date("2026-09-12T08:00:00.000Z");
+const CANCELLED_AT = new Date("2026-09-12T10:10:00.000Z");
 const CAPTURE_SETTINGS_SHA = "a1b2c3d";
+const SCOPE_ID = "scope_1";
 const REPO_TOKEN_TTL_MS = 60 * 60 * 1000;
 
 // /////////////////////////////////////////////
 /* Helpers */
 // /////////////////////////////////////////////
 
-// A minimal stand-in for the one `select().from().leftJoin().where().limit()`
-// the service runs, resolving to the assessment joined to its repository.
-function fakeDatabase(
-  rows: FakeAssessmentRow[],
-  captureSettingsSha: string | null = null,
-): DbOrTransaction {
-  const joined: FakeJoinedRow[] = rows.map((row) => ({
-    row,
-    captureSettingsSha,
-  }));
+// A minimal stand-in for the one `select().from().leftJoin().leftJoin().where().limit()`
+// the service runs, resolving to the assessment joined to its repository and scope.
+function fakeDatabase({
+  row,
+  scope = scopeOf(),
+  captureSettingsSha = null,
+}: FakeDatabaseInput): DbOrTransaction {
+  const joined: FakeJoinedRow[] = [{ row, captureSettingsSha, scope }];
   return {
     select: () => ({
       from: () => ({
         leftJoin: () => ({
-          where: () => ({ limit: () => Promise.resolve(joined) }),
+          leftJoin: () => ({
+            where: () => ({ limit: () => Promise.resolve(joined) }),
+          }),
         }),
       }),
     }),
   } as unknown as DbOrTransaction;
+}
+
+function scopeOf(overrides: Partial<FakeScope> = {}): FakeScope {
+  return {
+    id: SCOPE_ID,
+    disclosureVersion: AssessmentDisclosureVersion.V5,
+    startedAt: ACCEPTED_AT,
+    endedAt: null,
+    ...overrides,
+  };
+}
+
+function afterSubmit(offsetMs: number): Date {
+  return new Date(SUBMITTED_AT.getTime() + offsetMs);
 }
 
 function rowOf(overrides: Partial<FakeAssessmentRow> = {}): FakeAssessmentRow {
@@ -94,7 +125,9 @@ function rowOf(overrides: Partial<FakeAssessmentRow> = {}): FakeAssessmentRow {
 }
 
 async function mintPushToken(): Promise<string> {
-  const { pushToken } = await mintHarnessTokens({ assessmentId: ASSESSMENT_ID });
+  const { pushToken } = await mintHarnessTokens({
+    assessmentId: ASSESSMENT_ID,
+  });
   return pushToken;
 }
 
@@ -110,7 +143,7 @@ describe("authenticateHarness", () => {
       await authenticateHarness({
         pushToken,
         receivedAt: new Date(),
-        database: fakeDatabase([rowOf()]),
+        database: fakeDatabase({ row: rowOf() }),
       }),
     ).toEqual({
       assessmentId: ASSESSMENT_ID,
@@ -120,6 +153,9 @@ describe("authenticateHarness", () => {
       acceptedAt: ACCEPTED_AT,
       isScreenRecorded: true,
       status: AssessmentStatus.InProgress,
+      scopeId: SCOPE_ID,
+      scopeStartedAt: ACCEPTED_AT,
+      scopeEndedAt: null,
     });
   });
 
@@ -129,7 +165,7 @@ describe("authenticateHarness", () => {
     const harness = await authenticateHarness({
       pushToken,
       receivedAt: new Date(),
-      database: fakeDatabase([rowOf({ acceptedAt: null })]),
+      database: fakeDatabase({ row: rowOf({ acceptedAt: null }) }),
     });
 
     expect(harness.acceptedAt).toBeNull();
@@ -138,27 +174,21 @@ describe("authenticateHarness", () => {
   test("a submitted assessment inside the grace window is authenticated", async () => {
     const pushToken = await mintPushToken();
 
-    expect(
-      await authenticateHarness({
-        pushToken,
-        receivedAt: new Date(
-          SUBMITTED_AT.getTime() + WORKBENCH_TELEMETRY_LATE_GRACE_MS - 60_000,
-        ),
-        database: fakeDatabase([
-          rowOf({
-            status: AssessmentStatus.Submitted,
-            submittedAt: SUBMITTED_AT,
-          }),
-        ]),
+    const harness = await authenticateHarness({
+      pushToken,
+      receivedAt: afterSubmit(CAPTURE_LATE_GRACE_MS - 60_000),
+      database: fakeDatabase({
+        row: rowOf({
+          status: AssessmentStatus.Submitted,
+          submittedAt: SUBMITTED_AT,
+        }),
+        scope: scopeOf({ endedAt: SUBMITTED_AT }),
       }),
-    ).toEqual({
-      assessmentId: ASSESSMENT_ID,
-      purpose: HarnessTokenPurpose.Push,
-      isCaptureCommitted: false,
-      disclosureVersion: AssessmentDisclosureVersion.V5,
-      acceptedAt: ACCEPTED_AT,
-      isScreenRecorded: true,
+    });
+
+    expect(harness).toMatchObject({
       status: AssessmentStatus.Submitted,
+      scopeEndedAt: SUBMITTED_AT,
     });
   });
 
@@ -168,17 +198,77 @@ describe("authenticateHarness", () => {
     await expect(
       authenticateHarness({
         pushToken,
-        receivedAt: new Date(
-          SUBMITTED_AT.getTime() + WORKBENCH_TELEMETRY_LATE_GRACE_MS + 60_000,
-        ),
-        database: fakeDatabase([
-          rowOf({
+        receivedAt: afterSubmit(CAPTURE_LATE_GRACE_MS + 60_000),
+        database: fakeDatabase({
+          row: rowOf({
             status: AssessmentStatus.Submitted,
             submittedAt: SUBMITTED_AT,
           }),
-        ]),
+          scope: scopeOf({ endedAt: SUBMITTED_AT }),
+        }),
       }),
     ).rejects.toBeInstanceOf(HarnessNotAuthenticatedError);
+  });
+
+  test("a cancel after the submit restarts the grace from the cancel", async () => {
+    const pushToken = await mintPushToken();
+
+    const harness = await authenticateHarness({
+      pushToken,
+      receivedAt: afterSubmit(CAPTURE_LATE_GRACE_MS + 60_000),
+      database: fakeDatabase({
+        row: rowOf({
+          status: AssessmentStatus.Cancelled,
+          submittedAt: SUBMITTED_AT,
+          closedAt: CANCELLED_AT,
+        }),
+        scope: scopeOf({ endedAt: CANCELLED_AT }),
+      }),
+    });
+
+    expect(harness.status).toBe(AssessmentStatus.Cancelled);
+  });
+
+  test.each([AssessmentStatus.Accepted, AssessmentStatus.Ready])(
+    "an attempt %s but not yet started is rejected",
+    async (status) => {
+      const pushToken = await mintPushToken();
+
+      await expect(
+        authenticateHarness({
+          pushToken,
+          receivedAt: new Date(),
+          database: fakeDatabase({ row: rowOf({ status }) }),
+        }),
+      ).rejects.toBeInstanceOf(HarnessNotAuthenticatedError);
+    },
+  );
+
+  test("an attempt with no capture scope is rejected", async () => {
+    const pushToken = await mintPushToken();
+
+    await expect(
+      authenticateHarness({
+        pushToken,
+        receivedAt: new Date(),
+        database: fakeDatabase({ row: rowOf(), scope: null }),
+      }),
+    ).rejects.toBeInstanceOf(HarnessNotAuthenticatedError);
+  });
+
+  test("the disclosure comes from the scope, not the attempt row", async () => {
+    const pushToken = await mintPushToken();
+
+    const harness = await authenticateHarness({
+      pushToken,
+      receivedAt: new Date(),
+      database: fakeDatabase({
+        row: rowOf({ disclosureVersion: AssessmentDisclosureVersion.V3 }),
+        scope: scopeOf({ disclosureVersion: AssessmentDisclosureVersion.V8 }),
+      }),
+    });
+
+    expect(harness.disclosureVersion).toBe(AssessmentDisclosureVersion.V8);
   });
 
   test("a local assessment is rejected", async () => {
@@ -188,9 +278,9 @@ describe("authenticateHarness", () => {
       authenticateHarness({
         pushToken,
         receivedAt: new Date(),
-        database: fakeDatabase([
-          rowOf({ environment: AssessmentEnvironment.Local }),
-        ]),
+        database: fakeDatabase({
+          row: rowOf({ environment: AssessmentEnvironment.Local }),
+        }),
       }),
     ).rejects.toBeInstanceOf(HarnessNotAuthenticatedError);
   });
@@ -202,9 +292,9 @@ describe("authenticateHarness", () => {
       authenticateHarness({
         pushToken,
         receivedAt: new Date(),
-        database: fakeDatabase([
-          rowOf({ environment: AssessmentEnvironment.Workbench }),
-        ]),
+        database: fakeDatabase({
+          row: rowOf({ environment: AssessmentEnvironment.Workbench }),
+        }),
       }),
     ).rejects.toBeInstanceOf(HarnessNotAuthenticatedError);
   });
@@ -219,7 +309,10 @@ describe("authenticateHarness", () => {
       await authenticateHarness({
         pushToken: repoToken,
         receivedAt: new Date(),
-        database: fakeDatabase([rowOf()], CAPTURE_SETTINGS_SHA),
+        database: fakeDatabase({
+          row: rowOf(),
+          captureSettingsSha: CAPTURE_SETTINGS_SHA,
+        }),
       }),
     ).toEqual({
       assessmentId: ASSESSMENT_ID,
@@ -229,6 +322,9 @@ describe("authenticateHarness", () => {
       acceptedAt: ACCEPTED_AT,
       isScreenRecorded: true,
       status: AssessmentStatus.InProgress,
+      scopeId: SCOPE_ID,
+      scopeStartedAt: ACCEPTED_AT,
+      scopeEndedAt: null,
     });
   });
 
@@ -241,18 +337,15 @@ describe("authenticateHarness", () => {
     await expect(
       authenticateHarness({
         pushToken: repoToken,
-        receivedAt: new Date(
-          SUBMITTED_AT.getTime() + WORKBENCH_TELEMETRY_LATE_GRACE_MS + 60_000,
-        ),
-        database: fakeDatabase(
-          [
-            rowOf({
-              status: AssessmentStatus.Submitted,
-              submittedAt: SUBMITTED_AT,
-            }),
-          ],
-          CAPTURE_SETTINGS_SHA,
-        ),
+        receivedAt: afterSubmit(CAPTURE_LATE_GRACE_MS + 60_000),
+        database: fakeDatabase({
+          row: rowOf({
+            status: AssessmentStatus.Submitted,
+            submittedAt: SUBMITTED_AT,
+          }),
+          scope: scopeOf({ endedAt: SUBMITTED_AT }),
+          captureSettingsSha: CAPTURE_SETTINGS_SHA,
+        }),
       }),
     ).rejects.toBeInstanceOf(HarnessNotAuthenticatedError);
   });
@@ -266,7 +359,7 @@ describe("authenticateHarness", () => {
       authenticateHarness({
         pushToken: setupToken,
         receivedAt: new Date(),
-        database: fakeDatabase([rowOf()]),
+        database: fakeDatabase({ row: rowOf() }),
       }),
     ).rejects.toBeInstanceOf(HarnessNotAuthenticatedError);
   });
@@ -280,7 +373,7 @@ describe("authenticateHarness", () => {
       authenticateHarness({
         pushToken: forged,
         receivedAt: new Date(),
-        database: fakeDatabase([rowOf()]),
+        database: fakeDatabase({ row: rowOf() }),
       }),
     ).rejects.toBeInstanceOf(HarnessNotAuthenticatedError);
   });

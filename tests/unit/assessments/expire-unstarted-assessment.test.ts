@@ -19,7 +19,12 @@ const { findAssessmentByIdMock, transitionAssessmentMock, inngestSendMock } =
     inngestSendMock: vi.fn(),
   }));
 
-vi.mock("@/server/db/client", () => ({ db: {}, dbRead: {} }));
+vi.mock("@/server/db/client", () => ({
+  db: {
+    transaction: (callback: (transaction: object) => unknown) => callback({}),
+  },
+  dbRead: {},
+}));
 vi.mock("@/server/services/assessments/helpers", () => ({
   findAssessmentById: findAssessmentByIdMock,
 }));

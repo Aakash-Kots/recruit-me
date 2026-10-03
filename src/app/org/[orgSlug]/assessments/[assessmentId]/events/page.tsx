@@ -1,12 +1,13 @@
 import type { Metadata } from "next";
-import { SessionEventsPanel } from "@/app/org/[orgSlug]/assessments/[assessmentId]/events/components/session-events-panel";
-import { sessionEventLogSearchParamsSchema } from "@/lib/schemas";
+import { CaptureEventsPanel } from "@/app/org/[orgSlug]/assessments/[assessmentId]/events/components/capture-events-panel";
+import { CaptureEventPageDirection } from "@/lib/enums/capture";
+import { captureEventLogSearchParamsSchema } from "@/lib/schemas";
 
 // /////////////////////////////////////////////
 /* Types */
 // /////////////////////////////////////////////
 
-type SessionEventsPageProps = {
+type CaptureEventsPageProps = {
   params: Promise<{ orgSlug: string; assessmentId: string }>;
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 };
@@ -15,27 +16,33 @@ type SessionEventsPageProps = {
 /* Constants */
 // /////////////////////////////////////////////
 
-export const metadata: Metadata = { title: "Workbench events · Telos" };
+export const metadata: Metadata = { title: "Capture events · Telos" };
 
 // /////////////////////////////////////////////
 /* Page */
 // /////////////////////////////////////////////
 
-/** One workbench assessment's raw session events, as the workspace sees them. */
-export default async function SessionEventsPage({
+/** One assessment's raw capture events, as the workspace sees them. */
+export default async function CaptureEventsPage({
   params,
   searchParams,
-}: SessionEventsPageProps) {
+}: CaptureEventsPageProps) {
   const { orgSlug, assessmentId } = await params;
-  const { source, kind, page } = sessionEventLogSearchParamsSchema.parse(
-    await searchParams,
-  );
+  const { stream, kind, before, after } =
+    captureEventLogSearchParamsSchema.parse(await searchParams);
+
+  // Only a hand-edited URL carries both cursors; stepping older wins.
+  const page = before
+    ? { direction: CaptureEventPageDirection.Older, cursor: before }
+    : after
+      ? { direction: CaptureEventPageDirection.Newer, cursor: after }
+      : null;
 
   return (
-    <SessionEventsPanel
+    <CaptureEventsPanel
       orgSlug={orgSlug}
       assessmentId={assessmentId}
-      filter={{ source, kind }}
+      filter={{ streamId: stream, kind }}
       page={page}
     />
   );
