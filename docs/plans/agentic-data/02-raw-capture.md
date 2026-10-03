@@ -56,6 +56,8 @@ The payload is the source's body **after** the consent gate and redaction, trimm
 
 - **Redaction runs at ingest, unchanged.** `to-stored-prompt-text.ts`, `redact-tool-use-detail.ts` and `is-sensitive-file-path.ts` apply before the insert. What they remove is never written.
 - **Consent-gated fields are dropped at ingest.** `should-ingest-claude-hook-event.ts` keeps deciding which hooks a disclosure version admits; a hook it rejects is not written.
+- **A snapshot keeps the hook that fired it.** `hook_event_name`, `session_id`, `prompt_id`, `agent_id`, `tool_use_id`, `tool_name` and `cwd`, plus the detected provider, since the stream itself is the checkout's. The tool ids pair the window with its hook event ([Clock correction](#clock-correction)).
+- **Facts about other writers survive the output cap.** `Stop` keeps its `background_tasks` list (`id`, `type`, `status`, `agent_type`). A `Bash` result keeps `interrupted` and `backgroundTaskId` as fields, and its input keeps `run_in_background`. The projector builds writer intervals from them ([03](03-canonical-model.md#snapshot-attribution)).
 - **Large bodies go to Storage.** An edit's full `Write` content and a snapshot's patch are uploaded to `capture/<scope_id>/<stream_id>/<event_id>` and referenced by `blob_key`. The threshold is one constant (`CAPTURE_INLINE_PAYLOAD_MAX_BYTES`) in `src/lib/constants/capture.ts`. Strings in tool inputs and outputs are capped and redacted as `classifyClaudeTool` and `redact-tool-use-detail.ts` do today. A full tool output is never stored.
 
 ### Idempotency
@@ -67,7 +69,7 @@ Every source retries, so every source needs a stable `seq`. A redelivered event 
 | `agent_hooks` | `toHarnessClientEventId` as today: UUIDv5 of `session_id|hook|discriminator`, where the discriminator is the prompt or tool-use id |
 | `agent_transcript` | The line's `uuid` |
 | `editor_extension` | The client event id the extension already sends |
-| `working_tree_snapshot` | `<prevTree>..<tree>:<boundary>`. The script uploads the same window again on retry, with the same trees |
+| `working_tree_snapshot` | `<boundary>:<session_id>:<hookKey>:<prevTree>..<tree>`, where `hookKey` is the firing hook's `tool_use_id`, else its `prompt_id`, else empty. The script uploads the same window again on retry, with the same values. `session_id` keeps sessions apart in a checkout's shared stream ([01](01-scope-and-streams.md#sources)); `hookKey` keeps apart the many windows of one prompt once snapshots run around each Bash call ([pr-plan, PR 3](pr-plan.md#pr-3--transcript--editor-extension)); the trees keep apart a `Stop` re-fired for one prompt |
 
 **Keyless hooks aren't idempotent.** A hook with no prompt or tool-use id (`Notification`, `ConfigChange`, `CwdChanged`, `PreCompact`, `InstructionsLoaded`, `SessionStart`) gets a random `seq`, as today, so a redelivery is stored twice. Redelivery is rare: it needs one request to reach us twice. The projector dedups these kinds by `(kind, occurred_at within 1 s, payload hash)` when it builds spans. That is a heuristic, applied only to kinds with no key, and it is listed in [03](03-canonical-model.md#keyless-hook-dedup) so it is defined once.
 
@@ -118,7 +120,7 @@ As the [README](README.md#clock) sets out, once, at ingest:
 |---|---|
 | `agent_hooks` | `received_at`. Hooks are sent as they fire |
 | `editor_extension` | Emitter time shifted by `received_at − sent_at`, clamped to `[scope.started_at, received_at]`. `correct-event-occurred-at.ts`, moved from `src/lib/helpers/workbench/` to `src/lib/helpers/capture/` |
-| `working_tree_snapshot` | `received_at` of the upload |
+| `working_tree_snapshot` | `received_at` of the upload. The script uploads in the background, so on retry this can trail the observation by 20 s or more. The projector orders a window by its paired hook event's `occurred_at` (matched by `tool_use_id`, or `prompt_id` and the boundary), and falls back to `received_at` when there is none |
 | `agent_transcript` | The line's `timestamp`, shifted and clamped the same way, using the upload's `sentAt` ([10](10-claude-code-transcript.md#clock)) |
 
 `occurred_at` never changes after insert. Nothing recomputes it.
@@ -134,7 +136,7 @@ Data that already lives in its own tables, with its own clock and retention, isn
 | Input | Tables | Clock | Projected into |
 |---|---|---|---|
 | Screen and camera recording | `assessment_recording`, `assessment_recording_segment` | Server-clock segment bounds | L1 `media_coverage` |
-| GitHub | `assessment_commit`, `assessment_pull_request`, `assessment_check_run` | GitHub's timestamps for display; `after_deadline` already decided | L1 `commit`, `verification_run` (CI) |
+| GitHub | `assessment_commit`, `assessment_pull_request`, `assessment_check_run` | GitHub's timestamps for display; `after_deadline` already decided | L1 `commit`. Check runs aren't projected; their readers use `assessment_check_run` directly ([03](03-canonical-model.md#verification)) |
 | Voice call (simulation assessments) | `simulation_conversation_turn`, `simulation_conversation_event` | Server clock | L1 rows defined with the first simulation consumer ([03](03-canonical-model.md#not-in-this-cut)) |
 
 External inputs count toward the watermark the same way: each loader returns a row count, and the projector stores it per input ([03](03-canonical-model.md#watermark-for-external-inputs)).

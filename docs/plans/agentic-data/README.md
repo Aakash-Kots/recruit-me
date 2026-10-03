@@ -30,7 +30,7 @@ L3  Annotations   rule features (numbers) + model labels
 L2  Snapshots     frozen session record per (scope, head, builder version)
                   reproducible input for evals; not where you query
                         ▲
-L1  Canonical     session → turn → span, code_change, verification_run,
+L1  Canonical     session → turn → span, code_change,
                   human_action, commit, media_coverage
                   typed rows, server clock, deterministic, rebuildable
                         ▲
@@ -83,15 +83,15 @@ Two tables plus Storage.
 |---|---|
 | `scope_id` | fk → `capture_scope`, cascade |
 | `source` | pgEnum: `agent_hooks`, `agent_transcript`, `editor_extension`, `working_tree_snapshot` ([01](01-scope-and-streams.md#sources)) |
-| `provider` | `agent_provider` (`claude_code`, `copilot`); null for sources that aren't an agent |
-| `provider_session_id` | e.g. the Claude session id; null for sources without one |
+| `provider` | `agent_provider` (`claude_code`, `copilot`); null for sources that aren't one agent's |
+| `source_key` | What splits a source into streams: the Claude session id for hooks and transcripts, the checkout's `worktreeKey` for snapshots, null for the extension ([01](01-scope-and-streams.md#sources)) |
 | `capabilities` | What this stream *could* observe (e.g. `prompts`, `edits`, `tool_results`, `human_saves`). Lets every consumer tell "didn't happen" from "couldn't see". Replaces the nullable-by-disclosure columns in `assessment_activity_metrics` |
 | `first_event_at`, `last_event_at` | Cheap counters |
 | `event_count` | Events accepted on this stream. Incremented in the same transaction as the insert, by the number actually inserted (duplicates don't count). The ingest side of the [watermark](#projection-watermark) |
 | `projected_event_count`, `projected_version`, `projected_at` | How many of this stream's events the last projection read, with which projector version, and when. The projection side of the watermark |
 | `projected_unmatched_count` | Events the last projection couldn't place in L1 ([10](10-claude-code-transcript.md#projection)) |
 
-Unique on `(scope_id, source, provider_session_id)` with `NULLS NOT DISTINCT`, so two concurrent first events for a source with no session id find one stream instead of creating two.
+Unique on `(scope_id, source, source_key)` with `NULLS NOT DISTINCT`, so two concurrent first events for a source with no key find one stream instead of creating two.
 
 **`capture_event`**: the append-only envelope.
 
@@ -134,9 +134,8 @@ The vocabulary borrows the OpenTelemetry GenAI semantic conventions (session, op
 |---|---|---|---|
 | `agent_session` | Agent session or sub-agent | provider, model, effort, permission mode, `parent_session_id`, `parent_span_id`, token and cost totals | `S:<id>` |
 | `agent_turn` | User prompt to next prompt or turn end | prompt text (copied in, never an L0 blob ref), permission mode at the time, outcome (`completed`, `interrupted`, `failed`), start, end, final assistant text, plan text if it exited plan mode | `E:` for the prompt event |
-| `agent_span` | Tool call, permission decision, compaction, task, sub-agent launch, intermediate reply, API error inside a turn | `turn_id`, `parent_span_id`, kind, tool name, target paths, outcome, start, end | `E:` |
-| `code_change` | File touched by one edit (today's ledger) | origin (`agent_tool`, `agent_shell`, `human`), status, path, patch, proposed patch, lines, `turn_id`, `span_id` | `D:<id>` |
-| `verification_run` | Test, build, lint or typecheck run | who ran it (agent or candidate), command, pass/fail, output tail, `turn_id` | `V:<id>` |
+| `agent_span` | Tool call, permission decision, compaction, task, sub-agent launch, intermediate reply, API error inside a turn | `turn_id`, `parent_span_id`, kind, tool name, target paths, outcome, verification category (set when a Bash call runs a check), start, end | `E:` |
+| `code_change` | File touched by one edit (today's ledger) | origin (`agent_tool`, `agent_shell`, `human`, `unattributed`), attribution basis, status, path, patch, proposed patch, lines, `turn_id`, `span_id` | `D:<id>` |
 | `human_action` | Candidate-side action | kind (file opened, saved, diff viewed, terminal command, idle span), path, duration | `E:` |
 | `commit` | Counted candidate commit | sha, message, size, `after_deadline` | `C:<sha>` |
 | `media_coverage` | Covered or gap span of a recording | kind, start, end, gap reason | `R:<id>` |
@@ -145,7 +144,7 @@ Normalisation done once, here, and nowhere else:
 
 - **Turn boundaries.** Sub-agent work belongs to the turn that launched it.
 - **Permission pairing.** Each permission request is paired with the edit or command it gated.
-- **Verify commands.** Identified by one pattern constant and the tool result.
+- **Verify commands.** Identified by one pattern constant, matched per command segment, and stored as a `verification_category` label on the Bash span or terminal command that ran them. Not a table of their own.
 - **Edit outcome.** `proposed` → `applied` / `modified` / `rejected` / `failed`, with retention (kept, rewritten, reverted lines) computed per change.
 - **Clock.** Server clock everywhere, already corrected in L0.
 
@@ -167,7 +166,7 @@ Keys name **L1 rows, never L0 rows**, so they survive any future L0 expiry. An L
 - `agent_span` takes the opening event's id. Today's ordinal key `M:<sessionId>#<ordinal>` is dropped: a late event landing earlier would shift every ordinal after it and repoint stored citations ([03](03-canonical-model.md#deterministic-ids)).
 - `code_change` takes the edit's client key (session + tool use, as `client_edit_id` is today).
 - `agent_session` takes its stream plus the provider's session or sub-agent id.
-- `commit` is its sha; `verification_run` and `media_coverage` take their opening event or segment.
+- `commit` is its sha; `media_coverage` takes its segment.
 
 No L1 id is ever a fresh random UUID. Otherwise a replay would orphan every citation stored in evals and incidents.
 
@@ -243,7 +242,7 @@ We add no analytics infrastructure until a concrete query is too slow in Postgre
 | `assessment_agent_session` | L0 `capture_stream` + L1 `agent_session` (no `worktree_id`). The table stays as the workbench's own |
 | `assessment_agent_message` | L0 `capture_event` (transcript entries; bodies in Storage); projected into `agent_turn` and `agent_span`. The table stays as the workbench's own |
 | `assessment_code_edit` | L1 `code_change` (no `worktree_id`); its ingest becomes L0 events |
-| `assessment_commit`, `assessment_pull_request`, `assessment_check_run` | Stay as GitHub mirrors; projected into L1 `commit` and `verification_run` (CI) |
+| `assessment_commit`, `assessment_pull_request`, `assessment_check_run` | Stay as GitHub mirrors; commits projected into L1 `commit`, check runs read in place |
 | `assessment_activity_metrics` | L3 `metric` annotations |
 | `assessment_recording`, `assessment_recording_segment` | Stay; read by the projector as an external input |
 | `assessment_recording_coverage` | Stays as the recording's finalize stamp, minus the unrecorded counts (frozen metrics, [04](04-session-record.md#derived-values)); projected into L1 `media_coverage` ([08](08-migration.md#stays-unchanged)) |
@@ -313,6 +312,9 @@ Eval-chain PRs 1 and 2 are already merged and unaffected.
 | `assessment_session_event`, `assessment_agent_session` and `assessment_agent_message` stay as the workbench's own tables; own-harness stops writing them and every non-workbench reader switches ([08](08-migration.md#workbench-only-from-the-cut-over)) | Proposed |
 | One `agent_span` table with a `kind` column, not a table per kind | Proposed |
 | L0 is source-faithful: every mapping into our vocabulary (turns, edits, snapshot classification) moves from ingest routes into the projector | Proposed |
+| Snapshot streams are keyed by checkout (`worktreeKey`), not session: the snapshot chain belongs to the folder ([01](01-scope-and-streams.md#sources)) | Proposed |
+| A change no single writer explains is `unattributed`, never folded into human or agent; metrics report attribution coverage ([03](03-canonical-model.md#snapshot-attribution), [05](05-annotations.md#seen-nothing-vs-couldnt-see)) | Proposed |
+| From V9/V10 the agent's Bash calls are bracketed by working-tree snapshots, so shell changes are attributed per command ([pr-plan, PR 3](pr-plan.md#pr-3--transcript--editor-extension)) | Proposed |
 
 ## Open questions
 

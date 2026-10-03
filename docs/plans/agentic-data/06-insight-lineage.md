@@ -47,7 +47,7 @@ The copilot reads live L1 and L3 through its tools ([07](07-query-api.md)), so i
 
 ## Citations resolve against the record
 
-L4 cites L1 rows by evidence key. A replay keeps ids stable, but it can also **delete** a row: a projector fix that stops treating `ls tests/` as a verify run removes that `verification_run` row. A citation of it would then dangle in live L1, while the record the eval read still holds the row as it was.
+L4 cites L1 rows by evidence key. A replay keeps ids stable, but it can also **delete** a row: a projector fix that stops treating `ls tests/` as a verify run clears that span's `verification_category`, and a pairing fix can remove a span outright. A citation of it would then dangle in live L1, while the record the eval read still holds the row as it was.
 
 So:
 

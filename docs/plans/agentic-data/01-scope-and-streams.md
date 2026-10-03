@@ -73,8 +73,8 @@ One source within one scope.
 | `id` | text pk | Random. Created on the stream's first event |
 | `scope_id` | fk → `capture_scope`, cascade | |
 | `source` | `capture_source` pgEnum + TS enum `CaptureSource` | See [Sources](#sources) |
-| `provider` | `agent_provider` pgEnum (existing), nullable | Which agent emitted it: `claude_code` or `copilot`. Null for sources that aren't an agent |
-| `provider_session_id` | text, nullable | See [Sources](#sources) |
+| `provider` | `agent_provider` pgEnum (existing), nullable | Which agent emitted it: `claude_code` or `copilot`. Null for sources that aren't one agent's |
+| `source_key` | text, nullable | What splits one source into streams. See [Sources](#sources) |
 | `capabilities` | `capture_capability` pgEnum array + TS enum `CaptureCapability` | Fixed at creation. See [Capabilities](#capabilities) |
 | `first_event_at`, `last_event_at` | timestamp | Server clock, corrected ([README](README.md#clock)) |
 | `event_count` | integer | Ingest side of the [watermark](README.md#projection-watermark) |
@@ -84,20 +84,22 @@ One source within one scope.
 | `projected_unmatched_count` | integer | Events the last projection couldn't place in L1. Only the transcript has any ([10](10-claude-code-transcript.md#projection)) |
 | `created_at` | timestamp | |
 
-Unique on `(scope_id, source, provider_session_id)` with `NULLS NOT DISTINCT`. Index on `scope_id`.
+Unique on `(scope_id, source, source_key)` with `NULLS NOT DISTINCT`. Index on `scope_id`.
 
 **Created on first event.** Ingest upserts the stream inside the transaction that inserts the events (`ON CONFLICT DO NOTHING`, then select), so two concurrent first events find one row. Nothing creates streams ahead of time: a stream exists if and only if the source sent something.
 
 ### Sources
 
-| `source` | Emitted by | `provider` | `provider_session_id` | Events |
+| `source` | Emitted by | `provider` | `source_key` | Events |
 |---|---|---|---|---|
 | `agent_hooks` | Claude Code's http hooks from the committed settings (own-harness 08a/08b/08c). Copilot and Cursor replaying the same settings land here too | `claude_code` or `copilot`, from `detect-hook-provider.ts` | The hook's `session_id` | One per hook delivery |
 | `agent_transcript` | The committed script's `transcript` mode ([10](10-claude-code-transcript.md)) | `claude_code` | The top-level `session_id`. A sub-agent's transcript lines carry `agentId` and land on the parent's stream | One per kept transcript line |
 | `editor_extension` | The VS Code / Cursor / Windsurf extension (own-harness 04) | null | null: one per scope | One per extension event |
-| `working_tree_snapshot` | The committed script's snapshot mode (own-harness 08d) | The provider whose hook fired the snapshot | The hook's `session_id` | One per snapshot window |
+| `working_tree_snapshot` | The committed script's snapshot mode (own-harness 08d) | null: any session's hook can fire it. The firing provider and session are in each event's payload | The upload's `worktreeKey`: one stream per checkout | One per snapshot window |
 
-The hook stream and the transcript stream of one Claude session share a `provider_session_id`, which is how the projector joins them ([10](10-claude-code-transcript.md#projection)).
+The hook stream and the transcript stream of one Claude session share a `source_key`, which is how the projector joins them ([10](10-claude-code-transcript.md#projection)).
+
+**Snapshots are keyed by checkout, not session.** The snapshot chain (`prevTree` → `tree`) belongs to the folder on disk, and every session working in that folder extends the same chain. Keyed by session, one chain would be split across streams, and a lost upload would look the same as a link that lives in another stream. Keyed by checkout, each stream is one complete chain, and a missing link is a gap ([03](03-canonical-model.md#snapshot-attribution)).
 
 **Changed from the README's list:**
 
@@ -121,7 +123,8 @@ What a stream **could** observe, so every consumer can tell "it didn't happen" f
 | `permissions` | Permission prompts and decisions | `agent_hooks` |
 | `subagents` | Sub-agent sessions and their tool calls | `agent_hooks`, from the V5 disclosure |
 | `edits` | Proposed edits and their accept/change/reject | `agent_hooks`, from the V6 disclosure |
-| `working_tree` | Between-turn file changes, including hand edits | `working_tree_snapshot` |
+| `working_tree` | Every change to the checkout between two observations, including hand edits and the agent's shell commands. Observed at each prompt and turn end | `working_tree_snapshot` |
+| `shell_diffs` | The working tree is also observed before and after each agent Bash call, so shell changes are attributed per command | `working_tree_snapshot`, at V9/V10 ([pr-plan, PR 3](pr-plan.md#pr-3--transcript--editor-extension)) |
 | `token_usage` | Per-turn and per-message tokens, model per message | `agent_transcript`, at V9/V10 ([10](10-claude-code-transcript.md#disclosure)) |
 | `intermediate_text` | The agent's replies between tool calls | `agent_transcript`, at V9/V10 |
 | `saves` | The candidate's own saves | `editor_extension` |

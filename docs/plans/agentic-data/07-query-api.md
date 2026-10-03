@@ -12,7 +12,7 @@ The functions are **pure, over the L1 row types**, and don't know where the rows
 |---|---|
 | `scopeId` | |
 | `sources` | Per stream: source, capabilities, event and projected counts ([04](04-session-record.md#contents)) |
-| `rows` | `CaptureRowSet`: `agentSessions`, `turns`, `spans`, `codeChanges`, `verificationRuns`, `humanActions`, `commits`, `mediaCoverage` |
+| `rows` | `CaptureRowSet`: `agentSessions`, `turns`, `spans`, `codeChanges`, `humanActions`, `commits`, `mediaCoverage` |
 | `annotations` | The `capture_annotation` rows the view can see ([below](#annotations-in-a-view)) |
 | `origin` | `record` (with `sessionRecordId`) or `live` |
 
@@ -50,17 +50,17 @@ All in `src/lib/helpers/capture-query/`, pure, one file each. Each returns typed
 | `intent` | Whose `prompt_intent` label is one of the given values (needs a model run) |
 | `pathTouched` | With a span targeting the path or a `code_change` on it; a prefix matches a directory |
 | `planMode` | Started in plan mode, or that exited plan mode with a plan |
-| `verification` | `none`, `passed`, `failed`: the turn's agent verification runs |
-| `failedVerificationAfter` | Followed, before the next prompt, by a failed verification run by anyone. The "agent said done, the tests said no" case |
+| `verification` | `none`, `passed`, `failed`: the turn's spans with a `verification_category` |
+| `failedVerificationAfter` | Followed, before the next prompt, by a failed check by anyone: an agent span or a candidate terminal command with a `verification_category`. The "agent said done, the tests said no" case |
 
-Each item: the turn key, session key, start and end, outcome, the intent label if any, the prompt clipped to `CAPTURE_QUERY_PREVIEW_CHARS`, and counts of spans, changes (landed and rejected) and verification runs. No bodies. Bodies are what `getWindow` is for.
+Each item: the turn key, session key, start and end, outcome, the intent label if any, the prompt clipped to `CAPTURE_QUERY_PREVIEW_CHARS`, and counts of spans, changes (landed and rejected) and checks. No bodies. Bodies are what `getWindow` is for.
 
 ### `getWindow`
 
 `getWindow({ view, range, include })`. Every L1 row in a range, in time order, with the annotations on those rows.
 
 - `range` is `{ kind: "turns", fromTurnKey, toTurnKey }` or `{ kind: "time", from, to }`. A turn range is what the model usually has; a time range is what an incident or a recording gap has.
-- Rows: turns with their full prompt, final reply and plan (already capped at ingest and projection, with their `*_truncated` flags, [03](03-canonical-model.md#agent_turn)); spans with tool, targets and outcome; changes with path, origin, status, lines and retention; verification runs with command, result and output tail; human actions; commits; media coverage that overlaps.
+- Rows: turns with their full prompt, final reply and plan (already capped at ingest and projection, with their `*_truncated` flags, [03](03-canonical-model.md#agent_turn)); spans with tool, targets, outcome and, for a check, its category and output tail; changes with path, origin, status, lines and retention; human actions; commits; media coverage that overlaps.
 - `include.patches` adds each change's patch. Off by default: patches are most of a window's size, and most questions are answered by path and line counts.
 - The window spans sessions. A sub-agent's turns appear inside the parent turn that launched them, by time, carrying their own session key.
 
@@ -68,13 +68,13 @@ It's how evals attach "raw material" to an incident ([eval-chain 05](../eval-cha
 
 ### `listChanges`
 
-`listChanges({ view, path, cursor, limit })`. A file's history, oldest first: every `code_change` on the path (a prefix matches a directory), each with its origin (`agent_tool`, `agent_shell`, `human`), status, lines added and removed, retention, the turn key and that turn's prompt preview.
+`listChanges({ view, path, cursor, limit })`. A file's history, oldest first: every `code_change` on the path (a prefix matches a directory), each with its origin (`agent_tool`, `agent_shell`, `human`, `unattributed`) and attribution basis, status, lines added and removed, retention, the turn key and that turn's prompt preview.
 
 This answers "who wrote this file, and after what instruction" per change. Per line ("who wrote line 40") needs line attribution, which stays with incidents ([04](04-session-record.md#out-of-scope)).
 
 ### `searchCapture`
 
-`searchCapture({ view, query, limit })`. Case-insensitive substring search over turn prompts, final replies, plans, verification commands, human terminal commands and commit messages. Each hit is a key, the field it matched and a snippet around the match. It replaces `search_activity`, which searched workbench prompts and terminal events.
+`searchCapture({ view, query, limit })`. Case-insensitive substring search over turn prompts, final replies, plans, agent Bash commands, human terminal commands and commit messages. Each hit is a key, the field it matched and a snippet around the match. It replaces `search_activity`, which searched workbench prompts and terminal events.
 
 Substring, not embeddings: within one scope the text is small, and exact matches are what a recruiter means. If semantic search comes, it's a copilot index across many scopes, never an eval input: an eval must reach the same evidence on a re-run, and a similarity ranking over a changing index doesn't.
 
@@ -82,7 +82,7 @@ Substring, not embeddings: within one scope the text is small, and exact matches
 
 `resolveEvidence({ keys, sessionRecordId, scopeId })` in `src/server/services/capture-query/resolve-evidence.ts`. A service, not pure: it loads what it needs per key.
 
-- Capture keys (`S:`, `E:`, `D:`, `V:`, `R:`) are looked up in the record first when `sessionRecordId` is set, then in live L1. Each resolution says where it was found (`record`, `live`, `missing`) and, when found in the record, whether live L1 now differs ([06](06-insight-lineage.md#citations-resolve-against-the-record)).
+- Capture keys (`S:`, `E:`, `D:`, `R:`) are looked up in the record first when `sessionRecordId` is set, then in live L1. Each resolution says where it was found (`record`, `live`, `missing`) and, when found in the record, whether live L1 now differs ([06](06-insight-lineage.md#citations-resolve-against-the-record)).
 - `C:`, `P:` and `T:` resolve as today, from the GitHub mirrors and assessment milestones.
 - At most `CAPTURE_QUERY_MAX_KEYS` keys per call (today's `COPILOT_RESOLVE_EVIDENCE_MAX_KEYS`, renamed and moved).
 
@@ -119,7 +119,7 @@ Today's assessment tools are replaced at the cut over. All read a live view of t
 | `search_activity` | `searchCapture` | Itself; same name, so stored threads stay labelled |
 | `resolve_evidence` | `resolveEvidence` without a record | Itself |
 
-`list_terminal_commands` goes: a candidate's commands are found with `search_activity` and read in `get_window`, and verification runs are a `list_turns` filter.
+`list_terminal_commands` goes: a candidate's commands are found with `search_activity` and read in `get_window`, and checks are a `list_turns` filter.
 
 `CopilotToolName` is TS-only, and stored threads label old tool calls by name, so the retired values stay with a comment, as `get_reasoning_graph` does. Old threads keep their old keys in their stored results; after the [purge](08-migration.md#deleting-the-old-data) those keys resolve `missing` and render as plain text.
 
@@ -154,7 +154,7 @@ The workspace MCP server picks the tools up through `build-copilot-tools.ts`, un
 - Each function gives the same result over a record and over the live view it was frozen from.
 - `listTurns({ intent })` with no `prompt_intent` run returns `unavailable`, not an empty list.
 - A window over the budget returns whole rows, `truncated`, and a cursor that pages to the rest with no row skipped or repeated.
-- The copilot answers "did they run the tests after the agent said it was done?" with `list_turns({ failedVerificationAfter })` then `get_window`, citing `E:` and `V:` keys that `resolve_evidence` resolves.
+- The copilot answers "did they run the tests after the agent said it was done?" with `list_turns({ failedVerificationAfter })` then `get_window`, citing `E:` keys that `resolve_evidence` resolves.
 - An old copilot thread still renders its retired tool calls by name.
 
 ## Open questions
