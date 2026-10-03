@@ -13,6 +13,7 @@ import {
   real,
   text,
   timestamp,
+  unique,
   uniqueIndex,
   vector,
 } from "drizzle-orm/pg-core";
@@ -58,6 +59,7 @@ import type {
   StoredEvalFinding,
 } from "@/lib/types/assessment-evals";
 import type { StampedRecordingGap } from "@/lib/types/assessment-recordings";
+import type { CaptureEventPayload } from "@/lib/types/capture";
 import type { ClaimEvidenceBundle } from "@/lib/types/claims";
 import type { GithubGrantedPermissions } from "@/lib/types/github-app";
 import type { ResumeTextDiagnostics } from "@/lib/types/resume";
@@ -3612,6 +3614,172 @@ export const companyChunk = pgTable(
       table.documentId,
       table.ordinal,
       table.embeddingVersion,
+    ),
+  ],
+);
+
+export const captureScopeKindEnum = pgEnum("capture_scope_kind", [
+  "assessment",
+  "follow_up",
+]);
+
+export const captureSourceEnum = pgEnum("capture_source", [
+  "agent_hooks",
+  "working_tree_snapshot",
+]);
+
+export const captureCapabilityEnum = pgEnum("capture_capability", [
+  "prompts",
+  "final_reply",
+  "tool_calls",
+  "permissions",
+  "subagents",
+  "edits",
+  "working_tree",
+]);
+
+export const captureEventKindEnum = pgEnum("capture_event_kind", [
+  "hook_session_start",
+  "hook_user_prompt_submit",
+  "hook_user_prompt_expansion",
+  "hook_pre_tool_use",
+  "hook_post_tool_use",
+  "hook_post_tool_use_failure",
+  "hook_post_tool_batch",
+  "hook_permission_request",
+  "hook_permission_denied",
+  "hook_stop",
+  "hook_stop_failure",
+  "hook_subagent_start",
+  "hook_subagent_stop",
+  "hook_pre_compact",
+  "hook_post_compact",
+  "hook_notification",
+  "hook_instructions_loaded",
+  "hook_config_change",
+  "hook_post_model_switch",
+  "hook_cwd_changed",
+  "hook_task_created",
+  "hook_task_completed",
+  "hook_session_end",
+  "snapshot_window",
+]);
+
+// One window of candidate work that capture streams belong to: an assessment
+// attempt from accept, or a follow-up from start. Its bounds gate ingest.
+export const captureScope = pgTable(
+  "capture_scope",
+  {
+    id: text("id")
+      .primaryKey()
+      .$defaultFn(() => crypto.randomUUID()),
+    kind: captureScopeKindEnum("kind").notNull(),
+    assessmentId: text("assessment_id").references(() => assessment.id, {
+      onDelete: "cascade",
+    }),
+    followUpId: text("follow_up_id").references(() => assessmentFollowUp.id, {
+      onDelete: "cascade",
+    }),
+    // Copied from the attempt so readers filter scopes without joining back.
+    organizationId: text("organization_id")
+      .notNull()
+      .references(() => organization.id, { onDelete: "cascade" }),
+    candidateProfileId: text("candidate_profile_id")
+      .notNull()
+      .references(() => candidateProfile.id, { onDelete: "cascade" }),
+    roleAssessmentId: text("role_assessment_id")
+      .notNull()
+      .references(() => roleAssessment.id, { onDelete: "restrict" }),
+    // The disclosure the candidate accepted, which decides each stream's capabilities.
+    disclosureVersion: integer("disclosure_version").notNull(),
+    recordingConsentVersion: integer("recording_consent_version"),
+    startedAt: timestamp("started_at").notNull(),
+    // Null while the scope is live; ingest stays open for a grace period after it.
+    endedAt: timestamp("ended_at"),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex("capture_scope_assessment_idx").on(table.assessmentId),
+    uniqueIndex("capture_scope_follow_up_idx").on(table.followUpId),
+    index("capture_scope_organization_idx").on(table.organizationId),
+    index("capture_scope_role_assessment_idx").on(table.roleAssessmentId),
+    check(
+      "capture_scope_subject_check",
+      sql`(${table.kind} = 'assessment' and ${table.assessmentId} is not null and ${table.followUpId} is null) or (${table.kind} = 'follow_up' and ${table.followUpId} is not null and ${table.assessmentId} is null)`,
+    ),
+    check(
+      "capture_scope_ended_after_started_check",
+      sql`${table.endedAt} is null or ${table.endedAt} >= ${table.startedAt}`,
+    ),
+  ],
+);
+
+// One emitter's events within a scope: a Claude session's hooks, or one
+// checkout's working-tree snapshots shared by every session in it.
+export const captureStream = pgTable(
+  "capture_stream",
+  {
+    // UUIDv5 of the scope, source and source key, so every writer derives the same id.
+    id: text("id").primaryKey(),
+    scopeId: text("scope_id")
+      .notNull()
+      .references(() => captureScope.id, { onDelete: "cascade" }),
+    source: captureSourceEnum("source").notNull(),
+    // Null for a source no single agent provider wrote, like a checkout's snapshots.
+    provider: agentProviderEnum("provider"),
+    // The source's own key: the agent session id for hooks, the worktree key for snapshots.
+    sourceKey: text("source_key"),
+    // What the stream could observe, so a missing event reads apart from a blind spot.
+    capabilities: captureCapabilityEnum("capabilities").array().notNull(),
+    firstEventAt: timestamp("first_event_at"),
+    lastEventAt: timestamp("last_event_at"),
+    eventCount: integer("event_count").notNull().default(0),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+  },
+  (table) => [
+    unique("capture_stream_scope_source_key_unique")
+      .on(table.scopeId, table.source, table.sourceKey)
+      .nullsNotDistinct(),
+    index("capture_stream_scope_idx").on(table.scopeId),
+  ],
+);
+
+// One raw event as its source sent it, trimmed and redacted but never
+// interpreted. Append-only: projectors rebuild everything above it.
+export const captureEvent = pgTable(
+  "capture_event",
+  {
+    // UUIDv5 of the stream and seq, so a redelivery derives the same id.
+    id: text("id").primaryKey(),
+    streamId: text("stream_id")
+      .notNull()
+      .references(() => captureStream.id, { onDelete: "cascade" }),
+    // The source's natural key for the event, unique per stream; dedups redelivery.
+    seq: text("seq").notNull(),
+    kind: captureEventKindEnum("kind").notNull(),
+    // Bumped when what we keep changes, not when the source does.
+    payloadVersion: integer("payload_version").notNull(),
+    payload: jsonb("payload").$type<CaptureEventPayload>().notNull(),
+    // A body too large or too sensitive to inline, like a patch or an edit's content.
+    blobKey: text("blob_key"),
+    blobSha256: text("blob_sha256"),
+    // As sent; audit only, never read by projectors.
+    emitterOccurredAt: timestamp("emitter_occurred_at"),
+    sentAt: timestamp("sent_at"),
+    receivedAt: timestamp("received_at").notNull(),
+    // Corrected once at ingest; the only time projectors read.
+    occurredAt: timestamp("occurred_at").notNull(),
+  },
+  (table) => [
+    unique("capture_event_stream_seq_unique").on(table.streamId, table.seq),
+    index("capture_event_stream_occurred_idx").on(
+      table.streamId,
+      table.occurredAt,
+      table.id,
+    ),
+    check(
+      "capture_event_blob_pair_check",
+      sql`(${table.blobKey} is null) = (${table.blobSha256} is null)`,
     ),
   ],
 );
