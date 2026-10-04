@@ -37,6 +37,45 @@ Where the code, or a closer look, differs from what 03, 05 and the pr-plan say. 
 - **`media_coverage`'s kind is the recording stream.** 03's `recording_kind (screen, camera)` is today's `assessment_recording_stream` (`schema.ts:357`). It is reused as the column `stream`.
 - **The annotation enums ship with one value each.** `capture_annotation_kind` is `metric` and `capture_annotation_producer` is `rule`. PR 4 appends `prompt_intent` and `model` with `ADD VALUE`, alongside its other annotation columns.
 
+## Corrections found while building
+
+Checked against `main` @ `32c3642` during the build. Where this list and the Scope sections below disagree, this list is what shipped.
+
+1. **Bash, MCP and Agent calls have no `PreToolUse`.** It is registered only for the edit tools (`HARNESS_CLAUDE_HOOK_EVENTS`, V6 matcher on `ClaudeEditToolName`). Their spans open at `PostToolUse` / `PostToolUseFailure`, with `started_at` = Post `occurred_at` − `duration_ms`. A foreground Bash writer is `[Post − duration_ms, Post]`, or `[turn start, Post]` with no duration. An MCP call is the same. **Known blind spot until PR 3:** a Bash call with no Post at all (lost, or still running and not in `Stop.background_tasks`) leaves no writer, so its writes read as `human`. The compare script counts that as expected.
+2. **`toUuidV5` is async** (`crypto.subtle`), so `projectScope` and every id-deriving helper return Promises. They are still pure.
+3. **The edit diff cap is `maxEditLength`, not `timeout`.** `map-claude-edit-hook.ts` passes a wall-clock `timeout` to `structuredPatch`, which would make the projection depend on machine speed. Over the cap, the content is unknown: an empty patch with `patch_truncated` true.
+4. **`plan_text` is capped at 2,000 characters by L0.** Non-edit `tool_input` is stored through `toRedactedCaptureJson({ maxChars: 2000 })`. `plan_text` copies what L0 has, and `plan_truncated` is true when the stored value hit the cap. L0 is unchanged.
+5. **`session_id` is not in hook payloads.** It is the stream's `source_key`. Sub-agent hooks are on the parent session's stream and carry `agent_id` and `agent_type`, so the projector receives the streams with the events.
+6. **A window pairs with its hook by derived id.** The hook event id is `toCaptureEventId` over the window's `hook` (`session_id`, `hook_event_name`, `prompt_id` or `tool_use_id`). The plain seq is tried first, then the `:blocked` seq. An unpaired window uses its own `occurred_at`, which only widens it.
+7. **A blocked prompt and its later allowed delivery are two turns.** The blocked turn is zero-length, has `outcome: blocked` and no spans. Spans, the expansion and snapshot pairing attach to the allowed turn. `prompt_count` excludes blocked turns.
+8. **Sub-agent ids never depend on the link.** The session id is v5 of `stream_id|agent|<agent_id>`; the `subagent` span is v5 of the `SubagentStart` event id; the launching `Agent` call is an ordinary `tool_call` span. When the Agent `PostToolUse` lands, only `parent_span_id` changes.
+9. **The diff compares canonical rows.** Dates as epoch ms, `value_numeric` as a number, jsonb with sorted keys; the projector sorts `target_paths` and `candidate_span_ids`. The current rows are loaded through typed selects, so both sides share types.
+10. **A scope deleted mid-run writes nothing.** The write transaction first locks the scope row `for key share`. If it's gone, the run returns zero counts.
+11. **`median_prompt_gap_ms` is unrounded today.** The live value is stored as `numeric`; the parity test and the compare script round today's value before comparing.
+12. **`main`'s typecheck was broken.** `schema.ts` imported `EvalRunEventPayload`, which `src/lib/schemas.ts` never defined. This PR defines it and the `EvalRunEventKind` enum it needs.
+
+**Projector details decided in the build:**
+
+- **Turns and spans:** an edit's permission skew is measured from its span's start; an unpaired `PermissionDenied` makes no span; a session's `ended_at` is its last event; `npm X` is accepted as a runner alongside `npm run X`.
+- **Edit changes:** a change exists only for an edit tool call; `rejected` is set at the earliest close at or after `proposed_at`; a `Write` that creates a file over the diff cap has unknown content; a sensitive path's change has 0 lines.
+- **Snapshot attribution:**
+  - `command_window` is not produced yet; writer overlap is half-open.
+  - A truncated landed edit leaves the residue unattributed.
+  - A lost Post applies every proposal on the path, and `inferred` applies only within one session.
+  - Writers come from spans; an async sub-agent's writes are credited to its own session.
+- **Media coverage:** stamped gaps are screen-only, each assigned to the take running when it opened, else the first take; camera gaps are interior only; purging footage deletes the covered rows.
+- **Live metrics:** permission, compaction and tool counts are top-level only. A tool call counts once its result lands (outcome not `open`). Coverage counts only `applied` and `modified` changes. The annotation id omits `subject_key`, since every live row is scope-level.
+- **Load and write:**
+  - A follow-up's recording is loaded by kind `follow_up` on its attempt, and follow-up scopes load no commits.
+  - Inserts and updates are one batched upsert per table (`ON CONFLICT (id) DO UPDATE`), parents first.
+  - Deletes run last, children first, so no cascade removes a row this run keeps.
+  - An unreadable blob is projected as unknown content and logged.
+- **Senders:**
+  - `resolveCaptureScopeId` became `sendAttemptCaptureScopeAppended({ assessmentId, scopeKind })`, which also swallows a failed lookup.
+  - Purging recording footage enqueues both of the attempt's scopes too.
+  - Only `appendCaptureEvents` sends with `void`; the others `await` the (non-throwing) send.
+  - No test suites were added for `confirmSegment` or `ingestAssessmentCommits`.
+
 ## Scope
 
 ### 1. Schema
@@ -113,7 +152,7 @@ All new, in `src/lib/helpers/capture-projector/`. No I/O: every rule is unit-tes
 
 | File | Does |
 |---|---|
-| `project-scope.ts` | `projectScope(input: ProjectScopeInput): CaptureRowSet`. Sorts events by `(occurred_at, id)`, applies the keyless dedup, runs the files below, and stamps `projector_version`. The input is the scope, its streams, its events, the blob bodies by event id, and the external inputs |
+| `project-scope.ts` | `projectScope(input: ProjectScopeInput): Promise<CaptureRowSet>`. Sorts events by `(occurred_at, id)`, applies the keyless dedup, runs the files below, and stamps `projector_version`. The input is the scope, its streams, its events, the blob bodies by event id, and the external inputs |
 | `dedup-keyless-hooks.ts` | 03's [keyless hook dedup](03-canonical-model.md#keyless-hook-dedup). The keyless kinds are those `toClaudeHookDiscriminator` gives no discriminator (`SessionEnd`, `PermissionRequest`/`Denied`, `Notification`, `Pre`/`PostCompact`, `ConfigChange`, `PostModelSwitch`, `CwdChanged`) |
 | `project-agent-sessions.ts` | One top-level session per `agent_hooks` stream (`source_key` = `session_id`), one sub-agent session per `agent_id` under it. `start_source` from the first `SessionStart`. `model`: the last of `SessionStart.model` and `PostModelSwitch.to_model`; a sub-agent's from its `agent_result.resolvedModel`. The parent link as in [Corrections](#corrections-to-03-and-05) |
 | `project-turns.ts` | 03's [Turns](03-canonical-model.md#turns). `expanded_command` from `UserPromptExpansion.command_name` with the same `prompt_id`. `plan_text` from the `ExitPlanMode` call's `tool_input.plan` in the turn. `failure_kind` from `StopFailure.error ?? error_type`, unknown values as `other` |
@@ -124,7 +163,7 @@ All new, in `src/lib/helpers/capture-projector/`. No I/O: every rule is unit-tes
 | `to-edit-change.ts` | Copied from `map-claude-edit-hook.ts`, reading the edit blob (`captureEditBlobSchema`, `schemas.ts:4663`) instead of the hook body. Keeps its diff building, status rule, sensitive-path rule and `toStoredCodeEditPatch` cap. Drops the hashes (03 has no hash columns) and the disclosure check (the `edits` capability already gates L0) |
 | `merge-edit-change.ts` | Copied from `merge-code-edit.ts`: same ranks, same late-proposal rule |
 | `rebuild-snapshot-chain.ts` | Step 1 of 03's [Snapshot attribution](03-canonical-model.md#snapshot-attribution). A window's time is its paired hook event's `occurred_at`. The pair is found by id: the hook's `seq` is `toHarnessClientEventId` over the window's `hook` (`session_id`, `hook_event_name`, `prompt_id` or `tool_use_id`), so its event id is derivable. A window without a pair keeps its own `occurred_at`. A link whose `prevTree` isn't the previous window's `tree` is a gap: the missing windows' changes are never seen, and the window after a gap opens at the last known window time, so its writer set only widens. A `headMoved` window attributes nothing, as today |
-| `build-writer-intervals.ts` | Step 3, over the sessions linked to the checkout ([Corrections](#corrections-to-03-and-05)) and their sub-agents. Foreground Bash: `PostToolUse.occurred_at − duration_ms` to that `occurred_at`, else `PreToolUse` to the turn's end. Background shell (`run_in_background`, `background_task_id`): launch until the first `Stop` whose `background_tasks` no longer lists it, else session end. Background sub-agent (`agent_result.status = async_launched`): `SubagentStart` to `SubagentStop`. MCP call (`mcp__*`): Pre to Post |
+| `build-writer-intervals.ts` | Step 3, over the sessions linked to the checkout ([Corrections](#corrections-to-03-and-05)) and their sub-agents. Foreground Bash: `PostToolUse.occurred_at − duration_ms` to that `occurred_at`, else the turn's start to the Post (correction 1). Background shell (`run_in_background`, `background_task_id`): launch until the first `Stop` whose `background_tasks` no longer lists it, else session end. Background sub-agent (`agent_result.status = async_launched`): `SubagentStart` to `SubagentStop`. MCP call (`mcp__*`): Post-derived, like Bash |
 | `project-snapshot-changes.ts` | Steps 2, 4, 5 and 6. Splits each window's patch with `splitSnapshotPatch`, subtracts landed agent edits to the same path resolved inside the window with `subtractExplainedHunks`, and labels each file's residue. **Turn-level windows (all of PR 2):** no overlapping writer → `human`, `no_agent_writer`; writers all in one agent session → `agent_shell`, `turn_window`, with `span_id` when there is exactly one and `candidate_span_ids` otherwise; writers in two or more sessions (a parent and a sub-agent, or two sessions in one checkout) → `unattributed`, `turn_window`, with every candidate. Of several candidates, exactly one whose command names the path → `agent_shell`, `inferred`. **Lost edit hook:** residue on the path of an edit `PreToolUse` with no landed Post is subtracted against that proposal. Fully explained → that change becomes `applied`, `resolved_at` = the window time. Otherwise the residue is `unattributed` with the proposal's span as candidate |
 | `apply-edit-retention.ts` | Copied from `summarize-agent-edit-retention.ts` (`:84`): the same pools and rules, writing `kept_lines`, `rewritten_lines` and `reverted_lines` per `agent_tool` change. Truncated or sensitive rows leave them null |
 | `project-commits.ts` | One row per `isCountedCandidateCommit` row (`src/lib/helpers/assessments/commit-filters.ts:10`) |
@@ -165,7 +204,7 @@ New in `src/server/services/capture/`:
 | File | Does |
 |---|---|
 | `load-scope-projection-input.ts` | `loadScopeProjectionInput({ scopeId })`. One `db.transaction(..., { isolationLevel: "repeatable read", accessMode: "read only" })`, the repo's first explicit isolation level. Reads the scope, its streams and every event, the scope's current L1 rows and live annotations, and the external inputs. **Recording:** the scope's recordings (`work_session` for an assessment scope, `follow_up` for a follow-up scope), their `uploaded` segments, and the coverage stamp. **GitHub:** the commits of the assessment's repository (`assessment_repository.assessment_id`, `schema.ts:1730`). Blob bodies are fetched after the transaction, through the cache |
-| `project-capture-scope.ts` | `projectCaptureScope({ scopeId })`. Load, fetch blobs, `projectScope`, `computeCaptureFeatures`, `diffScopeProjection`, then one write transaction. **Write order:** deletes children first (code changes, spans, turns, sub-agent sessions, sessions), then inserts and updates parents first (top-level sessions, sub-agent sessions, turns, spans, code changes), each in batches of `CAPTURE_PROJECTION_WRITE_BATCH_SIZE`. Then the live annotations, then the watermark: each stream's `projected_event_count` is the number of events the load read, plus `projected_version` and `projected_at`; the scope's two counts and the same two fields. Returns counts only |
+| `project-capture-scope.ts` | `projectCaptureScope({ scopeId })`. Load, fetch blobs, `projectScope`, `computeCaptureFeatures`, `diffScopeProjection`, then one write transaction. **Write order:** lock the scope, then upsert parents first (top-level sessions, sub-agent sessions, turns, spans, code changes, commits, coverage, annotations), then delete children first, each in batches of `CAPTURE_PROJECTION_WRITE_BATCH_SIZE`. Then the watermark: each stream's `projected_event_count` is the number of events the load read, plus `projected_version` and `projected_at`; the scope's two counts and the same two fields. Returns counts only |
 
 A scope with no streams and no external inputs still gets its watermark, so replay doesn't pick it again.
 
@@ -210,8 +249,8 @@ Each feature is a `CaptureFeature`: `{ name, version, requires, compute }` ([05]
 
 `src/server/services/capture/send-capture-scope-appended.ts`, **new**: `sendCaptureScopeAppended({ scopeId })`. It sends the event with no id; the debounce collapses bursts, and a deduplicating id could drop the last event of a burst after a run had already started. A failure is logged and swallowed, like `send-activity-metrics-rollup.ts:29-48`, because ingest must never fail on it.
 
-`resolveCaptureScopeId({ assessmentId, recordingKind })`, in the same folder, finds the scope for an external writer:
-- `work_session`, or no recording: `capture_scope.assessment_id`;
+`sendAttemptCaptureScopeAppended({ assessmentId, scopeKind })`, in the same folder, finds the scope for an external writer and sends:
+- `assessment`: `capture_scope.assessment_id`;
 - `follow_up`: through `assessment_follow_up` (unique on `assessment_id`, `schema.ts:2700`) to `capture_scope.follow_up_id`.
 
 No scope means no send.
@@ -229,7 +268,7 @@ No scope means no send.
 |---|---|
 | `workers/activities/capture/project-capture-scope.ts` | **new**: `executeProjectCaptureScopeActivity({ scopeId })`, calling the service. A scope deleted mid-run returns zero counts |
 | `workers/workflows/capture/project-scope.ts` | **new**: `capture-project-scope`, triggered by `capture/scope.appended`. One `step.run("project", ...)`, returning counts only, since a scope's rows exceed the step-output cap |
-| `workers/activities/capture/list-stale-capture-scopes.ts` | **new**: `executeListStaleCaptureScopesActivity({ afterId })`. One page of `CAPTURE_REPLAY_PAGE_SIZE` scope ids, keyset by id, where `projected_version` is null or below `CAPTURE_PROJECTOR_VERSION` |
+| `workers/activities/capture/list-stale-capture-scopes.ts` | **new**: `executeListStaleCaptureScopesActivity({ afterScopeId })`, calling `listStaleCaptureScopes` in `src/server/services/capture/`. One page of `CAPTURE_REPLAY_PAGE_SIZE` scope ids, keyset by id, where `projected_version` is null or below `CAPTURE_PROJECTOR_VERSION` |
 | `workers/workflows/capture/replay-projection.ts` | **new**: `capture-replay-projection`, triggered by `capture/projection.replay-requested`, `singleton: { mode: "skip" }`. Loops pages, each a `step.run` then a `step.sendEvent` of `capture/scope.appended` per scope, the fan-out shape of `workers/workflows/company-context/schedule-sources.ts:15-41` |
 | `workers/workflows/functions.ts` | Register both |
 
@@ -310,12 +349,12 @@ New elsewhere:
 | `tests/unit/capture-features/activity-metrics-parity.test.ts` | The `tests/unit/harness/claude-hook-fixtures.ts` sessions, run through both today's path (`mapClaudeHookEvent` → `computeActivityMetrics`) and L1 (`toHookCaptureEvent` → `projectScope` → `computeCaptureFeatures`). Every metric matches, except the expected differences, which are asserted as such |
 | `tests/unit/capture/project-capture-scope.test.ts` | On the recording database: the first run inserts and sets the watermark; a second run with no new events writes no L1 row (statement count); a removed event deletes its rows; live annotations are replaced in place; a scope with no streams still gets its watermark |
 | `tests/unit/capture/capture-blob-cache.test.ts` | Hit; miss → download and set; Redis down → download; a failed download → no body, nothing cached |
-| `tests/unit/capture/send-capture-scope-appended.test.ts` | `resolveCaptureScopeId` for both recording kinds; no scope → no send; a send failure is swallowed |
+| `tests/unit/capture/send-capture-scope-appended.test.ts` | `sendAttemptCaptureScopeAppended` for both scope kinds; no scope → no send; a failed lookup or send is swallowed |
 
 Updated:
 
 - `tests/unit/capture/append-capture-events.test.ts`: sends once when it inserts, and not on a redelivery.
-- The tests of `confirmSegment`, `finalizeAssessmentRecording` and `ingestAssessmentCommits`: each sends once for its scope.
+- `finalize-assessment-recording.test.ts` and `purge-assessment-recording-footage.test.ts`: each sends once per scope, and not when there is nothing to change. `confirmSegment` and `ingestAssessmentCommits` have no suite; the sender test covers the send.
 
 ## Done when
 
