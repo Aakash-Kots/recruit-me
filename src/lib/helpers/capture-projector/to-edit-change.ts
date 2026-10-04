@@ -222,7 +222,7 @@ function toLineCounts(diff: StructuredPatch): LineCounts {
 /* Helper */
 // /////////////////////////////////////////////
 
-// Copied from src/lib/helpers/harness/map-claude-edit-hook.ts; PR 6 deletes the original.
+// Mirrors map-claude-edit-hook.ts, with a deterministic diff cap in place of a timeout.
 /** What an edit tool's PreToolUse, PostToolUse or PostToolUseFailure says about its change. */
 export function toEditChange({
   event,
@@ -273,10 +273,8 @@ export function toEditChange({
   const timing = {
     status,
     path,
-    proposedAt:
-      status === CodeChangeStatus.Proposed ? event.occurredAt : null,
-    resolvedAt:
-      status === CodeChangeStatus.Proposed ? null : event.occurredAt,
+    proposedAt: status === CodeChangeStatus.Proposed ? event.occurredAt : null,
+    resolvedAt: status === CodeChangeStatus.Proposed ? null : event.occurredAt,
   };
   // A credential file's content never reaches L0; one with no readable blob,
   // or a diff past the cap, is content this projection can't know.

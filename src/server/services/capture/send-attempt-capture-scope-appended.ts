@@ -18,9 +18,8 @@ type SendAttemptCaptureScopeAppendedInput = {
 /* Service */
 // /////////////////////////////////////////////
 
-// An attempt has at most one follow-up, so its scope is found through the attempt;
-// an attempt from before scopes existed has none and enqueues nothing. Runs after
-// the caller's write, so a failed lookup is logged rather than thrown.
+// An attempt from before scopes existed enqueues nothing. Runs after the caller's
+// write, so a failed lookup is logged rather than thrown.
 /** Enqueue the projection of an attempt's work-session or follow-up capture scope. */
 export async function sendAttemptCaptureScopeAppended({
   assessmentId,

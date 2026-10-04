@@ -123,7 +123,10 @@ export async function projectEditChanges(
       existing
         ? {
             ...existing,
-            change: mergeEditChange({ existing: existing.change, incoming: change }),
+            change: mergeEditChange({
+              existing: existing.change,
+              incoming: change,
+            }),
           }
         : { firstEvent: event, toolUseId, change },
     );

@@ -1,5 +1,6 @@
 import { parsePatch } from "diff";
-import { CodeChangeOrigin, CodeChangeStatus } from "@/lib/enums/capture";
+import { CAPTURE_LANDED_CODE_CHANGE_STATUSES } from "@/lib/constants/capture";
+import { CodeChangeOrigin } from "@/lib/enums/capture";
 import { isSamePathEitherWay } from "@/lib/helpers/capture-projector/is-same-path-either-way";
 import { isSensitiveFilePath } from "@/lib/helpers/harness/is-sensitive-file-path";
 import type { CodeChangeRow } from "@/lib/types/capture";
@@ -31,15 +32,6 @@ type LineFate = {
   rewritten: number;
   reverted: number;
 };
-
-// /////////////////////////////////////////////
-/* Constants */
-// /////////////////////////////////////////////
-
-const LANDED_STATUSES: ReadonlySet<CodeChangeStatus> = new Set([
-  CodeChangeStatus.Applied,
-  CodeChangeStatus.Modified,
-]);
 
 // /////////////////////////////////////////////
 /* Helpers */
@@ -83,9 +75,8 @@ function isRetentionKnown(change: CodeChangeRow): boolean {
 /* Helper */
 // /////////////////////////////////////////////
 
-// Copied from src/lib/helpers/assessment-evals/summarize-agent-edit-retention.ts; PR 6 deletes the original.
-// Lines match as a multiset per path, and a later change of any origin counts, so
-// an agent rewriting its own output is a rewrite; each count lands on its change.
+// Mirrors summarize-agent-edit-retention.ts: lines match as a multiset per path and
+// a later change of any origin counts, so an agent rewriting its own output is a rewrite.
 /** Stamp each landed agent change with how many of its lines were kept, rewritten or reverted. */
 export function applyEditRetention(
   changes: readonly CodeChangeRow[],
@@ -100,7 +91,10 @@ export function applyEditRetention(
   const fates = new Map<string, LineFate>();
 
   for (const change of ordered) {
-    if (!LANDED_STATUSES.has(change.status) || !isRetentionKnown(change)) {
+    if (
+      !CAPTURE_LANDED_CODE_CHANGE_STATUSES.has(change.status) ||
+      !isRetentionKnown(change)
+    ) {
       continue;
     }
     const hunks = toHunkLines(change.patch);

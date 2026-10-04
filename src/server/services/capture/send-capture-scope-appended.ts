@@ -13,9 +13,8 @@ type SendCaptureScopeAppendedInput = {
 /* Service */
 // /////////////////////////////////////////////
 
-// No send id: the projection's debounce collapses a burst, and a deduplicated
-// send could swallow the one that carries the latest write. Runs after the write
-// commits and must never fail it; the next write, or a replay, re-projects.
+// No send id: a deduplicated send could swallow the one carrying the latest write.
+// Never fails the caller's committed write; the next write, or a replay, re-projects.
 /** Enqueue a capture scope's projection after something it reads has changed. */
 export async function sendCaptureScopeAppended({
   scopeId,

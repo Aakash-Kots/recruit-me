@@ -12,10 +12,8 @@ import { inngest } from "../inngest-client";
 /* Workflow */
 // /////////////////////////////////////////////
 
-// Every hook, segment and commit enqueues this, so the debounce collapses a burst
-// into one run. One run per scope at a time keeps two diffs from racing on the
-// same rows; the global limit bounds a replay's load. No `onFailure`: the
-// projection is rebuilt whole, so the next event or a replay repairs it.
+// One run per scope keeps two diffs from racing on the same rows. No `onFailure`:
+// the projection is rebuilt whole, so the next event or a replay repairs it.
 /** Project a capture scope into L1 rows and live metrics once its inputs settle. */
 export const projectCaptureScopeFunction = inngest.createFunction(
   {

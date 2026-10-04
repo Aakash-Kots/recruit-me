@@ -1,4 +1,4 @@
-import { VerificationCategory } from "@/lib/enums/capture";
+import { CodeChangeStatus, VerificationCategory } from "@/lib/enums/capture";
 
 // /////////////////////////////////////////////
 /* Constants */
@@ -7,6 +7,11 @@ import { VerificationCategory } from "@/lib/enums/capture";
 // Matches the old ingest gate, so a hook still in flight at submit is kept.
 /** How long after a capture scope ends its streams still accept events. */
 export const CAPTURE_LATE_GRACE_MS = 15 * 60 * 1000;
+
+// A proposal, refusal or failure never reached the file.
+/** The code change statuses whose lines landed in the working tree. */
+export const CAPTURE_LANDED_CODE_CHANGE_STATUSES: ReadonlySet<CodeChangeStatus> =
+  new Set([CodeChangeStatus.Applied, CodeChangeStatus.Modified]);
 
 /** The longest string any capture payload stores inline, after redaction. */
 export const CAPTURE_PAYLOAD_STRING_MAX_CHARS = 2_000;

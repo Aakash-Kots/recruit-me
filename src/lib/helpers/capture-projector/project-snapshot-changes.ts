@@ -1,5 +1,6 @@
 import {
   CAPTURE_CODE_CHANGE_NAMESPACE,
+  CAPTURE_LANDED_CODE_CHANGE_STATUSES,
   CAPTURE_PROJECTOR_VERSION,
 } from "@/lib/constants/capture";
 import {
@@ -103,11 +104,6 @@ type LandedProposal = {
 // /////////////////////////////////////////////
 /* Constants */
 // /////////////////////////////////////////////
-
-const LANDED_STATUSES: ReadonlySet<CodeChangeStatus> = new Set([
-  CodeChangeStatus.Applied,
-  CodeChangeStatus.Modified,
-]);
 
 // Rejected is inferred at the turn's close, so a lost Post reads as one too.
 const UNLANDED_STATUSES: ReadonlySet<CodeChangeStatus> = new Set([
@@ -305,7 +301,7 @@ async function projectWindow({
   );
   const landed = agentEdits.filter(
     (change) =>
-      LANDED_STATUSES.has(change.status) &&
+      CAPTURE_LANDED_CODE_CHANGE_STATUSES.has(change.status) &&
       isInWindow(window, change.resolvedAt),
   );
   const residue = subtractExplainedHunks({

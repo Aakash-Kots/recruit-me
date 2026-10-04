@@ -9,6 +9,7 @@ import { projectSpans } from "@/lib/helpers/capture-projector/project-spans";
 import { projectTurns } from "@/lib/helpers/capture-projector/project-turns";
 import { rebuildSnapshotChain } from "@/lib/helpers/capture-projector/rebuild-snapshot-chain";
 import type {
+  CaptureRowIdentity,
   CaptureRowSet,
   ProjectedCaptureEvent,
   ProjectedHookEvent,
@@ -24,10 +25,6 @@ import type {
 type SplitCaptureEvents = {
   hookEvents: ProjectedHookEvent[];
   snapshots: ProjectedSnapshotEvent[];
-};
-
-type CaptureRowIdentity = {
-  id: string;
 };
 
 // /////////////////////////////////////////////

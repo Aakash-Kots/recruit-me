@@ -84,9 +84,8 @@ function toStartSource(
   );
 }
 
-// The launch link is the `Agent` call's result naming the child, so until that
-// PostToolUse lands the sub-agent has no parent span and no model; its id never
-// depends on the link, so the row updates in place when it arrives.
+// Until the `Agent` call's PostToolUse names the child, a sub-agent has no parent
+// span or model; its id never depends on that link, so the row updates in place.
 async function projectSubagentSession({
   scopeId,
   stream,

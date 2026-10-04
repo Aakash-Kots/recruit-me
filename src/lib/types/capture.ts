@@ -324,6 +324,11 @@ export type CaptureRowSet = {
   mediaCoverage: MediaCoverageRow[];
 };
 
+/** The one field every L1 row shares, all that sorting and diffing need. */
+export type CaptureRowIdentity = {
+  id: string;
+};
+
 /** A scope's L1 rows with its live annotations: one side of a projection diff. */
 export type ScopeProjection = CaptureRowSet & {
   annotations: CaptureAnnotationRow[];

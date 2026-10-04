@@ -8,6 +8,7 @@ import {
   AgentTurnOutcome,
   CaptureAnnotationKind,
   CaptureMetricName,
+  CaptureProjectionComparisonVerdict,
   CodeChangeOrigin,
 } from "@/lib/enums/capture";
 import { AssessmentSessionEventKind } from "@/lib/enums/workbench";
@@ -35,7 +36,7 @@ type ComparisonRow = {
   subject: string;
   l1: ComparedValue;
   old: ComparedValue;
-  verdict: string;
+  verdict: CaptureProjectionComparisonVerdict;
 };
 
 type CompareValuesInput = {
@@ -103,7 +104,7 @@ const EXPECTED_METRIC_DIFFERENCES: readonly CaptureMetricName[] = [
 
 // Snapshot residue moves between these on purpose: in-turn hand edits, background
 // writes after Stop, two sessions' overlapping writers, and a Bash call with no Post.
-const EXPECTED_DIFFERENCE_ORIGINS: readonly string[] = [
+const EXPECTED_DIFFERENCE_ORIGINS: readonly CodeChangeOrigin[] = [
   CodeChangeOrigin.AgentShell,
   CodeChangeOrigin.Human,
   CodeChangeOrigin.Unattributed,
@@ -135,10 +136,10 @@ function compareValues({
   const oldValue = toComparedValue(old);
   const verdict =
     l1Value === oldValue
-      ? "match"
+      ? CaptureProjectionComparisonVerdict.Match
       : isDifferenceExpected
-        ? "expected"
-        : "UNEXPECTED";
+        ? CaptureProjectionComparisonVerdict.Expected
+        : CaptureProjectionComparisonVerdict.Unexpected;
   return { subject, l1: l1Value, old: oldValue, verdict };
 }
 

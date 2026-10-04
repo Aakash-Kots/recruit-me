@@ -239,9 +239,8 @@ function countDiff(diff: ScopeProjectionDiff): CaptureProjectionCounts {
 /* Service */
 // /////////////////////////////////////////////
 
-// Read in one snapshot, project in memory, then write only the difference. The
-// write locks the scope against deletion first; a scope gone by then writes
-// nothing. A caught-up scope still gets its watermark stamped.
+// The write locks the scope against deletion first, so a scope gone by then writes
+// nothing; a caught-up scope still gets its watermark stamped.
 /** Rebuild a capture scope's L1 rows and live rule metrics from its raw events. */
 export async function projectCaptureScope({
   scopeId,

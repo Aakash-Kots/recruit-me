@@ -1,6 +1,7 @@
 import { toCanonicalJson } from "@/lib/helpers/common/to-canonical-json";
 import type {
   CaptureRowDiff,
+  CaptureRowIdentity,
   ScopeProjection,
   ScopeProjectionDiff,
   StoredScopeProjection,
@@ -13,10 +14,6 @@ import type {
 type DiffScopeProjectionInput = {
   current: StoredScopeProjection;
   next: ScopeProjection;
-};
-
-type CaptureRowIdentity = {
-  id: string;
 };
 
 // The stored side is only ever compared serialised, so its id is all it must type.

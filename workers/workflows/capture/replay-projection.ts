@@ -16,9 +16,8 @@ const FIRST_PAGE_CURSOR = "start";
 /* Workflow */
 // /////////////////////////////////////////////
 
-// Fans each stale scope out to the projection function, whose concurrency limit
-// paces the load. Step ids are keyed on the page cursor, so a replayed run
-// rebuilds the same ids; a second request while one walks is dropped.
+// The projection function's concurrency limit paces the fan-out. Step ids are
+// keyed on the page cursor, so a replayed run rebuilds the same ids.
 /** Re-project every capture scope a projector version bump left stale. */
 export const replayCaptureProjectionFunction = inngest.createFunction(
   {

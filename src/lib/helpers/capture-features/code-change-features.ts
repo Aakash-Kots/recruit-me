@@ -1,3 +1,4 @@
+import { CAPTURE_LANDED_CODE_CHANGE_STATUSES } from "@/lib/constants/capture";
 import {
   CaptureCapability,
   CaptureMetricName,
@@ -5,16 +6,6 @@ import {
   CodeChangeStatus,
 } from "@/lib/enums/capture";
 import type { CaptureFeature, CodeChangeRow } from "@/lib/types/capture";
-
-// /////////////////////////////////////////////
-/* Constants */
-// /////////////////////////////////////////////
-
-// The statuses whose lines reached the file; a proposal, refusal or failure never did.
-const LANDED_STATUSES: ReadonlySet<CodeChangeStatus> = new Set([
-  CodeChangeStatus.Applied,
-  CodeChangeStatus.Modified,
-]);
 
 // /////////////////////////////////////////////
 /* Helpers */
@@ -76,7 +67,7 @@ export const CODE_CHANGE_FEATURES: readonly CaptureFeature[] = [
     requires: CaptureCapability.WorkingTree,
     compute: (rows) => {
       const landed = rows.codeChanges.filter(({ status }) =>
-        LANDED_STATUSES.has(status),
+        CAPTURE_LANDED_CODE_CHANGE_STATUSES.has(status),
       );
       const totalLines = sumChangedLines(landed);
       const unattributedLines = sumChangedLines(
