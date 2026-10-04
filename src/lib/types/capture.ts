@@ -350,6 +350,43 @@ export type ProjectedCaptureEvent = {
   occurredAt: Date;
 };
 
+/** A projected capture event whose payload is an agent hook's. */
+export type ProjectedHookEvent = {
+  id: string;
+  streamId: string;
+  seq: string;
+  kind: CaptureEventKind;
+  payload: CaptureHookPayload;
+  blobKey: string | null;
+  occurredAt: Date;
+};
+
+/** A scope's projected agent sessions, and which one each hook event belongs to. */
+export type ProjectedAgentSessions = {
+  rows: AgentSessionRow[];
+  /** A sub-agent's hooks map to its own session, every other hook to its stream's. */
+  sessionIdByEventId: ReadonlyMap<string, string>;
+  /** Each `agent_hooks` stream's top-level session, which owns every turn on it. */
+  topSessionIdByStreamId: ReadonlyMap<string, string>;
+};
+
+/** A scope's projected turns, and which turn each hook event happened in. */
+export type ProjectedAgentTurns = {
+  rows: AgentTurnRow[];
+  /** Absent for a hook outside every turn, or one on no session. */
+  turnIdByEventId: ReadonlyMap<string, string>;
+};
+
+/** A `PermissionDenied` hook, waiting to pair with the request it answers. */
+export type PermissionDenial = {
+  eventId: string;
+  sessionId: string;
+  toolName: string;
+  targetPaths: string[];
+  occurredAt: Date;
+  reason: string | null;
+};
+
 /** One uploaded recording segment's stretch of one stream. */
 export type ProjectedRecordingSegment = {
   recordingId: string;

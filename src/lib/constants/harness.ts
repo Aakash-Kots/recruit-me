@@ -32,6 +32,13 @@ export const HARNESS_TELEMETRY_RATE_LIMIT_PER_MINUTE = 600;
 /** The Claude Code tool a parent calls to start a sub-agent. */
 export const HARNESS_CLAUDE_AGENT_TOOL_NAME = "Agent";
 
+/** The Claude Code tool that runs a shell command. */
+export const HARNESS_CLAUDE_BASH_TOOL_NAME = "Bash";
+
+// Its input's `plan` is the plan the candidate approved to leave plan mode.
+/** The Claude Code tool the agent calls to present its plan and leave plan mode. */
+export const HARNESS_CLAUDE_EXIT_PLAN_MODE_TOOL_NAME = "ExitPlanMode";
+
 /** The most agent sessions one assessment may hold before new ones are rejected. */
 export const HARNESS_MAX_SESSIONS_PER_ASSESSMENT = 50;
 
@@ -273,7 +280,8 @@ export const HARNESS_CODE_EDIT_PATCH_MAX_CHARS = 262_144;
 // A fixed namespace, distinct from the event one, so an edit's id can never
 // collide with a session event id derived from the same tool use.
 /** The uuidv5 namespace that turns an edit's tool use into a stable client edit id. */
-export const HARNESS_CODE_EDIT_NAMESPACE = "3e0b6f58-71c2-4d9a-b4e3-5a8c2f1d6e90";
+export const HARNESS_CODE_EDIT_NAMESPACE =
+  "3e0b6f58-71c2-4d9a-b4e3-5a8c2f1d6e90";
 
 // Copilot posts through Claude Code's shared hook route, so it can only be told
 // apart by the request User-Agent, matched lowercased. PLACEHOLDER: verify these
@@ -343,7 +351,8 @@ export const HARNESS_SNAPSHOT_BODY_LIMIT_BYTES = 4 * 1024 * 1024;
 // Distinct from the event and edit namespaces, so a snapshot row's id can never
 // collide with an id derived from a tool use.
 /** The uuidv5 namespace that turns a snapshot window's file into a stable client edit id. */
-export const HARNESS_SNAPSHOT_NAMESPACE = "c4d19a7e-2f68-4b3e-9a51-7e0d8b6c3f24";
+export const HARNESS_SNAPSHOT_NAMESPACE =
+  "c4d19a7e-2f68-4b3e-9a51-7e0d8b6c3f24";
 
 // /////////////////////////////////////////////
 /* Editor extension */
