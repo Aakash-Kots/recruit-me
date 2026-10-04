@@ -24,8 +24,7 @@ With L0 source-faithful and the projector doing a full recompute per scope, orde
 | `kind` | `capture_event_kind` pgEnum + TS enum `CaptureEventKind` | Source-faithful. See [Kinds](#kinds) |
 | `payload_version` | integer | Schema version of `payload` for this kind. Bumped when we change what we keep, not when the source changes |
 | `payload` | jsonb | Small. Typed per kind by a Zod schema in `src/lib/schemas.ts`. Redacted before insert |
-| `blob_key` | text, nullable | Storage key of a large body: a snapshot patch, an edit's full proposed content |
-| `blob_sha256` | text, nullable | Set iff `blob_key` is |
+| `body_refs` | jsonb, default `{}` | `CaptureBodyField` → sha256 of each large text the event carries, stored in [`capture_body`](#capture_body). No foreign key: the bodies are written in the event's own transaction |
 | `emitter_occurred_at` | timestamp, nullable | As sent. Audit only; projectors never read it |
 | `sent_at` | timestamp, nullable | The batch's `sentAt`, as sent. Null for unbatched sources |
 | `received_at` | timestamp | Server clock |
@@ -58,7 +57,7 @@ The payload is the source's body **after** the consent gate and redaction, trimm
 - **Consent-gated fields are dropped at ingest.** `should-ingest-claude-hook-event.ts` keeps deciding which hooks a disclosure version admits; a hook it rejects is not written.
 - **A snapshot keeps the hook that fired it.** `hook_event_name`, `session_id`, `prompt_id`, `agent_id`, `tool_use_id`, `tool_name` and `cwd`, plus the detected provider, since the stream itself is the checkout's. The tool ids pair the window with its hook event ([Clock correction](#clock-correction)).
 - **Facts about other writers survive the output cap.** `Stop` keeps its `background_tasks` list (`id`, `type`, `status`, `agent_type`). A `Bash` result keeps `interrupted` and `backgroundTaskId` as fields, and its input keeps `run_in_background`. The projector builds writer intervals from them ([03](03-canonical-model.md#snapshot-attribution)).
-- **Large bodies go to Storage.** An edit's full `Write` content and a snapshot's patch are uploaded to `capture/<scope_id>/<stream_id>/<event_id>` and referenced by `blob_key`. The threshold is one constant (`CAPTURE_INLINE_PAYLOAD_MAX_BYTES`) in `src/lib/constants/capture.ts`. Strings in tool inputs and outputs are capped and redacted as `classifyClaudeTool` and `redact-tool-use-detail.ts` do today. A full tool output is never stored.
+- **Large texts are bodies, by field, never by size.** These always leave the payload for [`capture_body`](#capture_body) and are named in `body_refs` (TS enum `CaptureBodyField`, no pgEnum): the prompt, an assistant message (`Stop`, `StopFailure`, `SubagentStop`), a compact summary, a tool's output or error text, an `ExitPlanMode` plan, an edit tool's input and response (two JSON bodies, so a `PreToolUse` and its `PostToolUse` share the input), and a snapshot's patch. Short strings stay inline: a Bash `command`, paths, labels, counts and truncation flags. Texts are capped and redacted before they become bodies, as `classifyClaudeTool` and `redact-tool-use-detail.ts` do today; a plan is capped at `CAPTURE_MESSAGE_TEXT_MAX_CHARS` like a reply, not at the 2,000-character input cap. A full tool output is never stored.
 
 ### Idempotency
 
@@ -81,18 +80,18 @@ Every route follows the same steps, through one service, `appendCaptureEvents` i
 2. **Consent gate** ([below](#consent-gate)).
 3. **Parse and redact** per kind, dropping what the disclosure doesn't admit.
 4. **Correct the clock** ([below](#clock-correction)).
-5. **Upload blobs** for large bodies. Keys are deterministic, so a retry overwrites its own blob.
-6. **One transaction:** ensure the stream, insert the events (`ON CONFLICT (stream_id, seq) DO NOTHING`), bump `event_count`, `first_event_at` and `last_event_at` by what was actually inserted.
+5. **Hash the bodies.** Replace NUL with U+FFFD (Postgres `text` rejects it), make the text well-formed, and take the sha256 of its UTF-8 bytes. A batch's identical bodies collapse to one.
+6. **One transaction:** ensure the stream, insert the bodies (`ON CONFLICT DO NOTHING`), insert the events (`ON CONFLICT (stream_id, seq) DO NOTHING`), bump `event_count`, `first_event_at` and `last_event_at` by what was actually inserted.
 7. **After commit:** send `capture/scope.appended` with the `scope_id`. The projector is debounced on it ([03](03-canonical-model.md#triggering)).
 
-A blob uploaded in step 5 whose transaction then fails is orphaned until the retry overwrites it, or until the scope is deleted.
+A request whose transaction fails leaves nothing behind, and no stored event ever names a missing body.
 
 ### Routes
 
 | Route | Source | Today | After |
 |---|---|---|---|
 | `POST /api/harness/hooks/claude-code` | `agent_hooks` | `ingest-claude-hook-event.ts` maps the hook into session events, agent session rows, transcript rows and code edits | One `capture_event` per hook. The reply (block or allow) is unchanged |
-| `POST /api/harness/hooks/claude-code/snapshot` | `working_tree_snapshot` | `record-snapshot-window.ts` classifies the window against stored edits and advances `last_snapshot_at` | One `snapshot_window` event, patch in Storage, git context in the payload. Classification moves to the projector |
+| `POST /api/harness/hooks/claude-code/snapshot` | `working_tree_snapshot` | `record-snapshot-window.ts` classifies the window against stored edits and advances `last_snapshot_at` | One `snapshot_window` event, patch in `capture_body`, git context in the payload. Classification moves to the projector |
 | `POST /api/harness/telemetry` | `editor_extension` | `ingest-telemetry-batch.ts` writes session events and the CLI's transcript entries and sessions | Events go to the `editor_extension` stream. `transcript` and `sessions` are rejected once the CLI is retired ([01](01-scope-and-streams.md#open-questions)) |
 | `POST /api/harness/hooks/claude-code/transcript` | `agent_transcript` | Doesn't exist | **New**, [10](10-claude-code-transcript.md) |
 
@@ -141,11 +140,22 @@ Data that already lives in its own tables, with its own clock and retention, isn
 
 External inputs count toward the watermark the same way: each loader returns a row count, and the projector stores it per input ([03](03-canonical-model.md#watermark-for-external-inputs)).
 
-## Storage
+## `capture_body`
 
-- Bucket: the existing `SUPABASE_STORAGE_BUCKET`. Prefix `capture/<scope_id>/`.
-- Every blob carries its SHA-256 on the event row. The projector checks it on read and treats a mismatch as a missing body.
-- Deleting a scope must delete its prefix. Postgres cascades the rows from the assessment or organisation, which runs no app code, so a daily Inngest cron removes every `capture/<scope_id>/` prefix whose scope no longer exists.
+Every large text, stored once per scope and keyed by its own hash. Events (`body_refs`) and L1 rows (the `*_sha256` columns, [03](03-canonical-model.md#agent_turn)) hold the hash, never the text. This replaces the Storage blobs, their Redis cache and the orphan sweep that PRs 1 and 2 first built (decided 2026-10-04).
+
+| Column | Type | Notes |
+|---|---|---|
+| `scope_id` | fk → `capture_scope`, cascade | |
+| `sha256` | text | Lowercase hex sha256 of the content's UTF-8 bytes |
+| `content` | text | Already redacted and capped |
+| `created_at` | timestamp | |
+
+- **Primary key `(scope_id, sha256)`.** The same text twice in a scope is one row: a `PreToolUse` and `PostToolUse` sharing an edit input, or a prompt the turn copies verbatim. Dedup stops at the scope, so deleting a scope deletes its bodies and nothing else's, by cascade.
+- **A check ties the key to the content:** `sha256 = encode(sha256(convert_to(content, 'UTF8')), 'hex')`. A body can't be stored under the wrong hash, so readers don't re-check.
+- **Written in the same transaction as what names it.** Ingest inserts an event's bodies just before the event; the projector inserts an L1 row's derived bodies just before its upsert ([03](03-canonical-model.md#writing)). So no body is orphaned by a failed request, and a referenced body that's missing means a broken write path: the projection load throws `CaptureBodyMissingError`.
+- **No size, media-type or preview columns.** The field name says how to parse a body, `octet_length(content)` gives its size, and Postgres's default TOAST compression applies.
+- **A derived body a later projection stops naming stays** until the scope is deleted. It's small and bounded; [04](04-session-record.md)'s freeze is the place to collect them if that ever matters.
 
 ## What's deleted
 
@@ -162,16 +172,15 @@ Cut over, no backfill ([README](README.md#decisions); the full list is in [08](0
 
 | File | Change |
 |---|---|
-| `src/server/db/schema.ts` | `capture_event`; `capture_event_kind` pgEnum; the deletions above |
-| `src/lib/enums/capture.ts` | `CaptureEventKind` |
+| `src/server/db/schema.ts` | `capture_event`, `capture_body`; `capture_event_kind` pgEnum; the deletions above |
+| `src/lib/enums/capture.ts` | `CaptureEventKind`, `CaptureBodyField` |
 | `src/lib/schemas.ts` | One payload schema per kind |
-| `src/lib/constants/capture.ts` | **new**: inline payload cap, keyless-dedup window, Storage prefix |
+| `src/lib/constants/capture.ts` | **new**: payload string caps, keyless-dedup window, payload versions |
 | `src/lib/helpers/capture/correct-event-occurred-at.ts` | Moved from `src/lib/helpers/workbench/` |
 | `src/server/services/capture/append-capture-events.ts` | **new**: steps 4–7 of [Ingest](#ingest) |
 | `server/routes/harness.ts` | Every capture route calls `appendCaptureEvents`; the gate on `/telemetry` |
 | `src/server/services/harness/ingest-claude-hook-event.ts` | Parse, gate, redact, reply; no mapping |
 | `src/server/services/workbench/ingest-telemetry-batch.ts` | No longer called by the harness route; kept for the workbench daemon route ([08](08-migration.md#ingest)) |
-| `workers/workflows/capture/sweep-orphaned-capture-blobs.ts` | **new**: the daily prefix sweep |
 
 ## Done when
 
@@ -184,4 +193,4 @@ Cut over, no backfill ([README](README.md#decisions); the full list is in [08](0
 
 ## Open questions
 
-1. **Payload trimming per kind.** This doc keeps the hook body minus redaction. `tool_input` for a `Bash` call or a `Grep` can be large; the cap sends those to Storage. If the per-event Storage round trip shows up on the hook route's latency, the alternative is truncating `tool_input` to a fixed size at ingest, which loses replayability for that field.
+1. ~~**Payload trimming per kind.**~~ Resolved 2026-10-04 by [`capture_body`](#capture_body): large texts are bodies by field, written in the ingest transaction, so the hook route makes no Storage round trip. A non-edit tool's `tool_input` stays inline, capped at `CAPTURE_PAYLOAD_STRING_MAX_CHARS`; if a consumer needs one whole, it becomes a body field like the others.

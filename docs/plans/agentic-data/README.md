@@ -35,7 +35,7 @@ L1  Canonical     session → turn → span, code_change,
                   typed rows, server clock, deterministic, rebuildable
                         ▲
 L0  Raw capture   capture_stream + append-only capture_event envelopes;
-                  large payloads in Storage; kept for now, no expiry
+                  large texts in capture_body, by hash; kept for now, no expiry
 ```
 
 | Layer | Written by | Deterministic | Retained | Queried by |
@@ -53,7 +53,7 @@ Rules that hold across layers:
 - **L1 is a pure function of L0.** A projector change bumps a version and replays L0 into fresh L1 rows. While L0 is retained, L1 can always be rebuilt. Nothing a projector reads may change after ingest, so a replay gives the same answer (see [Clock](#clock)).
 - **No model writes L1 or L2.** Model output is L3 (labels) or L4 (insights), always beside the facts, never inside them.
 - **Every L1 row's id is its evidence key, and the id is deterministic.** It's derived from the L0 identity of the event that opens the row, so a replay recreates the same id and every stored citation still resolves (see [Evidence keys](#evidence-keys)).
-- **L1 never points into L0.** Anything L1 or L3 needs to keep is copied into L1 when projected, so L0 can be given an expiry later without breaking anything (see [Retention](#retention)).
+- **L1 never points into an L0 event.** Large texts live in `capture_body`, which belongs to the scope rather than to any event, and L1 rows reference bodies, never events. So L0 events can be given an expiry later without breaking anything (see [Retention](#retention)).
 - **Every L4 row records what it read.** Session record id, the annotation rows read, prompt version, model. A disputed score can be traced back to the exact facts.
 
 ## Scope
@@ -75,7 +75,7 @@ Agentic-profile capture (candidates' own projects outside an assessment) was **r
 
 ## L0 — Raw capture
 
-Two tables plus Storage.
+Three tables: streams, their events, and the bodies the events name.
 
 **`capture_stream`**: one source within one scope.
 
@@ -101,7 +101,7 @@ Unique on `(scope_id, source, source_key)` with `NULLS NOT DISTINCT`, so two con
 | `seq` | Per-stream ordinal or client event id; unique per stream, so a replayed batch conflicts instead of doubling (the rule every ingest already follows) |
 | `kind` | pgEnum, **source-faithful** (what the source called it), not our vocabulary. Workbench-only kinds are dropped |
 | `payload_version` | Schema version of `payload` for this kind |
-| `payload` | jsonb, small. Large bodies (transcript ranges, patches, media) go to Storage and are referenced by `blob_key` + `blob_sha256` |
+| `payload` | jsonb, small. Large texts (prompts, replies, tool output, edit content, patches) go to `capture_body`, one row per distinct text per scope keyed by sha256, and are named in the event's `body_refs` ([02](02-raw-capture.md#capture_body)) |
 | `emitter_occurred_at` | Emitter clock, as sent. Kept for audit; projectors never read it |
 | `sent_at` | Emitter clock when the batch left, as sent. Null for sources that don't batch (hooks) |
 | `received_at` | Server clock |
@@ -120,9 +120,9 @@ There's no stream-level offset that's refined over time. A mutable offset would 
 
 ### Retention
 
-**No raw retention window for now.** L0 rows and blobs live as long as their scope, so every scope can be replayed after a projector fix. **Decided 2026-10-02**, replacing the earlier decision that L0 expires.
+**No raw retention window for now.** L0 rows and bodies live as long as their scope, so every scope can be replayed after a projector fix. **Decided 2026-10-02**, replacing the earlier decision that L0 expires.
 
-L1 is still built as if L0 could expire, so a window can be added later (for cost or privacy) without a redesign. **L1 copies in what it keeps**: prompt text, final assistant text, plan text, patches and verification output tails are stored on the L1 row (or in an L1-owned Storage prefix with L1's lifetime), never as a pointer into an L0 blob. Otherwise every quote, citation and annotation on those rows would dangle the day a window is added and L0 is deleted.
+L1 is still built as if L0 events could expire, so a window can be added later (for cost or privacy) without a redesign. **Bodies live for the scope's lifetime**: prompt text, final assistant text, plan text and patches sit in `capture_body`, keyed by `(scope_id, sha256)` and referenced from L0 events and L1 rows alike. Expiring L0 means deleting events, never a body an L1 row names, so no quote, citation or annotation dangles, and L1 copies no text to stay safe. Verification output tails are short and stay inline on the span.
 
 ## L1 — Canonical model
 
@@ -133,7 +133,7 @@ The vocabulary borrows the OpenTelemetry GenAI semantic conventions (session, op
 | Table | One row per | Key fields | Evidence key |
 |---|---|---|---|
 | `agent_session` | Agent session or sub-agent | provider, model, effort, permission mode, `parent_session_id`, `parent_span_id`, token and cost totals | `S:<id>` |
-| `agent_turn` | User prompt to next prompt or turn end | prompt text (copied in, never an L0 blob ref), permission mode at the time, outcome (`completed`, `interrupted`, `failed`), start, end, final assistant text, plan text if it exited plan mode | `E:` for the prompt event |
+| `agent_turn` | User prompt to next prompt or turn end | prompt (a `capture_body` ref, shared with the L0 prompt body), permission mode at the time, outcome (`completed`, `interrupted`, `failed`), start, end, final assistant text, plan text if it exited plan mode | `E:` for the prompt event |
 | `agent_span` | Tool call, permission decision, compaction, task, sub-agent launch, intermediate reply, API error inside a turn | `turn_id`, `parent_span_id`, kind, tool name, target paths, outcome, verification category (set when a Bash call runs a check), start, end | `E:` |
 | `code_change` | File touched by one edit (today's ledger) | origin (`agent_tool`, `agent_shell`, `human`, `unattributed`), attribution basis, status, path, patch, proposed patch, lines, `turn_id`, `span_id` | `D:<id>` |
 | `human_action` | Candidate-side action | kind (file opened, saved, diff viewed, terminal command, idle span), path, duration | `E:` |
@@ -240,7 +240,7 @@ We add no analytics infrastructure until a concrete query is too slow in Postgre
 |---|---|
 | `assessment_session_event` | Own-harness capture becomes L0 `capture_event`, projected into L1 `agent_turn`, `agent_span`, `human_action`. The table stays as the workbench's own ([08](08-migration.md#workbench-only-from-the-cut-over)) |
 | `assessment_agent_session` | L0 `capture_stream` + L1 `agent_session` (no `worktree_id`). The table stays as the workbench's own |
-| `assessment_agent_message` | L0 `capture_event` (transcript entries; bodies in Storage); projected into `agent_turn` and `agent_span`. The table stays as the workbench's own |
+| `assessment_agent_message` | L0 `capture_event` (transcript entries; bodies in `capture_body`); projected into `agent_turn` and `agent_span`. The table stays as the workbench's own |
 | `assessment_code_edit` | L1 `code_change` (no `worktree_id`); its ingest becomes L0 events |
 | `assessment_commit`, `assessment_pull_request`, `assessment_check_run` | Stay as GitHub mirrors; commits projected into L1 `commit`, check runs read in place |
 | `assessment_activity_metrics` | L3 `metric` annotations |
@@ -259,7 +259,7 @@ Organised by area, not by PR. The PR split comes after.
 | Doc | Area |
 |---|---|
 | [01 — Scope and streams](01-scope-and-streams.md) | `capture_scope` (typed subject FKs), `capture_stream`, sources, capabilities, consent and disclosure on the scope |
-| [02 — Raw capture (L0)](02-raw-capture.md) | The envelope, source-faithful kinds, consent gate, clock correction at ingest, blob storage, idempotency, ingest route changes, external inputs |
+| [02 — Raw capture (L0)](02-raw-capture.md) | The envelope, source-faithful kinds, consent gate, clock correction at ingest, capture bodies, idempotency, ingest route changes, external inputs |
 | [03 — Canonical model (L1)](03-canonical-model.md) | Every L1 table, the normalisation rules, deterministic ids and evidence keys, projectors, the watermark, versioning and replay |
 | [04 — Session record on L1 (L2)](04-session-record.md) | The record as a frozen copy of L1, keyed by scope, head and both versions; the build steps; what happens to PR 3a; the eval-chain doc updates |
 | [05 — Annotations (L3)](05-annotations.md) | `capture_annotation` and `capture_annotation_run`, live and frozen rule metrics, `prompt_intent` |
@@ -285,7 +285,7 @@ Eval-chain PRs 1 and 2 are already merged and unaffected.
 | Decision | Status |
 |---|---|
 | Agentic-profile capture is removed entirely (tables, routes, CLI commands, UI, docs) | Decided 2026-10-02 |
-| No raw retention window for now; L0 lives as long as its scope. L1 still copies in what it keeps | Decided 2026-10-02 |
+| No raw retention window for now; L0 lives as long as its scope. ~~L1 still copies in what it keeps~~ Bodies outlive events instead (next row) | Decided 2026-10-02 |
 | Cut over, no backfill: today's capture tables and their data are deleted | Decided 2026-10-02 |
 | `follow_up` is a scope in the first cut, beside `assessment`. Simulations are `assessment` scopes, not a kind of their own | Proposed |
 | This layer ships before eval-chain PR 3a onward; eval-chain docs are updated to build on it | Decided 2026-10-02 |
@@ -299,7 +299,7 @@ Eval-chain PRs 1 and 2 are already merged and unaffected.
 | `capture_scope` replaces `assessment_id` as the parent of capture data | Proposed |
 | All times are corrected to the server clock once at ingest and stored on L0; projectors never re-derive them | Proposed |
 | L1 ids are deterministic (derived from L0 identity) and are the evidence keys; keys never name L0 rows | Proposed |
-| L1 copies in any body it keeps; nothing above L0 points into an L0 blob | Proposed |
+| ~~L1 copies in any body it keeps; nothing above L0 points into an L0 blob~~ Superseded: each large text is stored once per scope in `capture_body`, keyed by sha256, and L0 events, L1 rows and L2 records all reference it ([02](02-raw-capture.md#capture_body)). Storage blobs, their cache and sweep are gone | Decided 2026-10-04 |
 | Projectors do a full recompute per scope, debounced; caught-up is a count watermark per stream | Proposed |
 | L2's cutoff is the projection watermark, reached by invoking the projector before freezing | Proposed |
 | `capture_scope` uses typed nullable FKs per subject, not a polymorphic id | Proposed |

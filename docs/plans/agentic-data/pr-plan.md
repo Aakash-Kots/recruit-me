@@ -92,7 +92,7 @@ Build doc: [pr2-canonical-model.md](pr2-canonical-model.md).
   - versioning and replay.
 - The mapping helpers (`map-claude-hook-event.ts`, `map-claude-edit-hook.ts`, `merge-code-edit.ts`, `classify-snapshot-window.ts`, `subtract-explained-hunks.ts`, `split-snapshot-patch.ts`, `to-snapshot-code-edits.ts`) are **copied** into `src/lib/helpers/capture-projector/` and adapted there. The originals stay until PR 6 deletes the old path.
 - `capture/scope.appended`, sent by `appendCaptureEvents` after commit, plus the debounced projector function. The external-input writers send it too: `confirmSegment`, the recording finalize and the GitHub commit ingest. Check-run upserts don't, because CI isn't projected. Otherwise a commit or a finished recording landing after the last hook is never projected until PR 4's record build forces it.
-- **Blobs are fetched once, then cached.** Edit and snapshot content lives in L0 blobs, which never change. The projector reads them through a Redis cache keyed by blob key, so Storage is hit once per blob per cache lifetime. Reusing content from L1 can't work: every run needs each snapshot window's whole patch, and a fully explained window leaves no L1 row to reuse.
+- **Large texts move to `capture_body`** ([02](02-raw-capture.md#capture_body)). One table keyed by `(scope_id, sha256)` replaces PR 1's Storage blobs, the Redis blob cache and the orphan sweep. Placement is by field: prompts, replies, compact summaries, tool output, plans, edit input and response, and snapshot patches all leave the payload (hook and snapshot `payload_version` 2). Ingest writes an event's bodies in its own transaction and names them in `capture_event.body_refs`; `agent_turn` and `code_change` hold `*_sha256` refs with composite foreign keys, so the diff compares hashes and a replay resends no text. The projector loads the bodies its events name in the same repeatable-read snapshot.
 - The watermark columns (`projected_event_count`, `projected_version`, `projected_at`) on `capture_stream`, plus the external-input counts on `capture_scope`.
 - `human_action` and `human_action_kind` wait for PR 3, which is the first PR that writes them.
 - **Transcript-only columns wait for PR 3** too: `agent_turn.model`, the token columns on `agent_turn` and `agent_session`, `thinking_block_count` and `thinking_chars`, and the `assistant_message` and `api_error` span kinds. Hooks carry none of them. `model_switch` ships in PR 2 from the `PostModelSwitch` hook, and `agent_session.model` from `SessionStart` then `PostModelSwitch` (V5+).
@@ -106,7 +106,7 @@ Generated, additive.
 
 ### After merge
 
-`db:generate`, merge, `db:migrate`. Then trigger `replay-capture-projection` ([03](03-canonical-model.md#versioning-and-replay)) once, to project the scopes PR 1 already filled.
+`db:generate`, merge, `db:migrate`. `capture_body` drops `capture_event`'s blob columns with no backfill, so dev capture data is cleared first (delete from `capture_scope`), and the objects already under `capture/` in the bucket are deleted by hand once: nothing sweeps them now. Then trigger `replay-capture-projection` ([03](03-canonical-model.md#versioning-and-replay)) once, to project the scopes PR 1 already filled.
 
 ### Done when
 
@@ -172,7 +172,7 @@ Generated. It appends values to PR 1's `capture_source`, `capture_capability` (i
 ### Scope
 
 - All of [04](04-session-record.md):
-  - `session_record` as a frozen copy of L1;
+  - `session_record` as a frozen copy of L1, carrying L1's body refs rather than the texts;
   - the build steps, which invoke the projector before freezing;
   - the frozen-metrics run.
 - `capture_annotation_run`, plus `capture_annotation.session_record_id` and `run_id`, with 05's checks and both unique keys. The live-row unique key widens to include `session_record_id`.
@@ -287,6 +287,6 @@ Generated; answer **create** at every rename prompt ([08](08-migration.md#the-mi
 | Data scripts live in `scripts/ops/`, not `scripts/db/` (tooling only) | Decided 2026-10-02 |
 | Each column and enum value lands with the PR that first writes it: watermark in PR 2, `projected_unmatched_count` and the transcript and extension values (including the transcript-only L1 columns) in PR 3, `capture_annotation_run` and the annotation's `session_record_id`/`run_id` in PR 4 | Decided 2026-10-03 |
 | A check (test, build, lint, typecheck) is a `verification_category` label on the span or terminal command that ran it; there is no `verification_run` table, and CI check runs stay in `assessment_check_run` | Decided 2026-10-03 |
-| The projector reads L0 blobs through a Redis cache keyed by blob key; Storage is hit once per blob per cache lifetime | Decided 2026-10-03 |
+| ~~The projector reads L0 blobs through a Redis cache keyed by blob key~~ Superseded: large texts live once per scope in `capture_body`, read in the projection load; Storage blobs, the cache and the sweep are gone | Decided 2026-10-04 |
 | The recording and GitHub writers send `capture/scope.appended`, so external inputs are projected without waiting for a hook | Decided 2026-10-03 |
 | Whole-session recording observations ship as PR 4b, between PRs 4 and 5, taking 07's record view, `getWindow` and `renderCaptureRows` with them | Decided 2026-10-04 |

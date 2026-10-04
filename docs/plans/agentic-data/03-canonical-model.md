@@ -44,7 +44,7 @@ One per prompt. Evidence key `E:<id>`.
 |---|---|
 | `session_id` | fk → `agent_session` (top-level only; sub-agents have no prompts) |
 | `ordinal` | Position in the session. For display; never part of a key |
-| `prompt_text` | Copied in, redacted, capped at ingest. Never an L0 blob reference |
+| `prompt_sha256` | fk `(scope_id, prompt_sha256)` → `capture_body`, cascade. The prompt, redacted and capped at ingest. Copied verbatim, so it hashes to the L0 prompt body and shares its row |
 | `prompt_chars` | |
 | `prompt_truncated` | boolean |
 | `expanded_command` | text, nullable. The slash command or skill name when the prompt was one (`UserPromptExpansion`) |
@@ -52,8 +52,8 @@ One per prompt. Evidence key `E:<id>`.
 | `outcome` | `agent_turn_outcome` pgEnum: `completed`, `interrupted`, `failed`, `blocked`, `open` |
 | `failure_kind` | `claude_stop_failure_kind` pgEnum, nullable. Set iff `failed` |
 | `started_at`, `ended_at` | `ended_at` null iff `open` |
-| `final_reply` | text, nullable. `Stop.last_assistant_message`, copied in, capped at `CAPTURE_REPLY_TEXT_MAX_CHARS` |
-| `plan_text` | text, nullable. The plan if the turn exited plan mode (`ExitPlanMode` input), capped the same way |
+| `final_reply_sha256` | Nullable, fk → `capture_body` the same way. `Stop.last_assistant_message`, capped at `CAPTURE_MESSAGE_TEXT_MAX_CHARS` at ingest |
+| `plan_sha256` | Nullable, fk → `capture_body` the same way. The plan if the turn exited plan mode (`ExitPlanMode` input), capped the same way |
 | `final_reply_truncated`, `plan_truncated` | boolean |
 | `model` | text, nullable. [10](10-claude-code-transcript.md#projection) |
 | `input_tokens`, `output_tokens`, `cache_read_tokens`, `cache_creation_tokens` | integer, nullable. [10](10-claude-code-transcript.md#projection) |
@@ -93,8 +93,8 @@ One per file per edit. Today's `assessment_code_edit` ledger, without `worktree_
 | `path` | Scope-relative |
 | `turn_id`, `span_id` | Nullable. The turn and tool call it belongs to |
 | `session_id` | fk → `agent_session`, nullable. Null for `human` |
-| `patch` | text. What landed, copied in |
-| `proposed_patch` | text, nullable. What the agent proposed, when the candidate changed it |
+| `patch_sha256` | fk `(scope_id, patch_sha256)` → `capture_body`, cascade. What landed: a derived body (redacted, capped, re-serialised), so it gets its own row |
+| `proposed_patch_sha256` | Nullable, fk → `capture_body` the same way. What the agent proposed, when the candidate changed it |
 | `patch_truncated` | boolean |
 | `lines_added`, `lines_removed` | |
 | `kept_lines`, `rewritten_lines`, `reverted_lines` | integer, nullable. Agent rows only ([Edit retention](#edit-retention)) |
@@ -131,7 +131,7 @@ Each rule is a pure function in `src/lib/helpers/capture-projector/`, used only 
 - A turn opens at `UserPromptSubmit` and closes at the first of: `Stop` (`completed`), `StopFailure` (`failed`), the session's next `UserPromptSubmit`, or `SessionEnd`. A turn still open at the end of the events is `open`.
 - **Interrupted:** a `PostToolUseFailure` with `is_interrupt` inside the turn, or a turn closed by the next prompt with no `Stop`, is `interrupted`.
 - **Blocked:** the prompt hook's payload has `blocked: true` ([02](02-raw-capture.md#routes)). The turn exists, with no spans.
-- `permission_mode` is the mode carried by the prompt hook. `plan_text` is the `ExitPlanMode` tool input inside the turn, if any.
+- `permission_mode` is the mode carried by the prompt hook. The plan is the `ExitPlanMode` tool input inside the turn, if any.
 
 ### Sub-agents
 
@@ -154,7 +154,7 @@ The pair sets the permission span's `outcome` (`allowed` or `denied`) and links 
 Today's merge rules (`merge-code-edit.ts`) move here unchanged:
 
 - `PreToolUse` on an edit tool opens a `proposed` change; `PostToolUse` lands it as `applied`, or `modified` when the input the tool ran differs from the proposal; `PostToolUseFailure` makes it `failed`.
-- Observed outcomes outrank an inferred one and never replace one another. `PreToolUse` is async, so it may come after its own `PostToolUse`; a late proposal only fills `proposed_at` and `proposed_patch`.
+- Observed outcomes outrank an inferred one and never replace one another. `PreToolUse` is async, so it may come after its own `PostToolUse`; a late proposal only fills `proposed_at` and the proposed patch.
 - **Rejected is inferred at turn end:** a change still `proposed` when its turn closes is `rejected`.
 
 ### Snapshot attribution
@@ -255,9 +255,9 @@ workers/workflows/capture/
 
 One run:
 
-1. **Load** every event of the scope's streams, each stream's `event_count`, and the external inputs, in **one repeatable-read transaction**, so an in-flight ingest is seen entirely or not at all.
-2. **Project** with `projectScope`.
-3. **Write** in one transaction: upsert every row by id; delete the scope's rows in each table whose id the run didn't produce; set each stream's `projected_event_count` to what step 1 read, `projected_version` and `projected_at`; run the live rule features ([05](05-annotations.md#how-they-run)).
+1. **Load** every event of the scope's streams, the bodies they name, each stream's `event_count`, and the external inputs, in **one repeatable-read transaction**, so an in-flight ingest is seen entirely or not at all. A named body that's missing throws.
+2. **Project** with `projectScope`. The rules work on text in memory. Its last step, `externalizeProjectionBodies`, hashes each turn's and code change's texts into their `*_sha256` refs and returns the bodies beside the rows, so the diff compares hashes, not patches.
+3. **Write** in one transaction: insert the bodies the upserted rows name that no stored row already names (`ON CONFLICT DO NOTHING`), so a version bump that rewrites every row resends no text; upsert every row by id; delete the scope's rows in each table whose id the run didn't produce; set each stream's `projected_event_count` to what step 1 read, `projected_version` and `projected_at`; run the live rule features ([05](05-annotations.md#how-they-run)).
 
 A full recompute is a few thousand events per scope. If a scope ever gets large enough for that to matter, the fix is to cap scope size, not to go incremental: incremental projection reintroduces arrival-order dependence.
 
@@ -283,7 +283,7 @@ A stream is caught up when `projected_event_count = event_count` and `projected_
 | `assessment_agent_session` | `agent_session` |
 | `assessment_session_event` (agent kinds) | `agent_turn`, `agent_span` |
 | `assessment_session_event` (editor kinds) | `human_action` |
-| `assessment_agent_message` | `agent_turn.final_reply`, `agent_span` (`assistant_message`, `tool_call`) |
+| `assessment_agent_message` | `agent_turn.final_reply_sha256`, `agent_span` (`assistant_message`, `tool_call`) |
 | `assessment_code_edit` | `code_change` |
 | `assessment_recording_coverage` | `media_coverage` |
 | Turn, verify and retention logic in `summarize-ai-collaboration-turns.ts`, `summarize-agent-edit-retention.ts`, `load-ai-collaboration-inputs.ts` | The rules above. The eval loaders read L1 |

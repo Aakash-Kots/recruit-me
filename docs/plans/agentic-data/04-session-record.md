@@ -64,12 +64,12 @@ The seven new metric names are added to `CaptureMetricName` by this doc, with th
 
 ### Size
 
-The record caps nothing itself. Text is capped where it enters:
+The record caps nothing itself, and inlines no large text. It copies L1 rows, which hold `*_sha256` refs into [`capture_body`](02-raw-capture.md#capture_body), so its size grows with row count, not text. A consumer that needs a prompt, reply, plan or patch reads it by `(scope_id, sha256)`. Bodies live as long as the scope, as the record does, and a body never changes, so a frozen ref always resolves to the text it named. Text is capped where it enters:
 
 - at ingest: prompt text by `toStoredPromptText` (`WORKBENCH_PROMPT_TEXT_MAX_CHARS`, renamed `CAPTURE_PROMPT_TEXT_MAX_CHARS`), tool input summaries by `redact-tool-use-detail.ts` ([02](02-raw-capture.md#what-a-payload-keeps));
 - at projection: final reply, plan text and verification output tails, by caps in `src/lib/constants/capture.ts`, with a `*_truncated` flag beside each ([03](03-canonical-model.md#agent_turn)).
 
-So the record is L1 verbatim, and a quote checked against the record is also a quote checked against L1. A typical record stays well under a megabyte, as eval-chain 10 estimated: patches are already capped on the way into `code_change`.
+So the record is L1 verbatim, and a quote checked against a body the record names is also a quote checked against L1. A typical record is far under eval-chain 10's megabyte estimate, since patches and messages stay in `capture_body`.
 
 ### Out of scope
 
@@ -162,7 +162,7 @@ The record never crosses an Inngest step. The build returns `{ sessionRecordId }
 | `workers/workflows/session-record/build.ts` | Kept, with the `project` step added and the cutoff renamed |
 | `SessionRecordPermissionOutcome`, `SessionRecordHumanActivityKind` (TS-only enums) | Deleted. `agent_span_outcome` and `human_action_kind` replace them |
 | `VERIFY_COMMAND_PATTERN` in `eval-chain.ts` | Moves to `src/lib/constants/capture.ts` with the per-segment match ([03](03-canonical-model.md#verification)) |
-| `D:` key plumbing (enum, key helpers, resolver, chip, `code-patch-view.tsx`) | Kept. The resolver reads `code_change` |
+| `D:` key plumbing (enum, key helpers, resolver, chip, `code-patch-view.tsx`) | Kept. The resolver reads `code_change` and its patch body from `capture_body` |
 | `session-record-strip.tsx` | Kept |
 | `evaluate-ai-collaboration.ts` invoking the build; deleting `read-ai-collaboration-settle-state.ts` | The invoke waits for eval-chain PR 3, since AI collaboration is [paused](08-migration.md#ai-collaboration-paused-until-eval-chain-07); the build runs from `assessment/evals.requested`. The settle-state delete goes with the digest pipeline |
 
@@ -207,7 +207,7 @@ Each update lands with the PR that implements the doc it changes, not in one swe
 - A record built while a stream's `projected_event_count` trails `event_count` records both counts in `sources`.
 - Building a record writes frozen metric rows, including the seven new ones; a scope without recording has no recording metric rows.
 - The `project` step runs even when the debounced projection is pending: the build's L1 load sees every event committed before the close. Check whether `step.invoke` of a debounced function waits out the debounce; if it does, `project` calls the projection service directly under the same per-scope concurrency key.
-- `D:` keys resolve against `code_change` and render as patch chips.
+- `D:` keys resolve against `code_change`, with the patch read from `capture_body`, and render as patch chips.
 
 ## Open questions
 
