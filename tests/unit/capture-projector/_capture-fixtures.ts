@@ -1,21 +1,29 @@
 import { AssessmentDisclosureVersion } from "@/lib/enums/assessments";
 import { CaptureCapability, CaptureSource } from "@/lib/enums/capture";
+import { SnapshotBoundary } from "@/lib/enums/harness";
 import { AgentProviderKind } from "@/lib/enums/workbench";
 import {
   toCaptureEventId,
   toCaptureStreamId,
 } from "@/lib/helpers/capture/to-capture-ids";
 import { toHookCaptureEvent } from "@/lib/helpers/capture/to-hook-capture-event";
+import { toSnapshotCaptureEvent } from "@/lib/helpers/capture/to-snapshot-capture-event";
 import { projectAgentSessions } from "@/lib/helpers/capture-projector/project-agent-sessions";
 import { projectSpans } from "@/lib/helpers/capture-projector/project-spans";
 import { projectTurns } from "@/lib/helpers/capture-projector/project-turns";
-import { type ClaudeHookEvent, captureHookPayloadSchema } from "@/lib/schemas";
+import {
+  type ClaudeHookEvent,
+  captureHookPayloadSchema,
+  harnessSnapshotUploadSchema,
+  snapshotWindowPayloadSchema,
+} from "@/lib/schemas";
 import type {
   AgentSpanRow,
   ProjectedAgentSessions,
   ProjectedAgentTurns,
   ProjectedCaptureStream,
   ProjectedHookEvent,
+  ProjectedSnapshotEvent,
 } from "@/lib/types/capture";
 
 // /////////////////////////////////////////////
@@ -40,6 +48,25 @@ export type ProjectedHooks = {
   blobs: Record<string, string>;
 };
 
+/** One working-tree snapshot upload in a scenario, fired by `hook` and received at its offset. */
+export type SnapshotStep = {
+  hook: ClaudeHookEvent;
+  boundary: SnapshotBoundary.Prompt | SnapshotBoundary.Stop;
+  prevBoundary?: SnapshotBoundary;
+  tree: string;
+  prevTree?: string;
+  patch?: string;
+  headMoved?: boolean;
+  worktreeKey?: string;
+  atMs: number;
+};
+
+/** A scenario's snapshot events as L0 stores them, and their patch blobs by event id. */
+export type CapturedSnapshots = {
+  snapshots: ProjectedSnapshotEvent[];
+  blobs: Record<string, string>;
+};
+
 // One captured hook with the blob body the hook route would upload beside it.
 type CapturedHook = {
   event: ProjectedHookEvent;
@@ -54,6 +81,9 @@ type CapturedHook = {
 export const TEST_SCOPE_ID = "2b0c4f5e-8d7a-4a1b-9c3e-5f6a7b8c9d0e";
 
 const SCENARIO_START_MS = Date.parse("2026-10-04T10:00:00.000Z");
+
+/** The checkout every snapshot step lands in unless it names another. */
+export const TEST_WORKTREE_KEY = "f".repeat(64);
 
 // /////////////////////////////////////////////
 /* Helpers */
@@ -157,4 +187,56 @@ export async function projectHooks(
     turns,
   });
   return { streams, events, sessions, turns, spans, blobs };
+}
+
+// Parsed through the upload schema as the multipart route does, captured, then
+// round-tripped through JSON as jsonb stores the payload.
+/** Turn snapshot steps into the L0 snapshot events and blobs the projector reads. */
+export async function toCapturedSnapshots(
+  steps: readonly SnapshotStep[],
+): Promise<CapturedSnapshots> {
+  const captured = await Promise.all(
+    steps.map(async (step) => {
+      const worktreeKey = step.worktreeKey ?? TEST_WORKTREE_KEY;
+      const upload = harnessSnapshotUploadSchema.parse({
+        event: JSON.stringify(step.hook),
+        patch: step.patch ?? "",
+        boundary: step.boundary,
+        prevBoundary: step.prevBoundary ?? SnapshotBoundary.None,
+        tree: step.tree,
+        prevTree: step.prevTree,
+        headMoved: step.headMoved ? "1" : "0",
+        patchTruncated: "0",
+        worktreeKey,
+        worktreeRootName: "assessment-clone",
+      });
+      const input = toSnapshotCaptureEvent({
+        upload,
+        provider: AgentProviderKind.ClaudeCode,
+        receivedAt: atOffset(step.atMs),
+      });
+      const streamId = await toCaptureStreamId({
+        scopeId: TEST_SCOPE_ID,
+        source: CaptureSource.WorkingTreeSnapshot,
+        sourceKey: worktreeKey,
+      });
+      const snapshot: ProjectedSnapshotEvent = {
+        id: await toCaptureEventId({ streamId, seq: input.seq }),
+        streamId,
+        occurredAt: input.occurredAt,
+        payload: snapshotWindowPayloadSchema.parse(
+          JSON.parse(JSON.stringify(input.payload)),
+        ),
+      };
+      return { snapshot, blobBody: input.blob?.body ?? null };
+    }),
+  );
+  return {
+    snapshots: captured.map(({ snapshot }) => snapshot),
+    blobs: Object.fromEntries(
+      captured.flatMap(({ snapshot, blobBody }) =>
+        blobBody === null ? [] : [[snapshot.id, blobBody]],
+      ),
+    ),
+  };
 }

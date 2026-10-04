@@ -1,6 +1,6 @@
 import { parsePatch } from "diff";
 import { CodeChangeOrigin, CodeChangeStatus } from "@/lib/enums/capture";
-import { isSameEditPath } from "@/lib/helpers/harness/is-same-edit-path";
+import { isSamePathEitherWay } from "@/lib/helpers/capture-projector/is-same-path-either-way";
 import { isSensitiveFilePath } from "@/lib/helpers/harness/is-sensitive-file-path";
 import type { CodeChangeRow } from "@/lib/types/capture";
 
@@ -57,11 +57,6 @@ function toHunkLines(patch: string): PatchHunkLines[] {
         .map((line) => line.slice(1)),
     })),
   );
-}
-
-// Either side can be the hook-relative one, so the match is tried both ways.
-function isSamePathEitherWay(left: string, right: string): boolean {
-  return isSameEditPath(left, right) || isSameEditPath(right, left);
 }
 
 /** Take one copy of a removed line out of the earliest matching pool; the change it came from. */

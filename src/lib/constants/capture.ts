@@ -32,6 +32,9 @@ export const CAPTURE_HOOK_PAYLOAD_VERSION = 1;
 /** The payload shape version every snapshot window capture event is written with. */
 export const CAPTURE_SNAPSHOT_PAYLOAD_VERSION = 1;
 
+/** What a hook capture event's seq ends with when the route refused the hook. */
+export const CAPTURE_BLOCKED_SEQ_SUFFIX = ":blocked";
+
 // Half an hour after the recording sweep, so the two never contend for Storage.
 /** When the orphaned capture blob sweep runs. */
 export const CAPTURE_BLOB_SWEEP_CRON = "30 3 * * *";
@@ -113,6 +116,9 @@ export const CAPTURE_PERMISSION_PATH_SKEW_MS = 5_000;
 
 /** How much of a check's output its span keeps, from the end. */
 export const CAPTURE_OUTPUT_TAIL_CHARS = 1_000;
+
+/** The prefix Claude Code gives every MCP server's tool names. */
+export const CAPTURE_MCP_TOOL_PREFIX = "mcp__";
 
 // A deterministic cap, unlike a timeout: the same edit always diffs the same way.
 /** The most edits a projected edit diff explores before its content counts as unknown. */

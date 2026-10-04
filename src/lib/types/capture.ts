@@ -400,6 +400,39 @@ export type ObservedEditChange = {
   resolvedAt: Date | null;
 };
 
+/** A projected capture event whose payload is a working-tree snapshot window's. */
+export type ProjectedSnapshotEvent = {
+  id: string;
+  streamId: string;
+  occurredAt: Date;
+  payload: SnapshotWindowPayload;
+};
+
+/** One snapshot window placed in its checkout's chain, timed by the hook that fired it. */
+export type SnapshotWindow = {
+  eventId: string;
+  streamId: string;
+  /** The `agent_hooks` stream of the session whose hook fired it. */
+  hookStreamId: string;
+  /** The paired hook event's time, else the upload's own. */
+  at: Date;
+  /** The previous window's time in the chain; null for the checkout's first window. */
+  startedAt: Date | null;
+  payload: SnapshotWindowPayload;
+};
+
+/** A stretch of time one agent span could have written to a checkout outside its edit tools. */
+export type WriterInterval = {
+  spanId: string;
+  sessionId: string;
+  turnId: string | null;
+  /** The shell command it ran, read for the path it names; null for MCP calls and sub-agents. */
+  command: string | null;
+  startedAt: Date;
+  /** Null while it may still be running. */
+  endedAt: Date | null;
+};
+
 /** One uploaded recording segment's stretch of one stream. */
 export type ProjectedRecordingSegment = {
   recordingId: string;
