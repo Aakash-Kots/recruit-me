@@ -503,6 +503,28 @@ export type ScopeProjectionDiff = {
   annotations: CaptureRowDiff<CaptureAnnotationRow>;
 };
 
+/** How many of one stream's events a projection read, for its watermark. */
+export type CaptureStreamEventCount = {
+  streamId: string;
+  eventCount: number;
+};
+
+/** One read of a scope for projection: the projector's input bar blobs, the rows it replaces, and what to stamp. */
+export type LoadedScopeProjection = {
+  input: Omit<ProjectScopeInput, "blobs">;
+  current: StoredScopeProjection;
+  streamEventCounts: CaptureStreamEventCount[];
+  recordingSegmentCount: number;
+  commitCount: number;
+};
+
+/** How many L1 and annotation rows one projection run inserted, updated and deleted. */
+export type CaptureProjectionCounts = {
+  inserted: number;
+  updated: number;
+  deleted: number;
+};
+
 /** What one rule feature computes: a number, a structured value, or null for an empty denominator. */
 export type CaptureFeatureValue = number | CaptureAnnotationValue | null;
 
