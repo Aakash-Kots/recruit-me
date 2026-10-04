@@ -324,6 +324,18 @@ export type CaptureRowSet = {
   mediaCoverage: MediaCoverageRow[];
 };
 
+/** A scope's L1 rows with its live annotations: one side of a projection diff. */
+export type ScopeProjection = CaptureRowSet & {
+  annotations: CaptureAnnotationRow[];
+};
+
+/** A scope's projection as the load reads it back from Postgres. */
+export type StoredScopeProjection = {
+  [Table in keyof ScopeProjection]: StoredCaptureRow<
+    ScopeProjection[Table][number]
+  >[];
+};
+
 /** The capture scope fields the projector reads. */
 export type ProjectedCaptureScope = {
   id: string;

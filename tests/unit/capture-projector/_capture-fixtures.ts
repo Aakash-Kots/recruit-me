@@ -1,5 +1,9 @@
 import { AssessmentDisclosureVersion } from "@/lib/enums/assessments";
-import { CaptureCapability, CaptureSource } from "@/lib/enums/capture";
+import {
+  CaptureCapability,
+  CaptureScopeKind,
+  CaptureSource,
+} from "@/lib/enums/capture";
 import { SnapshotBoundary } from "@/lib/enums/harness";
 import { AgentProviderKind } from "@/lib/enums/workbench";
 import {
@@ -21,9 +25,13 @@ import type {
   AgentSpanRow,
   ProjectedAgentSessions,
   ProjectedAgentTurns,
+  ProjectedCaptureEvent,
   ProjectedCaptureStream,
   ProjectedHookEvent,
+  ProjectedRecording,
+  ProjectedRepositoryCommit,
   ProjectedSnapshotEvent,
+  ProjectScopeInput,
 } from "@/lib/types/capture";
 
 // /////////////////////////////////////////////
@@ -67,9 +75,24 @@ export type CapturedSnapshots = {
   blobs: Record<string, string>;
 };
 
+/** A whole scope's capture in a scenario: its hooks, snapshots and external inputs. */
+export type ScopeScenario = {
+  hooks: readonly HookStep[];
+  snapshots?: readonly SnapshotStep[];
+  recording?: ProjectedRecording;
+  commits?: ProjectedRepositoryCommit[];
+};
+
 // One captured hook with the blob body the hook route would upload beside it.
 type CapturedHook = {
   event: ProjectedHookEvent;
+  blobBody: string | null;
+};
+
+// One captured snapshot window, as L0 stores it and as the chain reads it.
+type CapturedSnapshot = {
+  event: ProjectedCaptureEvent;
+  snapshot: ProjectedSnapshotEvent;
   blobBody: string | null;
 };
 
@@ -84,6 +107,12 @@ const SCENARIO_START_MS = Date.parse("2026-10-04T10:00:00.000Z");
 
 /** The checkout every snapshot step lands in unless it names another. */
 export const TEST_WORKTREE_KEY = "f".repeat(64);
+
+const EMPTY_RECORDING: ProjectedRecording = {
+  takes: [],
+  segments: [],
+  stampedGaps: null,
+};
 
 // /////////////////////////////////////////////
 /* Helpers */
@@ -109,6 +138,14 @@ export async function toHookStream(
     sourceKey: sessionId,
     capabilities: Object.values(CaptureCapability),
   };
+}
+
+function toSnapshotStreamId(worktreeKey: string): Promise<string> {
+  return toCaptureStreamId({
+    scopeId: TEST_SCOPE_ID,
+    source: CaptureSource.WorkingTreeSnapshot,
+    sourceKey: worktreeKey,
+  });
 }
 
 // Captured the way the hook route writes L0, then round-tripped through JSON as
@@ -191,11 +228,10 @@ export async function projectHooks(
 
 // Parsed through the upload schema as the multipart route does, captured, then
 // round-tripped through JSON as jsonb stores the payload.
-/** Turn snapshot steps into the L0 snapshot events and blobs the projector reads. */
-export async function toCapturedSnapshots(
+async function captureSnapshotSteps(
   steps: readonly SnapshotStep[],
-): Promise<CapturedSnapshots> {
-  const captured = await Promise.all(
+): Promise<CapturedSnapshot[]> {
+  return Promise.all(
     steps.map(async (step) => {
       const worktreeKey = step.worktreeKey ?? TEST_WORKTREE_KEY;
       const upload = harnessSnapshotUploadSchema.parse({
@@ -215,11 +251,7 @@ export async function toCapturedSnapshots(
         provider: AgentProviderKind.ClaudeCode,
         receivedAt: atOffset(step.atMs),
       });
-      const streamId = await toCaptureStreamId({
-        scopeId: TEST_SCOPE_ID,
-        source: CaptureSource.WorkingTreeSnapshot,
-        sourceKey: worktreeKey,
-      });
+      const streamId = await toSnapshotStreamId(worktreeKey);
       const snapshot: ProjectedSnapshotEvent = {
         id: await toCaptureEventId({ streamId, seq: input.seq }),
         streamId,
@@ -228,15 +260,70 @@ export async function toCapturedSnapshots(
           JSON.parse(JSON.stringify(input.payload)),
         ),
       };
-      return { snapshot, blobBody: input.blob?.body ?? null };
+      return {
+        event: { ...snapshot, seq: input.seq, kind: input.kind, blobKey: null },
+        snapshot,
+        blobBody: input.blob?.body ?? null,
+      };
     }),
   );
+}
+
+/** Turn snapshot steps into the L0 snapshot events and blobs the projector reads. */
+export async function toCapturedSnapshots(
+  steps: readonly SnapshotStep[],
+): Promise<CapturedSnapshots> {
+  const captured = await captureSnapshotSteps(steps);
   return {
     snapshots: captured.map(({ snapshot }) => snapshot),
     blobs: Object.fromEntries(
-      captured.flatMap(({ snapshot, blobBody }) =>
-        blobBody === null ? [] : [[snapshot.id, blobBody]],
+      captured.flatMap(({ event, blobBody }) =>
+        blobBody === null ? [] : [[event.id, blobBody]],
       ),
     ),
+  };
+}
+
+// Built the way the load reads a scope: hook and snapshot events side by side
+// on their own streams, with every blob body keyed by event id.
+/** Turn a scenario into the whole input `projectScope` reads. */
+export async function toProjectScopeInput({
+  hooks,
+  snapshots = [],
+  recording = EMPTY_RECORDING,
+  commits = [],
+}: ScopeScenario): Promise<ProjectScopeInput> {
+  const capturedHooks = await toCapturedHooks(hooks);
+  const capturedSnapshots = await captureSnapshotSteps(snapshots);
+  const hookStreams = await Promise.all(
+    [...new Set(hooks.map(({ event }) => event.session_id))].map(toHookStream),
+  );
+  const snapshotStreams = await Promise.all(
+    [
+      ...new Set(
+        snapshots.map(({ worktreeKey = TEST_WORKTREE_KEY }) => worktreeKey),
+      ),
+    ].map(
+      async (worktreeKey): Promise<ProjectedCaptureStream> => ({
+        id: await toSnapshotStreamId(worktreeKey),
+        source: CaptureSource.WorkingTreeSnapshot,
+        provider: null,
+        sourceKey: worktreeKey,
+        capabilities: Object.values(CaptureCapability),
+      }),
+    ),
+  );
+  const captured = [...capturedHooks, ...capturedSnapshots];
+  return {
+    scope: { id: TEST_SCOPE_ID, kind: CaptureScopeKind.Assessment },
+    streams: [...hookStreams, ...snapshotStreams],
+    events: captured.map(({ event }) => event),
+    blobs: Object.fromEntries(
+      captured.flatMap(({ event, blobBody }) =>
+        blobBody === null ? [] : [[event.id, blobBody]],
+      ),
+    ),
+    recording,
+    commits,
   };
 }
