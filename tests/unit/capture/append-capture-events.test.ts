@@ -23,12 +23,16 @@ import {
   withRecordedTransaction,
 } from "../_recording-database";
 
-const { uploadObjectMock } = vi.hoisted(() => ({
+const { uploadObjectMock, sendCaptureScopeAppendedMock } = vi.hoisted(() => ({
   uploadObjectMock: vi.fn(),
+  sendCaptureScopeAppendedMock: vi.fn(),
 }));
 
 vi.mock("@/server/db/client", () => ({ db: {}, dbRead: {} }));
 vi.mock("@/server/storage", () => ({ uploadObject: uploadObjectMock }));
+vi.mock("@/server/services/capture/send-capture-scope-appended", () => ({
+  sendCaptureScopeAppended: sendCaptureScopeAppendedMock,
+}));
 
 // /////////////////////////////////////////////
 /* Types */
@@ -129,6 +133,7 @@ function append({
 describe("appendCaptureEvents", () => {
   beforeEach(() => {
     uploadObjectMock.mockReset().mockResolvedValue("key");
+    sendCaptureScopeAppendedMock.mockReset().mockResolvedValue(undefined);
   });
 
   test("a first event opens the stream, appends, and counts it in one transaction", async () => {
@@ -166,6 +171,9 @@ describe("appendCaptureEvents", () => {
       operation: RecordedOperation.Update,
       table: "capture_stream",
     });
+    expect(sendCaptureScopeAppendedMock).toHaveBeenCalledExactlyOnceWith({
+      scopeId: SCOPE_ID,
+    });
   });
 
   test("a redelivered event changes nothing on the stream", async () => {
@@ -179,6 +187,7 @@ describe("appendCaptureEvents", () => {
       RecordedOperation.Insert,
       RecordedOperation.Insert,
     ]);
+    expect(sendCaptureScopeAppendedMock).not.toHaveBeenCalled();
   });
 
   test("a batch half redelivered counts only its new events", async () => {

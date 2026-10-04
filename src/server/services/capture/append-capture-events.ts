@@ -12,6 +12,7 @@ import { toSha256Hex } from "@/lib/helpers/common/to-sha256-hex";
 import type { CaptureBlobInput, CaptureEventInput } from "@/lib/types/capture";
 import { db, type DbOrTransaction } from "@/server/db/client";
 import { captureEvent, captureStream } from "@/server/db/schema";
+import { sendCaptureScopeAppended } from "@/server/services/capture/send-capture-scope-appended";
 import { uploadObject } from "@/server/storage";
 
 // /////////////////////////////////////////////
@@ -75,7 +76,8 @@ async function prepareCaptureEvent({
 // Blobs land before any row, so a stored event never points at a missing body;
 // a failed upload throws with nothing written and the source's retry starts
 // over. Ids are derived, so a redelivery re-uploads to the same key and its
-// rows are ignored, leaving the stream's count and bounds as they were.
+// rows are ignored, leaving the stream's count and bounds as they were, and
+// enqueues no projection.
 /** Append raw events to a scope's stream for one source, returning how many were new. */
 export async function appendCaptureEvents({
   scopeId,
@@ -118,7 +120,7 @@ export async function appendCaptureEvents({
     ),
   );
 
-  return database.transaction(async (transaction) => {
+  const insertedCount = await database.transaction(async (transaction) => {
     await transaction
       .insert(captureStream)
       .values({
@@ -154,4 +156,6 @@ export async function appendCaptureEvents({
       .where(eq(captureStream.id, streamId));
     return inserted.length;
   });
+  if (insertedCount > 0) void sendCaptureScopeAppended({ scopeId });
+  return insertedCount;
 }

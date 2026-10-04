@@ -1,4 +1,5 @@
 import { ASSESSMENT_COMMIT_PAGE_LIMIT } from "@/lib/constants/assessments";
+import { CaptureScopeKind } from "@/lib/enums/capture";
 import { isCommitAfterDeadline } from "@/lib/helpers/assessments/is-commit-after-deadline";
 import { markBaselineCommits } from "@/lib/helpers/assessments/mark-baseline-commits";
 import { pickCaptureConfigChange } from "@/lib/helpers/assessments/pick-capture-config-change";
@@ -17,6 +18,7 @@ import { githubGraphqlRequest } from "@/server/github/graphql-client";
 import { readAssessmentCommitWatermark } from "@/server/services/assessment-activity/read-commit-watermark";
 import { recordCaptureConfigChange } from "@/server/services/assessment-activity/record-capture-config-change";
 import { upsertAssessmentCommits } from "@/server/services/assessment-activity/upsert-commits";
+import { sendAttemptCaptureScopeAppended } from "@/server/services/capture/send-attempt-capture-scope-appended";
 import { assertRateLimitHeadroom } from "../github/assert-rate-limit-headroom";
 
 // /////////////////////////////////////////////
@@ -200,6 +202,14 @@ export async function ingestAssessmentCommits({
     console.warn(
       `[assessment-activity] Commit walk capped at ${ASSESSMENT_COMMIT_PAGE_LIMIT} pages for ${context.ownerLogin}/${context.repositoryName} on ${qualifiedRef}`,
     );
+  }
+
+  // A commit pushed after the last hook changes the scope with no hook to say so.
+  if (stored > 0) {
+    await sendAttemptCaptureScopeAppended({
+      assessmentId: context.assessmentId,
+      scopeKind: CaptureScopeKind.Assessment,
+    });
   }
 
   if (context.captureSettingsSha !== null) {
