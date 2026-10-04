@@ -387,6 +387,19 @@ export type PermissionDenial = {
   reason: string | null;
 };
 
+/** What one edit hook says about its change, before a tool use's hooks are folded. */
+export type ObservedEditChange = {
+  status: CodeChangeStatus;
+  path: string;
+  patch: string;
+  proposedPatch: string | null;
+  patchTruncated: boolean;
+  linesAdded: number;
+  linesRemoved: number;
+  proposedAt: Date | null;
+  resolvedAt: Date | null;
+};
+
 /** One uploaded recording segment's stretch of one stream. */
 export type ProjectedRecordingSegment = {
   recordingId: string;

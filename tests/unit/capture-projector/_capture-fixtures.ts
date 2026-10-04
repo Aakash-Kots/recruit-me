@@ -36,6 +36,14 @@ export type ProjectedHooks = {
   sessions: ProjectedAgentSessions;
   turns: ProjectedAgentTurns;
   spans: AgentSpanRow[];
+  /** Edit blob bodies by event id, as the blob cache returns them. */
+  blobs: Record<string, string>;
+};
+
+// One captured hook with the blob body the hook route would upload beside it.
+type CapturedHook = {
+  event: ProjectedHookEvent;
+  blobBody: string | null;
 };
 
 // /////////////////////////////////////////////
@@ -75,46 +83,60 @@ export async function toHookStream(
 
 // Captured the way the hook route writes L0, then round-tripped through JSON as
 // jsonb stores it, sorted by (occurred_at, id) as the projector expects.
-/** Turn hook steps into the L0 events the projector reads. */
-export async function toProjectedHookEvents(
+async function toCapturedHooks(
   steps: readonly HookStep[],
-): Promise<ProjectedHookEvent[]> {
-  const events = await Promise.all(
+): Promise<CapturedHook[]> {
+  const captured = await Promise.all(
     steps.map(async ({ event, atMs, blocked = false }) => {
-      const captured = await toHookCaptureEvent({
+      const input = await toHookCaptureEvent({
         event,
         disclosureVersion: AssessmentDisclosureVersion.V8,
         receivedAt: atOffset(atMs),
         blocked,
       });
-      if (captured === null)
-        throw new Error("expected the hook to be captured");
+      if (input === null) throw new Error("expected the hook to be captured");
       const stream = await toHookStream(event.session_id);
       return {
-        id: await toCaptureEventId({ streamId: stream.id, seq: captured.seq }),
-        streamId: stream.id,
-        seq: captured.seq,
-        kind: captured.kind,
-        payload: captureHookPayloadSchema.parse(
-          JSON.parse(JSON.stringify(captured.payload)),
-        ),
-        blobKey: null,
-        occurredAt: captured.occurredAt,
+        event: {
+          id: await toCaptureEventId({ streamId: stream.id, seq: input.seq }),
+          streamId: stream.id,
+          seq: input.seq,
+          kind: input.kind,
+          payload: captureHookPayloadSchema.parse(
+            JSON.parse(JSON.stringify(input.payload)),
+          ),
+          blobKey: null,
+          occurredAt: input.occurredAt,
+        },
+        blobBody: input.blob?.body ?? null,
       };
     }),
   );
-  return events.toSorted(
+  return captured.toSorted(
     (left, right) =>
-      left.occurredAt.getTime() - right.occurredAt.getTime() ||
-      (left.id < right.id ? -1 : 1),
+      left.event.occurredAt.getTime() - right.event.occurredAt.getTime() ||
+      (left.event.id < right.event.id ? -1 : 1),
   );
 }
 
-/** Run sessions, turns and spans over a scenario's hooks. */
+/** Turn hook steps into the L0 events the projector reads. */
+export async function toProjectedHookEvents(
+  steps: readonly HookStep[],
+): Promise<ProjectedHookEvent[]> {
+  return (await toCapturedHooks(steps)).map(({ event }) => event);
+}
+
+/** Run sessions, turns and spans over a scenario's hooks, keeping their edit blobs. */
 export async function projectHooks(
   steps: readonly HookStep[],
 ): Promise<ProjectedHooks> {
-  const events = await toProjectedHookEvents(steps);
+  const captured = await toCapturedHooks(steps);
+  const events = captured.map(({ event }) => event);
+  const blobs = Object.fromEntries(
+    captured.flatMap(({ event, blobBody }) =>
+      blobBody === null ? [] : [[event.id, blobBody]],
+    ),
+  );
   const streams = await Promise.all(
     [...new Set(steps.map(({ event }) => event.session_id))].map(toHookStream),
   );
@@ -134,5 +156,5 @@ export async function projectHooks(
     sessions,
     turns,
   });
-  return { streams, events, sessions, turns, spans };
+  return { streams, events, sessions, turns, spans, blobs };
 }
