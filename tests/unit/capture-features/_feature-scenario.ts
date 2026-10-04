@@ -1,0 +1,126 @@
+import { ClaudeHookEventName, SnapshotBoundary } from "@/lib/enums/harness";
+import type { ClaudeHookEvent } from "@/lib/schemas";
+import {
+  permissionRequestFixture,
+  postCompactFixture,
+  postToolUseAgentFixture,
+  postToolUseEditAppliedFixture,
+  postToolUseFailureFixture,
+  preCompactFixture,
+  preToolUseEditFixture,
+  sessionStartStartupFixture,
+  stopFixture,
+  subagentStartFixture,
+  subagentStopFixture,
+  userPromptSubmitPlanModeFixture,
+} from "../harness/claude-hook-fixtures";
+import type {
+  HookStep,
+  SnapshotStep,
+} from "../capture-projector/_capture-fixtures";
+
+// /////////////////////////////////////////////
+/* Constants */
+// /////////////////////////////////////////////
+
+// The Explore sub-agent the SubagentStart and SubagentStop fixtures carry.
+const EXPLORE_AGENT_ID = "a9465b0fec5bb2d25";
+
+const TREE_A = "a".repeat(40);
+const TREE_B = "b".repeat(40);
+const TREE_C = "c".repeat(40);
+
+const SECOND_PROMPT: ClaudeHookEvent = {
+  hook_event_name: ClaudeHookEventName.UserPromptSubmit,
+  session_id: sessionStartStartupFixture.session_id,
+  cwd: sessionStartStartupFixture.cwd,
+  prompt_id: "prompt_02",
+  permission_mode: "default",
+  prompt: "now raise the queue limit",
+};
+
+const SECOND_STOP: ClaudeHookEvent = {
+  hook_event_name: ClaudeHookEventName.Stop,
+  session_id: sessionStartStartupFixture.session_id,
+  cwd: sessionStartStartupFixture.cwd,
+  prompt_id: "prompt_02",
+  background_tasks: [],
+};
+
+// The candidate hand-edits the queue between the two turns: two changed lines.
+const QUEUE_PATCH = [
+  "diff --git a/src/queue.ts b/src/queue.ts",
+  "index 1111111..2222222 100644",
+  "--- a/src/queue.ts",
+  "+++ b/src/queue.ts",
+  "@@ -1,2 +1,2 @@",
+  "-export const LIMIT = 10;",
+  "+export const LIMIT = 20;",
+  " export const NAME = 'queue';",
+  "",
+].join("\n");
+
+// The first turn: a plan-mode prompt, a permission prompt, a failed check, an
+// applied edit, an Explore sub-agent making one call, and a manual compaction.
+// The second turn proposes an edit that is never applied.
+/** Every hook of the feature scenario's one session. */
+export const FEATURE_HOOKS: readonly HookStep[] = [
+  { event: sessionStartStartupFixture, atMs: 0 },
+  { event: userPromptSubmitPlanModeFixture, atMs: 1_000 },
+  { event: permissionRequestFixture, atMs: 1_500 },
+  { event: postToolUseFailureFixture, atMs: 2_000 },
+  { event: preToolUseEditFixture, atMs: 2_500 },
+  { event: postToolUseEditAppliedFixture, atMs: 3_000 },
+  { event: subagentStartFixture, atMs: 3_500 },
+  {
+    event: {
+      ...postToolUseFailureFixture,
+      agent_id: EXPLORE_AGENT_ID,
+      agent_type: "Explore",
+      tool_use_id: "toolu_01SUBAGENTBASH",
+    },
+    atMs: 4_000,
+  },
+  { event: subagentStopFixture, atMs: 5_000 },
+  { event: postToolUseAgentFixture, atMs: 5_500 },
+  { event: preCompactFixture, atMs: 6_000 },
+  { event: postCompactFixture, atMs: 6_500 },
+  { event: stopFixture, atMs: 10_000 },
+  { event: SECOND_PROMPT, atMs: 40_000 },
+  {
+    event: {
+      ...preToolUseEditFixture,
+      prompt_id: "prompt_02",
+      tool_use_id: "toolu_01REFUSEDEDIT",
+    },
+    atMs: 41_000,
+  },
+  { event: SECOND_STOP, atMs: 50_000 },
+];
+
+/** The scenario's checkout windows: the hand edit lands in the window opened by the second prompt. */
+export const FEATURE_SNAPSHOTS: readonly SnapshotStep[] = [
+  {
+    hook: userPromptSubmitPlanModeFixture,
+    boundary: SnapshotBoundary.Prompt,
+    tree: TREE_A,
+    atMs: 1_200,
+  },
+  {
+    hook: stopFixture,
+    boundary: SnapshotBoundary.Stop,
+    prevBoundary: SnapshotBoundary.Prompt,
+    prevTree: TREE_A,
+    tree: TREE_B,
+    atMs: 10_500,
+  },
+  {
+    hook: SECOND_PROMPT,
+    boundary: SnapshotBoundary.Prompt,
+    prevBoundary: SnapshotBoundary.Stop,
+    prevTree: TREE_B,
+    tree: TREE_C,
+    patch: QUEUE_PATCH,
+    atMs: 40_500,
+  },
+];

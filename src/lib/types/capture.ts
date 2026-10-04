@@ -502,3 +502,16 @@ export type ScopeProjectionDiff = {
   mediaCoverage: CaptureRowDiff<MediaCoverageRow>;
   annotations: CaptureRowDiff<CaptureAnnotationRow>;
 };
+
+/** What one rule feature computes: a number, a structured value, or null for an empty denominator. */
+export type CaptureFeatureValue = number | CaptureAnnotationValue | null;
+
+// It reads only rows, so the same function runs over live L1 and, later, over a
+// frozen session record.
+/** One rule metric: the capability it needs to see anything, and how it reads a scope's rows. */
+export type CaptureFeature = {
+  name: CaptureMetricName;
+  version: number;
+  requires: CaptureCapability;
+  compute: (rows: CaptureRowSet) => CaptureFeatureValue;
+};
