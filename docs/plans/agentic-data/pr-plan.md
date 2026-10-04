@@ -1,6 +1,6 @@
 # PR plan
 
-Part of [README](README.md). Shows how docs 01–08 and 10 ship as six PRs instead of the single cut over that [08](08-migration.md#building-it) describes. [09](09-analytics-export.md) contains no code.
+Part of [README](README.md). Shows how docs 01–08, 10 and 11 ship as six PRs plus PR 4b instead of the single cut over that [08](08-migration.md#building-it) describes. [09](09-analytics-export.md) contains no code.
 
 The area docs hold the detail: file lists, schemas, rules. This doc says what each PR takes from them, what state the product is in once it merges, and how to check it. When this doc and an area doc disagree on **scope** or **order**, this doc wins. On **design**, the area doc wins.
 
@@ -12,14 +12,15 @@ The area docs hold the detail: file lists, schemas, rules. This doc says what ea
 | 2 | Canonical model + live metrics | [03](03-canonical-model.md) for hooks, snapshots and the external inputs; [05](05-annotations.md)'s rule features, live; `capture/scope.appended` and the projector. Build doc: [pr2](pr2-canonical-model.md) | Generated, additive | 1 |
 | 3 | Transcript + editor extension | [10](10-claude-code-transcript.md); the extension's L0 mapping and its L1 projection; snapshots around each Bash call; V9/V10 disclose all three | Generated, `ADD VALUE` on PR 1's enums | 2 |
 | 4 | Session record + frozen metrics + `prompt_intent` | [04](04-session-record.md); [05](05-annotations.md)'s model labels | Generated | 3 |
-| 5 | Query API + copilot tools | [07](07-query-api.md) | None expected | 4 |
+| 4b | Recording observations | [11](11-recording-observations.md); 07's `CaptureView` record source, `getWindow` and `renderCaptureRows` | Generated, `ADD VALUE` + column adds | 4 |
+| 5 | Query API + copilot tools | [07](07-query-api.md), the rest | None expected | 4b |
 | 6 | Cut over | [08](08-migration.md): every reader switches, [06](06-insight-lineage.md) lineage, the AI-collaboration pause, drops, the purge | Generated; answer **create** at every rename prompt | 5 |
 
 ```text
-1 ──► 2 ──► 3 ──► 4 ──► 5 ──► 6
+1 ──► 2 ──► 3 ──► 4 ──► 4b ──► 5 ──► 6
 ```
 
-The chain is linear. Each PR builds a layer on top of the one before, and each layer is checked on real sessions before anything is built on it. That is [08](08-migration.md#building-it)'s build order, with a merge between steps.
+The chain is linear. PR 4b was added after the first six were planned, hence its number. Each PR builds a layer on top of the one before, and each layer is checked on real sessions before anything is built on it. That is [08](08-migration.md#building-it)'s build order, with a merge between steps.
 
 Every PR with a migration: the agent edits `schema.ts` only. You run `db:generate`, merge, then `db:migrate`.
 
@@ -190,13 +191,49 @@ Generated. It appends `prompt_intent` and `model` to PR 2's `capture_annotation_
 
 ---
 
+## PR 4b — Recording observations
+
+`feat(capture): whole-session recording observations`
+
+### Scope
+
+- All of [11](11-recording-observations.md):
+  - the `recording_observation` model kind, labelled eagerly from `capture/session-record.ready` and invocable by consumers;
+  - eligibility from `readRecordingEvalStamp`; no run when footage is unavailable;
+  - `buildObservationWindows` and one Inngest step per window, `RECORDING_OBSERVATION_PARALLEL_WINDOWS` at a time;
+  - the neutral `recordingObservationSchema` (steps, unhooked AI moments, quotes, visibility); `decisions` and `notable` go;
+  - one row per item plus one per window, with `range_start`, `range_end` and `item_key`;
+  - `O:<annotation id>` evidence keys in `parseEvidenceKey` and the resolver;
+  - `MODEL_RECORDING_OBSERVATION` back to `gemini-3.8-flash` on a paid key;
+  - the calibration script retargeted at the new schema.
+- **Three pieces of [07](07-query-api.md) move up from PR 5**, because each window's context is the record's L1 rows in its range: the `CaptureRowSet` and `CaptureView` types with the `record` source of `loadCaptureView`, `getWindow` (time ranges, with the observation rows that overlap), and `renderCaptureRows`. They're pure and have no copilot caller until PR 5.
+- The old recording-analysis helpers that only served `observed_workflow` (`render-window-context.ts`, the decision-point enums) are deleted, unless [eval-chain 06](../eval-chain/06-targeted-recording-check.md) has landed and uses them.
+
+### Migration
+
+Generated. It appends `recording_observation` to `capture_annotation_kind` with `ADD VALUE`, adds `range_start`, `range_end` and `item_key` to `capture_annotation`, adds the range check, and widens the model-row unique to `(run_id, subject_key, item_key)`. The check doesn't name the new enum value (both range columns set or both null, start not after end): `drizzle-kit migrate` applies pending migrations in one transaction, and Postgres rejects a new enum value used in the transaction that added it. That ranges appear only on `recording_observation` rows is enforced by the writer.
+
+### After merge
+
+1. `db:generate`, merge, `db:migrate`.
+2. Set the paid `GEMINI_API_KEY` in every environment. A free-tier key works but hits the daily request cap within one attempt.
+3. Run `bun run eval:recording` on the calibration fixtures and write the measured cost per 90 minutes into [11](11-recording-observations.md#model-and-cost).
+
+### Done when
+
+- [11](11-recording-observations.md#done-when)'s list, apart from the copilot item, which PR 5 checks.
+- A take-home's record gets no run, and the eager trigger logs nothing as failed.
+- PR 4's `prompt_intent` runs are unaffected: same rows, same unique key behaviour.
+
+---
+
 ## PR 5 — Query API + copilot tools
 
 `feat(capture): query API and copilot tools over the capture layers`
 
 ### Scope
 
-All of [07](07-query-api.md): the pure read functions over a record or over live L1, the rendering budgets, and the new copilot tools. Today's copilot tools stay registered beside them until PR 6.
+The rest of [07](07-query-api.md): the remaining pure read functions, the `live` view source, the rendering budgets, and the new copilot tools. `getWindow`, `renderCaptureRows` and the record view already shipped in PR 4b. Today's copilot tools stay registered beside them until PR 6.
 
 ### Migration
 
@@ -204,7 +241,7 @@ None expected.
 
 ### Done when
 
-07's Done when list holds on an attempt from PR 4.
+07's Done when list holds on an attempt from PR 4b, including a `get_window` over a stretch with no prompts returning its observation steps.
 
 ---
 
@@ -252,3 +289,4 @@ Generated; answer **create** at every rename prompt ([08](08-migration.md#the-mi
 | A check (test, build, lint, typecheck) is a `verification_category` label on the span or terminal command that ran it; there is no `verification_run` table, and CI check runs stay in `assessment_check_run` | Decided 2026-10-03 |
 | The projector reads L0 blobs through a Redis cache keyed by blob key; Storage is hit once per blob per cache lifetime | Decided 2026-10-03 |
 | The recording and GitHub writers send `capture/scope.appended`, so external inputs are projected without waiting for a hook | Decided 2026-10-03 |
+| Whole-session recording observations ship as PR 4b, between PRs 4 and 5, taking 07's record view, `getWindow` and `renderCaptureRows` with them | Decided 2026-10-04 |

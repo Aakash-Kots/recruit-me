@@ -1,6 +1,6 @@
 # 07 — Query API
 
-Part of [README](README.md). Reads L1 ([03](03-canonical-model.md)), L2 ([04](04-session-record.md)) and L3 ([05](05-annotations.md)). Replaces today's copilot tools at the [cut over](08-migration.md#copilot-and-mcp).
+Part of [README](README.md). Reads L1 ([03](03-canonical-model.md)), L2 ([04](04-session-record.md)) and L3 ([05](05-annotations.md)). Replaces today's copilot tools at the [cut over](08-migration.md#copilot-and-mcp). The record view, `getWindow` and `renderCaptureRows` ship early, in [PR 4b](pr-plan.md#pr-4b--recording-observations), because recording observations render each window's context with them.
 
 No LLM consumer gets a whole session in context. They get a few read functions that **find** what matters (a filtered list of turns, a file's change history, a text search) and then **fetch** only that evidence (a window of rows, a batch of keys). Every function has a hard output budget, and pages instead of overflowing.
 
@@ -30,7 +30,9 @@ So a function gives the same answer over a record as over the live L1 it was fro
 ### Annotations in a view
 
 - **Record:** the frozen rule metrics keyed by `session_record_id`, and the rows of each model run in `annotationRunIds`. A consumer passes exactly the runs it pins, so what it queried is what it stored.
-- **Live:** the live rule metrics, and the rows of the newest `ready` run of each model kind on the scope's newest record. A scope with no record yet has no model labels.
+- **Live:** the live rule metrics, and the rows of the newest `completed` run of each model kind on the scope's newest record. A scope with no record yet has no model labels.
+
+Model kinds are `prompt_intent` and `recording_observation` ([11](11-recording-observations.md)). Observation rows carry a time range instead of (or as well as) a subject key, so the functions below match them by overlap.
 
 A filter on a label the view doesn't have (intent, with no `prompt_intent` run) returns `{ kind: "unavailable", reason }`, never an empty list. An empty list would read as "no turn had that intent". This is [05](05-annotations.md#seen-nothing-vs-couldnt-see)'s rule applied to queries.
 
@@ -61,6 +63,7 @@ Each item: the turn key, session key, start and end, outcome, the intent label i
 
 - `range` is `{ kind: "turns", fromTurnKey, toTurnKey }` or `{ kind: "time", from, to }`. A turn range is what the model usually has; a time range is what an incident or a recording gap has.
 - Rows: turns with their full prompt, final reply and plan (already capped at ingest and projection, with their `*_truncated` flags, [03](03-canonical-model.md#agent_turn)); spans with tool, targets, outcome and, for a check, its category and output tail; changes with path, origin, status, lines and retention; human actions; commits; media coverage that overlaps.
+- **Recording observations that overlap the range** ([11](11-recording-observations.md#storage)): steps (app, activity, description), AI used outside the harness, and quotes, each keyed `O:<id>` and placed by time between the L1 rows. Window rows aren't rendered as lines; a stretch the range covers with no `observed` window renders one "not watched" line, so silence isn't read as idleness. A stretch with no prompts is answered from these alone.
 - `include.patches` adds each change's patch. Off by default: patches are most of a window's size, and most questions are answered by path and line counts.
 - The window spans sessions. A sub-agent's turns appear inside the parent turn that launched them, by time, carrying their own session key.
 
@@ -74,7 +77,7 @@ This answers "who wrote this file, and after what instruction" per change. Per l
 
 ### `searchCapture`
 
-`searchCapture({ view, query, limit })`. Case-insensitive substring search over turn prompts, final replies, plans, agent Bash commands, human terminal commands and commit messages. Each hit is a key, the field it matched and a snippet around the match. It replaces `search_activity`, which searched workbench prompts and terminal events.
+`searchCapture({ view, query, limit })`. Case-insensitive substring search over turn prompts, final replies, plans, agent Bash commands, human terminal commands, commit messages, and recording observations' step descriptions, unhooked-AI descriptions and quotes said aloud. Each hit is a key, the field it matched and a snippet around the match. It replaces `search_activity`, which searched workbench prompts and terminal events.
 
 Substring, not embeddings: within one scope the text is small, and exact matches are what a recruiter means. If semantic search comes, it's a copilot index across many scopes, never an eval input: an eval must reach the same evidence on a re-run, and a similarity ranking over a changing index doesn't.
 
@@ -83,6 +86,7 @@ Substring, not embeddings: within one scope the text is small, and exact matches
 `resolveEvidence({ keys, sessionRecordId, scopeId })` in `src/server/services/capture-query/resolve-evidence.ts`. A service, not pure: it loads what it needs per key.
 
 - Capture keys (`S:`, `E:`, `D:`, `R:`) are looked up in the record first when `sessionRecordId` is set, then in live L1. Each resolution says where it was found (`record`, `live`, `missing`) and, when found in the record, whether live L1 now differs ([06](06-insight-lineage.md#citations-resolve-against-the-record)).
+- `O:<id>` keys resolve from `capture_annotation` to their range, label and a Watch link into the Recording sheet, hidden once footage is purged ([11](11-recording-observations.md#evidence-keys)). Incident moments (`O:X3:01`) resolve from the incident, as [eval-chain 06](../eval-chain/06-targeted-recording-check.md) says.
 - `C:`, `P:` and `T:` resolve as today, from the GitHub mirrors and assessment milestones.
 - At most `CAPTURE_QUERY_MAX_KEYS` keys per call (today's `COPILOT_RESOLVE_EVIDENCE_MAX_KEYS`, renamed and moved).
 
@@ -156,6 +160,8 @@ The workspace MCP server picks the tools up through `build-copilot-tools.ts`, un
 - A window over the budget returns whole rows, `truncated`, and a cursor that pages to the rest with no row skipped or repeated.
 - The copilot answers "did they run the tests after the agent said it was done?" with `list_turns({ failedVerificationAfter })` then `get_window`, citing `E:` keys that `resolve_evidence` resolves.
 - An old copilot thread still renders its retired tool calls by name.
+- On an attempt with recording observations, `get_window` over a stretch with no prompts returns its observation steps with `O:` keys that `resolve_evidence` resolves, and `search_activity` finds a phrase the candidate said aloud.
+- On an attempt without them (a take-home, or footage purged before the record), the same window renders "not watched", never an empty stretch.
 
 ## Open questions
 

@@ -13,7 +13,7 @@ An insight is model output about a candidate. When someone disputes one ("it say
 | Another L4 row | Its run and attempt, e.g. `code_run_attempt` ([eval-chain 03](../eval-chain/03-chain-orchestration.md)) | Which version of a code review the incidents were traced against |
 | The prompt and model | `prompt_version`, `model_id`, `provider_slug` (already on `assessment_eval_run`) | |
 
-**Typed columns per kind, not a join table.** Each consumer reads a fixed set of annotation kinds, known when it's written: Approach reads `prompt_intent`; nothing else in eval-chain reads a model kind. A typed fk per kind keeps referential integrity and is readable in one row. A join table is worth it only once a consumer reads kinds chosen at run time, and nothing does.
+**Typed columns per kind, not a join table.** Each consumer reads a fixed set of annotation kinds, known when it's written: Approach reads `prompt_intent` and `recording_observation` ([11](11-recording-observations.md)); nothing else in eval-chain reads a model kind. A typed fk per kind keeps referential integrity and is readable in one row. A join table is worth it only once a consumer reads kinds chosen at run time, and nothing does.
 
 **No lineage for rule metrics beyond the record.** A consumer that reads frozen metrics is pinned by its `session_record_id`. Live metrics are never read by L4; they exist for the UI before a record is built ([05](05-annotations.md#open-questions)).
 
@@ -39,7 +39,7 @@ Incidents ([eval-chain 05](../eval-chain/05-incidents.md)) belong to a run and a
 
 ### `assessment_approach`
 
-[Eval-chain 11](../eval-chain/11-approach.md) already has `session_record_id` (fk, set null). It gains `prompt_intent_run_id` → `capture_annotation_run`, set null.
+[Eval-chain 11](../eval-chain/11-approach.md) already has `session_record_id` (fk, set null). It gains `prompt_intent_run_id` and `recording_observation_run_id`, each → `capture_annotation_run`, set null. A null `recording_observation_run_id` with footage expected means the run was `unavailable` or failed, and Approach says so in its Limits.
 
 ### Copilot answers
 
@@ -60,13 +60,13 @@ So:
 
 ## UI
 
-The eval inspector ([A1](../timed-assessments/analytics/a1-answer-board-evals.md)) gains an **Inputs** line for runs with a record: record built at, projector version, stream coverage ("812 of 815 events") and, for Approach, the `prompt_intent` run. It reads `loadSessionRecordSummary` ([04](04-session-record.md#reading-it)), never the record itself.
+The eval inspector ([A1](../timed-assessments/analytics/a1-answer-board-evals.md)) gains an **Inputs** line for runs with a record: record built at, projector version, stream coverage ("812 of 815 events") and, for Approach, the `prompt_intent` and `recording_observation` runs. It reads `loadSessionRecordSummary` ([04](04-session-record.md#reading-it)), never the record itself.
 
 ## Files
 
 | File | Change |
 |---|---|
-| `src/server/db/schema.ts` | `assessment_eval_run.session_record_id`; `inputs_pinned` on `assessment_eval_run_event_kind`; `assessment_approach.prompt_intent_run_id` (when 11 lands) |
+| `src/server/db/schema.ts` | `assessment_eval_run.session_record_id`; `inputs_pinned` on `assessment_eval_run_event_kind`; `assessment_approach.prompt_intent_run_id` and `recording_observation_run_id` (when eval-chain 11 lands) |
 | `src/lib/enums/assessment-evals.ts` | `AssessmentEvalRunEventKind`, the missing TS mirror of `assessment_eval_run_event_kind` (`main` has only the pgEnum), with `InputsPinned` |
 | `src/lib/schemas.ts` | The `inputs_pinned` payload |
 | `src/server/services/assessment-evals/pin-eval-run-inputs.ts` | **new**: writes the columns and the event in one transaction |

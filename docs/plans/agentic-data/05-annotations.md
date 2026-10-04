@@ -1,6 +1,6 @@
 # 05 — Annotations (L3)
 
-Part of [README](README.md). Reads L1 ([03](03-canonical-model.md)) and the L2 session record ([04](04-session-record.md)). Read by L4: evals, incidents, Approach, the copilot ([06](06-insight-lineage.md), [07](07-query-api.md)).
+Part of [README](README.md). Reads L1 ([03](03-canonical-model.md)) and the L2 session record ([04](04-session-record.md)). Read by L4: evals, incidents, Approach, the copilot ([06](06-insight-lineage.md), [07](07-query-api.md)). The second model kind, `recording_observation`, has its own doc: [11](11-recording-observations.md).
 
 An **annotation** is one derived fact about a scope, stored beside the facts it was derived from, never inside them. L3 is where every derived fact lives: numbers computed by code, and labels written by a model. Nothing above L3 computes its own numbers or labels from L1 rows.
 
@@ -26,28 +26,31 @@ This replaces `assessment_activity_metrics` and the `assessment_session_annotati
 | `session_record_id` | fk → the L2 session record, cascade, nullable | Null for **live** rule rows. Set for **frozen** rule rows and for every model row: a label always names the frozen record it labelled |
 | `run_id` | fk → `capture_annotation_run`, cascade, nullable | Set exactly when `producer = model` |
 | `subject_key` | text, nullable | An L1 evidence key (`E:…`, `D:…`, `S:…`). Null for a scope-level value |
-| `kind` | `capture_annotation_kind` pgEnum + TS enum `CaptureAnnotationKind` | `metric`, `prompt_intent` |
+| `kind` | `capture_annotation_kind` pgEnum + TS enum `CaptureAnnotationKind` | `metric`, `prompt_intent`; `recording_observation` from PR 4b ([11](11-recording-observations.md)) |
 | `producer` | `capture_annotation_producer` pgEnum + TS enum `CaptureAnnotationProducer` | `rule`, `model` |
 | `version` | integer | The metric's rule version, or the kind's prompt version. A new version writes new rows |
 | `metric_name` | `capture_metric_name` pgEnum + TS enum `CaptureMetricName`, nullable | Set exactly when `kind = metric` |
 | `value_numeric` | numeric, nullable | For metrics. Null means "observable, but nothing to divide by" |
 | `value` | jsonb, nullable, typed per kind | For labels and for metric breakdowns |
 | `quote` | text, nullable | For model labels: the span the verifier checked. Null when `unclear` |
+| `range_start`, `range_end` | timestamp, nullable | From PR 4b. Server clock. Set exactly when `kind = recording_observation` ([11](11-recording-observations.md#storage)) |
+| `item_key` | text, nullable | From PR 4b. A row's identity within its run when it isn't an L1 row (`W3.2`, the second item of window 3). Null for every other kind |
 | `created_at` | timestamp | |
 
 Checks:
 
 - `run_id` is set if and only if `producer = model`.
 - `metric_name` is set if and only if `kind = metric`.
+- `range_start` and `range_end` are both set or both null, with `range_start <= range_end` (PR 4b). The check doesn't name `recording_observation`: a new enum value can't be used in the migration transaction that adds it. The writer keeps ranges to that kind.
 
 Unique, all `NULLS NOT DISTINCT`:
 
 - rule rows: `(scope_id, session_record_id, kind, metric_name, version, subject_key)`;
-- model rows: `(run_id, subject_key)`.
+- model rows: `(run_id, subject_key)`, widened to `(run_id, subject_key, item_key)` in PR 4b. `prompt_intent` rows have a null `item_key`, so its rule is unchanged.
 
 **Adding a metric** means adding a `CaptureMetricName` value (a generated one-line migration), a constant and a function. No column changes. The README's earlier "not a migration" was wrong under the pgEnum rule.
 
-**No time-range columns yet.** The README's L3 sketch had `range_start` and `range_end` for video. No kind in this cut writes a range (see [Recording observations](#recording-observations)), so they're added with the first kind that does.
+**Time-range columns arrive in PR 4b**, with the first kind that writes a range ([Recording observations](#recording-observations)).
 
 **No `confidence` column.** No labeller produces one. A categorical label plus a checked quote is the trust mechanism.
 
@@ -143,7 +146,7 @@ Carried from [eval-chain 10](../eval-chain/10-session-record.md#annotations), un
 
 - **Narrow.** A fixed categorical schema about one item, never a free summary of the session.
 - **Unprimed.** The prompt never names a grading dimension.
-- **Quote-checked.** Every label quotes the span it relies on, and code checks that the span is present in the item. A failed check becomes `unclear`.
+- **Quote-checked.** Every label quotes the span it relies on, and code checks that the span is present in the item. A failed check becomes `unclear`. Video has no text to check, so `recording_observation` checks each item's clip time against its window and each cited `E:` key against the window's context, and earns trust by calibration on hand-labelled fixtures instead ([11](11-recording-observations.md#verification)).
 - **Versioned.** Each kind has its own prompt version. A new version means a new run and new rows; old rows stay so stored insights can still be traced.
 - **Not graded until validated.** A scoring path may read a kind only after [eval-chain 09](../eval-chain/09-validation.md) measures its agreement with hand labels. Descriptive consumers (Approach) can read it from day one.
 
@@ -151,7 +154,7 @@ Carried from [eval-chain 10](../eval-chain/10-session-record.md#annotations), un
 
 One Inngest function, `capture-annotation-label`, keyed by `(session_record_id, kind)`, concurrency 1, `queue` mode. Two triggers:
 
-- **`capture/session-record.ready`**, sent by the record build after it stores a `ready` row ([04](04-session-record.md#the-function)). It labels every kind in `CAPTURE_EAGER_ANNOTATION_KINDS` (`prompt_intent` today). Eager, because the copilot's `list_turns` intent filter ([07](07-query-api.md#listturns)) reads labels inside a chat reply, which can't wait on a model.
+- **`capture/session-record.ready`**, sent by the record build after it stores a `ready` row ([04](04-session-record.md#the-function)). It labels every kind in `CAPTURE_EAGER_ANNOTATION_KINDS` (`prompt_intent`; `recording_observation` joins in PR 4b). Eager, because the copilot's `list_turns` intent filter ([07](07-query-api.md#listturns)) reads labels inside a chat reply, which can't wait on a model.
 - **`step.invoke`** by a consumer with the record id, which gets back the run id. If the eager run already finished, that's immediate; if it's running, the invoke queues behind it.
 
 1. `read-or-claim`: if a `completed` run exists for this record, kind and current version, return it. Otherwise insert one, or reset a `failed` one, as `running`.
@@ -173,7 +176,7 @@ At flash prices a session's prompts take one or two calls and cost about a cent.
 
 ### `prompt_intent`
 
-The first and only model kind in this cut. One label per user prompt, with `subject_key` = the turn's `E:` key.
+The first model kind. One label per user prompt, with `subject_key` = the turn's `E:` key.
 
 **Items.** Every `agent_turn` in the record except `blocked` ones. A blocked prompt never reached the agent ([03](03-canonical-model.md#turns)), so it gets no row and doesn't count in `item_count`. Sub-agent prompts aren't turns, so they're never labelled.
 
@@ -197,14 +200,7 @@ The schema is [eval-chain 10's](../eval-chain/10-session-record.md#prompt_intent
 
 ### Recording observations
 
-The README sketched video labels as L3 rows on a time range, joined to agent turns by overlap. That conflicts with [eval-chain 06](../eval-chain/06-targeted-recording-check.md), which drops whole-session observation windows and has Gemini watch only the minutes around each incident, answering questions specific to that incident's kind.
-
-Those answers stay **on the incident (L4)**. They can't be L3:
-
-- incidents are L4 (shipped issues come from the Code eval), and L3 is built only from the layers below it;
-- the questions are chosen by incident kind, so the answers aren't neutral facts about the footage that another consumer could reuse.
-
-A `recording_observation` kind, and the range columns, arrive when there is a video question that doesn't depend on an incident. None exists today.
+Moved to its own doc and PR: [11](11-recording-observations.md), [PR 4b](pr-plan.md#pr-4b--recording-observations). "How did they get to their submission?" is the incident-independent video question this section was waiting for. [Eval-chain 06](../eval-chain/06-targeted-recording-check.md)'s incident answers still stay **on the incident (L4)**: incidents are L4, and those questions are chosen by incident kind, so their answers aren't neutral facts another consumer could reuse.
 
 ### `incident_tag`
 
@@ -222,7 +218,7 @@ Service functions in `src/server/services/capture-annotations/`:
 ## Effects on eval-chain
 
 - [10](../eval-chain/10-session-record.md)'s `assessment_session_annotation` and `SESSION_ANNOTATION_BATCH_SIZE` are replaced by this doc. Its annotation rules and `prompt_intent` schema carry over unchanged.
-- [11](../eval-chain/11-approach.md)'s `prompt-intent` step invokes `capture-annotation-label` instead.
+- [11](../eval-chain/11-approach.md)'s `prompt-intent` step invokes `capture-annotation-label` instead, and a `recording-observation` step invokes it for the video kind ([agentic-data 11](11-recording-observations.md)).
 - [04](04-session-record.md#eval-chain-docs-to-update) lists the matching updates to the eval-chain docs.
 
 ## Open questions

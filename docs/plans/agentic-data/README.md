@@ -201,7 +201,7 @@ Two producers:
 
 Every annotation is on an L1 evidence key (`E:…`, `D:…`, `S:…`) or on the whole scope.
 
-**Video stays on incidents for now.** Eval-chain 06 watches only the minutes around each incident and asks questions chosen by incident kind, so its answers are L4, not neutral L3 facts. A time-range `recording_observation` kind is added when a video question that doesn't depend on an incident exists. Agent activity and footage still share one clock, so joining them stays a range overlap.
+**Video is a second model kind.** `recording_observation` watches every recorded minute once, after the record is built, and stores neutral time-ranged facts: which app, what activity, AI used outside the harness, what was said aloud. It's what lets Approach count docs, browser and manual testing as work instead of idle time. Eval-chain 06's incident check stays L4: it asks questions chosen by incident kind. Agent activity and footage share one clock, so joining them is a range overlap. Detail in [11](11-recording-observations.md).
 
 ## L4 — Insights
 
@@ -262,18 +262,19 @@ Organised by area, not by PR. The PR split comes after.
 | [02 — Raw capture (L0)](02-raw-capture.md) | The envelope, source-faithful kinds, consent gate, clock correction at ingest, blob storage, idempotency, ingest route changes, external inputs |
 | [03 — Canonical model (L1)](03-canonical-model.md) | Every L1 table, the normalisation rules, deterministic ids and evidence keys, projectors, the watermark, versioning and replay |
 | [04 — Session record on L1 (L2)](04-session-record.md) | The record as a frozen copy of L1, keyed by scope, head and both versions; the build steps; what happens to PR 3a; the eval-chain doc updates |
-| [05 — Annotations (L3)](05-annotations.md) | `capture_annotation` and `capture_annotation_run`, live and frozen rule metrics, `prompt_intent`, why video stays on incidents |
+| [05 — Annotations (L3)](05-annotations.md) | `capture_annotation` and `capture_annotation_run`, live and frozen rule metrics, `prompt_intent` |
 | [06 — Insight lineage (L4)](06-insight-lineage.md) | What each insight records about its inputs, per-attempt pinning, citations resolved against the frozen record |
 | [07 — Query API](07-query-api.md) | Pure read functions over a record or live L1, rendering budgets, the copilot tools that replace today's |
 | [08 — Cut over from today's tables](08-migration.md) | One cut over for the whole series: what's dropped, what stays workbench-only, every reader that switches, the AI-collaboration pause, the migration, the purge script, the build order |
 | [09 — Analytics export](09-analytics-export.md) | Shape rules 01–05 keep now; when and how to export; free text stays in Postgres |
 | [10 — Claude Code transcript sync](10-claude-code-transcript.md) | The `agent_transcript` source end to end: committed-script upload, ingest, projection into L1, disclosure. Moved from own-harness 08e |
-| [PR plan](pr-plan.md) | How 01–08 and 10 ship: six stacked PRs, dual-write until the cut over |
+| [11 — Recording observations (L3)](11-recording-observations.md) | The `recording_observation` model kind: whole-session Gemini windows, neutral schema, time-ranged rows, `O:` keys, model and cost, retention |
+| [PR plan](pr-plan.md) | How 01–08, 10 and 11 ship: six stacked PRs plus 4b, dual-write until the cut over |
 | [PR 1 — Scope + raw capture](pr1-scope-and-raw-capture.md) | Build doc for PR 1, checked against the code |
 
 ## Sequencing
 
-1. **Six stacked PRs ship the series** (01–08 and 10), one layer each, checked on real sessions before the next is built ([pr-plan](pr-plan.md)). Today's tables are written beside L0 until PR 6, the one hard cut. There, the AI-collaboration eval is paused until eval-chain 07, and the copilot switches to 07's tools.
+1. **Six stacked PRs ship the series** (01–08 and 10), one layer each, checked on real sessions before the next is built ([pr-plan](pr-plan.md)). PR 4b (11, recording observations) goes between PRs 4 and 5. Today's tables are written beside L0 until PR 6, the one hard cut. There, the AI-collaboration eval is paused until eval-chain 07, and the copilot switches to 07's tools.
 2. **Eval-chain PR 3 onward build on it.** PR 3a (session record) is doc 04 here and is folded into the cut over. PRs 3–7 read L1, L2 and L3 instead of the raw tables, and pin their inputs as 06 says.
 3. **The analytics export (09) waits for a real need.**
 
@@ -302,7 +303,11 @@ Eval-chain PRs 1 and 2 are already merged and unaffected.
 | Projectors do a full recompute per scope, debounced; caught-up is a count watermark per stream | Proposed |
 | L2's cutoff is the projection watermark, reached by invoking the projector before freezing | Proposed |
 | `capture_scope` uses typed nullable FKs per subject, not a polymorphic id | Proposed |
-| One annotation table for rule features and model labels, keyed by evidence key; video answers stay on incidents (L4) until an incident-independent video question exists | Proposed |
+| One annotation table for rule features and model labels, keyed by evidence key | Proposed |
+| ~~Video answers stay on incidents (L4) until an incident-independent video question exists~~ Resolved: "how did they get to their submission?" is that question; `recording_observation` is an L3 kind ([11](11-recording-observations.md)) | Decided 2026-10-04 |
+| Recording observations watch every recorded minute, not a sample, and keep no roll-up or score; consumers compute structure by rule | Decided 2026-10-04 |
+| `capture_annotation` gains `range_start`, `range_end` and `item_key`, set only for `recording_observation`; observations are cited as `O:<annotation id>` | Proposed |
+| `MODEL_RECORDING_OBSERVATION` returns to `gemini-3.8-flash` on a paid key (flash-lite was a free-tier quota workaround); `gemini-3.1-pro-preview` if calibration shows misreading | Proposed |
 | Metrics move to long-format annotations, computed live per projection and frozen per session record; `assessment_activity_metrics` is dropped | Proposed |
 | Model labels run once per `(session record, kind, version)` and are cited by run id | Proposed |
 | Stay on Postgres for analytics until a concrete query needs more | Proposed |

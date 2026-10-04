@@ -122,7 +122,7 @@ The record is built after **ingest closes** for the scope: `scope.ended_at + CAP
   3. **`await-recording`.** If the scope records, wait for the coverage stamp (3a's `awaitRecordingEvalStamp`). On timeout, carry on: the record says the recording isn't finalized.
   4. **`project`.** `step.invoke` `project-capture-scope` with `{ scopeId }`. It queues behind any running projection, then projects everything committed, at the current projector version.
   5. **`build`.** [Freeze](#freezing), store, then write the frozen rule features ([05](05-annotations.md#how-they-run)) in the same transaction.
-  6. **`announce`.** Send `capture/session-record.ready` with the record id, which starts the eager model labels ([05](05-annotations.md#how-a-labelling-run-works)). The build doesn't wait for them.
+  6. **`announce`.** Send `capture/session-record.ready` with the record id, which starts the eager model labels ([05](05-annotations.md#how-a-labelling-run-works)): `prompt_intent`, and from PR 4b `recording_observation` ([11](11-recording-observations.md#trigger)). The build doesn't wait for them.
 - **Failure:** `onFailure` sets `failed`. Consumers settle as `failed` with "Couldn't assemble the session". A re-run re-invokes the build, which reopens the row (3a).
 
 ### Freezing
@@ -175,10 +175,10 @@ Each update lands with the PR that implements the doc it changes, not in one swe
 | [10](../eval-chain/10-session-record.md) | Contents, storage and building point here. Normalisation points to [03](03-canonical-model.md#normalisation-rules). Annotations point to [05](05-annotations.md) (`assessment_session_annotation` is replaced). Evidence keys: `M:` gone, `D:` deterministic, `S:`, `R:` added; a check is cited by its span's `E:` key |
 | [03](../eval-chain/03-chain-orchestration.md) | The late-telemetry wait is the record's `await-ingest-close`, keyed off `CAPTURE_LATE_GRACE_MS` |
 | [05](../eval-chain/05-incidents.md) | Reads `turns`, `spans` (checks by `verification_category`), `codeChanges` and the frozen retention metrics. `assessment_eval_incident.agent_session_id` → `agent_session_key`; `code_edit_ids` → `code_change_keys`; `prompt_ordinal` → `turn_key` (ordinals aren't keys). All are evidence keys as text, not foreign keys ([06](06-insight-lineage.md#citations-resolve-against-the-record)). The pool walk is imported from `capture-projector/` |
-| [06](../eval-chain/06-targeted-recording-check.md) | Covered spans and gaps come from `mediaCoverage`; windows are bounded by turn times as before |
+| [06](../eval-chain/06-targeted-recording-check.md) | Covered spans and gaps come from `mediaCoverage`; windows are bounded by turn times as before. Its "Dropped: fixed windows across the whole session" note points at [11](11-recording-observations.md): neutral whole-session observation returns at L3, the incident check stays L4 |
 | [07](../eval-chain/07-ai-collaboration-judge.md) | Coverage and missing-input lines read `sources` capabilities and the frozen recording metrics, not disclosure-version branches |
 | [08](../eval-chain/08-incident-report-ui.md) | Chips for `E:` spans (checks included), `D:`; no `M:` chip |
-| [11](../eval-chain/11-approach.md) | `assessment_approach.session_record_id` → fk to `session_record`. Phases read `indexSessionRecord`'s active spans. `prompt_intent` via `capture-annotation-label` ([05](05-annotations.md#effects-on-eval-chain)) |
+| [11](../eval-chain/11-approach.md) | **Done 2026-10-04** (rewritten against L1): `assessment_approach.session_record_id` → fk to `session_record`. Phases read `indexSessionRecord`'s active spans merged with recording observations ([11](11-recording-observations.md)). `prompt_intent` and `recording_observation` via `capture-annotation-label` ([05](05-annotations.md#effects-on-eval-chain)) |
 | [pr-plan](../eval-chain/pr-plan.md) | PR 3a is folded into the agentic-data cut over ([08](08-migration.md#building-it)); PR 3 onward build on it |
 
 ## Files
