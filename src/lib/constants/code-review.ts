@@ -221,3 +221,6 @@ export const CODE_REVIEW_RECONCILE_CRON = "*/15 * * * *";
 
 /** Retries for the stuck-review sweep; the next tick covers anything it misses. */
 export const CODE_REVIEW_RECONCILE_RETRIES = 1;
+
+/** The longest repo path a tool-call event may carry. */
+export const CODE_REVIEW_EVENT_TARGET_MAX_CHARS = 512;

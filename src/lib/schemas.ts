@@ -51,6 +51,7 @@ import {
   ASSESSMENT_EVAL_EVIDENCE_KEY_MAX_CHARS,
   ASSESSMENT_EVAL_MAX_CITATIONS_PER_ITEM,
   ASSESSMENT_EVAL_QUOTE_MAX_CHARS,
+  ASSESSMENT_EVAL_SUMMARY_MAX_CHARS,
   DEFAULT_EVAL_OUTPUT_LIMITS,
 } from "@/lib/constants/assessment-evals";
 import {
@@ -61,6 +62,7 @@ import {
 import { CAPTURE_EVENT_CURSOR_PATTERN } from "@/lib/constants/capture";
 import {
   CODE_REVIEW_ERROR_TAIL_CHARS,
+  CODE_REVIEW_EVENT_TARGET_MAX_CHARS,
   CODE_REVIEW_MAX_CITATION_LINES,
   CODE_REVIEW_OUTPUT_LIMITS,
 } from "@/lib/constants/code-review";
@@ -127,6 +129,7 @@ import {
   AiCollaborationDimension,
   CodeDimension,
   EngineeringProcessDimension,
+  EvalRunEventKind,
 } from "@/lib/enums/assessment-evals";
 import { AiKeyProvider } from "@/lib/enums/ai-keys";
 import {
@@ -143,7 +146,12 @@ import {
   ReviewDepth,
 } from "@/lib/enums/recording-observations";
 import { CaptureEventKind } from "@/lib/enums/capture";
-import { CodeReviewSlotOutcome } from "@/lib/enums/code-review";
+import {
+  CodeReviewSlotOutcome,
+  CodeReviewToolCallStatus,
+  CodeReviewToolKind,
+  CodeReviewTurnKind,
+} from "@/lib/enums/code-review";
 import {
   CompanyDocumentType,
   CompanySourceKind,
@@ -2543,6 +2551,97 @@ export const codeReviewSlotOutcomeFileSchema = z.object({
 export type CodeReviewSlotOutcomeFile = z.infer<
   typeof codeReviewSlotOutcomeFileSchema
 >;
+
+const evalRunEventCountSchema = z.number().int().nonnegative();
+
+const claimedEvalRunEventSchema = z.object({
+  kind: z.literal(EvalRunEventKind.Claimed),
+});
+const capacityWaitingEvalRunEventSchema = z.object({
+  kind: z.literal(EvalRunEventKind.CapacityWaiting),
+  round: evalRunEventCountSchema,
+  maxRounds: evalRunEventCountSchema,
+});
+const sandboxStartedEvalRunEventSchema = z.object({
+  kind: z.literal(EvalRunEventKind.SandboxStarted),
+});
+const scopeListedEvalRunEventSchema = z.object({
+  kind: z.literal(EvalRunEventKind.ScopeListed),
+  scopeCount: evalRunEventCountSchema,
+  diffCount: evalRunEventCountSchema,
+});
+const turnStartedEvalRunEventSchema = z.object({
+  kind: z.literal(EvalRunEventKind.TurnStarted),
+  turn: z.enum(CodeReviewTurnKind),
+});
+const modelStepEvalRunEventSchema = z.object({
+  kind: z.literal(EvalRunEventKind.ModelStep),
+  step: evalRunEventCountSchema,
+  maxSteps: evalRunEventCountSchema,
+  inputTokens: evalRunEventCountSchema,
+  outputTokens: evalRunEventCountSchema,
+});
+const toolCallEvalRunEventSchema = z.object({
+  kind: z.literal(EvalRunEventKind.ToolCall),
+  tool: z.enum(CodeReviewToolKind),
+  /** The repo-relative path a read opened; searches never carry their pattern. */
+  target: z.string().min(1).max(CODE_REVIEW_EVENT_TARGET_MAX_CHARS).nullable(),
+  status: z.enum(CodeReviewToolCallStatus),
+  durationMs: evalRunEventCountSchema,
+});
+const modelRetryEvalRunEventSchema = z.object({
+  kind: z.literal(EvalRunEventKind.ModelRetry),
+  attempt: evalRunEventCountSchema,
+});
+const stepCapReachedEvalRunEventSchema = z.object({
+  kind: z.literal(EvalRunEventKind.StepCapReached),
+  steps: evalRunEventCountSchema,
+  maxSteps: evalRunEventCountSchema,
+});
+const answerCheckedEvalRunEventSchema = z.object({
+  kind: z.literal(EvalRunEventKind.AnswerChecked),
+  attempt: evalRunEventCountSchema,
+  isAccepted: z.boolean(),
+  rejectedCount: evalRunEventCountSchema,
+});
+// Levels and the summary only: rationales and citations wait for the server's own check.
+const answerAcceptedEvalRunEventSchema = z.object({
+  kind: z.literal(EvalRunEventKind.AnswerAccepted),
+  level: evalLevelSchema,
+  summary: z.string().min(1).max(ASSESSMENT_EVAL_SUMMARY_MAX_CHARS),
+  dimensions: z
+    .array(z.object({ key: z.enum(CodeDimension), level: evalLevelSchema }))
+    .max(Object.keys(CodeDimension).length),
+});
+const finishedEvalRunEventSchema = z.object({
+  kind: z.literal(EvalRunEventKind.Finished),
+  outcome: z.enum(CodeReviewSlotOutcome),
+});
+
+/** What one progress event the reviewer reports from its VM says. */
+export const runnerEvalRunEventPayloadSchema = z.discriminatedUnion("kind", [
+  scopeListedEvalRunEventSchema,
+  turnStartedEvalRunEventSchema,
+  modelStepEvalRunEventSchema,
+  toolCallEvalRunEventSchema,
+  modelRetryEvalRunEventSchema,
+  stepCapReachedEvalRunEventSchema,
+  answerCheckedEvalRunEventSchema,
+  answerAcceptedEvalRunEventSchema,
+  finishedEvalRunEventSchema,
+]);
+export type RunnerEvalRunEventPayload = z.infer<
+  typeof runnerEvalRunEventPayloadSchema
+>;
+
+/** What one stored eval run event says, from the server's batch workflow or the reviewer. */
+export const evalRunEventPayloadSchema = z.discriminatedUnion("kind", [
+  claimedEvalRunEventSchema,
+  capacityWaitingEvalRunEventSchema,
+  sandboxStartedEvalRunEventSchema,
+  ...runnerEvalRunEventPayloadSchema.options,
+]);
+export type EvalRunEventPayload = z.infer<typeof evalRunEventPayloadSchema>;
 
 /** An evidence key copied from a row the judge was shown, such as `C:<sha>` or `P:3`. */
 export const evidenceKeyCitationSchema = z
