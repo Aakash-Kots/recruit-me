@@ -340,19 +340,27 @@ export const HARNESS_SNAPSHOT_SCRIPT_PATH = ".claude/hooks/telos-snapshot.sh";
 /** How long Claude Code waits on the snapshot hook before killing it, in seconds. */
 export const HARNESS_SNAPSHOT_HOOK_TIMEOUT_SECONDS = 10;
 
-// The script cuts its patch at this many bytes before uploading, so a vendored
-// or generated rewrite arrives truncated rather than rejected.
-/** The largest working-tree patch the snapshot script uploads, in bytes. */
-export const HARNESS_SNAPSHOT_PATCH_MAX_BYTES = 2_000_000;
+// The script cuts its manifest at this many bytes, so a vendored or generated
+// rewrite arrives with its file list truncated rather than rejected.
+/** The largest raw `git diff-tree` manifest the snapshot script uploads, in bytes. */
+export const HARNESS_SNAPSHOT_MANIFEST_MAX_BYTES = 500_000;
 
-/** Largest snapshot upload the endpoint accepts: the capped patch plus multipart overhead. */
-export const HARNESS_SNAPSHOT_BODY_LIMIT_BYTES = 4 * 1024 * 1024;
+/** The most changed files one snapshot window keeps from its manifest. */
+export const HARNESS_SNAPSHOT_MAX_FILES = 2_000;
 
-// Distinct from the event and edit namespaces, so a snapshot row's id can never
-// collide with an id derived from a tool use.
-/** The uuidv5 namespace that turns a snapshot window's file into a stable client edit id. */
-export const HARNESS_SNAPSHOT_NAMESPACE =
-  "c4d19a7e-2f68-4b3e-9a51-7e0d8b6c3f24";
+/** The largest single file version the snapshot script uploads, in bytes. */
+export const HARNESS_SNAPSHOT_FILE_MAX_BYTES = 1_000_000;
+
+// A version past either cap is never sent, so its content stays unknown and the
+// window's change to that file is kept as truncated.
+/** The most file-version bytes one snapshot upload carries in total. */
+export const HARNESS_SNAPSHOT_BLOBS_MAX_BYTES = 3_000_000;
+
+/** Largest snapshot upload the endpoint accepts: the event, manifest and capped blobs plus overhead. */
+export const HARNESS_SNAPSHOT_BODY_LIMIT_BYTES = 6 * 1024 * 1024;
+
+/** Largest missing-versions request the endpoint accepts: the capped manifest plus overhead. */
+export const HARNESS_SNAPSHOT_MISSING_BODY_LIMIT_BYTES = 1024 * 1024;
 
 // /////////////////////////////////////////////
 /* Editor extension */

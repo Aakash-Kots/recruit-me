@@ -19,7 +19,7 @@ type ExternalizeProjectionBodiesInput = {
 // /////////////////////////////////////////////
 
 // A text copied verbatim from an L0 body hashes to that body's own sha, so a
-// turn's prompt and reply share the row ingest already wrote.
+// turn's prompt and an edit's prior file text share the row ingest already wrote.
 /** Swap the projector's turn and code change texts for sha256 refs, with the bodies they name. */
 export async function externalizeProjectionBodies({
   turns,
@@ -44,20 +44,32 @@ export async function externalizeProjectionBodies({
     }),
   );
   const externalChanges = await Promise.all(
-    codeChanges.map(async ({ patch, proposedPatch, ...change }) => {
-      const [stored, proposed] = await Promise.all([
-        toCaptureBody(patch),
-        proposedPatch === null ? null : toCaptureBody(proposedPatch),
-      ]);
-      return {
-        row: {
-          ...change,
-          patchSha256: stored.sha256,
-          proposedPatchSha256: proposed?.sha256 ?? null,
-        },
-        bodies: [stored, proposed],
-      };
-    }),
+    codeChanges.map(
+      async ({
+        patch,
+        proposedPatch,
+        beforeContent,
+        afterContent,
+        ...change
+      }) => {
+        const [stored, proposed, before, after] = await Promise.all([
+          toCaptureBody(patch),
+          proposedPatch === null ? null : toCaptureBody(proposedPatch),
+          beforeContent === null ? null : toCaptureBody(beforeContent),
+          afterContent === null ? null : toCaptureBody(afterContent),
+        ]);
+        return {
+          row: {
+            ...change,
+            patchSha256: stored.sha256,
+            proposedPatchSha256: proposed?.sha256 ?? null,
+            beforeSha256: before?.sha256 ?? null,
+            afterSha256: after?.sha256 ?? null,
+          },
+          bodies: [stored, proposed, before, after],
+        };
+      },
+    ),
   );
   return {
     turns: externalTurns.map(({ row }) => row),

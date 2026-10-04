@@ -8,6 +8,16 @@ import {
 import type { CaptureFeature, CodeChangeRow } from "@/lib/types/capture";
 
 // /////////////////////////////////////////////
+/* Constants */
+// /////////////////////////////////////////////
+
+// Lines no writer could be named for, whoever might have made them.
+const UNCREDITED_ORIGINS: ReadonlySet<CodeChangeOrigin> = new Set([
+  CodeChangeOrigin.Unattributed,
+  CodeChangeOrigin.Untracked,
+]);
+
+// /////////////////////////////////////////////
 /* Helpers */
 // /////////////////////////////////////////////
 
@@ -48,11 +58,11 @@ export const CODE_CHANGE_FEATURES: readonly CaptureFeature[] = [
           status === CodeChangeStatus.Modified,
       ).length,
   },
-  // Unattributed lines are never folded into the candidate's: two agents'
-  // overlapping commands are not a hand edit.
+  // Unattributed and untracked lines are never folded into the candidate's: two
+  // agents' overlapping commands, or a turn whose hooks were lost, is not a hand edit.
   {
     name: CaptureMetricName.ManualLinesChanged,
-    version: 1,
+    version: 2,
     requires: CaptureCapability.WorkingTree,
     compute: (rows) =>
       sumChangedLines(
@@ -63,7 +73,7 @@ export const CODE_CHANGE_FEATURES: readonly CaptureFeature[] = [
   },
   {
     name: CaptureMetricName.AttributedLineCoverage,
-    version: 1,
+    version: 2,
     requires: CaptureCapability.WorkingTree,
     compute: (rows) => {
       const landed = rows.codeChanges.filter(({ status }) =>
@@ -71,7 +81,7 @@ export const CODE_CHANGE_FEATURES: readonly CaptureFeature[] = [
       );
       const totalLines = sumChangedLines(landed);
       const unattributedLines = sumChangedLines(
-        landed.filter(({ origin }) => origin === CodeChangeOrigin.Unattributed),
+        landed.filter(({ origin }) => UNCREDITED_ORIGINS.has(origin)),
       );
       return totalLines === 0
         ? null

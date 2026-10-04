@@ -70,7 +70,15 @@ export enum CaptureBodyField {
   EditInput = "edit_input",
   /** JSON of the edit tool response fields the projector reads. */
   EditResponse = "edit_response",
-  SnapshotPatch = "snapshot_patch",
+  /** The whole file as the edit tool read it, before the edit. */
+  EditOriginalFile = "edit_original_file",
+}
+
+// Mirrors the `capture_file_content_kind` pgEnum in schema.ts.
+/** Whether a captured file version is stored as text or kept as a sha and size only. */
+export enum CaptureFileContentKind {
+  Text = "text",
+  Binary = "binary",
 }
 
 // Mirrors the `agent_turn_outcome` pgEnum in schema.ts.
@@ -126,6 +134,8 @@ export enum CodeChangeOrigin {
   AgentShell = "agent_shell",
   Human = "human",
   Unattributed = "unattributed",
+  /** Nothing tracked wrote it, but nothing showed the candidate idle either. */
+  Untracked = "untracked",
 }
 
 // Mirrors the `code_change_status` pgEnum in schema.ts.
@@ -151,6 +161,8 @@ export enum CodeChangeAttributionBasis {
   NoAgentWriter = "no_agent_writer",
   /** One of several candidate commands named the path. */
   Inferred = "inferred",
+  /** No agent turn was running at any point in the window. */
+  IdleWindow = "idle_window",
 }
 
 // Mirrors the `capture_annotation_kind` pgEnum in schema.ts.

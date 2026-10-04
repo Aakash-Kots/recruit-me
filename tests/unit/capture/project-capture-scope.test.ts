@@ -90,9 +90,10 @@ function toLoaded({
   return {
     input,
     current,
-    streamEventCounts: input.streams.map(({ id }) => ({
+    streamWatermarks: input.streams.map(({ id }) => ({
       streamId: id,
-      eventCount: input.events.filter(({ streamId }) => streamId === id).length,
+      maxIngestOrdinal: input.events.filter(({ streamId }) => streamId === id)
+        .length,
     })),
     recordingSegmentCount: input.recording.segments.length,
     commitCount: input.commits.length,
@@ -232,13 +233,15 @@ describe("projectCaptureScope", () => {
         ({ operation }) => operation === RecordedOperation.Insert,
       ),
     );
-    expect(bodyInserts.every(({ isConflictIgnored }) => isConflictIgnored)).toBe(
-      true,
-    );
     expect(
-      bodyInserts.flatMap(({ values }) => values).toSorted((left, right) =>
-        String(left.sha256) < String(right.sha256) ? -1 : 1,
-      ),
+      bodyInserts.every(({ isConflictIgnored }) => isConflictIgnored),
+    ).toBe(true);
+    expect(
+      bodyInserts
+        .flatMap(({ values }) => values)
+        .toSorted((left, right) =>
+          String(left.sha256) < String(right.sha256) ? -1 : 1,
+        ),
     ).toEqual(
       [...named].toSorted().map((sha256) => ({
         scopeId: TEST_SCOPE_ID,
@@ -274,12 +277,12 @@ describe("projectCaptureScope", () => {
     );
 
     expect(updates.map(({ table }) => table)).toEqual([
-      ...loaded.streamEventCounts.map(() => "capture_stream"),
+      ...loaded.streamWatermarks.map(() => "capture_stream"),
       "capture_scope",
     ]);
     expect(updates.map(({ set }) => set)).toEqual([
-      ...loaded.streamEventCounts.map(({ eventCount }) => ({
-        projectedEventCount: eventCount,
+      ...loaded.streamWatermarks.map(({ maxIngestOrdinal }) => ({
+        projectedEventCount: maxIngestOrdinal,
         projectedVersion: CAPTURE_PROJECTOR_VERSION,
         projectedAt: expect.any(Date),
       })),

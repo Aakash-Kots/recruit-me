@@ -269,11 +269,11 @@ async function writeScopeProjection({
   });
 
   const projectedAt = new Date();
-  for (const { streamId, eventCount } of loaded.streamEventCounts) {
+  for (const { streamId, maxIngestOrdinal } of loaded.streamWatermarks) {
     await transaction
       .update(captureStream)
       .set({
-        projectedEventCount: eventCount,
+        projectedEventCount: maxIngestOrdinal,
         projectedVersion: CAPTURE_PROJECTOR_VERSION,
         projectedAt,
       })

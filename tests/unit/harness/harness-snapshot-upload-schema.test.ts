@@ -27,22 +27,35 @@ describe("harnessSnapshotUploadSchema", () => {
     const parsed = harnessSnapshotUploadSchema.parse(FORM);
 
     expect(parsed.event.session_id).toBe("session-1");
+    expect(parsed.manifest).toBeUndefined();
     expect(parsed).toMatchObject({
-      patch: "",
+      blob: [],
       prevBoundary: SnapshotBoundary.None,
       headMoved: false,
-      patchTruncated: false,
+      filesTruncated: false,
     });
+  });
+
+  test("reads one blob part or many as a list", () => {
+    const first = new File(["a"], "1".repeat(40));
+    const second = new File(["b"], "2".repeat(40));
+
+    expect(harnessSnapshotUploadSchema.parse({ ...FORM, blob: first }).blob).toEqual(
+      [first],
+    );
+    expect(
+      harnessSnapshotUploadSchema.parse({ ...FORM, blob: [first, second] }).blob,
+    ).toEqual([first, second]);
   });
 
   test("reads the script's 1/0 flags as booleans", () => {
     const parsed = harnessSnapshotUploadSchema.parse({
       ...FORM,
       headMoved: "1",
-      patchTruncated: "0",
+      filesTruncated: "0",
     });
 
-    expect(parsed).toMatchObject({ headMoved: true, patchTruncated: false });
+    expect(parsed).toMatchObject({ headMoved: true, filesTruncated: false });
   });
 
   test("rejects an event that is not JSON rather than throwing", () => {

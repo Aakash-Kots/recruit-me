@@ -69,6 +69,7 @@ export async function projectScope({
   streams,
   events,
   bodies,
+  fileContents,
   recording,
   commits,
 }: ProjectScopeInput): Promise<ProjectedScope> {
@@ -100,7 +101,7 @@ export async function projectScope({
       snapshots: split.snapshots,
       hookEvents,
     }),
-    bodies,
+    fileContents,
     events: hookEvents,
     sessions,
     turns,

@@ -7,6 +7,7 @@ import {
 } from "@/lib/enums/capture";
 import { SnapshotBoundary } from "@/lib/enums/harness";
 import { AgentProviderKind } from "@/lib/enums/workbench";
+import { readSnapshotFileVersions } from "@/lib/helpers/capture/read-snapshot-file-versions";
 import { toCaptureBody } from "@/lib/helpers/capture/to-capture-body";
 import {
   toCaptureEventId,
@@ -17,6 +18,8 @@ import { toSnapshotCaptureEvent } from "@/lib/helpers/capture/to-snapshot-captur
 import { projectAgentSessions } from "@/lib/helpers/capture-projector/project-agent-sessions";
 import { projectSpans } from "@/lib/helpers/capture-projector/project-spans";
 import { projectTurns } from "@/lib/helpers/capture-projector/project-turns";
+import { parseSnapshotManifest } from "@/lib/helpers/harness/parse-snapshot-manifest";
+import { toGitBlobSha } from "@/lib/helpers/harness/to-git-blob-sha";
 import {
   type CaptureBodyRefs,
   type ClaudeHookEvent,
@@ -29,6 +32,8 @@ import type {
   CaptureBody,
   CaptureBodyContents,
   CaptureEventBodies,
+  CaptureFileContents,
+  CaptureFileVersionInput,
   ProjectedAgentSessions,
   ProjectedAgentTurns,
   ProjectedCaptureEvent,
@@ -62,6 +67,16 @@ export type ProjectedHooks = {
   bodies: CaptureBodyContents;
 };
 
+/** One file a snapshot window changed: its text at each end, null where it didn't exist. */
+export type SnapshotFileStep = {
+  path: string;
+  previousPath?: string;
+  before: string | null;
+  after: string | null;
+  /** False when the upload skipped the file's versions, so their text is unknown. */
+  isUploaded?: boolean;
+};
+
 /** One working-tree snapshot upload in a scenario, fired by `hook` and received at its offset. */
 export type SnapshotStep = {
   hook: ClaudeHookEvent;
@@ -69,16 +84,16 @@ export type SnapshotStep = {
   prevBoundary?: SnapshotBoundary;
   tree: string;
   prevTree?: string;
-  patch?: string;
+  files?: readonly SnapshotFileStep[];
   headMoved?: boolean;
   worktreeKey?: string;
   atMs: number;
 };
 
-/** A scenario's snapshot events as L0 stores them, and their patch bodies by sha256. */
+/** A scenario's snapshot events as L0 stores them, and the file texts they name by git sha. */
 export type CapturedSnapshots = {
   snapshots: ProjectedSnapshotEvent[];
-  bodies: CaptureBodyContents;
+  fileContents: CaptureFileContents;
 };
 
 /** A whole scope's capture in a scenario: its hooks, snapshots and external inputs. */
@@ -100,6 +115,13 @@ type CapturedSnapshot = {
   event: ProjectedCaptureEvent;
   snapshot: ProjectedSnapshotEvent;
   bodies: CaptureBody[];
+  fileVersions: CaptureFileVersionInput[];
+};
+
+// A window's raw manifest and the versions its upload carried.
+type SnapshotUploadFiles = {
+  manifest: string;
+  blobs: File[];
 };
 
 // An event's bodies hashed the way ingest stores them, and the refs naming them.
@@ -119,6 +141,12 @@ const SCENARIO_START_MS = Date.parse("2026-10-04T10:00:00.000Z");
 
 /** The checkout every snapshot step lands in unless it names another. */
 export const TEST_WORKTREE_KEY = "f".repeat(64);
+
+const NULL_SHA = "0".repeat(40);
+
+const FILE_MODE = "100644";
+
+const ABSENT_MODE = "000000";
 
 const EMPTY_RECORDING: ProjectedRecording = {
   takes: [],
@@ -179,6 +207,61 @@ function toBodyContents(
       bodies.map((body) => [body.sha256, body.content] as const),
     ),
   );
+}
+
+function toFileContents(
+  captured: readonly CapturedSnapshot[],
+): CaptureFileContents {
+  return new Map(
+    captured.flatMap(({ fileVersions }) =>
+      fileVersions.map(
+        (version) =>
+          [
+            version.gitSha,
+            "content" in version ? version.content : null,
+          ] as const,
+      ),
+    ),
+  );
+}
+
+async function toBlob(text: string | null): Promise<File | null> {
+  if (text === null) return null;
+  const bytes = new TextEncoder().encode(text);
+  return new File([bytes], await toGitBlobSha(bytes));
+}
+
+// Written the way `git diff-tree -r -z -M --raw --no-abbrev` prints each file.
+async function toSnapshotUploadFiles(
+  files: readonly SnapshotFileStep[],
+): Promise<SnapshotUploadFiles> {
+  const records = await Promise.all(
+    files.map(async (file) => {
+      const [before, after] = await Promise.all([
+        toBlob(file.before),
+        toBlob(file.after),
+      ]);
+      const status =
+        file.previousPath !== undefined
+          ? `R100\0${file.previousPath}`
+          : before === null
+            ? "A"
+            : after === null
+              ? "D"
+              : "M";
+      return {
+        record: `:${before ? FILE_MODE : ABSENT_MODE} ${after ? FILE_MODE : ABSENT_MODE} ${before?.name ?? NULL_SHA} ${after?.name ?? NULL_SHA} ${status}\0${file.path}\0`,
+        blobs:
+          file.isUploaded === false
+            ? []
+            : [before, after].filter((blob): blob is File => blob !== null),
+      };
+    }),
+  );
+  return {
+    manifest: records.map(({ record }) => record).join(""),
+    blobs: records.flatMap(({ blobs }) => blobs),
+  };
 }
 
 function toSnapshotStreamId(worktreeKey: string): Promise<string> {
@@ -266,28 +349,38 @@ export async function projectHooks(
   return { streams, events, sessions, turns, spans, bodies };
 }
 
-// Parsed through the upload schema as the multipart route does, captured, then
-// round-tripped through JSON as jsonb stores the payload.
+// Parsed through the upload schema and manifest parser as the multipart route
+// does, captured, then round-tripped through JSON as jsonb stores the payload.
 async function captureSnapshotSteps(
   steps: readonly SnapshotStep[],
 ): Promise<CapturedSnapshot[]> {
   return Promise.all(
     steps.map(async (step) => {
       const worktreeKey = step.worktreeKey ?? TEST_WORKTREE_KEY;
+      const uploadFiles = await toSnapshotUploadFiles(step.files ?? []);
       const upload = harnessSnapshotUploadSchema.parse({
         event: JSON.stringify(step.hook),
-        patch: step.patch ?? "",
+        manifest: new File([uploadFiles.manifest], "manifest"),
+        blob: uploadFiles.blobs,
         boundary: step.boundary,
         prevBoundary: step.prevBoundary ?? SnapshotBoundary.None,
         tree: step.tree,
         prevTree: step.prevTree,
         headMoved: step.headMoved ? "1" : "0",
-        patchTruncated: "0",
+        filesTruncated: "0",
         worktreeKey,
         worktreeRootName: "assessment-clone",
       });
+      const manifest = parseSnapshotManifest(
+        step.headMoved ? "" : uploadFiles.manifest,
+      );
+      const fileVersions = await readSnapshotFileVersions({
+        files: manifest.files,
+        blobs: upload.blob,
+      });
       const input = toSnapshotCaptureEvent({
         upload,
+        manifest,
         provider: AgentProviderKind.ClaudeCode,
         receivedAt: atOffset(step.atMs),
       });
@@ -306,19 +399,20 @@ async function captureSnapshotSteps(
         event: { ...snapshot, seq: input.seq, kind: input.kind },
         snapshot,
         bodies,
+        fileVersions,
       };
     }),
   );
 }
 
-/** Turn snapshot steps into the L0 snapshot events and bodies the projector reads. */
+/** Turn snapshot steps into the L0 snapshot events and file texts the projector reads. */
 export async function toCapturedSnapshots(
   steps: readonly SnapshotStep[],
 ): Promise<CapturedSnapshots> {
   const captured = await captureSnapshotSteps(steps);
   return {
     snapshots: captured.map(({ snapshot }) => snapshot),
-    bodies: toBodyContents(captured),
+    fileContents: toFileContents(captured),
   };
 }
 
@@ -357,6 +451,7 @@ export async function toProjectScopeInput({
     streams: [...hookStreams, ...snapshotStreams],
     events: captured.map(({ event }) => event),
     bodies: toBodyContents(captured),
+    fileContents: toFileContents(capturedSnapshots),
     recording,
     commits,
   };

@@ -1,4 +1,5 @@
 import { describe, expect, test } from "vitest";
+import { CaptureBodyField } from "@/lib/enums/capture";
 import { externalizeProjectionBodies } from "@/lib/helpers/capture-projector/externalize-projection-bodies";
 import { projectEditChanges } from "@/lib/helpers/capture-projector/project-edit-changes";
 import type { ClaudeHookEvent } from "@/lib/schemas";
@@ -87,6 +88,31 @@ describe("externalizeProjectionBodies", () => {
     expect(externalized.bodies.get(change?.patchSha256 ?? "")).toBe(
       codeChanges[0]?.patch,
     );
-    expect(externalized.bodies.size).toBe(2);
+    expect(externalized.bodies.size).toBe(4);
+  });
+
+  test("an edit's prior file text shares the body ingest wrote for it", async () => {
+    const hooks = await projectHooks([
+      { event: userPromptSubmitFixture, atMs: 0 },
+      { event: postToolUseEditAppliedFixture, atMs: 2_000 },
+    ]);
+    const codeChanges = await projectEditChanges({
+      scopeId: TEST_SCOPE_ID,
+      streams: hooks.streams,
+      events: hooks.events,
+      bodies: hooks.bodies,
+      sessions: hooks.sessions,
+      turns: hooks.turns,
+    });
+
+    const { codeChanges: [change] = [] } = await externalizeProjectionBodies({
+      turns: hooks.turns.rows,
+      codeChanges,
+    });
+
+    expect(change?.beforeSha256).toBe(
+      hooks.events.at(-1)?.bodyRefs[CaptureBodyField.EditOriginalFile],
+    );
+    expect(change?.afterSha256).not.toBeNull();
   });
 });

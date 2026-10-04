@@ -28,6 +28,10 @@ import { renderSnapshotScript } from "@/lib/helpers/harness/render-snapshot-scri
 type RecordedUpload = {
   headers: Record<string, string | string[] | undefined>;
   fields: Record<string, string>;
+  /** The raw diff-tree manifest, or null when the upload carried none. */
+  manifest: string | null;
+  /** Each uploaded file version's text, by the sha it was named with. */
+  blobs: Record<string, string>;
 };
 
 type RunSnapshotInput = {
@@ -47,6 +51,10 @@ type RunSnapshotResult = {
 
 const REPO_TOKEN = "v1.repo.token";
 const UPLOAD_WAIT_MS = 5_000;
+
+const GIT_SHA_PATTERN = /[0-9a-f]{40}/g;
+
+const NULL_SHA = "0".repeat(40);
 
 // Isolated from the developer's own git config, so signing or hooks never run.
 const GIT_ENV = {
@@ -69,6 +77,9 @@ const HOOK_EVENT = JSON.stringify({
 // /////////////////////////////////////////////
 
 const uploads: RecordedUpload[] = [];
+const missingRequests: string[] = [];
+// What the missing call answers instead of the named shas, when set.
+let missingAnswer: string | null = null;
 let server: Server;
 let scriptPath: string;
 let root: string;
@@ -113,6 +124,38 @@ async function snapshot(input: RunSnapshotInput): Promise<RecordedUpload> {
   return upload;
 }
 
+// Every version a manifest names, so the server answers as one that holds none.
+function toNamedShas(manifest: string): string[] {
+  const shas = manifest.match(GIT_SHA_PATTERN) ?? [];
+  return [...new Set(shas)].filter((sha) => sha !== NULL_SHA);
+}
+
+async function toUpload(
+  form: FormData,
+): Promise<Omit<RecordedUpload, "headers">> {
+  const entries = [...form.entries()];
+  const blobs = await Promise.all(
+    form
+      .getAll("blob")
+      .filter((value) => value instanceof File)
+      .map(async (file) => [file.name, await file.text()] as const),
+  );
+  const manifest = form.get("manifest");
+  return {
+    fields: Object.fromEntries(
+      entries
+        .filter(([, value]) => typeof value === "string")
+        .map(([key, value]) => [key, String(value)]),
+    ),
+    manifest: manifest instanceof File ? await manifest.text() : null,
+    blobs: Object.fromEntries(blobs),
+  };
+}
+
+function toBlobTexts(upload: RecordedUpload): string[] {
+  return Object.values(upload.blobs);
+}
+
 // A clone of a bare origin, so origin/HEAD is set as it is in a real checkout.
 function createClone(name: string): string {
   const origin = join(root, "origin.git");
@@ -133,10 +176,19 @@ beforeAll(async () => {
       const form = await new Response(Buffer.concat(chunks), {
         headers: { "content-type": request.headers["content-type"] ?? "" },
       }).formData();
-      const fields = Object.fromEntries(
-        [...form.entries()].map(([key, value]) => [key, String(value)]),
-      );
-      uploads.push({ headers: request.headers, fields });
+      const upload = await toUpload(form);
+      if (request.url?.endsWith("/missing")) {
+        const manifest = upload.manifest ?? "";
+        missingRequests.push(manifest);
+        response.end(
+          missingAnswer ??
+            toNamedShas(manifest)
+              .map((sha) => `${sha}\n`)
+              .join(""),
+        );
+        return;
+      }
+      uploads.push({ headers: request.headers, ...upload });
       response.end("{}");
     });
   });
@@ -161,6 +213,8 @@ afterAll(async () => {
 
 beforeEach(() => {
   uploads.length = 0;
+  missingRequests.length = 0;
+  missingAnswer = null;
   rmSync(join(root, "origin.git"), { recursive: true, force: true });
   const seed = mkdtempSync(join(root, "seed-"));
   git(seed, "init", "-q", "-b", "main");
@@ -180,7 +234,7 @@ describe("renderSnapshotScript", () => {
     const clone = createClone("hand-edit");
     const first = await snapshot({ cwd: clone, boundary: "stop" });
     expect(first.fields.prevBoundary).toBe("none");
-    expect(first.fields.patch).toBe("");
+    expect(first.manifest).toBeNull();
 
     writeFileSync(join(clone, "app.ts"), "export const one = 11;\n");
     const second = await snapshot({ cwd: clone, boundary: "prompt" });
@@ -195,7 +249,7 @@ describe("renderSnapshotScript", () => {
       prevBoundary: "stop",
       prevTree: first.fields.tree,
       headMoved: "0",
-      patchTruncated: "0",
+      filesTruncated: "0",
       branchName: "main",
       baseBranchName: "main",
       headSha: git(clone, "rev-parse", "HEAD"),
@@ -203,7 +257,12 @@ describe("renderSnapshotScript", () => {
       worktreeRootName: "hand-edit",
     });
     expect(second.fields.worktreeKey).toMatch(/^[0-9a-f]{64}$/);
-    expect(second.fields.patch).toContain("+export const one = 11;");
+    expect(second.manifest).toContain("app.ts");
+    expect(missingRequests).toEqual([second.manifest]);
+    expect(second.blobs).toEqual({
+      [git(clone, "rev-parse", "HEAD:app.ts")]: "export const one = 1;\n",
+      [git(clone, "hash-object", "app.ts")]: "export const one = 11;\n",
+    });
   });
 
   test("leaves the candidate's index, refs and status untouched", async () => {
@@ -242,12 +301,17 @@ describe("renderSnapshotScript", () => {
 
     const upload = await snapshot({ cwd: clone, boundary: "prompt" });
 
-    expect(upload.fields.patch).toContain("app.ts");
-    expect(upload.fields.patch).not.toContain("SECRET");
-    expect(upload.fields.patch).not.toContain("PRIVATE KEY");
+    expect(upload.manifest).toContain("app.ts");
+    for (const path of [".env", "id_rsa"]) {
+      expect(upload.manifest).not.toContain(path);
+    }
+    for (const text of toBlobTexts(upload)) {
+      expect(text).not.toContain("SECRET");
+      expect(text).not.toContain("PRIVATE KEY");
+    }
   });
 
-  test("leaves lockfiles and generated output out of the patch but not the tree", async () => {
+  test("leaves lockfiles and generated output out of the manifest but not the tree", async () => {
     const clone = createClone("ignored");
     writeFileSync(
       join(clone, ".gitattributes"),
@@ -265,9 +329,17 @@ describe("renderSnapshotScript", () => {
     writeFileSync(join(clone, "app.ts"), "export const one = 6;\n");
     const upload = await snapshot({ cwd: clone, boundary: "prompt" });
 
-    expect(upload.fields.patch).toContain("+export const one = 6;");
+    expect(toBlobTexts(upload)).toContain("export const one = 6;\n");
+    for (const path of [
+      "bun.lock",
+      "dist/bundle.js",
+      "logo.PNG",
+      "schema.gen.ts",
+    ]) {
+      expect(upload.manifest).not.toContain(path);
+    }
     for (const body of ["lockfile", "bundled", "image", "generated"]) {
-      expect(upload.fields.patch).not.toContain(`${body} body`);
+      expect(toBlobTexts(upload)).not.toContain(`${body} body\n`);
     }
     const tree = upload.fields.tree ?? "";
     expect(
@@ -290,12 +362,12 @@ describe("renderSnapshotScript", () => {
 
     const afterCommit = await snapshot({ cwd: clone, boundary: "prompt" });
     expect(afterCommit.fields.headMoved).toBe("0");
-    expect(afterCommit.fields.patch).toContain("+export const one = 5;");
+    expect(toBlobTexts(afterCommit)).toContain("export const one = 5;\n");
 
     git(clone, "switch", "-q", "other");
     const afterCheckout = await snapshot({ cwd: clone, boundary: "stop" });
     expect(afterCheckout.fields.headMoved).toBe("1");
-    expect(afterCheckout.fields.patch).toBe("");
+    expect(afterCheckout.manifest).toBeNull();
     expect(afterCheckout.fields.branchName).toBe("other");
   });
 
@@ -334,5 +406,17 @@ describe("renderSnapshotScript", () => {
     const upload = await snapshot({ cwd: clone, boundary: "prompt" });
 
     expect(upload.fields.boundary).toBe("prompt");
+  });
+
+  test("uploads no versions when the missing call answers with no shas", async () => {
+    const clone = createClone("missing-fails");
+    await snapshot({ cwd: clone, boundary: "stop" });
+    writeFileSync(join(clone, "app.ts"), "export const one = 7;\n");
+    missingAnswer = "Bad Request\n../../etc/passwd\n";
+
+    const upload = await snapshot({ cwd: clone, boundary: "prompt" });
+
+    expect(upload.manifest).toContain("app.ts");
+    expect(upload.blobs).toEqual({});
   });
 });

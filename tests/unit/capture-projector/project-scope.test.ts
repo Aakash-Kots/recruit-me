@@ -25,6 +25,7 @@ import {
   atOffset,
   type HookStep,
   type ScopeScenario,
+  type SnapshotFileStep,
   type SnapshotStep,
   toProjectScopeInput,
 } from "./_capture-fixtures";
@@ -43,17 +44,13 @@ type CaptureRowIds = Record<keyof CaptureRowSet, string[]>;
 const TREE_A = "a".repeat(40);
 const TREE_B = "b".repeat(40);
 
-const QUEUE_PATCH = [
-  "diff --git a/src/queue.ts b/src/queue.ts",
-  "index 1111111..2222222 100644",
-  "--- a/src/queue.ts",
-  "+++ b/src/queue.ts",
-  "@@ -1,2 +1,2 @@",
-  "-export const LIMIT = 10;",
-  "+export const LIMIT = 20;",
-  " export const NAME = 'queue';",
-  "",
-].join("\n");
+const QUEUE_BEFORE = "export const LIMIT = 10;\nexport const NAME = 'queue';\n";
+
+const QUEUE_FILE: SnapshotFileStep = {
+  path: "src/queue.ts",
+  before: QUEUE_BEFORE,
+  after: QUEUE_BEFORE.replace("10", "20"),
+};
 
 const SUBAGENT_HOOKS: readonly HookStep[] = [
   { event: userPromptSubmitFixture, atMs: 0 },
@@ -82,7 +79,7 @@ const STOP_WINDOW: SnapshotStep = {
   prevBoundary: SnapshotBoundary.Prompt,
   prevTree: TREE_A,
   tree: TREE_B,
-  patch: QUEUE_PATCH,
+  files: [QUEUE_FILE],
   atMs: 10_500,
 };
 
@@ -161,7 +158,7 @@ describe("projectScope", () => {
     expect(rows.turns).toHaveLength(1);
     expect(rows.codeChanges.map(({ origin }) => origin).toSorted()).toEqual([
       CodeChangeOrigin.AgentTool,
-      CodeChangeOrigin.Human,
+      CodeChangeOrigin.Untracked,
     ]);
     expect(rows.commits).toHaveLength(1);
     expect(rows.mediaCoverage).toHaveLength(1);

@@ -70,6 +70,8 @@ function changeOf({
     patch,
     proposedPatch: null,
     patchTruncated,
+    beforeContent: null,
+    afterContent: null,
     linesAdded: patch
       .split("\n")
       .filter((line) => line.startsWith("+") && !line.startsWith("+++"))

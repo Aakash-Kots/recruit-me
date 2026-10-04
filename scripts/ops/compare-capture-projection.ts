@@ -103,11 +103,13 @@ const EXPECTED_METRIC_DIFFERENCES: readonly CaptureMetricName[] = [
 ];
 
 // Snapshot residue moves between these on purpose: in-turn hand edits, background
-// writes after Stop, two sessions' overlapping writers, and a Bash call with no Post.
+// writes after Stop, two sessions' overlapping writers, a Bash call with no Post,
+// and a change while a turn ran with no writer to name.
 const EXPECTED_DIFFERENCE_ORIGINS: readonly CodeChangeOrigin[] = [
   CodeChangeOrigin.AgentShell,
   CodeChangeOrigin.Human,
   CodeChangeOrigin.Unattributed,
+  CodeChangeOrigin.Untracked,
 ];
 
 const NO_CHANGES: CodeChangeTotals = {

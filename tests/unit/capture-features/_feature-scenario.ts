@@ -16,6 +16,7 @@ import {
 } from "../harness/claude-hook-fixtures";
 import type {
   HookStep,
+  SnapshotFileStep,
   SnapshotStep,
 } from "../capture-projector/_capture-fixtures";
 
@@ -48,17 +49,13 @@ const SECOND_STOP: ClaudeHookEvent = {
 };
 
 // The candidate hand-edits the queue between the two turns: two changed lines.
-const QUEUE_PATCH = [
-  "diff --git a/src/queue.ts b/src/queue.ts",
-  "index 1111111..2222222 100644",
-  "--- a/src/queue.ts",
-  "+++ b/src/queue.ts",
-  "@@ -1,2 +1,2 @@",
-  "-export const LIMIT = 10;",
-  "+export const LIMIT = 20;",
-  " export const NAME = 'queue';",
-  "",
-].join("\n");
+const QUEUE_BEFORE = "export const LIMIT = 10;\nexport const NAME = 'queue';\n";
+
+const QUEUE_FILE: SnapshotFileStep = {
+  path: "src/queue.ts",
+  before: QUEUE_BEFORE,
+  after: QUEUE_BEFORE.replace("10", "20"),
+};
 
 // The first turn: a plan-mode prompt, a permission prompt, a failed check, an
 // applied edit, an Explore sub-agent making one call, and a manual compaction.
@@ -120,7 +117,7 @@ export const FEATURE_SNAPSHOTS: readonly SnapshotStep[] = [
     prevBoundary: SnapshotBoundary.Stop,
     prevTree: TREE_B,
     tree: TREE_C,
-    patch: QUEUE_PATCH,
+    files: [QUEUE_FILE],
     atMs: 40_500,
   },
 ];

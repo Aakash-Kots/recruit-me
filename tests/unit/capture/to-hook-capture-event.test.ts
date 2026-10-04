@@ -237,7 +237,7 @@ describe("toHookCaptureEvent", () => {
     expect(blocked.seq).toBe(`${allowed.seq}:blocked`);
   });
 
-  test("an Edit keeps only its path inline and its input and result as bodies", async () => {
+  test("an Edit keeps only its path inline and its input, result and prior file as bodies", async () => {
     const captured = await capture({ event: postToolUseEditAppliedFixture });
     const payload = asHookPayload(captured);
     const { toolInput, toolResponse } = toEditBodies(captured);
@@ -252,8 +252,11 @@ describe("toHookCaptureEvent", () => {
       new_string: '  return "hi " + name;',
     });
     expect(toolResponse).toMatchObject({ userModified: false });
-    expect(toolResponse).toHaveProperty("originalFile");
     expect(toolResponse).toHaveProperty("structuredPatch");
+    expect(toolResponse).not.toHaveProperty("originalFile");
+    expect(captured.bodies[CaptureBodyField.EditOriginalFile]).toContain(
+      'return "hello " + name;',
+    );
     expect(toolResponse).not.toHaveProperty("oldString");
     expect(toolResponse).not.toHaveProperty("replaceAll");
   });
@@ -284,15 +287,17 @@ describe("toHookCaptureEvent", () => {
   });
 
   test("a Write's response body keeps the result's type and content", async () => {
-    const { toolResponse } = toEditBodies(
-      await capture({ event: postToolUseWriteCreateFixture }),
-    );
+    const captured = await capture({ event: postToolUseWriteCreateFixture });
+    const { toolResponse } = toEditBodies(captured);
 
     expect(toolResponse).toMatchObject({
       type: "create",
       content: "alpha\nbeta\n",
-      originalFile: null,
     });
+    expect(toolResponse).not.toHaveProperty("originalFile");
+    expect(captured.bodies).not.toHaveProperty(
+      CaptureBodyField.EditOriginalFile,
+    );
   });
 
   test("a NotebookEdit keeps its notebook path and whole-file results", async () => {
@@ -302,7 +307,7 @@ describe("toHookCaptureEvent", () => {
     expect(asHookPayload(captured)).toMatchObject({
       tool_input: { notebook_path: `${CWD}/src/nb.ipynb` },
     });
-    expect(toolResponse).toHaveProperty("original_file");
+    expect(captured.bodies).toHaveProperty(CaptureBodyField.EditOriginalFile);
     expect(toolResponse).toHaveProperty("updated_file");
     expect(toolResponse).not.toHaveProperty("old_source");
   });

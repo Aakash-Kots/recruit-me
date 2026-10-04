@@ -76,15 +76,19 @@ type ToBashFactsInput = {
 const EDIT_TOOL_NAMES: readonly string[] = Object.values(ClaudeEditToolName);
 
 // The fields the edit mapper reads off an Edit, Write or NotebookEdit result to
-// rebuild the diff and hash the file; everything else in the result is dropped.
+// rebuild the diff; everything else in the result is dropped.
 const EDIT_RESPONSE_FIELDS: readonly string[] = [
-  "originalFile",
   "structuredPatch",
   "userModified",
   "type",
   "content",
-  "original_file",
   "updated_file",
+];
+
+// Edit and Write name the file's prior text in camel case, NotebookEdit in snake.
+const EDIT_ORIGINAL_FILE_FIELDS: readonly string[] = [
+  "originalFile",
+  "original_file",
 ];
 
 const NO_BODIES: CaptureEventBodies = {};
@@ -124,6 +128,22 @@ function toEditResponseFields(toolResponse: unknown): CaptureJson | undefined {
     value: Object.fromEntries(kept),
     maxChars: Number.POSITIVE_INFINITY,
   });
+}
+
+// Its own body, redacted as a snapshot's file text is, so the same state of a
+// file is one body whichever source saw it.
+function toOriginalFileBodies(toolResponse: unknown): CaptureEventBodies {
+  const originalFile = EDIT_ORIGINAL_FILE_FIELDS.map((field) =>
+    readStringField(toolResponse, field),
+  ).find((value) => value !== null);
+  return originalFile === undefined
+    ? NO_BODIES
+    : {
+        [CaptureBodyField.EditOriginalFile]: toCappedText({
+          value: originalFile,
+          maxChars: Number.POSITIVE_INFINITY,
+        }),
+      };
 }
 
 // An ExitPlanMode plan is a body capped like a reply, not a 2,000-character
@@ -187,6 +207,7 @@ function toToolCapture(input: ToToolCaptureInput): ToolCapture {
       ...(editResponse === undefined
         ? {}
         : { [CaptureBodyField.EditResponse]: JSON.stringify(editResponse) }),
+      ...toOriginalFileBodies(toolResponse),
     },
   };
 }

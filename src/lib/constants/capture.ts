@@ -29,10 +29,10 @@ export const CAPTURE_STREAM_NAMESPACE = "4c545dde-8f48-4280-8ca5-1e8ca5d33258";
 export const CAPTURE_EVENT_NAMESPACE = "0e25a00a-7805-4586-adbb-462244cdb42e";
 
 /** The payload shape version every agent hook capture event is written with. */
-export const CAPTURE_HOOK_PAYLOAD_VERSION = 2;
+export const CAPTURE_HOOK_PAYLOAD_VERSION = 3;
 
 /** The payload shape version every snapshot window capture event is written with. */
-export const CAPTURE_SNAPSHOT_PAYLOAD_VERSION = 2;
+export const CAPTURE_SNAPSHOT_PAYLOAD_VERSION = 3;
 
 /** What a hook capture event's seq ends with when the route refused the hook. */
 export const CAPTURE_BLOCKED_SEQ_SUFFIX = ":blocked";

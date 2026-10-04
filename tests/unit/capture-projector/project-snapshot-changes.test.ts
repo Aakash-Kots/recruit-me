@@ -28,6 +28,7 @@ import {
   type HookStep,
   type ProjectedHooks,
   projectHooks,
+  type SnapshotFileStep,
   type SnapshotStep,
   TEST_SCOPE_ID,
   toCapturedSnapshots,
@@ -55,7 +56,7 @@ type BashCallInput = {
 };
 
 type TurnSnapshotsInput = {
-  patch: string;
+  files: readonly SnapshotFileStep[];
   headMoved?: boolean;
 };
 
@@ -78,59 +79,47 @@ const SED_COMMAND = "sed -i 's/10/20/' ./src/queue.ts";
 // A foreground call is live from its Post less its duration.
 const BASH_DURATION_MS = 2_000;
 
-const QUEUE_PATCH = [
-  "diff --git a/src/queue.ts b/src/queue.ts",
-  "index 1111111..2222222 100644",
-  "--- a/src/queue.ts",
-  "+++ b/src/queue.ts",
-  "@@ -1,2 +1,2 @@",
-  "-export const LIMIT = 10;",
-  "+export const LIMIT = 20;",
-  " export const NAME = 'queue';",
-  "",
-].join("\n");
+const QUEUE_BEFORE = "export const LIMIT = 10;\nexport const NAME = 'queue';\n";
 
-const GREET_PATCH = [
-  "diff --git a/src/greet.ts b/src/greet.ts",
-  "index 1111111..2222222 100644",
-  "--- a/src/greet.ts",
-  "+++ b/src/greet.ts",
-  "@@ -1,3 +1,3 @@",
-  " export function greet(name: string) {",
-  '-  return "hello " + name;',
-  '+  return "hi " + name;',
-  " }",
-  "",
-].join("\n");
+const QUEUE_FILE: SnapshotFileStep = {
+  path: "src/queue.ts",
+  before: QUEUE_BEFORE,
+  after: QUEUE_BEFORE.replace("10", "20"),
+};
 
-const LOCKFILE_PATCH = [
-  "diff --git a/bun.lock b/bun.lock",
-  "index 1111111..2222222 100644",
-  "--- a/bun.lock",
-  "+++ b/bun.lock",
-  "@@ -1 +1,2 @@",
-  ' "lockfileVersion": 1,',
-  '+ "left-pad": "1.3.0",',
-  "",
-].join("\n");
+const GREET_ORIGINAL =
+  'export function greet(name: string) {\n  return "hello " + name;\n}\n\nexport const LABEL = "hello";\nexport const OTHER = "hello";\n';
 
-const GREET_HAND_PATCH = GREET_PATCH.replace('"hi "', '"hey "');
+// What the Edit fixtures leave the file as.
+const GREET_EDITED = GREET_ORIGINAL.replace('"hello " + name', '"hi " + name');
 
-const GREET_TWO_HUNK_PATCH = [
-  "diff --git a/src/greet.ts b/src/greet.ts",
-  "index 1111111..2222222 100644",
-  "--- a/src/greet.ts",
-  "+++ b/src/greet.ts",
-  "@@ -1,3 +1,3 @@",
-  " export function greet(name: string) {",
-  '-  return "hello " + name;',
-  '+  return "hi " + name;',
-  " }",
-  "@@ -6 +6 @@",
-  '-export const OTHER = "hello";',
-  '+export const OTHER = "hey";',
-  "",
-].join("\n");
+const GREET_FILE: SnapshotFileStep = {
+  path: "src/greet.ts",
+  before: GREET_ORIGINAL,
+  after: GREET_EDITED,
+};
+
+const GREET_HAND_FILE: SnapshotFileStep = {
+  ...GREET_FILE,
+  after: GREET_ORIGINAL.replace('"hello " + name', '"hey " + name'),
+};
+
+const GREET_EDITED_AND_HAND_FILE: SnapshotFileStep = {
+  ...GREET_FILE,
+  after: GREET_EDITED.replace('OTHER = "hello"', 'OTHER = "hey"'),
+};
+
+// The candidate rewrote the very line the agent's edit had just written.
+const GREET_REWRITTEN_FILE: SnapshotFileStep = {
+  ...GREET_FILE,
+  after: GREET_EDITED.replace('"hi " + name', '"hey " + name'),
+};
+
+const LOCKFILE: SnapshotFileStep = {
+  path: "bun.lock",
+  before: '"lockfileVersion": 1,\n',
+  after: '"lockfileVersion": 1,\n"left-pad": "1.3.0",\n',
+};
 
 const SECOND_PROMPT: ClaudeHookEvent = {
   hook_event_name: ClaudeHookEventName.UserPromptSubmit,
@@ -189,9 +178,9 @@ function bashCall({
   };
 }
 
-/** The first turn's two windows: an empty one at the prompt, then `patch` at its Stop. */
+/** The first turn's two windows: an empty one at the prompt, then `files` at its Stop. */
 function turnSnapshots({
-  patch,
+  files,
   headMoved = false,
 }: TurnSnapshotsInput): SnapshotStep[] {
   return [
@@ -207,7 +196,7 @@ function turnSnapshots({
       prevBoundary: SnapshotBoundary.Prompt,
       prevTree: TREE_A,
       tree: TREE_B,
-      patch,
+      files,
       headMoved,
       atMs: 10_500,
     },
@@ -235,7 +224,7 @@ async function projectScenario({
       snapshots: captured.snapshots,
       hookEvents: projected.events,
     }),
-    bodies: captured.bodies,
+    fileContents: captured.fileContents,
     events: projected.events,
     sessions: projected.sessions,
     turns: projected.turns,
@@ -268,17 +257,17 @@ function findSubagentSession(hooks: ProjectedHooks, agentId: string): string {
 // /////////////////////////////////////////////
 
 describe("projectSnapshotChanges", () => {
-  test("a change made with no agent writer live is the candidate's", async () => {
+  test("a change while a turn ran but no writer was live is untracked", async () => {
     const { hooks, snapshotChanges } = await projectScenario({
       hooks: [
         { event: userPromptSubmitFixture, atMs: 0 },
         { event: stopFixture, atMs: 10_000 },
       ],
-      snapshots: turnSnapshots({ patch: QUEUE_PATCH }),
+      snapshots: turnSnapshots({ files: [QUEUE_FILE] }),
     });
     expect(snapshotChanges).toEqual([
       expect.objectContaining({
-        origin: CodeChangeOrigin.Human,
+        origin: CodeChangeOrigin.Untracked,
         attributionBasis: CodeChangeAttributionBasis.NoAgentWriter,
         status: CodeChangeStatus.Applied,
         path: "src/queue.ts",
@@ -302,7 +291,7 @@ describe("projectSnapshotChanges", () => {
         { event: userPromptSubmitFixture, atMs: 0 },
         { event: stopFixture, atMs: 10_000 },
       ],
-      snapshots: turnSnapshots({ patch: `${LOCKFILE_PATCH}${QUEUE_PATCH}` }),
+      snapshots: turnSnapshots({ files: [LOCKFILE, QUEUE_FILE] }),
     });
     expect(snapshotChanges.map(({ path }) => path)).toEqual(["src/queue.ts"]);
   });
@@ -315,7 +304,7 @@ describe("projectSnapshotChanges", () => {
         { event: bash, atMs: 5_000 },
         { event: stopFixture, atMs: 10_000 },
       ],
-      snapshots: turnSnapshots({ patch: QUEUE_PATCH }),
+      snapshots: turnSnapshots({ files: [QUEUE_FILE] }),
     });
     expect(snapshotChanges).toEqual([
       expect.objectContaining({
@@ -367,7 +356,7 @@ describe("projectSnapshotChanges", () => {
         },
         { event: stopFixture, atMs: 10_000 },
       ],
-      snapshots: turnSnapshots({ patch: QUEUE_PATCH }),
+      snapshots: turnSnapshots({ files: [QUEUE_FILE] }),
     });
     expect(snapshotChanges).toEqual([
       expect.objectContaining({
@@ -409,7 +398,7 @@ describe("projectSnapshotChanges", () => {
         },
       ],
       snapshots: [
-        ...turnSnapshots({ patch: "" }).map((step) =>
+        ...turnSnapshots({ files: [] }).map((step) =>
           step.hook === stopFixture
             ? { ...step, hook: stopWithBackgroundTaskFixture }
             : step,
@@ -420,7 +409,7 @@ describe("projectSnapshotChanges", () => {
           prevBoundary: SnapshotBoundary.Stop,
           prevTree: TREE_B,
           tree: TREE_C,
-          patch: QUEUE_PATCH,
+          files: [QUEUE_FILE],
           atMs: 20_500,
         },
       ],
@@ -449,14 +438,14 @@ describe("projectSnapshotChanges", () => {
       { event: stopFixture, atMs: 10_000 },
       { event: SECOND_PROMPT, atMs: 20_000 },
     ];
-    const [promptWindow, stopWindow] = turnSnapshots({ patch: "" });
+    const [promptWindow, stopWindow] = turnSnapshots({ files: [] });
     const nextWindow: SnapshotStep = {
       hook: SECOND_PROMPT,
       boundary: SnapshotBoundary.Prompt,
       prevBoundary: SnapshotBoundary.Stop,
       prevTree: TREE_B,
       tree: TREE_C,
-      patch: QUEUE_PATCH,
+      files: [QUEUE_FILE],
       atMs: 20_500,
     };
     if (!promptWindow || !stopWindow) throw new Error("expected two windows");
@@ -475,6 +464,7 @@ describe("projectSnapshotChanges", () => {
     });
     expect(unbroken.snapshotChanges[0]).toMatchObject({
       origin: CodeChangeOrigin.Human,
+      attributionBasis: CodeChangeAttributionBasis.IdleWindow,
     });
   });
 
@@ -485,7 +475,7 @@ describe("projectSnapshotChanges", () => {
         { event: preToolUseEditFixture, atMs: 1_000 },
         { event: stopFixture, atMs: 10_000 },
       ],
-      snapshots: turnSnapshots({ patch: GREET_HAND_PATCH }),
+      snapshots: turnSnapshots({ files: [GREET_HAND_FILE] }),
     });
     expect(snapshotChanges).toEqual([
       expect.objectContaining({
@@ -507,12 +497,12 @@ describe("projectSnapshotChanges", () => {
         { event: userPromptSubmitFixture, atMs: 0 },
         { event: stopFixture, atMs: 10_000 },
       ],
-      snapshots: turnSnapshots({ patch: QUEUE_PATCH, headMoved: true }),
+      snapshots: turnSnapshots({ files: [QUEUE_FILE], headMoved: true }),
     });
     expect(snapshotChanges).toEqual([]);
   });
 
-  test("a landed edit takes out only the hunk it explains", async () => {
+  test("a landed edit takes out only the change it explains", async () => {
     const { editChanges, snapshotChanges } = await projectScenario({
       hooks: [
         { event: userPromptSubmitFixture, atMs: 0 },
@@ -520,15 +510,18 @@ describe("projectSnapshotChanges", () => {
         { event: postToolUseEditAppliedFixture, atMs: 2_000 },
         { event: stopFixture, atMs: 10_000 },
       ],
-      snapshots: turnSnapshots({ patch: GREET_TWO_HUNK_PATCH }),
+      snapshots: turnSnapshots({ files: [GREET_EDITED_AND_HAND_FILE] }),
     });
     expect(editChanges[0]?.status).toBe(CodeChangeStatus.Applied);
     expect(snapshotChanges).toEqual([
       expect.objectContaining({
-        origin: CodeChangeOrigin.Human,
+        origin: CodeChangeOrigin.Untracked,
         path: "src/greet.ts",
         linesAdded: 1,
         linesRemoved: 1,
+        beforeContent: GREET_EDITED,
+        afterContent: GREET_EDITED_AND_HAND_FILE.after,
+        resolvedAt: atOffset(10_000),
       }),
     ]);
     expect(snapshotChanges[0]?.patch).toContain('+export const OTHER = "hey";');
@@ -545,7 +538,7 @@ describe("projectSnapshotChanges", () => {
         { event: SECOND_STOP, atMs: 30_000 },
       ],
       snapshots: [
-        ...turnSnapshots({ patch: "" }).map((step) =>
+        ...turnSnapshots({ files: [] }).map((step) =>
           step.hook === stopFixture ? { ...step, hook: firstStop } : step,
         ),
         {
@@ -554,7 +547,7 @@ describe("projectSnapshotChanges", () => {
           prevBoundary: SnapshotBoundary.Stop,
           prevTree: TREE_B,
           tree: TREE_C,
-          patch: QUEUE_PATCH,
+          files: [QUEUE_FILE],
           atMs: 20_500,
         },
       ],
@@ -568,6 +561,7 @@ describe("projectSnapshotChanges", () => {
     });
     expect(finished.snapshotChanges[0]).toMatchObject({
       origin: CodeChangeOrigin.Human,
+      attributionBasis: CodeChangeAttributionBasis.IdleWindow,
     });
   });
 
@@ -588,7 +582,7 @@ describe("projectSnapshotChanges", () => {
         },
         { event: stopFixture, atMs: 10_000 },
       ],
-      snapshots: turnSnapshots({ patch: QUEUE_PATCH }),
+      snapshots: turnSnapshots({ files: [QUEUE_FILE] }),
     });
     const sed = findShellSpan(hooks, SED_COMMAND);
     expect(snapshotChanges).toEqual([
@@ -611,12 +605,91 @@ describe("projectSnapshotChanges", () => {
         { event: preToolUseEditFixture, atMs: 1_000 },
         { event: stopFixture, atMs: 10_000 },
       ],
-      snapshots: turnSnapshots({ patch: GREET_PATCH }),
+      snapshots: turnSnapshots({ files: [GREET_FILE] }),
     });
     expect(snapshotChanges).toEqual([]);
     expect(editChanges[0]).toMatchObject({
       status: CodeChangeStatus.Applied,
       resolvedAt: atOffset(10_000),
     });
+  });
+
+  test("a rewrite of the agent's own line is replayed from the edit's result", async () => {
+    const { editChanges, snapshotChanges } = await projectScenario({
+      hooks: [
+        { event: userPromptSubmitFixture, atMs: 0 },
+        { event: preToolUseEditFixture, atMs: 1_000 },
+        { event: postToolUseEditAppliedFixture, atMs: 2_000 },
+        { event: stopFixture, atMs: 10_000 },
+      ],
+      snapshots: turnSnapshots({ files: [GREET_REWRITTEN_FILE] }),
+    });
+    expect(editChanges[0]?.status).toBe(CodeChangeStatus.Applied);
+    expect(snapshotChanges).toEqual([
+      expect.objectContaining({
+        path: "src/greet.ts",
+        linesAdded: 1,
+        linesRemoved: 1,
+        beforeContent: GREET_EDITED,
+        afterContent: GREET_REWRITTEN_FILE.after,
+      }),
+    ]);
+    expect(snapshotChanges[0]?.patch).toContain('-  return "hi " + name;');
+    expect(snapshotChanges[0]?.patch).toContain('+  return "hey " + name;');
+  });
+
+  test("a change between turns is the candidate's", async () => {
+    const { snapshotChanges } = await projectScenario({
+      hooks: [
+        { event: userPromptSubmitFixture, atMs: 0 },
+        { event: stopFixture, atMs: 10_000 },
+        { event: SECOND_PROMPT, atMs: 20_000 },
+      ],
+      snapshots: [
+        ...turnSnapshots({ files: [] }),
+        {
+          hook: SECOND_PROMPT,
+          boundary: SnapshotBoundary.Prompt,
+          prevBoundary: SnapshotBoundary.Stop,
+          prevTree: TREE_B,
+          tree: TREE_C,
+          files: [QUEUE_FILE],
+          atMs: 20_500,
+        },
+      ],
+    });
+    expect(snapshotChanges).toEqual([
+      expect.objectContaining({
+        origin: CodeChangeOrigin.Human,
+        attributionBasis: CodeChangeAttributionBasis.IdleWindow,
+        path: "src/queue.ts",
+        linesAdded: 1,
+        linesRemoved: 1,
+        resolvedAt: atOffset(20_000),
+      }),
+    ]);
+  });
+
+  test("a file whose versions weren't uploaded is one change of unknown size", async () => {
+    const { snapshotChanges } = await projectScenario({
+      hooks: [
+        { event: userPromptSubmitFixture, atMs: 0 },
+        { event: stopFixture, atMs: 10_000 },
+      ],
+      snapshots: turnSnapshots({
+        files: [{ ...QUEUE_FILE, isUploaded: false }],
+      }),
+    });
+    expect(snapshotChanges).toEqual([
+      expect.objectContaining({
+        path: "src/queue.ts",
+        patch: "",
+        patchTruncated: true,
+        linesAdded: 0,
+        linesRemoved: 0,
+        beforeContent: null,
+        afterContent: null,
+      }),
+    ]);
   });
 });

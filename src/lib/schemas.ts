@@ -4644,6 +4644,14 @@ export const claudeHookEventSchema = z.discriminatedUnion("hook_event_name", [
 ]);
 export type ClaudeHookEvent = z.infer<typeof claudeHookEventSchema>;
 
+// A repeated multipart key arrives as an array and a lone one as itself.
+const snapshotBlobFilesSchema = z
+  .union([z.instanceof(File), z.array(z.instanceof(File))])
+  .optional()
+  .transform((blobs) =>
+    blobs === undefined ? [] : Array.isArray(blobs) ? blobs : [blobs],
+  );
+
 // Multipart string fields, so flags arrive as "1"/"0". The hook payload rides
 // as raw JSON text in `event`, parsed here so a bad one fails like any field.
 /** One working-tree snapshot the committed script uploads at a turn boundary. */
@@ -4659,7 +4667,10 @@ export const harnessSnapshotUploadSchema = harnessGitContextSchema.extend({
       }
     })
     .pipe(claudeHookEventSchema),
-  patch: z.string().default(""),
+  // Raw `git diff-tree -r -z -M --raw` output; absent when the trees match.
+  manifest: z.instanceof(File).optional(),
+  // Each named by its git blob sha: the versions the missing call asked for.
+  blob: snapshotBlobFilesSchema,
   boundary: z.enum([SnapshotBoundary.Prompt, SnapshotBoundary.Stop]),
   prevBoundary: z.enum(SnapshotBoundary).default(SnapshotBoundary.None),
   tree: gitShaSchema,
@@ -4667,9 +4678,15 @@ export const harnessSnapshotUploadSchema = harnessGitContextSchema.extend({
   // The previous tree is no baseline for this one: HEAD was switched, merged,
   // rebased or reset between the two, or gc pruned it.
   headMoved: z.stringbool().default(false),
-  patchTruncated: z.stringbool().default(false),
+  // The script cut the manifest at its byte cap, so some changed files are missing.
+  filesTruncated: z.stringbool().default(false),
 });
 export type HarnessSnapshotUpload = z.infer<typeof harnessSnapshotUploadSchema>;
+
+/** The manifest the snapshot script sends first, to learn which file versions to upload. */
+export const harnessSnapshotMissingSchema = z.object({
+  manifest: z.instanceof(File),
+});
 
 // The edit tools' inputs and results, parsed out of a hook's raw `tool_input` and
 // `tool_response` with safeParse, so a shape change degrades to the input-only diff.
@@ -4974,7 +4991,20 @@ export const captureSnapshotHookSchema = z.object({
 });
 export type CaptureSnapshotHook = z.infer<typeof captureSnapshotHookSchema>;
 
-// The patch itself is the event's snapshot_patch body, redacted, with credential files dropped.
+// Paths are repository-relative and redacted; a credential file never appears.
+/** One file a snapshot window changed, named by git's blob sha on each side. */
+export const snapshotManifestFileSchema = z.object({
+  path: z.string(),
+  /** The name before a rename, or null when the file kept its name. */
+  previousPath: z.string().nullable(),
+  /** Null when the window created the file. */
+  beforeSha: gitShaSchema.nullable(),
+  /** Null when the window deleted the file. */
+  afterSha: gitShaSchema.nullable(),
+});
+export type SnapshotManifestFile = z.infer<typeof snapshotManifestFileSchema>;
+
+// The contents themselves are capture_file_version rows keyed by these shas.
 /** The payload of one raw `snapshot_window` capture event. */
 export const snapshotWindowPayloadSchema = harnessGitContextSchema.extend({
   boundary: z.enum(SnapshotBoundary),
@@ -4982,9 +5012,9 @@ export const snapshotWindowPayloadSchema = harnessGitContextSchema.extend({
   tree: gitShaSchema,
   prevTree: gitShaSchema.optional(),
   headMoved: z.boolean(),
-  patchTruncated: z.boolean(),
-  // The patch would not parse, so no body was kept for it.
-  patchParseFailed: z.boolean(),
+  files: z.array(snapshotManifestFileSchema),
+  // The manifest hit a cap, so the window changed files it does not list.
+  filesTruncated: z.boolean(),
   provider: z.enum(AgentProviderKind),
   hook: captureSnapshotHookSchema,
 });

@@ -1,12 +1,13 @@
 import { describe, expect, test } from "vitest";
 import { CAPTURE_SNAPSHOT_PAYLOAD_VERSION } from "@/lib/constants/capture";
-import { CaptureBodyField, CaptureEventKind } from "@/lib/enums/capture";
+import { CaptureEventKind } from "@/lib/enums/capture";
 import { ClaudeHookEventName, SnapshotBoundary } from "@/lib/enums/harness";
 import { AgentProviderKind } from "@/lib/enums/workbench";
 import { toSnapshotCaptureEvent } from "@/lib/helpers/capture/to-snapshot-capture-event";
 import {
   type HarnessSnapshotUpload,
   harnessSnapshotUploadSchema,
+  type SnapshotManifestFile,
   type SnapshotWindowPayload,
   snapshotWindowPayloadSchema,
 } from "@/lib/schemas";
@@ -18,12 +19,13 @@ import type { CaptureEventInput } from "@/lib/types/capture";
 
 type UploadOverrides = {
   event?: Record<string, unknown>;
-  patch?: string;
+  files?: SnapshotManifestFile[];
   boundary?: SnapshotBoundary;
   prevTree?: string;
   tree?: string;
   headMoved?: boolean;
-  patchTruncated?: boolean;
+  filesTruncated?: boolean;
+  isManifestCut?: boolean;
 };
 
 // /////////////////////////////////////////////
@@ -48,60 +50,19 @@ const PROMPT_EVENT = {
   prompt: "fix the bug",
 };
 
-const APP_DIFF = [
-  "diff --git a/src/app.ts b/src/app.ts",
-  "index 1111111..2222222 100644",
-  "--- a/src/app.ts",
-  "+++ b/src/app.ts",
-  "@@ -1,2 +1,2 @@",
-  "-export const one = 1;",
-  "+export const one = 11;",
-  " export const two = 2;",
-  "",
-].join("\n");
+const APP_FILE: SnapshotManifestFile = {
+  path: "src/app.ts",
+  previousPath: null,
+  beforeSha: "1".repeat(40),
+  afterSha: "2".repeat(40),
+};
 
-const RENAME_DIFF = [
-  "diff --git a/old.ts b/new.ts",
-  "similarity index 80%",
-  "rename from old.ts",
-  "rename to new.ts",
-  "index 3333333..4444444 100644",
-  "--- a/old.ts",
-  "+++ b/new.ts",
-  "@@ -1 +1 @@",
-  "-a",
-  "+b",
-  "",
-].join("\n");
-
-const BINARY_DIFF = [
-  "diff --git a/logo.png b/logo.png",
-  "index 5555555..6666666 100644",
-  "Binary files a/logo.png and b/logo.png differ",
-  "",
-].join("\n");
-
-const SECRET_FILE_DIFF = [
-  "diff --git a/config/.env.local b/config/.env.local",
-  "new file mode 100644",
-  "index 0000000..7777777",
-  "--- /dev/null",
-  "+++ b/config/.env.local",
-  "@@ -0,0 +1 @@",
-  "+API_KEY=hunter2",
-  "",
-].join("\n");
-
-const TOKEN_DIFF = [
-  "diff --git a/deploy.sh b/deploy.sh",
-  "new file mode 100644",
-  "index 0000000..8888888",
-  "--- /dev/null",
-  "+++ b/deploy.sh",
-  "@@ -0,0 +1 @@",
-  `+export GH=ghp_${"a".repeat(36)}`,
-  "",
-].join("\n");
+const RENAMED_FILE: SnapshotManifestFile = {
+  path: "new.ts",
+  previousPath: "old.ts",
+  beforeSha: "3".repeat(40),
+  afterSha: "4".repeat(40),
+};
 
 // /////////////////////////////////////////////
 /* Helpers */
@@ -109,22 +70,20 @@ const TOKEN_DIFF = [
 
 function toUpload({
   event = PROMPT_EVENT,
-  patch = APP_DIFF,
   boundary = SnapshotBoundary.Prompt,
   prevTree = TREE_A,
   tree = TREE_B,
   headMoved = false,
-  patchTruncated = false,
+  filesTruncated = false,
 }: UploadOverrides = {}): HarnessSnapshotUpload {
   return harnessSnapshotUploadSchema.parse({
     event: JSON.stringify(event),
-    patch,
     boundary,
     prevBoundary: SnapshotBoundary.Prompt,
     tree,
     prevTree,
     headMoved: headMoved ? "1" : "0",
-    patchTruncated: patchTruncated ? "1" : "0",
+    filesTruncated: filesTruncated ? "1" : "0",
     worktreeKey: WORKTREE_KEY,
     worktreeRootName: "repo",
   });
@@ -133,6 +92,10 @@ function toUpload({
 function capture(overrides: UploadOverrides = {}): CaptureEventInput {
   return toSnapshotCaptureEvent({
     upload: toUpload(overrides),
+    manifest: {
+      files: overrides.files ?? [APP_FILE],
+      isTruncated: overrides.isManifestCut ?? false,
+    },
     provider: AgentProviderKind.ClaudeCode,
     receivedAt: RECEIVED_AT,
   });
@@ -217,53 +180,29 @@ describe("toSnapshotCaptureEvent", () => {
     expect(JSON.stringify(payload)).not.toContain("fix the bug");
   });
 
-  test("drops a credential file and redacts a secret in a hunk", () => {
-    const captured = capture({ patch: `${SECRET_FILE_DIFF}${TOKEN_DIFF}` });
+  test("names each changed file's versions and keeps no bodies", () => {
+    const captured = capture({ files: [APP_FILE, RENAMED_FILE] });
 
-    const patch = captured.bodies[CaptureBodyField.SnapshotPatch];
-    expect(patch).not.toContain(".env.local");
-    expect(patch).not.toContain("hunter2");
-    expect(patch).toContain("+export GH=[redacted]");
-  });
-
-  test("keeps rename, similarity, index and binary headers as git wrote them", () => {
-    const patch = `${APP_DIFF}${RENAME_DIFF}${BINARY_DIFF}`;
-
-    expect(capture({ patch }).bodies[CaptureBodyField.SnapshotPatch]).toBe(
-      patch,
-    );
-  });
-
-  test("drops the file a truncated patch was cut inside", () => {
-    const cutRename = RENAME_DIFF.slice(0, RENAME_DIFF.indexOf("-a"));
-    const captured = capture({
-      patch: `${APP_DIFF}${cutRename}`,
-      patchTruncated: true,
+    expect(asSnapshotPayload(captured)).toMatchObject({
+      files: [APP_FILE, RENAMED_FILE],
+      filesTruncated: false,
     });
-
-    expect(captured.bodies[CaptureBodyField.SnapshotPatch]).toBe(APP_DIFF);
-    expect(asSnapshotPayload(captured).patchTruncated).toBe(true);
-  });
-
-  test("an empty or all-credential patch keeps no body", () => {
-    expect(capture({ patch: "" }).bodies).toEqual({});
-    expect(capture({ patch: SECRET_FILE_DIFF }).bodies).toEqual({});
-    expect(asSnapshotPayload(capture({ patch: "" })).patchParseFailed).toBe(
-      false,
-    );
-  });
-
-  test("a patch that will not parse keeps no body and says so", () => {
-    const captured = capture({ patch: "not a diff at all\n" });
-
     expect(captured.bodies).toEqual({});
-    expect(asSnapshotPayload(captured).patchParseFailed).toBe(true);
   });
 
-  test("a window across a moved HEAD keeps its patch", () => {
-    const captured = capture({ headMoved: true });
+  test("a manifest cut by the script or by the parser is truncated", () => {
+    expect(
+      asSnapshotPayload(capture({ filesTruncated: true })).filesTruncated,
+    ).toBe(true);
+    expect(
+      asSnapshotPayload(capture({ isManifestCut: true })).filesTruncated,
+    ).toBe(true);
+  });
 
-    expect(captured.bodies[CaptureBodyField.SnapshotPatch]).toBe(APP_DIFF);
-    expect(asSnapshotPayload(captured).headMoved).toBe(true);
+  test("a window across a moved HEAD keeps the flag and names no files", () => {
+    const payload = asSnapshotPayload(capture({ headMoved: true, files: [] }));
+
+    expect(payload.headMoved).toBe(true);
+    expect(payload.files).toEqual([]);
   });
 });

@@ -1,7 +1,6 @@
 import { CAPTURE_SNAPSHOT_PAYLOAD_VERSION } from "@/lib/constants/capture";
-import { CaptureBodyField, CaptureEventKind } from "@/lib/enums/capture";
+import { CaptureEventKind } from "@/lib/enums/capture";
 import type { AgentProviderKind } from "@/lib/enums/workbench";
-import { toRedactedSnapshotPatch } from "@/lib/helpers/capture/to-redacted-snapshot-patch";
 import { readStringField } from "@/lib/helpers/common/read-string-field";
 import type {
   CaptureSnapshotHook,
@@ -9,6 +8,7 @@ import type {
   SnapshotWindowPayload,
 } from "@/lib/schemas";
 import type { CaptureEventInput } from "@/lib/types/capture";
+import type { ParsedSnapshotManifest } from "@/lib/types/harness";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -16,6 +16,8 @@ import type { CaptureEventInput } from "@/lib/types/capture";
 
 type ToSnapshotCaptureEventInput = {
   upload: HarnessSnapshotUpload;
+  /** The upload's manifest, parsed. */
+  manifest: ParsedSnapshotManifest;
   /** The agent whose hook fired the snapshot, as detected from that hook. */
   provider: AgentProviderKind;
   receivedAt: Date;
@@ -51,29 +53,27 @@ function toSnapshotHook(
 
 // The checkout is the stream, so the seq names the session and the hook that
 // fired: two sessions, or two tools in one prompt, can each see the same trees.
-/** Turn one working-tree snapshot upload into a raw capture event with its redacted patch as a body. */
+/** Turn one working-tree snapshot upload into a raw capture event naming the file versions it changed. */
 export function toSnapshotCaptureEvent({
   upload,
+  manifest,
   provider,
   receivedAt,
 }: ToSnapshotCaptureEventInput): CaptureEventInput {
   const {
     event,
-    patch,
+    manifest: _manifest,
+    blob: _blobs,
     boundary,
     prevBoundary,
     tree,
     prevTree,
     headMoved,
-    patchTruncated,
+    filesTruncated,
     ...gitContext
   } = upload;
   const hook = toSnapshotHook(event);
   const hookKey = hook.tool_use_id ?? hook.prompt_id ?? "";
-  const redacted = toRedactedSnapshotPatch({
-    patch,
-    truncated: patchTruncated,
-  });
   const payload: SnapshotWindowPayload = {
     ...gitContext,
     boundary,
@@ -81,8 +81,8 @@ export function toSnapshotCaptureEvent({
     tree,
     prevTree,
     headMoved,
-    patchTruncated,
-    patchParseFailed: redacted.parseFailed,
+    files: manifest.files,
+    filesTruncated: filesTruncated || manifest.isTruncated,
     provider,
     hook,
   };
@@ -91,10 +91,7 @@ export function toSnapshotCaptureEvent({
     kind: CaptureEventKind.SnapshotWindow,
     payloadVersion: CAPTURE_SNAPSHOT_PAYLOAD_VERSION,
     payload,
-    bodies:
-      redacted.patch === null
-        ? {}
-        : { [CaptureBodyField.SnapshotPatch]: redacted.patch },
+    bodies: {},
     emitterOccurredAt: null,
     sentAt: null,
     receivedAt,

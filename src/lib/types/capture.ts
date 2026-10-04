@@ -12,6 +12,7 @@ import type {
   CaptureCapability,
   CaptureEventKind,
   CaptureEventPageDirection,
+  CaptureFileContentKind,
   CaptureMetricName,
   CaptureScopeKind,
   CaptureSource,
@@ -69,16 +70,25 @@ export type CaptureEventInput = {
   occurredAt: Date;
 };
 
+/** One file version a snapshot upload carried, its git sha already verified against its bytes. */
+export type CaptureFileVersionInput =
+  | {
+      gitSha: string;
+      byteSize: number;
+      contentKind: CaptureFileContentKind.Text;
+      /** The redacted text. */
+      content: string;
+    }
+  | {
+      gitSha: string;
+      byteSize: number;
+      contentKind: CaptureFileContentKind.Binary;
+    };
+
 /** A hook payload trimmed for capture, and the large texts kept beside it as bodies. */
 export type HookCapturePayload = {
   payload: CaptureHookPayload;
   bodies: CaptureEventBodies;
-};
-
-/** A snapshot patch after redaction: null when nothing survived it. */
-export type RedactedSnapshotPatch = {
-  patch: string | null;
-  parseFailed: boolean;
 };
 
 /** An assessment attempt as the subject of a capture scope. */
@@ -266,6 +276,10 @@ export type CodeChangeRow = {
   sessionId: string | null;
   patchSha256: string;
   proposedPatchSha256: string | null;
+  /** The file's whole text before the change; null when unknown or binary. */
+  beforeSha256: string | null;
+  /** The file's whole text after the change; null when unknown or binary. */
+  afterSha256: string | null;
   patchTruncated: boolean;
   linesAdded: number;
   linesRemoved: number;
@@ -276,16 +290,18 @@ export type CodeChangeRow = {
   resolvedAt: Date | null;
 };
 
-/** The patches a code change holds by sha256 once stored. */
+/** The patches and file texts a code change holds by sha256 once stored. */
 export type CodeChangeTexts = {
   patch: string;
   proposedPatch: string | null;
+  beforeContent: string | null;
+  afterContent: string | null;
 };
 
-/** A code change as the projector builds it, before its patches are hashed into bodies. */
+/** A code change as the projector builds it, before its texts are hashed into bodies. */
 export type ProjectedCodeChangeRow = Omit<
   CodeChangeRow,
-  "patchSha256" | "proposedPatchSha256"
+  "patchSha256" | "proposedPatchSha256" | "beforeSha256" | "afterSha256"
 > &
   CodeChangeTexts;
 
@@ -352,6 +368,9 @@ export type CaptureRowSet = {
 
 /** Capture body contents by sha256. */
 export type CaptureBodyContents = ReadonlyMap<string, string>;
+
+/** A scope's captured file texts by git blob sha; null for a binary file. */
+export type CaptureFileContents = ReadonlyMap<string, string | null>;
 
 /** A scope's projected L1 rows, and every body their sha256 columns name. */
 export type ProjectedScope = {
@@ -452,6 +471,8 @@ export type ObservedEditChange = {
   path: string;
   patch: string;
   proposedPatch: string | null;
+  beforeContent: string | null;
+  afterContent: string | null;
   patchTruncated: boolean;
   linesAdded: number;
   linesRemoved: number;
@@ -530,6 +551,7 @@ export type ProjectScopeInput = {
   events: ProjectedCaptureEvent[];
   /** Every body the events reference, by sha256. */
   bodies: CaptureBodyContents;
+  fileContents: CaptureFileContents;
   recording: ProjectedRecording;
   commits: ProjectedRepositoryCommit[];
 };
@@ -552,17 +574,17 @@ export type ScopeProjectionDiff = {
   annotations: CaptureRowDiff<CaptureAnnotationRow>;
 };
 
-/** How many of one stream's events a projection read, for its watermark. */
-export type CaptureStreamEventCount = {
+/** The highest ingest ordinal of one stream a projection read, for its watermark. */
+export type CaptureStreamWatermark = {
   streamId: string;
-  eventCount: number;
+  maxIngestOrdinal: number;
 };
 
 /** One read of a scope for projection: the projector's input, the rows it replaces, and what to stamp. */
 export type LoadedScopeProjection = {
   input: ProjectScopeInput;
   current: StoredScopeProjection;
-  streamEventCounts: CaptureStreamEventCount[];
+  streamWatermarks: CaptureStreamWatermark[];
   recordingSegmentCount: number;
   commitCount: number;
 };

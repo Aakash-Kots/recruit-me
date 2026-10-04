@@ -11,6 +11,7 @@ import { splitIntoBatches } from "@/lib/helpers/common/split-into-batches";
 import { toAgentProviderKind } from "@/lib/helpers/workbench/to-agent-provider-kind";
 import type {
   CaptureBodyContents,
+  CaptureFileContents,
   LoadedScopeProjection,
   ProjectedCaptureEvent,
   ProjectedCaptureStream,
@@ -30,6 +31,7 @@ import {
   captureBody,
   captureCommit,
   captureEvent,
+  captureFileVersion,
   captureScope,
   captureStream,
   codeChange,
@@ -226,6 +228,7 @@ function loadScopeEvents({ scopeId, database }: ScopedLoadInput) {
       payload: captureEvent.payload,
       bodyRefs: captureEvent.bodyRefs,
       occurredAt: captureEvent.occurredAt,
+      ingestOrdinal: captureEvent.ingestOrdinal,
     })
     .from(captureEvent)
     .innerJoin(captureStream, eq(captureStream.id, captureEvent.streamId))
@@ -248,7 +251,10 @@ async function loadEventBodies({
         .select({ sha256: captureBody.sha256, content: captureBody.content })
         .from(captureBody)
         .where(
-          and(eq(captureBody.scopeId, scopeId), inArray(captureBody.sha256, batch)),
+          and(
+            eq(captureBody.scopeId, scopeId),
+            inArray(captureBody.sha256, batch),
+          ),
         ),
     ),
   );
@@ -257,6 +263,25 @@ async function loadEventBodies({
   );
   if (bodies.size !== refs.length) throw new CaptureBodyMissingError();
   return bodies;
+}
+
+// A binary version has no body, so its text reads as null.
+async function loadFileContents({
+  scopeId,
+  database,
+}: ScopedLoadInput): Promise<CaptureFileContents> {
+  const rows = await database
+    .select({ gitSha: captureFileVersion.gitSha, content: captureBody.content })
+    .from(captureFileVersion)
+    .leftJoin(
+      captureBody,
+      and(
+        eq(captureBody.scopeId, captureFileVersion.scopeId),
+        eq(captureBody.sha256, captureFileVersion.bodySha256),
+      ),
+    )
+    .where(eq(captureFileVersion.scopeId, scopeId));
+  return new Map(rows.map(({ gitSha, content }) => [gitSha, content]));
 }
 
 // /////////////////////////////////////////////
@@ -298,10 +323,11 @@ export async function loadScopeProjectionInput({
           ? CaptureScopeKind.Assessment
           : CaptureScopeKind.FollowUp;
       const scoped = { scopeId, database: transaction };
-      const [streams, eventRows, current, recording, commits] =
+      const [streams, eventRows, fileContents, current, recording, commits] =
         await Promise.all([
           loadScopeStreams(scoped),
           loadScopeEvents(scoped),
+          loadFileContents(scoped),
           loadCurrentRows(scoped),
           loadScopeRecording({
             assessmentId,
@@ -317,18 +343,25 @@ export async function loadScopeProjectionInput({
             : Promise.resolve([]),
         ]);
 
-      const events = eventRows.flatMap((row): ProjectedCaptureEvent[] => {
-        const eventKind = toCaptureEventKind(row.kind);
-        return eventKind === null ? [] : [{ ...row, kind: eventKind }];
-      });
+      const events = eventRows.flatMap(
+        ({ ingestOrdinal: _ordinal, ...row }): ProjectedCaptureEvent[] => {
+          const eventKind = toCaptureEventKind(row.kind);
+          return eventKind === null ? [] : [{ ...row, kind: eventKind }];
+        },
+      );
       const bodies = await loadEventBodies({
         scopeId,
         events,
         database: transaction,
       });
-      const eventsByStreamId = Map.groupBy(
-        eventRows,
-        ({ streamId }) => streamId,
+      // The highest ordinal, not the row count: a count can't tell which rows
+      // a concurrent append added, while ordinals only ever grow.
+      const maxOrdinalByStreamId = eventRows.reduce(
+        (ordinals, { streamId, ingestOrdinal }) =>
+          ingestOrdinal > (ordinals.get(streamId) ?? 0)
+            ? new Map([...ordinals, [streamId, ingestOrdinal]])
+            : ordinals,
+        new Map<string, number>(),
       );
       return {
         input: {
@@ -336,13 +369,14 @@ export async function loadScopeProjectionInput({
           streams,
           events,
           bodies,
+          fileContents,
           recording,
           commits,
         },
         current,
-        streamEventCounts: streams.map(({ id }) => ({
+        streamWatermarks: streams.map(({ id }) => ({
           streamId: id,
-          eventCount: eventsByStreamId.get(id)?.length ?? 0,
+          maxIngestOrdinal: maxOrdinalByStreamId.get(id) ?? 0,
         })),
         recordingSegmentCount: recording.segments.length,
         commitCount: commits.length,

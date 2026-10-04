@@ -1840,8 +1840,6 @@ export const assessmentWorktree = pgTable(
     // sha256(git-common-dir | toplevel), hashed on device; null for workbench rows
     // and for a harness row no working-tree snapshot has named yet.
     gitWorktreeKey: text("git_worktree_key"),
-    // Server clock; a snapshot window credits the agent edits resolved after it.
-    lastSnapshotAt: timestamp("last_snapshot_at"),
     deletedAt: timestamp("deleted_at"),
     createdAt: timestamp("created_at").notNull().defaultNow(),
     updatedAt: timestamp("updated_at")
@@ -3713,6 +3711,7 @@ export const codeChangeOriginEnum = pgEnum("code_change_origin", [
   "agent_shell",
   "human",
   "unattributed",
+  "untracked",
 ]);
 
 export const codeChangeStatusEnum = pgEnum("code_change_status", [
@@ -3725,8 +3724,20 @@ export const codeChangeStatusEnum = pgEnum("code_change_status", [
 
 export const codeChangeAttributionBasisEnum = pgEnum(
   "code_change_attribution_basis",
-  ["edit_hook", "command_window", "turn_window", "no_agent_writer", "inferred"],
+  [
+    "edit_hook",
+    "command_window",
+    "turn_window",
+    "no_agent_writer",
+    "inferred",
+    "idle_window",
+  ],
 );
+
+export const captureFileContentKindEnum = pgEnum("capture_file_content_kind", [
+  "text",
+  "binary",
+]);
 
 export const claudeSessionStartSourceEnum = pgEnum(
   "claude_session_start_source",
@@ -3868,8 +3879,8 @@ export const captureStream = pgTable(
     firstEventAt: timestamp("first_event_at"),
     lastEventAt: timestamp("last_event_at"),
     eventCount: integer("event_count").notNull().default(0),
-    // How many events the last L1 run read; caught up once it equals event_count
-    // at the current projector version.
+    // The highest ingest ordinal the last L1 run read, so exactly ordinals 1..n;
+    // caught up once it equals event_count at the current projector version.
     projectedEventCount: integer("projected_event_count").notNull().default(0),
     projectedVersion: integer("projected_version"),
     projectedAt: timestamp("projected_at"),
@@ -3895,6 +3906,9 @@ export const captureEvent = pgTable(
       .references(() => captureStream.id, { onDelete: "cascade" }),
     // The source's natural key for the event, unique per stream; dedups redelivery.
     seq: text("seq").notNull(),
+    // 1, 2, 3… in arrival order within the stream, assigned under the stream row
+    // lock, so a watermark of n names exactly which events were read.
+    ingestOrdinal: integer("ingest_ordinal").notNull(),
     kind: captureEventKindEnum("kind").notNull(),
     // Bumped when what we keep changes, not when the source does.
     payloadVersion: integer("payload_version").notNull(),
@@ -3911,6 +3925,10 @@ export const captureEvent = pgTable(
   },
   (table) => [
     unique("capture_event_stream_seq_unique").on(table.streamId, table.seq),
+    unique("capture_event_stream_ordinal_unique").on(
+      table.streamId,
+      table.ingestOrdinal,
+    ),
     index("capture_event_stream_occurred_idx").on(
       table.streamId,
       table.occurredAt,
@@ -3937,6 +3955,36 @@ export const captureBody = pgTable(
     check(
       "capture_body_sha256_check",
       sql`${table.sha256} = encode(sha256(convert_to(${table.content}, 'UTF8')), 'hex')`,
+    ),
+  ],
+);
+
+// One version of a file in the candidate's checkout, keyed by git's own blob sha,
+// so a snapshot window names its before and after states and uploads each once.
+export const captureFileVersion = pgTable(
+  "capture_file_version",
+  {
+    scopeId: text("scope_id")
+      .notNull()
+      .references(() => captureScope.id, { onDelete: "cascade" }),
+    // Verified against the uploaded bytes before the row is written.
+    gitSha: text("git_sha").notNull(),
+    contentKind: captureFileContentKindEnum("content_kind").notNull(),
+    byteSize: integer("byte_size").notNull(),
+    // The redacted text, for a text version only; a binary keeps its sha and size.
+    bodySha256: text("body_sha256"),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.scopeId, table.gitSha] }),
+    foreignKey({
+      name: "capture_file_version_body_fk",
+      columns: [table.scopeId, table.bodySha256],
+      foreignColumns: [captureBody.scopeId, captureBody.sha256],
+    }).onDelete("cascade"),
+    check(
+      "capture_file_version_body_check",
+      sql`(${table.contentKind} = 'text') = (${table.bodySha256} is not null)`,
     ),
   ],
 );
@@ -4092,6 +4140,9 @@ export const codeChange = pgTable(
     patchSha256: text("patch_sha256").notNull(),
     proposedPatchSha256: text("proposed_patch_sha256"),
     patchTruncated: boolean("patch_truncated").notNull(),
+    // The whole file before and after the change; null when either is unknown.
+    beforeSha256: text("before_sha256"),
+    afterSha256: text("after_sha256"),
     linesAdded: integer("lines_added").notNull(),
     linesRemoved: integer("lines_removed").notNull(),
     // Agent-tool rows only; null when the content is unknown.
@@ -4112,6 +4163,16 @@ export const codeChange = pgTable(
     foreignKey({
       name: "code_change_proposed_patch_body_fk",
       columns: [table.scopeId, table.proposedPatchSha256],
+      foreignColumns: [captureBody.scopeId, captureBody.sha256],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "code_change_before_body_fk",
+      columns: [table.scopeId, table.beforeSha256],
+      foreignColumns: [captureBody.scopeId, captureBody.sha256],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "code_change_after_body_fk",
+      columns: [table.scopeId, table.afterSha256],
       foreignColumns: [captureBody.scopeId, captureBody.sha256],
     }).onDelete("cascade"),
   ],

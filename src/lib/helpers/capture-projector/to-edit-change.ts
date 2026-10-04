@@ -1,5 +1,4 @@
-import { type StructuredPatch, structuredPatch } from "diff";
-import { CAPTURE_EDIT_DIFF_MAX_EDIT_LENGTH } from "@/lib/constants/capture";
+import { applyPatch, type StructuredPatch } from "diff";
 import { CaptureBodyField, CodeChangeStatus } from "@/lib/enums/capture";
 import {
   ClaudeEditToolName,
@@ -7,6 +6,7 @@ import {
   ClaudeWriteResultType,
 } from "@/lib/enums/harness";
 import { readEventBody } from "@/lib/helpers/capture-projector/read-event-body";
+import { toContentDiff } from "@/lib/helpers/capture-projector/to-content-diff";
 import { readStringField } from "@/lib/helpers/common/read-string-field";
 import { isSensitiveFilePath } from "@/lib/helpers/harness/is-sensitive-file-path";
 import { toCwdRelativePath } from "@/lib/helpers/harness/to-cwd-relative-path";
@@ -52,28 +52,24 @@ type ToResolvedEditInput = {
   toolName: ClaudeEditToolName;
   toolInput: CaptureJson;
   toolResponse: CaptureJson | undefined;
+  /** The file's text before the tool ran, from its own body. */
+  originalFile: string | null;
   path: string;
 };
 
-// The file as Claude Code reported it after the tool ran: the exact diff, and
-// whether the candidate edited it.
+// The file as Claude Code reported it after the tool ran: the exact diff,
+// whether the candidate edited it, and the whole file either side when known.
 type ResolvedEdit = {
   diff: StructuredPatch;
   userModified: boolean;
+  beforeContent: string | null;
+  afterContent: string | null;
 };
 
 type LineCounts = {
   linesAdded: number;
   linesRemoved: number;
 };
-
-// /////////////////////////////////////////////
-/* Constants */
-// /////////////////////////////////////////////
-
-// Claude Code's own hunks carry three lines of context, so a diff computed here
-// matches the ones it reports.
-const DIFF_CONTEXT_LINES = 3;
 
 // /////////////////////////////////////////////
 /* Helpers */
@@ -85,28 +81,18 @@ function toSnippet(text: string): string {
   return text === "" || text.endsWith("\n") ? text : `${text}\n`;
 }
 
-// The edit-length cap, unlike a timeout, gives up on the same input every run,
-// so the projection never depends on how busy the worker was.
 function toDiff({
   path,
   before,
   after,
   isCreate,
 }: ToDiffInput): StructuredPatch | null {
-  return (
-    structuredPatch(
-      isCreate ? "/dev/null" : `a/${path}`,
-      `b/${path}`,
-      before,
-      after,
-      undefined,
-      undefined,
-      {
-        context: DIFF_CONTEXT_LINES,
-        maxEditLength: CAPTURE_EDIT_DIFF_MAX_EDIT_LENGTH,
-      },
-    ) ?? null
-  );
+  return toContentDiff({
+    oldFileName: isCreate ? "/dev/null" : `a/${path}`,
+    newFileName: `b/${path}`,
+    before,
+    after,
+  });
 }
 
 function toJsonBody(body: string | null): CaptureJson | null {
@@ -160,28 +146,38 @@ function toProposedDiff({
   }
 }
 
-// Claude Code reports the file's prior text and its own hunks, so the diff is
-// exactly what changed on disk, including any candidate modification.
+// Claude Code reports the prior text (stored as its own body) and its hunks, so
+// the diff is exactly what changed on disk, candidate modifications included.
 function toResolvedEdit({
   toolName,
   toolInput,
   toolResponse,
+  originalFile,
   path,
 }: ToResolvedEditInput): ResolvedEdit | null {
+  const fields = typeof toolResponse === "object" ? toolResponse : null;
   if (toolName === ClaudeEditToolName.NotebookEdit) {
-    const response =
-      claudeNotebookEditToolResponseSchema.safeParse(toolResponse);
-    if (!response.success) return null;
-    const diff = toDiff({
-      path,
-      before: response.data.original_file,
-      after: response.data.updated_file,
-      isCreate: false,
+    const response = claudeNotebookEditToolResponseSchema.safeParse({
+      ...fields,
+      original_file: originalFile,
     });
-    return diff ? { diff, userModified: false } : null;
+    if (!response.success) return null;
+    const { original_file: before, updated_file: after } = response.data;
+    const diff = toDiff({ path, before, after, isCreate: false });
+    return diff
+      ? {
+          diff,
+          userModified: false,
+          beforeContent: before,
+          afterContent: after,
+        }
+      : null;
   }
 
-  const response = claudeFileEditToolResponseSchema.safeParse(toolResponse);
+  const response = claudeFileEditToolResponseSchema.safeParse({
+    ...fields,
+    originalFile,
+  });
   if (!response.success) return null;
   const { structuredPatch: hunks, userModified, type, content } = response.data;
   const reported: StructuredPatch = {
@@ -195,7 +191,15 @@ function toResolvedEdit({
     toolName !== ClaudeEditToolName.Write ||
     type !== ClaudeWriteResultType.Create
   ) {
-    return { diff: reported, userModified: userModified ?? false };
+    // A Write reports what it wrote; an Edit's result is its hunks on the original.
+    const patched =
+      originalFile === null ? false : applyPatch(originalFile, reported);
+    return {
+      diff: reported,
+      userModified: userModified ?? false,
+      beforeContent: originalFile,
+      afterContent: content ?? (patched === false ? null : patched),
+    };
   }
   // A create reports no hunks, so its diff is computed against an empty file.
   const writeInput = claudeWriteToolInputSchema.safeParse(toolInput);
@@ -206,7 +210,12 @@ function toResolvedEdit({
       ? null
       : toDiff({ path, before: "", after: written, isCreate: true });
   return createDiff
-    ? { diff: createDiff, userModified: userModified ?? false }
+    ? {
+        diff: createDiff,
+        userModified: userModified ?? false,
+        beforeContent: "",
+        afterContent: written,
+      }
     : null;
 }
 
@@ -269,6 +278,11 @@ export function toEditChange({
                 bodies,
               }),
             ) ?? undefined,
+          originalFile: readEventBody({
+            event,
+            field: CaptureBodyField.EditOriginalFile,
+            bodies,
+          }),
           path,
         })
       : null;
@@ -296,6 +310,8 @@ export function toEditChange({
       ...timing,
       patch: "",
       proposedPatch: null,
+      beforeContent: null,
+      afterContent: null,
       patchTruncated: !isSensitiveFilePath(path),
       linesAdded: 0,
       linesRemoved: 0,
@@ -309,6 +325,8 @@ export function toEditChange({
       status === CodeChangeStatus.Modified
         ? toStoredCodeEditPatch(proposed).patch
         : null,
+    beforeContent: resolved?.beforeContent ?? null,
+    afterContent: resolved?.afterContent ?? null,
     patchTruncated: stored.truncated,
     ...toLineCounts(diff),
   };

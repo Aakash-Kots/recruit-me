@@ -5,6 +5,7 @@ import { RateLimiterMemory } from "rate-limiter-flexible";
 import {
   HARNESS_HOST_HEADER,
   HARNESS_SNAPSHOT_BODY_LIMIT_BYTES,
+  HARNESS_SNAPSHOT_MISSING_BODY_LIMIT_BYTES,
   HARNESS_SNAPSHOT_SINCE_DISCLOSURE_VERSION,
   HARNESS_TELEMETRY_RATE_LIMIT_PER_MINUTE,
   HOOK_BODY_LIMIT_BYTES,
@@ -25,6 +26,7 @@ import {
   claudeHookSetupQuerySchema,
   harnessIdentityQuerySchema,
   harnessSetupExchangeSchema,
+  harnessSnapshotMissingSchema,
   harnessSnapshotUploadSchema,
   harnessTelemetryBatchSchema,
   type HarnessIdentity,
@@ -36,9 +38,9 @@ import { isWorkSessionRecordingLive } from "@/server/cache/work-session-recordin
 import { exchangeHarnessSetupToken } from "@/server/services/harness/exchange-harness-setup-token";
 import { captureClaudeHookEvent } from "@/server/services/capture/capture-claude-hook-event";
 import { captureSnapshotWindow } from "@/server/services/capture/capture-snapshot-window";
+import { findMissingFileVersions } from "@/server/services/capture/find-missing-file-versions";
 import { ingestClaudeHookEvent } from "@/server/services/harness/ingest-claude-hook-event";
 import { loadHarnessIdentity } from "@/server/services/harness/load-harness-identity";
-import { recordSnapshotWindow } from "@/server/services/harness/record-snapshot-window";
 import { verifyHarnessSetupToken } from "@/server/services/harness/verify-harness-setup-token";
 import { rateLimitByAssessment } from "../lib/helpers/api/rate-limit-by-assessment";
 import { logRejectedIngests } from "../lib/helpers/harness/log-rejected-ingests";
@@ -253,7 +255,7 @@ export const harnessRoutes = new Hono<HarnessAuthEnv>()
     async (c) => {
       const receivedAt = new Date();
       const harness = c.get("harness");
-      const { assessmentId, purpose, disclosureVersion } = harness;
+      const { purpose, disclosureVersion } = harness;
 
       // Only the committed script holds a repo token, and only a V7 candidate was
       // told their working tree is diffed; Cursor's replay of the hook is dropped.
@@ -272,10 +274,42 @@ export const harnessRoutes = new Hono<HarnessAuthEnv>()
       logRejectedIngests(
         await Promise.allSettled([
           captureSnapshotWindow({ harness, upload, provider, receivedAt }),
-          recordSnapshotWindow({ assessmentId, upload, provider, receivedAt }),
         ]),
       );
       return c.json({}, 200);
+    },
+  )
+  .post(
+    `/hooks/${HarnessRouteSegment.ClaudeCode}/snapshot/missing`,
+    harnessAuthMiddleware,
+    bodyLimit({ maxSize: HARNESS_SNAPSHOT_MISSING_BODY_LIMIT_BYTES }),
+    rateLimitByAssessment({
+      limiter: harnessHookRateLimiter,
+      message: "Too many hook deliveries.",
+    }),
+    // Plain text, one sha a line, so the script reads it without a JSON parser.
+    // Any failure answers nothing missing: the window then uploads no contents.
+    zValidator("form", harnessSnapshotMissingSchema, (result, c) => {
+      if (!result.success) return c.text("", 200);
+    }),
+    async (c) => {
+      const { scopeId, purpose, disclosureVersion } = c.get("harness");
+      if (
+        purpose !== HarnessTokenPurpose.Repo ||
+        disclosureVersion < HARNESS_SNAPSHOT_SINCE_DISCLOSURE_VERSION
+      ) {
+        return c.text("", 200);
+      }
+      const { manifest } = c.req.valid("form");
+      const outcomes = await Promise.allSettled([
+        manifest
+          .text()
+          .then((text) => findMissingFileVersions({ scopeId, manifest: text })),
+      ]);
+      logRejectedIngests(outcomes);
+      const [outcome] = outcomes;
+      const missing = outcome?.status === "fulfilled" ? outcome.value : [];
+      return c.text(missing.map((sha) => `${sha}\n`).join(""), 200);
     },
   )
   .get(

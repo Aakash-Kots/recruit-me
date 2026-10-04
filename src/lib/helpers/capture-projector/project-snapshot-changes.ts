@@ -4,7 +4,6 @@ import {
   CAPTURE_PROJECTOR_VERSION,
 } from "@/lib/constants/capture";
 import {
-  CaptureBodyField,
   CodeChangeAttributionBasis,
   CodeChangeOrigin,
   CodeChangeStatus,
@@ -12,18 +11,19 @@ import {
 import { toCaptureRowId } from "@/lib/helpers/capture/to-capture-ids";
 import { buildWriterIntervals } from "@/lib/helpers/capture-projector/build-writer-intervals";
 import { isSamePathEitherWay } from "@/lib/helpers/capture-projector/is-same-path-either-way";
-import { readEventBody } from "@/lib/helpers/capture-projector/read-event-body";
+import { toContentDiff } from "@/lib/helpers/capture-projector/to-content-diff";
 import { isIgnoredDiffPath } from "@/lib/helpers/diffs/is-ignored-diff-path";
 import { isSameEditPath } from "@/lib/helpers/harness/is-same-edit-path";
-import { splitSnapshotPatch } from "@/lib/helpers/harness/split-snapshot-patch";
 import { subtractExplainedHunks } from "@/lib/helpers/harness/subtract-explained-hunks";
 import { toStoredCodeEditPatch } from "@/lib/helpers/harness/to-stored-code-edit-patch";
+import type { SnapshotManifestFile } from "@/lib/schemas";
 import type {
   AgentSpanRow,
-  CaptureBodyContents,
-  ProjectedCodeChangeRow,
+  CaptureFileContents,
   ProjectedAgentSessions,
+  ProjectedAgentTurnRow,
   ProjectedAgentTurns,
+  ProjectedCodeChangeRow,
   ProjectedHookEvent,
   SnapshotWindow,
   WriterInterval,
@@ -38,7 +38,7 @@ type ProjectSnapshotChangesInput = {
   scopeId: string;
   /** Every checkout's chain, as rebuilt. */
   windows: readonly SnapshotWindow[];
-  bodies: CaptureBodyContents;
+  fileContents: CaptureFileContents;
   /** Sorted by (occurred_at, id). */
   events: readonly ProjectedHookEvent[];
   sessions: ProjectedAgentSessions;
@@ -59,27 +59,84 @@ type ProjectChainInput = {
   context: ProjectSnapshotChangesInput;
 };
 
-type ProjectWindowInput = {
+// What every file of one window is replayed against: the checkout's agent edits,
+// writers and turns.
+type WindowContext = {
   window: SnapshotWindow;
-  /** The sessions linked to the window's checkout, sub-agents included. */
-  sessionIds: ReadonlySet<string>;
+  agentEdits: readonly ProjectedCodeChangeRow[];
   writers: readonly WriterInterval[];
+  turns: readonly ProjectedAgentTurnRow[];
   context: ProjectSnapshotChangesInput;
 };
 
-type ProjectResidueInput = {
-  window: SnapshotWindow;
-  file: UnexplainedFileDiff;
-  writers: readonly WriterInterval[];
-  /** Agent edits on the window's paths whose content the residue can't be checked against yet. */
-  unsettledEdits: readonly ProjectedCodeChangeRow[];
-  context: ProjectSnapshotChangesInput;
+type ProjectFileInput = {
+  file: SnapshotManifestFile;
+  windowContext: WindowContext;
 };
+
+// A stretch of one window between agent edits on a file: what the file held at
+// each end, and the edits whose content the stretch can't be checked against.
+type ReplayGap = {
+  index: number;
+  startedAt: Date | null;
+  endedAt: Date;
+  before: string;
+  after: string;
+  unsettledEdits: ProjectedCodeChangeRow[];
+};
+
+// The walk through a file's landed edits: the gaps so far and the last known text.
+type ReplayState = {
+  gaps: ReplayGap[];
+  content: string;
+  startedAt: Date | null;
+  unsettledEdits: ProjectedCodeChangeRow[];
+};
+
+type ToReplayGapsInput = {
+  before: string;
+  after: string;
+  landed: readonly ProjectedCodeChangeRow[];
+  window: SnapshotWindow;
+};
+
+type ProjectGapInput = {
+  file: SnapshotManifestFile;
+  gap: ReplayGap;
+  proposals: readonly ProjectedCodeChangeRow[];
+  windowContext: WindowContext;
+};
+
+type ResidueChange = Pick<
+  ProjectedCodeChangeRow,
+  | "patch"
+  | "patchTruncated"
+  | "linesAdded"
+  | "linesRemoved"
+  | "beforeContent"
+  | "afterContent"
+>;
+
+type ProjectResidueInput = {
+  file: SnapshotManifestFile;
+  gapIndex: number;
+  startedAt: Date | null;
+  endedAt: Date;
+  change: ResidueChange;
+  /** Agent edits on the file whose content the residue can't be checked against. */
+  unsettledEdits: readonly ProjectedCodeChangeRow[];
+  windowContext: WindowContext;
+};
+
+// The span of anything live for a while: a writer, a turn.
+type LiveInterval = Pick<WriterInterval, "startedAt" | "endedAt">;
 
 type ToAttributionInput = {
   path: string;
   writers: readonly WriterInterval[];
   unsettledEdits: readonly ProjectedCodeChangeRow[];
+  /** Whether no turn of the checkout's sessions ran at any point in the gap. */
+  isIdle: boolean;
 };
 
 // Who a residue is credited to, and on what basis.
@@ -118,32 +175,39 @@ const COMMAND_TOKEN_SEPARATOR = /[\s;&|<>()]+/;
 
 const COMMAND_TOKEN_DECORATION = /^["'`]+|["'`]+$/g;
 
+const NO_CHANGES: ProjectedWindow = {
+  snapshotChanges: [],
+  landedProposals: [],
+};
+
 // /////////////////////////////////////////////
 /* Helpers */
 // /////////////////////////////////////////////
 
-function isInWindow(window: SnapshotWindow, at: Date | null): boolean {
-  return (
-    at !== null &&
-    at <= window.at &&
-    (window.startedAt === null || at > window.startedAt)
-  );
+// Half-open like a window: the start belongs to the stretch before.
+function isInInterval(
+  startedAt: Date | null,
+  endedAt: Date,
+  at: Date | null,
+): boolean {
+  return at !== null && at <= endedAt && (startedAt === null || at > startedAt);
 }
 
-// Half-open like the window, so a writer a Stop shows finished is not live after it.
-function overlapsWindow(
-  window: SnapshotWindow,
-  writer: WriterInterval,
+// Half-open too, so a writer or turn a Stop shows finished is not live after it.
+function overlapsInterval(
+  startedAt: Date | null,
+  endedAt: Date,
+  interval: LiveInterval,
 ): boolean {
   return (
-    writer.startedAt <= window.at &&
-    (writer.endedAt === null ||
-      window.startedAt === null ||
-      writer.endedAt > window.startedAt)
+    interval.startedAt <= endedAt &&
+    (interval.endedAt === null ||
+      startedAt === null ||
+      interval.endedAt > startedAt)
   );
 }
 
-function isOnFilePath(file: UnexplainedFileDiff, path: string): boolean {
+function isOnFilePath(file: SnapshotManifestFile, path: string): boolean {
   return (
     isSameEditPath(file.path, path) ||
     (file.previousPath !== null && isSameEditPath(file.previousPath, path))
@@ -164,12 +228,22 @@ function toSoleValue(values: readonly (string | null)[]): string | null {
   return distinct.size === 1 ? ([...distinct][0] ?? null) : null;
 }
 
-// One session's writers are the agent's whatever its turn did; two sessions'
-// could be either, unless exactly one of them ran a command naming the file.
+// A missing sha is a file that did not exist on that side; an unknown one is a
+// version the upload skipped, and a binary one has no text to diff.
+function readFileContent(
+  sha: string | null,
+  fileContents: CaptureFileContents,
+): string | null {
+  return sha === null ? "" : (fileContents.get(sha) ?? null);
+}
+
+// Two sessions' writers stay ambiguous unless one ran a command naming the file.
+// No writer is the candidate's only when no turn ran: a lost hook isn't a human.
 function toAttribution({
   path,
   writers,
   unsettledEdits,
+  isIdle,
 }: ToAttributionInput): SnapshotAttribution {
   const candidateSpanIds = [
     ...new Set([
@@ -198,8 +272,10 @@ function toAttribution({
   }
   if (writers.length === 0) {
     return {
-      origin: CodeChangeOrigin.Human,
-      attributionBasis: CodeChangeAttributionBasis.NoAgentWriter,
+      origin: isIdle ? CodeChangeOrigin.Human : CodeChangeOrigin.Untracked,
+      attributionBasis: isIdle
+        ? CodeChangeAttributionBasis.IdleWindow
+        : CodeChangeAttributionBasis.NoAgentWriter,
       candidateSpanIds: null,
       spanId: null,
       sessionId: null,
@@ -248,127 +324,256 @@ function toAttribution({
 }
 
 async function projectResidue({
-  window,
   file,
-  writers,
+  gapIndex,
+  startedAt,
+  endedAt,
+  change,
   unsettledEdits,
-  context,
+  windowContext: { window, writers, turns, context },
 }: ProjectResidueInput): Promise<ProjectedCodeChangeRow> {
-  const stored = toStoredCodeEditPatch({
-    oldFileName: file.previousPath ?? file.path,
-    newFileName: file.path,
-    oldHeader: undefined,
-    newHeader: undefined,
-    hunks: file.hunks,
-  });
   return {
-    ...toAttribution({ path: file.path, writers, unsettledEdits }),
+    ...toAttribution({
+      path: file.path,
+      writers: writers.filter((writer) =>
+        overlapsInterval(startedAt, endedAt, writer),
+      ),
+      unsettledEdits,
+      // A turn whose prompt closes the gap ran none of it.
+      isIdle:
+        startedAt !== null &&
+        !turns.some(
+          (turn) =>
+            turn.startedAt < endedAt &&
+            (turn.endedAt === null || turn.endedAt > startedAt),
+        ),
+    }),
+    ...change,
     id: await toCaptureRowId({
       namespace: CAPTURE_CODE_CHANGE_NAMESPACE,
-      parts: [window.eventId, file.path],
+      parts: [window.eventId, file.path, String(gapIndex)],
     }),
     scopeId: context.scopeId,
     projectorVersion: CAPTURE_PROJECTOR_VERSION,
     status: CodeChangeStatus.Applied,
     path: file.path,
-    patch: stored.patch,
     proposedPatch: null,
-    patchTruncated: stored.truncated,
-    linesAdded: file.linesAdded,
-    linesRemoved: file.linesRemoved,
     keptLines: null,
     rewrittenLines: null,
     revertedLines: null,
     proposedAt: null,
-    resolvedAt: window.at,
+    resolvedAt: endedAt,
   };
 }
 
-// A proposal whose Post was lost either explains the residue, and so landed, or
-// leaves it unattributed: a missing hook is never evidence of a human.
-async function projectWindow({
+// Each landed edit names the file it saw and left, splitting the window between
+// them; an edit with unknown text joins, unchecked, the stretch around it.
+function toReplayGaps({
+  before,
+  after,
+  landed,
   window,
-  sessionIds,
-  writers,
-  context,
-}: ProjectWindowInput): Promise<ProjectedWindow> {
-  const patch = readEventBody({
-    event: window,
-    field: CaptureBodyField.SnapshotPatch,
-    bodies: context.bodies,
-  });
-  if (window.payload.headMoved || patch === null) {
-    return { snapshotChanges: [], landedProposals: [] };
-  }
-  const agentEdits = context.editChanges.filter(
-    (change) =>
-      change.origin === CodeChangeOrigin.AgentTool &&
-      change.sessionId !== null &&
-      sessionIds.has(change.sessionId),
-  );
-  const landed = agentEdits.filter(
-    (change) =>
-      CAPTURE_LANDED_CODE_CHANGE_STATUSES.has(change.status) &&
-      isInWindow(window, change.resolvedAt),
-  );
-  const residue = subtractExplainedHunks({
-    files: splitSnapshotPatch({
-      patch,
-      truncated: window.payload.patchTruncated,
-    }),
-    explainingEdits: landed,
-  });
-  const proposals = agentEdits.filter(
-    (change) =>
-      UNLANDED_STATUSES.has(change.status) &&
-      isInWindow(window, change.proposedAt),
-  );
-  const overlapping = writers.filter((writer) =>
-    overlapsWindow(window, writer),
-  );
-
-  const projected = await Promise.all(
-    residue.map(async (file): Promise<ProjectedWindow> => {
-      const fileProposals = proposals.filter(({ path }) =>
-        isOnFilePath(file, path),
-      );
-      const isExplainedByProposals =
-        fileProposals.length > 0 &&
-        subtractExplainedHunks({
-          files: [file],
-          explainingEdits: fileProposals,
-        }).length === 0;
-      if (isExplainedByProposals) {
+}: ToReplayGapsInput): ReplayGap[] {
+  const walked = landed.reduce<ReplayState>(
+    (state, edit) => {
+      if (edit.beforeContent === null) {
         return {
-          snapshotChanges: [],
-          landedProposals: fileProposals.map(({ id }) => ({
-            changeId: id,
-            landedAt: window.at,
-          })),
+          ...state,
+          unsettledEdits: [...state.unsettledEdits, edit],
         };
       }
-      // Lockfiles and generated output say nothing about how the work was done,
-      // and scripts provisioned before v5 still upload them.
-      if (isIgnoredDiffPath(file.path)) {
-        return { snapshotChanges: [], landedProposals: [] };
-      }
-      // A truncated landed edit explains only the lines it kept, so it stays a candidate.
-      const unknownLanded = landed.filter(
-        (change) => change.patchTruncated && isOnFilePath(file, change.path),
-      );
-      return {
-        snapshotChanges: [
-          await projectResidue({
-            window,
-            file,
-            writers: overlapping,
-            unsettledEdits: [...fileProposals, ...unknownLanded],
-            context,
-          }),
-        ],
-        landedProposals: [],
+      const gap: ReplayGap = {
+        index: state.gaps.length,
+        startedAt: state.startedAt,
+        endedAt: edit.proposedAt ?? edit.resolvedAt ?? window.at,
+        before: state.content,
+        after: edit.beforeContent,
+        unsettledEdits: state.unsettledEdits,
       };
-    }),
+      return edit.afterContent === null
+        ? {
+            gaps: [...state.gaps, gap],
+            content: edit.beforeContent,
+            startedAt: gap.endedAt,
+            unsettledEdits: [edit],
+          }
+        : {
+            gaps: [...state.gaps, gap],
+            content: edit.afterContent,
+            startedAt: edit.resolvedAt,
+            unsettledEdits: [],
+          };
+    },
+    {
+      gaps: [],
+      content: before,
+      startedAt: window.startedAt,
+      unsettledEdits: [],
+    },
+  );
+  return [
+    ...walked.gaps,
+    {
+      index: walked.gaps.length,
+      startedAt: walked.startedAt,
+      endedAt: window.at,
+      before: walked.content,
+      after,
+      unsettledEdits: walked.unsettledEdits,
+    },
+  ];
+}
+
+// A proposal whose Post was lost either explains the gap, and so landed, or
+// leaves it unattributed.
+async function projectGap({
+  file,
+  gap,
+  proposals,
+  windowContext,
+}: ProjectGapInput): Promise<ProjectedWindow> {
+  if (gap.before === gap.after) return NO_CHANGES;
+  const residueInput = {
+    file,
+    gapIndex: gap.index,
+    startedAt: gap.startedAt,
+    endedAt: gap.endedAt,
+    windowContext,
+  };
+  const diff = toContentDiff({
+    oldFileName: file.previousPath ?? file.path,
+    newFileName: file.path,
+    before: gap.before,
+    after: gap.after,
+  });
+  if (diff === null) {
+    return {
+      snapshotChanges: [
+        await projectResidue({
+          ...residueInput,
+          change: {
+            patch: "",
+            patchTruncated: true,
+            linesAdded: 0,
+            linesRemoved: 0,
+            beforeContent: gap.before,
+            afterContent: gap.after,
+          },
+          unsettledEdits: [...gap.unsettledEdits, ...proposals],
+        }),
+      ],
+      landedProposals: [],
+    };
+  }
+  const gapProposals = proposals.filter(({ proposedAt }) =>
+    isInInterval(gap.startedAt, gap.endedAt, proposedAt),
+  );
+  const [residue]: (UnexplainedFileDiff | undefined)[] = subtractExplainedHunks(
+    {
+      files: [
+        { path: file.path, previousPath: file.previousPath, hunks: diff.hunks },
+      ],
+      explainingEdits: gap.unsettledEdits.filter(
+        ({ patchTruncated }) => !patchTruncated,
+      ),
+    },
+  );
+  if (!residue) return NO_CHANGES;
+  const isExplainedByProposals =
+    gapProposals.length > 0 &&
+    subtractExplainedHunks({ files: [residue], explainingEdits: gapProposals })
+      .length === 0;
+  if (isExplainedByProposals) {
+    return {
+      snapshotChanges: [],
+      landedProposals: gapProposals.map(({ id }) => ({
+        changeId: id,
+        landedAt: gap.endedAt,
+      })),
+    };
+  }
+  const stored = toStoredCodeEditPatch({
+    oldFileName: file.previousPath ?? file.path,
+    newFileName: file.path,
+    oldHeader: undefined,
+    newHeader: undefined,
+    hunks: residue.hunks,
+  });
+  return {
+    snapshotChanges: [
+      await projectResidue({
+        ...residueInput,
+        change: {
+          patch: stored.patch,
+          patchTruncated: stored.truncated,
+          linesAdded: residue.linesAdded,
+          linesRemoved: residue.linesRemoved,
+          beforeContent: gap.before,
+          afterContent: gap.after,
+        },
+        unsettledEdits: [...gap.unsettledEdits, ...gapProposals],
+      }),
+    ],
+    landedProposals: [],
+  };
+}
+
+async function projectFile({
+  file,
+  windowContext,
+}: ProjectFileInput): Promise<ProjectedWindow> {
+  // Lockfiles and generated output say nothing about how the work was done.
+  if (isIgnoredDiffPath(file.path)) return NO_CHANGES;
+  const { window, agentEdits, context } = windowContext;
+  const onFile = agentEdits.filter(({ path }) => isOnFilePath(file, path));
+  const landed = onFile
+    .filter(
+      (change) =>
+        CAPTURE_LANDED_CODE_CHANGE_STATUSES.has(change.status) &&
+        isInInterval(window.startedAt, window.at, change.resolvedAt),
+    )
+    .toSorted(
+      (left, right) =>
+        (left.resolvedAt?.getTime() ?? 0) -
+          (right.resolvedAt?.getTime() ?? 0) || left.id.localeCompare(right.id),
+    );
+  const proposals = onFile.filter(
+    (change) =>
+      UNLANDED_STATUSES.has(change.status) &&
+      isInInterval(window.startedAt, window.at, change.proposedAt),
+  );
+  const before = readFileContent(file.beforeSha, context.fileContents);
+  const after = readFileContent(file.afterSha, context.fileContents);
+
+  // Without both ends there is nothing to replay: the file changed, by how much
+  // and by whom unknown beyond who could have.
+  if (before === null || after === null) {
+    return {
+      snapshotChanges: [
+        await projectResidue({
+          file,
+          gapIndex: 0,
+          startedAt: window.startedAt,
+          endedAt: window.at,
+          change: {
+            patch: "",
+            patchTruncated: true,
+            linesAdded: 0,
+            linesRemoved: 0,
+            beforeContent: before,
+            afterContent: after,
+          },
+          unsettledEdits: [...landed, ...proposals],
+          windowContext,
+        }),
+      ],
+      landedProposals: [],
+    };
+  }
+  const projected = await Promise.all(
+    toReplayGaps({ before, after, landed, window }).map((gap) =>
+      projectGap({ file, gap, proposals, windowContext }),
+    ),
   );
   return {
     snapshotChanges: projected.flatMap(
@@ -409,10 +614,33 @@ async function projectChain({
     turns: context.turns,
     spans: context.spans,
   });
+  const agentEdits = context.editChanges.filter(
+    (change) =>
+      change.origin === CodeChangeOrigin.AgentTool &&
+      change.sessionId !== null &&
+      sessionIds.has(change.sessionId),
+  );
+  const turns = context.turns.rows.filter(({ sessionId }) =>
+    sessionIds.has(sessionId),
+  );
   return Promise.all(
-    windows.map((window) =>
-      projectWindow({ window, sessionIds, writers, context }),
-    ),
+    windows.map(async (window): Promise<ProjectedWindow> => {
+      if (window.payload.headMoved) return NO_CHANGES;
+      const windowContext = { window, agentEdits, writers, turns, context };
+      const projected = await Promise.all(
+        window.payload.files.map((file) =>
+          projectFile({ file, windowContext }),
+        ),
+      );
+      return {
+        snapshotChanges: projected.flatMap(
+          ({ snapshotChanges }) => snapshotChanges,
+        ),
+        landedProposals: projected.flatMap(
+          ({ landedProposals }) => landedProposals,
+        ),
+      };
+    }),
   );
 }
 
@@ -420,8 +648,8 @@ async function projectChain({
 /* Helper */
 // /////////////////////////////////////////////
 
-// Each window's diff, less the agent edits that landed inside it, is labelled by
-// the agent writers live across the window: none is the candidate's hand.
+// Each file is replayed through the agent edits that landed on it, and what the
+// edits don't explain is labelled by the agent writers live across that stretch.
 /** Attribute every snapshot window's unexplained changes, and land the lost-Post proposals they prove. */
 export async function projectSnapshotChanges(
   input: ProjectSnapshotChangesInput,
