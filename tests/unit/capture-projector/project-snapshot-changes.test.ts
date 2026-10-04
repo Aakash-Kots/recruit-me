@@ -11,10 +11,7 @@ import { projectEditChanges } from "@/lib/helpers/capture-projector/project-edit
 import { projectSnapshotChanges } from "@/lib/helpers/capture-projector/project-snapshot-changes";
 import { rebuildSnapshotChain } from "@/lib/helpers/capture-projector/rebuild-snapshot-chain";
 import type { ClaudeHookEvent } from "@/lib/schemas";
-import type {
-  AgentSpanRow,
-  ProjectedCodeChangeRow,
-} from "@/lib/types/capture";
+import type { AgentSpanRow, ProjectedCodeChangeRow } from "@/lib/types/capture";
 import {
   postToolUseAgentAsyncFixture,
   postToolUseBashFixture,
@@ -103,6 +100,17 @@ const GREET_PATCH = [
   '-  return "hello " + name;',
   '+  return "hi " + name;',
   " }",
+  "",
+].join("\n");
+
+const LOCKFILE_PATCH = [
+  "diff --git a/bun.lock b/bun.lock",
+  "index 1111111..2222222 100644",
+  "--- a/bun.lock",
+  "+++ b/bun.lock",
+  "@@ -1 +1,2 @@",
+  ' "lockfileVersion": 1,',
+  '+ "left-pad": "1.3.0",',
   "",
 ].join("\n");
 
@@ -286,6 +294,17 @@ describe("projectSnapshotChanges", () => {
       }),
     ]);
     expect(hooks.spans).toEqual([]);
+  });
+
+  test("a lockfile in the window becomes no change", async () => {
+    const { snapshotChanges } = await projectScenario({
+      hooks: [
+        { event: userPromptSubmitFixture, atMs: 0 },
+        { event: stopFixture, atMs: 10_000 },
+      ],
+      snapshots: turnSnapshots({ patch: `${LOCKFILE_PATCH}${QUEUE_PATCH}` }),
+    });
+    expect(snapshotChanges.map(({ path }) => path)).toEqual(["src/queue.ts"]);
   });
 
   test("one foreground shell call in the window is credited on its span", async () => {

@@ -11,7 +11,14 @@ import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterAll, beforeAll, beforeEach, describe, expect, test } from "vitest";
+import {
+  afterAll,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  test,
+} from "vitest";
 import { renderSnapshotScript } from "@/lib/helpers/harness/render-snapshot-script";
 
 // /////////////////////////////////////////////
@@ -217,7 +224,11 @@ describe("renderSnapshotScript", () => {
   test("exits 0 silently when git is not on the path", () => {
     const clone = createClone("no-git");
     expect(
-      runSnapshot({ cwd: clone, boundary: "prompt", env: { PATH: "/nonexistent" } }),
+      runSnapshot({
+        cwd: clone,
+        boundary: "prompt",
+        env: { PATH: "/nonexistent" },
+      }),
     ).toEqual({ status: 0, stdout: "" });
   });
 
@@ -234,6 +245,41 @@ describe("renderSnapshotScript", () => {
     expect(upload.fields.patch).toContain("app.ts");
     expect(upload.fields.patch).not.toContain("SECRET");
     expect(upload.fields.patch).not.toContain("PRIVATE KEY");
+  });
+
+  test("leaves lockfiles and generated output out of the patch but not the tree", async () => {
+    const clone = createClone("ignored");
+    writeFileSync(
+      join(clone, ".gitattributes"),
+      "schema.gen.ts linguist-generated\n",
+    );
+    git(clone, "add", ".gitattributes");
+    git(clone, "commit", "-q", "-m", "mark generated");
+    await snapshot({ cwd: clone, boundary: "stop" });
+
+    writeFileSync(join(clone, "bun.lock"), "lockfile body\n");
+    mkdirSync(join(clone, "dist"));
+    writeFileSync(join(clone, "dist", "bundle.js"), "bundled body\n");
+    writeFileSync(join(clone, "logo.PNG"), "image body\n");
+    writeFileSync(join(clone, "schema.gen.ts"), "generated body\n");
+    writeFileSync(join(clone, "app.ts"), "export const one = 6;\n");
+    const upload = await snapshot({ cwd: clone, boundary: "prompt" });
+
+    expect(upload.fields.patch).toContain("+export const one = 6;");
+    for (const body of ["lockfile", "bundled", "image", "generated"]) {
+      expect(upload.fields.patch).not.toContain(`${body} body`);
+    }
+    const tree = upload.fields.tree ?? "";
+    expect(
+      git(clone, "ls-tree", "-r", "--name-only", tree).split("\n"),
+    ).toEqual(
+      expect.arrayContaining([
+        "bun.lock",
+        "dist/bundle.js",
+        "logo.PNG",
+        "schema.gen.ts",
+      ]),
+    );
   });
 
   test("keeps the window across a commit but resets it across a checkout", async () => {

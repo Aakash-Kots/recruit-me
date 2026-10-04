@@ -1,4 +1,8 @@
 import {
+  DIFF_IGNORED_PATHS,
+  DIFF_IGNORED_SUFFIXES,
+} from "@/lib/constants/diffs";
+import {
   HARNESS_HOST_HEADER,
   HARNESS_SENSITIVE_FILE_PATTERNS,
   HARNESS_SNAPSHOT_PATCH_MAX_BYTES,
@@ -40,6 +44,10 @@ const WORKING_TREE_PRESERVING_REFLOG_SUBJECTS = [
 
 const REFLOG_SCAN_LIMIT = 200;
 
+// Git before 2.13 rejects `attr:` magic and fails the whole diff, so the script
+// probes for it before passing it.
+const GENERATED_ATTRIBUTE_PATHSPEC = ":(exclude,attr:linguist-generated)";
+
 // /////////////////////////////////////////////
 /* Helpers */
 // /////////////////////////////////////////////
@@ -56,6 +64,21 @@ function toExcludePathspecs(): string {
   ).join(" ");
 }
 
+// Diff only, never add: the tree keeps every file, so the window chain stays
+// exact while lockfiles and build output stop filling the patch cap.
+function toIgnoredDiffPathspecs(): string {
+  const globs = DIFF_IGNORED_PATHS.map((entry) =>
+    entry.endsWith("/") ? `**/${entry}**` : `**/${entry}`,
+  );
+  const suffixGlobs = DIFF_IGNORED_SUFFIXES.map((suffix) => `**/*${suffix}`);
+  return [
+    ...globs.map((glob) => toShellLiteral(`:(exclude,glob)${glob}`)),
+    ...suffixGlobs.map((glob) =>
+      toShellLiteral(`:(exclude,glob,icase)${glob}`),
+    ),
+  ].join(" ");
+}
+
 // /////////////////////////////////////////////
 /* Renderer */
 // /////////////////////////////////////////////
@@ -69,6 +92,7 @@ export function renderSnapshotScript({
   repoToken,
 }: RenderSnapshotScriptInput): string {
   const excludes = toExcludePathspecs();
+  const ignored = toIgnoredDiffPathspecs();
   const url = `${apiOrigin}/api/harness/hooks/${HarnessRouteSegment.ClaudeCode}/snapshot`;
   const preservingSubjects = WORKING_TREE_PRESERVING_REFLOG_SUBJECTS.map(
     (subject) => `${toShellLiteral(subject)}*`,
@@ -157,7 +181,9 @@ fi
 : > "$tmp/patch"
 truncated=0
 if [ "$head_moved" = 0 ] && [ -n "$prev_tree" ] && [ "$prev_tree" != "$tree" ]; then
-  git diff-tree -p -M --no-color "$prev_tree" "$tree" -- . ${excludes} | head -c ${HARNESS_SNAPSHOT_PATCH_MAX_BYTES} > "$tmp/patch"
+  generated=${toShellLiteral(GENERATED_ATTRIBUTE_PATHSPEC)}
+  git diff-tree --quiet "$tree" "$tree" -- . "$generated" || generated=
+  git diff-tree -p -M --no-color "$prev_tree" "$tree" -- . ${excludes} ${ignored} \${generated:+"$generated"} | head -c ${HARNESS_SNAPSHOT_PATCH_MAX_BYTES} > "$tmp/patch"
   patch_bytes=$(wc -c < "$tmp/patch")
   [ $((patch_bytes)) -ge ${HARNESS_SNAPSHOT_PATCH_MAX_BYTES} ] && truncated=1
 fi

@@ -13,6 +13,7 @@ import { toCaptureRowId } from "@/lib/helpers/capture/to-capture-ids";
 import { buildWriterIntervals } from "@/lib/helpers/capture-projector/build-writer-intervals";
 import { isSamePathEitherWay } from "@/lib/helpers/capture-projector/is-same-path-either-way";
 import { readEventBody } from "@/lib/helpers/capture-projector/read-event-body";
+import { isIgnoredDiffPath } from "@/lib/helpers/diffs/is-ignored-diff-path";
 import { isSameEditPath } from "@/lib/helpers/harness/is-same-edit-path";
 import { splitSnapshotPatch } from "@/lib/helpers/harness/split-snapshot-patch";
 import { subtractExplainedHunks } from "@/lib/helpers/harness/subtract-explained-hunks";
@@ -345,6 +346,11 @@ async function projectWindow({
             landedAt: window.at,
           })),
         };
+      }
+      // Lockfiles and generated output say nothing about how the work was done,
+      // and scripts provisioned before v5 still upload them.
+      if (isIgnoredDiffPath(file.path)) {
+        return { snapshotChanges: [], landedProposals: [] };
       }
       // A truncated landed edit explains only the lines it kept, so it stays a candidate.
       const unknownLanded = landed.filter(

@@ -48,7 +48,7 @@ export const CAPTURE_EVENT_CURSOR_PATTERN =
 // Any change to a projection rule, an L1 column or an id derivation bumps this,
 // and ships with a replay.
 /** The version of the L1 projector every row and watermark is stamped with. */
-export const CAPTURE_PROJECTOR_VERSION = 2;
+export const CAPTURE_PROJECTOR_VERSION = 3;
 
 // One namespace per L1 table, fixed so a row's id is the same in every run.
 /** The uuidv5 namespace for `agent_session` ids. */
