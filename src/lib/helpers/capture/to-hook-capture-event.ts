@@ -1,4 +1,7 @@
-import { CAPTURE_HOOK_PAYLOAD_VERSION } from "@/lib/constants/capture";
+import {
+  CAPTURE_BLOCKED_SEQ_SUFFIX,
+  CAPTURE_HOOK_PAYLOAD_VERSION,
+} from "@/lib/constants/capture";
 import type { AssessmentDisclosureVersion } from "@/lib/enums/assessments";
 import { CaptureEventKind } from "@/lib/enums/capture";
 import { ClaudeHookEventName } from "@/lib/enums/harness";
@@ -56,8 +59,6 @@ const HOOK_EVENT_KINDS: Record<ClaudeHookEventName, CaptureEventKind> = {
   [ClaudeHookEventName.SessionEnd]: CaptureEventKind.HookSessionEnd,
 };
 
-const BLOCKED_SEQ_SUFFIX = ":blocked";
-
 // /////////////////////////////////////////////
 /* Helper */
 // /////////////////////////////////////////////
@@ -77,17 +78,17 @@ export async function toHookCaptureEvent({
     hookEventName: event.hook_event_name,
     discriminator: toClaudeHookDiscriminator(event),
   });
-  const { payload, blob } = toHookCapturePayload({
+  const { payload, bodies } = toHookCapturePayload({
     event,
     disclosureVersion,
     blocked,
   });
   return {
-    seq: blocked ? `${seq}${BLOCKED_SEQ_SUFFIX}` : seq,
+    seq: blocked ? `${seq}${CAPTURE_BLOCKED_SEQ_SUFFIX}` : seq,
     kind: HOOK_EVENT_KINDS[event.hook_event_name],
     payloadVersion: CAPTURE_HOOK_PAYLOAD_VERSION,
     payload,
-    blob,
+    bodies,
     emitterOccurredAt: null,
     sentAt: null,
     receivedAt,

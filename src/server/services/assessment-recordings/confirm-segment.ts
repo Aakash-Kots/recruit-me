@@ -5,6 +5,7 @@ import {
   AssessmentRecordingSegmentStatus,
   AssessmentRecordingStream,
 } from "@/lib/enums/assessment-recordings";
+import { CaptureScopeKind } from "@/lib/enums/capture";
 import {
   AssessmentRecordingNotFoundError,
   AssessmentRecordingSegmentIncompleteError,
@@ -22,6 +23,7 @@ import {
   candidateProfile,
 } from "@/server/db/schema";
 import { assertRecordingUploadWindow } from "@/server/services/assessment-recordings/helpers";
+import { sendAttemptCaptureScopeAppended } from "@/server/services/capture/send-attempt-capture-scope-appended";
 import { getObjectByteSize } from "@/server/storage";
 
 // /////////////////////////////////////////////
@@ -107,6 +109,14 @@ export async function confirmSegment({
       uploadedAt: now,
     })
     .where(eq(assessmentRecordingSegment.id, segmentId));
+  await sendAttemptCaptureScopeAppended({
+    assessmentId,
+    scopeKind:
+      kind === AssessmentRecordingKind.FollowUp
+        ? CaptureScopeKind.FollowUp
+        : CaptureScopeKind.Assessment,
+    database,
+  });
   if (
     kind === AssessmentRecordingKind.WorkSession &&
     toAssessmentRecordingStream(owned.segment.stream) ===

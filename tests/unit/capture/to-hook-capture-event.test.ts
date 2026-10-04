@@ -2,16 +2,16 @@ import { describe, expect, test } from "vitest";
 import { CAPTURE_HOOK_PAYLOAD_VERSION } from "@/lib/constants/capture";
 import { WORKBENCH_REDACTED_SECRET } from "@/lib/constants/workbench";
 import { AssessmentDisclosureVersion } from "@/lib/enums/assessments";
-import { CaptureEventKind } from "@/lib/enums/capture";
+import { CaptureBodyField, CaptureEventKind } from "@/lib/enums/capture";
 import { ClaudeHookEventName } from "@/lib/enums/harness";
 import { toHookCaptureEvent } from "@/lib/helpers/capture/to-hook-capture-event";
 import { toHarnessClientEventId } from "@/lib/helpers/harness/to-harness-client-event-id";
 import {
-  type CaptureEditBlob,
   type CaptureHookPayload,
+  type CaptureJson,
   type ClaudeHookEvent,
-  captureEditBlobSchema,
   captureHookPayloadSchema,
+  captureJsonSchema,
 } from "@/lib/schemas";
 import type { CaptureEventInput } from "@/lib/types/capture";
 import * as fixtures from "../harness/claude-hook-fixtures";
@@ -41,6 +41,12 @@ type CaptureInput = {
   event: ClaudeHookEvent;
   disclosureVersion?: AssessmentDisclosureVersion;
   blocked?: boolean;
+};
+
+// An edit tool hook's two bodies, parsed back from the JSON they hold.
+type EditBodies = {
+  toolInput: CaptureJson;
+  toolResponse: CaptureJson | undefined;
 };
 
 // /////////////////////////////////////////////
@@ -79,10 +85,17 @@ function asHookPayload(captured: CaptureEventInput): CaptureHookPayload {
   );
 }
 
-function toEditBlob(captured: CaptureEventInput): CaptureEditBlob {
-  if (captured.blob === null) throw new Error("expected an edit blob");
-  expect(captured.blob.contentType).toBe("application/json");
-  return captureEditBlobSchema.parse(JSON.parse(captured.blob.body));
+function toEditBodies(captured: CaptureEventInput): EditBodies {
+  const input = captured.bodies[CaptureBodyField.EditInput];
+  if (input === undefined) throw new Error("expected an edit input body");
+  const response = captured.bodies[CaptureBodyField.EditResponse];
+  return {
+    toolInput: captureJsonSchema.parse(JSON.parse(input)),
+    toolResponse:
+      response === undefined
+        ? undefined
+        : captureJsonSchema.parse(JSON.parse(response)),
+  };
 }
 
 // /////////////////////////////////////////////
@@ -116,16 +129,13 @@ describe("toHookCaptureEvent", () => {
       occurredAt: RECEIVED_AT,
       emitterOccurredAt: null,
       sentAt: null,
-      blob: null,
     });
   });
 
   test("redacts a secret in the prompt and in a Bash command", async () => {
-    const prompt = asHookPayload(
-      await capture({
-        event: { ...userPromptSubmitFixture, prompt: `use ${SECRET} please` },
-      }),
-    );
+    const prompt = await capture({
+      event: { ...userPromptSubmitFixture, prompt: `use ${SECRET} please` },
+    });
     const failure = asHookPayload(
       await capture({
         event: {
@@ -135,23 +145,38 @@ describe("toHookCaptureEvent", () => {
       }),
     );
 
-    expect(JSON.stringify(prompt)).toContain(WORKBENCH_REDACTED_SECRET);
+    expect(prompt.bodies[CaptureBodyField.Prompt]).toContain(
+      WORKBENCH_REDACTED_SECRET,
+    );
     expect(JSON.stringify(prompt)).not.toContain(SECRET);
     expect(JSON.stringify(failure)).toContain(WORKBENCH_REDACTED_SECRET);
     expect(JSON.stringify(failure)).not.toContain(SECRET);
   });
 
-  test("counts the prompt's characters and words", async () => {
-    const payload = asHookPayload(
-      await capture({ event: userPromptSubmitFixture }),
-    );
+  test("keeps the prompt as a body and counts its characters and words", async () => {
+    const captured = await capture({ event: userPromptSubmitFixture });
 
-    expect(payload).toMatchObject({
-      prompt: "add a rate limit to the login route",
+    expect(captured.bodies).toEqual({
+      [CaptureBodyField.Prompt]: "add a rate limit to the login route",
+    });
+    expect(asHookPayload(captured)).not.toHaveProperty("prompt");
+    expect(asHookPayload(captured)).toMatchObject({
       prompt_truncated: false,
       prompt_char_count: 35,
       prompt_word_count: 8,
     });
+  });
+
+  test("a Stop's reply and a tool's output are bodies, not payload", async () => {
+    const stop = await capture({ event: stopFixture });
+    const tool = await capture({ event: postToolUseBashFixture });
+
+    expect(stop.bodies[CaptureBodyField.AssistantMessage]).toBe(
+      stopFixture.last_assistant_message,
+    );
+    expect(asHookPayload(stop)).not.toHaveProperty("last_assistant_message");
+    expect(tool.bodies[CaptureBodyField.ToolOutput]).toBeDefined();
+    expect(asHookPayload(tool)).not.toHaveProperty("tool_output");
   });
 
   test("never keeps the session or sub-agent transcript paths", async () => {
@@ -212,27 +237,41 @@ describe("toHookCaptureEvent", () => {
     expect(blocked.seq).toBe(`${allowed.seq}:blocked`);
   });
 
-  test("an Edit keeps only its path inline and its input and result in a blob", async () => {
+  test("an Edit keeps only its path inline and its input, result and prior file as bodies", async () => {
     const captured = await capture({ event: postToolUseEditAppliedFixture });
     const payload = asHookPayload(captured);
-    const blob = toEditBlob(captured);
+    const { toolInput, toolResponse } = toEditBodies(captured);
 
     expect(payload).toMatchObject({
       tool_input: { file_path: `${CWD}/src/greet.ts` },
     });
-    expect(payload).not.toHaveProperty("tool_output");
-    expect(blob.tool_input).toMatchObject({
+    expect(payload).not.toHaveProperty("tool_output_omitted_chars");
+    expect(captured.bodies).not.toHaveProperty(CaptureBodyField.ToolOutput);
+    expect(toolInput).toMatchObject({
       old_string: '  return "hello " + name;',
       new_string: '  return "hi " + name;',
     });
-    expect(blob.tool_response).toMatchObject({ userModified: false });
-    expect(blob.tool_response).toHaveProperty("originalFile");
-    expect(blob.tool_response).toHaveProperty("structuredPatch");
-    expect(blob.tool_response).not.toHaveProperty("oldString");
-    expect(blob.tool_response).not.toHaveProperty("replaceAll");
+    expect(toolResponse).toMatchObject({ userModified: false });
+    expect(toolResponse).toHaveProperty("structuredPatch");
+    expect(toolResponse).not.toHaveProperty("originalFile");
+    expect(captured.bodies[CaptureBodyField.EditOriginalFile]).toContain(
+      'return "hello " + name;',
+    );
+    expect(toolResponse).not.toHaveProperty("oldString");
+    expect(toolResponse).not.toHaveProperty("replaceAll");
   });
 
-  test("every edit tool hook gets a blob, before and after the write", async () => {
+  test("an edit's Pre and Post hooks name the same input body", async () => {
+    const pre = await capture({ event: preToolUseEditFixture });
+    const post = await capture({ event: postToolUseEditAppliedFixture });
+
+    expect(pre.bodies[CaptureBodyField.EditInput]).toBe(
+      post.bodies[CaptureBodyField.EditInput],
+    );
+    expect(pre.bodies).not.toHaveProperty(CaptureBodyField.EditResponse);
+  });
+
+  test("every edit tool hook gets an input body, before and after the write", async () => {
     const events = [
       preToolUseEditFixture,
       postToolUseEditAppliedFixture,
@@ -241,32 +280,51 @@ describe("toHookCaptureEvent", () => {
       postToolUseFailureEditFixture,
     ];
     for (const event of events) {
-      expect((await capture({ event })).blob).not.toBeNull();
+      expect((await capture({ event })).bodies).toHaveProperty(
+        CaptureBodyField.EditInput,
+      );
     }
   });
 
-  test("a Write's blob keeps the result's type and content", async () => {
-    const blob = toEditBlob(
-      await capture({ event: postToolUseWriteCreateFixture }),
-    );
+  test("a Write's response body keeps the result's type and content", async () => {
+    const captured = await capture({ event: postToolUseWriteCreateFixture });
+    const { toolResponse } = toEditBodies(captured);
 
-    expect(blob.tool_response).toMatchObject({
+    expect(toolResponse).toMatchObject({
       type: "create",
       content: "alpha\nbeta\n",
-      originalFile: null,
     });
+    expect(toolResponse).not.toHaveProperty("originalFile");
+    expect(captured.bodies).not.toHaveProperty(
+      CaptureBodyField.EditOriginalFile,
+    );
   });
 
   test("a NotebookEdit keeps its notebook path and whole-file results", async () => {
     const captured = await capture({ event: postToolUseNotebookEditFixture });
-    const blob = toEditBlob(captured);
+    const { toolResponse } = toEditBodies(captured);
 
     expect(asHookPayload(captured)).toMatchObject({
       tool_input: { notebook_path: `${CWD}/src/nb.ipynb` },
     });
-    expect(blob.tool_response).toHaveProperty("original_file");
-    expect(blob.tool_response).toHaveProperty("updated_file");
-    expect(blob.tool_response).not.toHaveProperty("old_source");
+    expect(captured.bodies).toHaveProperty(CaptureBodyField.EditOriginalFile);
+    expect(toolResponse).toHaveProperty("updated_file");
+    expect(toolResponse).not.toHaveProperty("old_source");
+  });
+
+  test("an approved plan is a whole body, not a capped input string", async () => {
+    const plan = "1. Add multiply. ".repeat(300);
+    const captured = await capture({
+      event: {
+        ...postToolUseBashFixture,
+        tool_name: "ExitPlanMode",
+        tool_input: { plan },
+        tool_response: "User approved the plan.",
+      },
+    });
+
+    expect(captured.bodies[CaptureBodyField.Plan]).toBe(plan);
+    expect(asHookPayload(captured)).toMatchObject({ tool_input: {} });
   });
 
   test("a write to a credential file keeps its path and no content", async () => {
@@ -277,14 +335,14 @@ describe("toHookCaptureEvent", () => {
       },
     });
 
-    expect(captured.blob).toBeNull();
+    expect(captured.bodies).toEqual({});
     expect(asHookPayload(captured)).toMatchObject({
       tool_input: { file_path: `${CWD}/.env` },
     });
     expect(JSON.stringify(captured.payload)).not.toContain("hunter2");
   });
 
-  test("a permission request for an edit keeps its path and no blob", async () => {
+  test("a permission request for an edit keeps its path and no body", async () => {
     const captured = await capture({
       event: {
         ...permissionRequestFixture,
@@ -293,27 +351,26 @@ describe("toHookCaptureEvent", () => {
       },
     });
 
-    expect(captured.blob).toBeNull();
+    expect(captured.bodies).toEqual({});
     expect(asHookPayload(captured)).toMatchObject({
       tool_input: { file_path: `${CWD}/src/greet.ts` },
     });
   });
 
   test("a Read of a credential file keeps the read but not its contents", async () => {
-    const payload = asHookPayload(
-      await capture({
-        event: {
-          ...postToolUseBashFixture,
-          tool_name: "Read",
-          tool_input: { file_path: `${CWD}/.env` },
-          tool_response: "API_KEY=hunter2",
-        },
-      }),
-    );
-
-    expect(payload).toMatchObject({
-      tool_output: { text: "", omittedChars: 0 },
+    const captured = await capture({
+      event: {
+        ...postToolUseBashFixture,
+        tool_name: "Read",
+        tool_input: { file_path: `${CWD}/.env` },
+        tool_response: "API_KEY=hunter2",
+      },
     });
+
+    expect(asHookPayload(captured)).toMatchObject({
+      tool_output_omitted_chars: 0,
+    });
+    expect(captured.bodies).toEqual({});
   });
 
   test("a sub-agent's hook below V5 is not captured", async () => {
@@ -388,7 +445,7 @@ describe("toHookCaptureEvent", () => {
     if (payload.hook_event_name !== ClaudeHookEventName.PostToolUse) {
       throw new Error("expected a PostToolUse payload");
     }
-    expect(payload.tool_output?.omittedChars).toBeGreaterThan(0);
+    expect(payload.tool_output_omitted_chars).toBeGreaterThan(0);
   });
 
   test("an Agent call keeps only the sub-agent's identity, model and totals", async () => {
@@ -413,18 +470,16 @@ describe("toHookCaptureEvent", () => {
   });
 
   test("a lone surrogate comes out well formed", async () => {
-    const prompt = asHookPayload(
-      await capture({
-        event: { ...userPromptSubmitFixture, prompt: "half a pair \uD83D" },
-      }),
-    );
-    const stop = asHookPayload(
-      await capture({
-        event: { ...stopFixture, last_assistant_message: "\uDE00 trailing" },
-      }),
-    );
+    const prompt = await capture({
+      event: { ...userPromptSubmitFixture, prompt: "half a pair \uD83D" },
+    });
+    const stop = await capture({
+      event: { ...stopFixture, last_assistant_message: "\uDE00 trailing" },
+    });
 
-    expect(JSON.stringify(prompt)).not.toMatch(/\\ud83d/i);
-    expect(JSON.stringify(stop)).not.toMatch(/\\ude00/i);
+    expect(prompt.bodies[CaptureBodyField.Prompt]?.isWellFormed()).toBe(true);
+    expect(
+      stop.bodies[CaptureBodyField.AssistantMessage]?.isWellFormed(),
+    ).toBe(true);
   });
 });

@@ -1,7 +1,13 @@
 import {
+  DIFF_IGNORED_PATHS,
+  DIFF_IGNORED_SUFFIXES,
+} from "@/lib/constants/diffs";
+import {
   HARNESS_HOST_HEADER,
   HARNESS_SENSITIVE_FILE_PATTERNS,
-  HARNESS_SNAPSHOT_PATCH_MAX_BYTES,
+  HARNESS_SNAPSHOT_BLOBS_MAX_BYTES,
+  HARNESS_SNAPSHOT_FILE_MAX_BYTES,
+  HARNESS_SNAPSHOT_MANIFEST_MAX_BYTES,
 } from "@/lib/constants/harness";
 import { HarnessHookHost, HarnessRouteSegment } from "@/lib/enums/harness";
 
@@ -40,6 +46,10 @@ const WORKING_TREE_PRESERVING_REFLOG_SUBJECTS = [
 
 const REFLOG_SCAN_LIMIT = 200;
 
+// Git before 2.13 rejects `attr:` magic and fails the whole diff, so the script
+// probes for it before passing it.
+const GENERATED_ATTRIBUTE_PATHSPEC = ":(exclude,attr:linguist-generated)";
+
 // /////////////////////////////////////////////
 /* Helpers */
 // /////////////////////////////////////////////
@@ -49,11 +59,26 @@ function toShellLiteral(value: string): string {
 }
 
 // Applied to diff-tree as well as add: a tracked secret file is in the first
-// run's HEAD tree, so a diff without the exclude would upload it as removals.
+// run's HEAD tree, so a diff without the exclude would name it as removed.
 function toExcludePathspecs(): string {
   return HARNESS_SENSITIVE_FILE_PATTERNS.map((pattern) =>
     toShellLiteral(`:(exclude,glob)**/${pattern}`),
   ).join(" ");
+}
+
+// Diff only, never add: the tree keeps every file, so the window chain stays
+// exact while lockfiles and build output stop filling the manifest cap.
+function toIgnoredDiffPathspecs(): string {
+  const globs = DIFF_IGNORED_PATHS.map((entry) =>
+    entry.endsWith("/") ? `**/${entry}**` : `**/${entry}`,
+  );
+  const suffixGlobs = DIFF_IGNORED_SUFFIXES.map((suffix) => `**/*${suffix}`);
+  return [
+    ...globs.map((glob) => toShellLiteral(`:(exclude,glob)${glob}`)),
+    ...suffixGlobs.map((glob) =>
+      toShellLiteral(`:(exclude,glob,icase)${glob}`),
+    ),
+  ].join(" ");
 }
 
 // /////////////////////////////////////////////
@@ -69,16 +94,19 @@ export function renderSnapshotScript({
   repoToken,
 }: RenderSnapshotScriptInput): string {
   const excludes = toExcludePathspecs();
+  const ignored = toIgnoredDiffPathspecs();
   const url = `${apiOrigin}/api/harness/hooks/${HarnessRouteSegment.ClaudeCode}/snapshot`;
+  const missingUrl = `${url}/missing`;
+  const authorization = toShellLiteral(`Authorization: Bearer ${repoToken}`);
   const preservingSubjects = WORKING_TREE_PRESERVING_REFLOG_SUBJECTS.map(
     (subject) => `${toShellLiteral(subject)}*`,
   ).join("|");
 
   return `#!/bin/sh
-# Telos assessment capture: diffs this repository's working tree when you
-# send a prompt and when the agent finishes. See the assessment page for what is
-# collected. It uses a private git index, so your index, branches and status are
-# never touched.
+# Telos assessment capture: records which files in this repository changed, and
+# their contents, when you send a prompt and when the agent finishes. See the
+# assessment page for what is collected. It uses a private git index, so your
+# index, branches and status are never touched.
 
 [ "$1" = snapshot ] || exit 0
 case "$2" in
@@ -154,12 +182,14 @@ elif [ "$prev_head" != "$head" ]; then
   done < "$tmp/reflog"
 fi
 
-: > "$tmp/patch"
-truncated=0
+: > "$tmp/manifest"
+files_truncated=0
 if [ "$head_moved" = 0 ] && [ -n "$prev_tree" ] && [ "$prev_tree" != "$tree" ]; then
-  git diff-tree -p -M --no-color "$prev_tree" "$tree" -- . ${excludes} | head -c ${HARNESS_SNAPSHOT_PATCH_MAX_BYTES} > "$tmp/patch"
-  patch_bytes=$(wc -c < "$tmp/patch")
-  [ $((patch_bytes)) -ge ${HARNESS_SNAPSHOT_PATCH_MAX_BYTES} ] && truncated=1
+  generated=${toShellLiteral(GENERATED_ATTRIBUTE_PATHSPEC)}
+  git diff-tree --quiet "$tree" "$tree" -- . "$generated" || generated=
+  git diff-tree -r -z -M --raw --no-abbrev "$prev_tree" "$tree" -- . ${excludes} ${ignored} \${generated:+"$generated"} | head -c ${HARNESS_SNAPSHOT_MANIFEST_MAX_BYTES} > "$tmp/manifest"
+  manifest_bytes=$(wc -c < "$tmp/manifest")
+  [ $((manifest_bytes)) -ge ${HARNESS_SNAPSHOT_MANIFEST_MAX_BYTES} ] && files_truncated=1
 fi
 
 key=$(printf '%s|%s' "$common" "$toplevel" | $hasher | cut -d ' ' -f 1) || exit 0
@@ -180,7 +210,7 @@ printf '%s %s %s\\n' "$tree" "\${head:--}" "$boundary" > "$state/last.tmp" || ex
 mv -f "$state/last.tmp" "$state/last" || exit 0
 rm -rf "$lock"
 
-set -- --form-string "boundary=$boundary" --form-string "prevBoundary=$prev_boundary" --form-string "tree=$tree" --form-string "headMoved=$head_moved" --form-string "patchTruncated=$truncated" --form-string "worktreeKey=$key" --form-string "worktreeRootName=\${toplevel##*/}"
+set -- --form-string "boundary=$boundary" --form-string "prevBoundary=$prev_boundary" --form-string "tree=$tree" --form-string "headMoved=$head_moved" --form-string "filesTruncated=$files_truncated" --form-string "worktreeKey=$key" --form-string "worktreeRootName=\${toplevel##*/}"
 [ -n "$prev_tree" ] && set -- "$@" --form-string "prevTree=$prev_tree"
 [ -n "$head" ] && set -- "$@" --form-string "headSha=$head"
 [ -n "$branch" ] && set -- "$@" --form-string "branchName=$branch"
@@ -188,10 +218,33 @@ set -- --form-string "boundary=$boundary" --form-string "prevBoundary=$prev_boun
 [ -n "$merge_base" ] && set -- "$@" --form-string "mergeBaseSha=$merge_base"
 trap - EXIT
 (
+  host="${HARNESS_HOST_HEADER}: \${CURSOR_VERSION:+${HarnessHookHost.Cursor}}"
+  # Only the versions the server doesn't hold yet are sent, so a file's text
+  # crosses the network once however many windows touch it.
+  if [ -s "$tmp/manifest" ]; then
+    set -- "$@" -F "manifest=@$tmp/manifest;type=application/octet-stream"
+    curl -sS --max-time ${UPLOAD_TIMEOUT_SECONDS} --retry 2 -o "$tmp/missing" \\
+      -H ${authorization} -H "$host" \\
+      -F "manifest=@$tmp/manifest;type=application/octet-stream" \\
+      ${toShellLiteral(missingUrl)}
+    [ -f "$tmp/missing" ] && mkdir "$tmp/blobs"
+    blob_bytes=0
+    [ -d "$tmp/blobs" ] && while read -r sha; do
+      case "$sha" in
+        *[!0-9a-f]*|'') continue ;;
+      esac
+      [ \${#sha} -eq 40 ] || continue
+      size=$(git cat-file -s "$sha") || continue
+      [ $((size)) -gt ${HARNESS_SNAPSHOT_FILE_MAX_BYTES} ] && continue
+      [ $((blob_bytes + size)) -gt ${HARNESS_SNAPSHOT_BLOBS_MAX_BYTES} ] && continue
+      git cat-file blob "$sha" > "$tmp/blobs/$sha" || continue
+      blob_bytes=$((blob_bytes + size))
+      set -- "$@" -F "blob=@$tmp/blobs/$sha;filename=$sha;type=application/octet-stream"
+    done < "$tmp/missing"
+  fi
   curl -sS --max-time ${UPLOAD_TIMEOUT_SECONDS} --retry 2 -o /dev/null \\
-    -H ${toShellLiteral(`Authorization: Bearer ${repoToken}`)} \\
-    -H "${HARNESS_HOST_HEADER}: \${CURSOR_VERSION:+${HarnessHookHost.Cursor}}" \\
-    -F "event=<$tmp/event" -F "patch=<$tmp/patch" "$@" \\
+    -H ${authorization} -H "$host" \\
+    -F "event=<$tmp/event" "$@" \\
     ${toShellLiteral(url)}
   rm -rf "$tmp"
 ) </dev/null >/dev/null 2>&1 &

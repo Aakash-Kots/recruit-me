@@ -6,6 +6,7 @@ import {
   AssessmentRecordingStatus,
   AssessmentRecordingStream,
 } from "@/lib/enums/assessment-recordings";
+import { CaptureScopeKind } from "@/lib/enums/capture";
 import { CodeEditOrigin, CodeEditStatus } from "@/lib/enums/harness";
 import { AssessmentSessionEventKind } from "@/lib/enums/workbench";
 import { AssessmentNotFoundError } from "@/lib/errors/assessments";
@@ -35,6 +36,7 @@ import {
   toRecordingPlaybackTake,
 } from "@/server/services/assessment-recordings/helpers";
 import { findAssessmentById } from "@/server/services/assessments/helpers";
+import { sendAttemptCaptureScopeAppended } from "@/server/services/capture/send-attempt-capture-scope-appended";
 import { removeObjects } from "@/server/storage";
 
 // /////////////////////////////////////////////
@@ -273,6 +275,11 @@ export async function finalizeAssessmentRecording({
       ],
       set: stamp,
     });
+  await sendAttemptCaptureScopeAppended({
+    assessmentId,
+    scopeKind: CaptureScopeKind.Assessment,
+    database,
+  });
 
   return {
     closedTakeCount: takes.filter(

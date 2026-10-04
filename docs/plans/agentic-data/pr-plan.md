@@ -1,6 +1,6 @@
 # PR plan
 
-Part of [README](README.md). Shows how docs 01–08 and 10 ship as six PRs instead of the single cut over that [08](08-migration.md#building-it) describes. [09](09-analytics-export.md) contains no code.
+Part of [README](README.md). Shows how docs 01–08, 10 and 11 ship as six PRs plus PR 4b instead of the single cut over that [08](08-migration.md#building-it) describes. [09](09-analytics-export.md) contains no code.
 
 The area docs hold the detail: file lists, schemas, rules. This doc says what each PR takes from them, what state the product is in once it merges, and how to check it. When this doc and an area doc disagree on **scope** or **order**, this doc wins. On **design**, the area doc wins.
 
@@ -12,14 +12,15 @@ The area docs hold the detail: file lists, schemas, rules. This doc says what ea
 | 2 | Canonical model + live metrics | [03](03-canonical-model.md) for hooks, snapshots and the external inputs; [05](05-annotations.md)'s rule features, live; `capture/scope.appended` and the projector. Build doc: [pr2](pr2-canonical-model.md) | Generated, additive | 1 |
 | 3 | Transcript + editor extension | [10](10-claude-code-transcript.md); the extension's L0 mapping and its L1 projection; snapshots around each Bash call; V9/V10 disclose all three | Generated, `ADD VALUE` on PR 1's enums | 2 |
 | 4 | Session record + frozen metrics + `prompt_intent` | [04](04-session-record.md); [05](05-annotations.md)'s model labels | Generated | 3 |
-| 5 | Query API + copilot tools | [07](07-query-api.md) | None expected | 4 |
+| 4b | Recording observations | [11](11-recording-observations.md); 07's `CaptureView` record source, `getWindow` and `renderCaptureRows` | Generated, `ADD VALUE` + column adds | 4 |
+| 5 | Query API + copilot tools | [07](07-query-api.md), the rest | None expected | 4b |
 | 6 | Cut over | [08](08-migration.md): every reader switches, [06](06-insight-lineage.md) lineage, the AI-collaboration pause, drops, the purge | Generated; answer **create** at every rename prompt | 5 |
 
 ```text
-1 ──► 2 ──► 3 ──► 4 ──► 5 ──► 6
+1 ──► 2 ──► 3 ──► 4 ──► 4b ──► 5 ──► 6
 ```
 
-The chain is linear. Each PR builds a layer on top of the one before, and each layer is checked on real sessions before anything is built on it. That is [08](08-migration.md#building-it)'s build order, with a merge between steps.
+The chain is linear. PR 4b was added after the first six were planned, hence its number. Each PR builds a layer on top of the one before, and each layer is checked on real sessions before anything is built on it. That is [08](08-migration.md#building-it)'s build order, with a merge between steps.
 
 Every PR with a migration: the agent edits `schema.ts` only. You run `db:generate`, merge, then `db:migrate`.
 
@@ -91,12 +92,13 @@ Build doc: [pr2-canonical-model.md](pr2-canonical-model.md).
   - versioning and replay.
 - The mapping helpers (`map-claude-hook-event.ts`, `map-claude-edit-hook.ts`, `merge-code-edit.ts`, `classify-snapshot-window.ts`, `subtract-explained-hunks.ts`, `split-snapshot-patch.ts`, `to-snapshot-code-edits.ts`) are **copied** into `src/lib/helpers/capture-projector/` and adapted there. The originals stay until PR 6 deletes the old path.
 - `capture/scope.appended`, sent by `appendCaptureEvents` after commit, plus the debounced projector function. The external-input writers send it too: `confirmSegment`, the recording finalize and the GitHub commit ingest. Check-run upserts don't, because CI isn't projected. Otherwise a commit or a finished recording landing after the last hook is never projected until PR 4's record build forces it.
-- **Blobs are fetched once, then cached.** Edit and snapshot content lives in L0 blobs, which never change. The projector reads them through a Redis cache keyed by blob key, so Storage is hit once per blob per cache lifetime. Reusing content from L1 can't work: every run needs each snapshot window's whole patch, and a fully explained window leaves no L1 row to reuse.
-- The watermark columns (`projected_event_count`, `projected_version`, `projected_at`) on `capture_stream`, plus the external-input counts on `capture_scope`.
+- **Large texts move to `capture_body`** ([02](02-raw-capture.md#capture_body)). One table keyed by `(scope_id, sha256)` replaces PR 1's Storage blobs, the Redis blob cache and the orphan sweep. Placement is by field: prompts, replies, compact summaries, tool output, plans, edit input and response, and snapshot patches all leave the payload (hook and snapshot `payload_version` 2). Ingest writes an event's bodies in its own transaction and names them in `capture_event.body_refs`; `agent_turn` and `code_change` hold `*_sha256` refs with composite foreign keys, so the diff compares hashes and a replay resends no text. The projector loads the bodies its events name in the same repeatable-read snapshot.
+- The watermark columns (`projected_event_count`, `projected_version`, `projected_at`) on `capture_stream`, plus the external-input counts on `capture_scope`. `capture_event.ingest_ordinal` (unique per stream, gapless, assigned under the stream row lock) makes the watermark a position: `projected_event_count` is the highest ordinal read.
+- **Snapshots carry file versions, not patches** ([02](02-raw-capture.md#snapshot-upload)). The script sends a `git diff-tree --raw` manifest, asks `/snapshot/missing` which blob shas the scope lacks, and uploads only those, verified by git blob sha into `capture_file_version`. `code_change` gains `before_sha256`/`after_sha256`, and attribution replays each file through its landed agent edits instead of subtracting hunks. Snapshot `payload_version` 3.
 - `human_action` and `human_action_kind` wait for PR 3, which is the first PR that writes them.
 - **Transcript-only columns wait for PR 3** too: `agent_turn.model`, the token columns on `agent_turn` and `agent_session`, `thinking_block_count` and `thinking_chars`, and the `assistant_message` and `api_error` span kinds. Hooks carry none of them. `model_switch` ships in PR 2 from the `PostModelSwitch` hook, and `agent_session.model` from `SessionStart` then `PostModelSwitch` (V5+).
 - `capture_annotation` for live rule rows only, with [05](05-annotations.md)'s rule features computed live after each projection. It ships without `session_record_id` and `run_id`, and its unique key is `(scope_id, kind, metric_name, version, subject_key)`: both columns point at tables that only exist from PR 4, and only frozen and model rows set them.
-- `code_change_origin` and `code_change_status` are new pgEnums, created beside today's `code_edit_*` enums. PR 6 drops the old ones. `code_change_origin` adds `unattributed`.
+- `code_change_origin` and `code_change_status` are new pgEnums, created beside today's `code_edit_*` enums. PR 6 drops the old ones. `code_change_origin` adds `unattributed` and `untracked`: `human` needs positive evidence (no turn ran, basis `idle_window`), so an unexplained write during a turn is `untracked`.
 - **Snapshot attribution** ([03](03-canonical-model.md#snapshot-attribution)) replaces `classify-snapshot-window.ts`'s turn rule: chains rebuilt per checkout with gap detection, writer intervals from `agent_hooks`, and each leftover hunk labelled by how many agent writers overlap its window. Adds `code_change.attribution_basis` (its own pgEnum) and `candidate_span_ids`, and [05](05-annotations.md)'s `attributed_line_coverage`.
 
 ### Migration
@@ -105,7 +107,7 @@ Generated, additive.
 
 ### After merge
 
-`db:generate`, merge, `db:migrate`. Then trigger `replay-capture-projection` ([03](03-canonical-model.md#versioning-and-replay)) once, to project the scopes PR 1 already filled.
+`db:generate`, merge, `db:migrate`. `capture_body` drops `capture_event`'s blob columns with no backfill, so dev capture data is cleared first (delete from `capture_scope`), and the objects already under `capture/` in the bucket are deleted by hand once: nothing sweeps them now. Then trigger `replay-capture-projection` ([03](03-canonical-model.md#versioning-and-replay)) once, to project the scopes PR 1 already filled.
 
 ### Done when
 
@@ -171,7 +173,7 @@ Generated. It appends values to PR 1's `capture_source`, `capture_capability` (i
 ### Scope
 
 - All of [04](04-session-record.md):
-  - `session_record` as a frozen copy of L1;
+  - `session_record` as a frozen copy of L1, carrying L1's body refs rather than the texts;
   - the build steps, which invoke the projector before freezing;
   - the frozen-metrics run.
 - `capture_annotation_run`, plus `capture_annotation.session_record_id` and `run_id`, with 05's checks and both unique keys. The live-row unique key widens to include `session_record_id`.
@@ -190,13 +192,49 @@ Generated. It appends `prompt_intent` and `model` to PR 2's `capture_annotation_
 
 ---
 
+## PR 4b — Recording observations
+
+`feat(capture): whole-session recording observations`
+
+### Scope
+
+- All of [11](11-recording-observations.md):
+  - the `recording_observation` model kind, labelled eagerly from `capture/session-record.ready` and invocable by consumers;
+  - eligibility from `readRecordingEvalStamp`; no run when footage is unavailable;
+  - `buildObservationWindows` and one Inngest step per window, `RECORDING_OBSERVATION_PARALLEL_WINDOWS` at a time;
+  - the neutral `recordingObservationSchema` (steps, unhooked AI moments, quotes, visibility); `decisions` and `notable` go;
+  - one row per item plus one per window, with `range_start`, `range_end` and `item_key`;
+  - `O:<annotation id>` evidence keys in `parseEvidenceKey` and the resolver;
+  - `MODEL_RECORDING_OBSERVATION` back to `gemini-3.8-flash` on a paid key;
+  - the calibration script retargeted at the new schema.
+- **Three pieces of [07](07-query-api.md) move up from PR 5**, because each window's context is the record's L1 rows in its range: the `CaptureRowSet` and `CaptureView` types with the `record` source of `loadCaptureView`, `getWindow` (time ranges, with the observation rows that overlap), and `renderCaptureRows`. They're pure and have no copilot caller until PR 5.
+- The old recording-analysis helpers that only served `observed_workflow` (`render-window-context.ts`, the decision-point enums) are deleted, unless [eval-chain 06](../eval-chain/06-targeted-recording-check.md) has landed and uses them.
+
+### Migration
+
+Generated. It appends `recording_observation` to `capture_annotation_kind` with `ADD VALUE`, adds `range_start`, `range_end` and `item_key` to `capture_annotation`, adds the range check, and widens the model-row unique to `(run_id, subject_key, item_key)`. The check doesn't name the new enum value (both range columns set or both null, start not after end): `drizzle-kit migrate` applies pending migrations in one transaction, and Postgres rejects a new enum value used in the transaction that added it. That ranges appear only on `recording_observation` rows is enforced by the writer.
+
+### After merge
+
+1. `db:generate`, merge, `db:migrate`.
+2. Set the paid `GEMINI_API_KEY` in every environment. A free-tier key works but hits the daily request cap within one attempt.
+3. Run `bun run eval:recording` on the calibration fixtures and write the measured cost per 90 minutes into [11](11-recording-observations.md#model-and-cost).
+
+### Done when
+
+- [11](11-recording-observations.md#done-when)'s list, apart from the copilot item, which PR 5 checks.
+- A take-home's record gets no run, and the eager trigger logs nothing as failed.
+- PR 4's `prompt_intent` runs are unaffected: same rows, same unique key behaviour.
+
+---
+
 ## PR 5 — Query API + copilot tools
 
 `feat(capture): query API and copilot tools over the capture layers`
 
 ### Scope
 
-All of [07](07-query-api.md): the pure read functions over a record or over live L1, the rendering budgets, and the new copilot tools. Today's copilot tools stay registered beside them until PR 6.
+The rest of [07](07-query-api.md): the remaining pure read functions, the `live` view source, the rendering budgets, and the new copilot tools. `getWindow`, `renderCaptureRows` and the record view already shipped in PR 4b. Today's copilot tools stay registered beside them until PR 6.
 
 ### Migration
 
@@ -204,7 +242,7 @@ None expected.
 
 ### Done when
 
-07's Done when list holds on an attempt from PR 4.
+07's Done when list holds on an attempt from PR 4b, including a `get_window` over a stretch with no prompts returning its observation steps.
 
 ---
 
@@ -250,5 +288,6 @@ Generated; answer **create** at every rename prompt ([08](08-migration.md#the-mi
 | Data scripts live in `scripts/ops/`, not `scripts/db/` (tooling only) | Decided 2026-10-02 |
 | Each column and enum value lands with the PR that first writes it: watermark in PR 2, `projected_unmatched_count` and the transcript and extension values (including the transcript-only L1 columns) in PR 3, `capture_annotation_run` and the annotation's `session_record_id`/`run_id` in PR 4 | Decided 2026-10-03 |
 | A check (test, build, lint, typecheck) is a `verification_category` label on the span or terminal command that ran it; there is no `verification_run` table, and CI check runs stay in `assessment_check_run` | Decided 2026-10-03 |
-| The projector reads L0 blobs through a Redis cache keyed by blob key; Storage is hit once per blob per cache lifetime | Decided 2026-10-03 |
+| ~~The projector reads L0 blobs through a Redis cache keyed by blob key~~ Superseded: large texts live once per scope in `capture_body`, read in the projection load; Storage blobs, the cache and the sweep are gone | Decided 2026-10-04 |
 | The recording and GitHub writers send `capture/scope.appended`, so external inputs are projected without waiting for a hook | Decided 2026-10-03 |
+| Whole-session recording observations ship as PR 4b, between PRs 4 and 5, taking 07's record view, `getWindow` and `renderCaptureRows` with them | Decided 2026-10-04 |

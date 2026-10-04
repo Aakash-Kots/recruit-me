@@ -22,7 +22,7 @@ An eval that read live L1 on Monday and is re-run on Friday could see different 
 | Part | Holds | From |
 |---|---|---|
 | `meta` | Scope id, assessment id, head, environment, kind (code or simulation), format (timed or take-home), started, due and submitted times, cutoff, disclosure version, `SESSION_RECORD_VERSION`, `CAPTURE_PROJECTOR_VERSION`, `T:` milestones | `capture_scope`, `assessment` |
-| `sources` | One entry per stream: source, provider, provider session id, capabilities, `eventCount` and `projectedEventCount` at freeze. Plus the projected and live counts of each external input | `capture_stream`, `capture_scope` ([03](03-canonical-model.md#watermark-for-external-inputs)) |
+| `sources` | One entry per stream: source, provider, provider session id, capabilities, `eventCount` and `projectedEventCount` at freeze, and the stream's [input digest](#input-digests). Plus the projected and live counts of each external input | `capture_stream`, `capture_scope` ([03](03-canonical-model.md#watermark-for-external-inputs)) |
 | `agentSessions` | `AgentSessionRow[]` | `agent_session` |
 | `turns` | `AgentTurnRow[]` | `agent_turn` |
 | `spans` | `AgentSpanRow[]`: tool calls, permissions, sub-agent launches, tasks, compactions, intermediate replies, API errors | `agent_span` |
@@ -64,12 +64,12 @@ The seven new metric names are added to `CaptureMetricName` by this doc, with th
 
 ### Size
 
-The record caps nothing itself. Text is capped where it enters:
+The record caps nothing itself, and inlines no large text. It copies L1 rows, which hold `*_sha256` refs into [`capture_body`](02-raw-capture.md#capture_body), so its size grows with row count, not text. A consumer that needs a prompt, reply, plan or patch reads it by `(scope_id, sha256)`. Bodies live as long as the scope, as the record does, and a body never changes, so a frozen ref always resolves to the text it named. Text is capped where it enters:
 
 - at ingest: prompt text by `toStoredPromptText` (`WORKBENCH_PROMPT_TEXT_MAX_CHARS`, renamed `CAPTURE_PROMPT_TEXT_MAX_CHARS`), tool input summaries by `redact-tool-use-detail.ts` ([02](02-raw-capture.md#what-a-payload-keeps));
 - at projection: final reply, plan text and verification output tails, by caps in `src/lib/constants/capture.ts`, with a `*_truncated` flag beside each ([03](03-canonical-model.md#agent_turn)).
 
-So the record is L1 verbatim, and a quote checked against the record is also a quote checked against L1. A typical record stays well under a megabyte, as eval-chain 10 estimated: patches are already capped on the way into `code_change`.
+So the record is L1 verbatim, and a quote checked against a body the record names is also a quote checked against L1. A typical record is far under eval-chain 10's megabyte estimate, since patches and messages stay in `capture_body`.
 
 ### Out of scope
 
@@ -122,7 +122,7 @@ The record is built after **ingest closes** for the scope: `scope.ended_at + CAP
   3. **`await-recording`.** If the scope records, wait for the coverage stamp (3a's `awaitRecordingEvalStamp`). On timeout, carry on: the record says the recording isn't finalized.
   4. **`project`.** `step.invoke` `project-capture-scope` with `{ scopeId }`. It queues behind any running projection, then projects everything committed, at the current projector version.
   5. **`build`.** [Freeze](#freezing), store, then write the frozen rule features ([05](05-annotations.md#how-they-run)) in the same transaction.
-  6. **`announce`.** Send `capture/session-record.ready` with the record id, which starts the eager model labels ([05](05-annotations.md#how-a-labelling-run-works)). The build doesn't wait for them.
+  6. **`announce`.** Send `capture/session-record.ready` with the record id, which starts the eager model labels ([05](05-annotations.md#how-a-labelling-run-works)): `prompt_intent`, and from PR 4b `recording_observation` ([11](11-recording-observations.md#trigger)). The build doesn't wait for them.
 - **Failure:** `onFailure` sets `failed`. Consumers settle as `failed` with "Couldn't assemble the session". A re-run re-invokes the build, which reopens the row (3a).
 
 ### Freezing
@@ -134,6 +134,10 @@ The `build` step:
 3. Writes `record`, `part_counts`, `byte_size`, `built_at` and `ready`, guarded on the row not already being `ready` (3a), and inserts the frozen metric rows with `session_record_id` set.
 
 `sources` records, per stream, `eventCount` and `projectedEventCount` as loaded. They're equal unless an ingest request that started before the close committed after step 4 read. The record is then exact about the gap ("812 of 815 events on this stream"); the build logs it and doesn't wait. The same holds for an external input that landed after the projection: its projected and live counts are both in `sources`.
+
+### Input digests
+
+Each `sources` entry carries `inputDigest`: sha256 over the stream's event ids in `ingest_ordinal` order, up to `projectedEventCount`, each followed by its `body_refs` hashes and, for a snapshot window, its manifest's file shas. Ordinals are gapless and positional ([02](02-raw-capture.md#ingest)), so the digest pins exactly what the projection read. A re-projection at the same projector version over the same digests must produce the same rows; when an eval re-run disagrees with its first run, comparing digests says at once whether the input moved or the consumer did. The digest is computed in `freezeSessionRecord` from the loaded events, not stored on L0 or L1.
 
 The record never crosses an Inngest step. The build returns `{ sessionRecordId }` only.
 
@@ -162,7 +166,7 @@ The record never crosses an Inngest step. The build returns `{ sessionRecordId }
 | `workers/workflows/session-record/build.ts` | Kept, with the `project` step added and the cutoff renamed |
 | `SessionRecordPermissionOutcome`, `SessionRecordHumanActivityKind` (TS-only enums) | Deleted. `agent_span_outcome` and `human_action_kind` replace them |
 | `VERIFY_COMMAND_PATTERN` in `eval-chain.ts` | Moves to `src/lib/constants/capture.ts` with the per-segment match ([03](03-canonical-model.md#verification)) |
-| `D:` key plumbing (enum, key helpers, resolver, chip, `code-patch-view.tsx`) | Kept. The resolver reads `code_change` |
+| `D:` key plumbing (enum, key helpers, resolver, chip, `code-patch-view.tsx`) | Kept. The resolver reads `code_change` and its patch body from `capture_body` |
 | `session-record-strip.tsx` | Kept |
 | `evaluate-ai-collaboration.ts` invoking the build; deleting `read-ai-collaboration-settle-state.ts` | The invoke waits for eval-chain PR 3, since AI collaboration is [paused](08-migration.md#ai-collaboration-paused-until-eval-chain-07); the build runs from `assessment/evals.requested`. The settle-state delete goes with the digest pipeline |
 
@@ -175,10 +179,10 @@ Each update lands with the PR that implements the doc it changes, not in one swe
 | [10](../eval-chain/10-session-record.md) | Contents, storage and building point here. Normalisation points to [03](03-canonical-model.md#normalisation-rules). Annotations point to [05](05-annotations.md) (`assessment_session_annotation` is replaced). Evidence keys: `M:` gone, `D:` deterministic, `S:`, `R:` added; a check is cited by its span's `E:` key |
 | [03](../eval-chain/03-chain-orchestration.md) | The late-telemetry wait is the record's `await-ingest-close`, keyed off `CAPTURE_LATE_GRACE_MS` |
 | [05](../eval-chain/05-incidents.md) | Reads `turns`, `spans` (checks by `verification_category`), `codeChanges` and the frozen retention metrics. `assessment_eval_incident.agent_session_id` → `agent_session_key`; `code_edit_ids` → `code_change_keys`; `prompt_ordinal` → `turn_key` (ordinals aren't keys). All are evidence keys as text, not foreign keys ([06](06-insight-lineage.md#citations-resolve-against-the-record)). The pool walk is imported from `capture-projector/` |
-| [06](../eval-chain/06-targeted-recording-check.md) | Covered spans and gaps come from `mediaCoverage`; windows are bounded by turn times as before |
+| [06](../eval-chain/06-targeted-recording-check.md) | Covered spans and gaps come from `mediaCoverage`; windows are bounded by turn times as before. Its "Dropped: fixed windows across the whole session" note points at [11](11-recording-observations.md): neutral whole-session observation returns at L3, the incident check stays L4 |
 | [07](../eval-chain/07-ai-collaboration-judge.md) | Coverage and missing-input lines read `sources` capabilities and the frozen recording metrics, not disclosure-version branches |
 | [08](../eval-chain/08-incident-report-ui.md) | Chips for `E:` spans (checks included), `D:`; no `M:` chip |
-| [11](../eval-chain/11-approach.md) | `assessment_approach.session_record_id` → fk to `session_record`. Phases read `indexSessionRecord`'s active spans. `prompt_intent` via `capture-annotation-label` ([05](05-annotations.md#effects-on-eval-chain)) |
+| [11](../eval-chain/11-approach.md) | **Done 2026-10-04** (rewritten against L1): `assessment_approach.session_record_id` → fk to `session_record`. Phases read `indexSessionRecord`'s active spans merged with recording observations ([11](11-recording-observations.md)). `prompt_intent` and `recording_observation` via `capture-annotation-label` ([05](05-annotations.md#effects-on-eval-chain)) |
 | [pr-plan](../eval-chain/pr-plan.md) | PR 3a is folded into the agentic-data cut over ([08](08-migration.md#building-it)); PR 3 onward build on it |
 
 ## Files
@@ -205,9 +209,10 @@ Each update lands with the PR that implements the doc it changes, not in one swe
 - Two consumers invoking the build at once produce one row.
 - Bumping `SESSION_RECORD_VERSION` or `CAPTURE_PROJECTOR_VERSION` builds a second row on the next invoke and leaves the first.
 - A record built while a stream's `projected_event_count` trails `event_count` records both counts in `sources`.
+- Two builds over the same events give the same `inputDigest` per stream; a late event past the watermark leaves it unchanged; a redelivered event changes nothing.
 - Building a record writes frozen metric rows, including the seven new ones; a scope without recording has no recording metric rows.
 - The `project` step runs even when the debounced projection is pending: the build's L1 load sees every event committed before the close. Check whether `step.invoke` of a debounced function waits out the debounce; if it does, `project` calls the projection service directly under the same per-scope concurrency key.
-- `D:` keys resolve against `code_change` and render as patch chips.
+- `D:` keys resolve against `code_change`, with the patch read from `capture_body`, and render as patch chips.
 
 ## Open questions
 

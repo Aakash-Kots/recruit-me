@@ -15,6 +15,7 @@ import type {
 import type {
   AgentTranscriptEntryInput,
   SessionEventInput,
+  SnapshotManifestFile,
 } from "@/lib/schemas";
 
 // /////////////////////////////////////////////
@@ -257,6 +258,12 @@ export type SnapshotFileDiff = {
   hunks: StructuredPatchHunk[];
 };
 
+/** A snapshot manifest's changed files, and whether a cap cut any off. */
+export type ParsedSnapshotManifest = {
+  files: SnapshotManifestFile[];
+  isTruncated: boolean;
+};
+
 /** A snapshot file diff left after the agent's own edits are taken out, counting only what is left. */
 export type UnexplainedFileDiff = SnapshotFileDiff & {
   linesAdded: number;
@@ -267,15 +274,4 @@ export type UnexplainedFileDiff = SnapshotFileDiff & {
 export type ExplainingCodeEdit = {
   path: string;
   patch: string;
-};
-
-/** One snapshot edit-ledger row, less the ids the service owns. */
-export type SnapshotCodeEdit = {
-  clientEditId: string;
-  origin: CodeEditOrigin;
-  path: string;
-  patch: string;
-  patchTruncated: boolean;
-  linesAdded: number;
-  linesRemoved: number;
 };

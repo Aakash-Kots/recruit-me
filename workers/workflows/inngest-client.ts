@@ -12,6 +12,8 @@ import {
   INNGEST_EVENT_ASSESSMENT_RECORDING_FINALIZED,
   INNGEST_EVENT_ASSESSMENT_START_WINDOW_OPENED,
   INNGEST_EVENT_ASSESSMENT_STARTED,
+  INNGEST_EVENT_CAPTURE_PROJECTION_REPLAY_REQUESTED,
+  INNGEST_EVENT_CAPTURE_SCOPE_APPENDED,
   INNGEST_EVENT_CHUNKS_EMBED,
   INNGEST_EVENT_CLAIMS_EXTRACT,
   INNGEST_EVENT_CLAIMS_VERIFY,
@@ -36,6 +38,8 @@ import type {
   AssessmentRecordingFinalizedEvent,
   AssessmentStartedEvent,
   AssessmentStartWindowOpenedEvent,
+  CaptureProjectionReplayRequestedEvent,
+  CaptureScopeAppendedEvent,
   ChunksEmbedEvent,
   ClaimsExtractEvent,
   ClaimsVerifyEvent,
@@ -102,6 +106,12 @@ type InngestEvents = {
   };
   [INNGEST_EVENT_COMPANY_SOURCE_SYNC]: {
     data: CompanySourceSyncEvent;
+  };
+  [INNGEST_EVENT_CAPTURE_SCOPE_APPENDED]: {
+    data: CaptureScopeAppendedEvent;
+  };
+  [INNGEST_EVENT_CAPTURE_PROJECTION_REPLAY_REQUESTED]: {
+    data: CaptureProjectionReplayRequestedEvent;
   };
 };
 

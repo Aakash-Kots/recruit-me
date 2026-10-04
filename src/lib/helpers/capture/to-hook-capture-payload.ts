@@ -4,9 +4,11 @@ import {
 } from "@/lib/constants/capture";
 import {
   HARNESS_CLAUDE_AGENT_TOOL_NAME,
+  HARNESS_CLAUDE_EXIT_PLAN_MODE_TOOL_NAME,
   HARNESS_COMPACT_SUMMARY_MAX_CHARS,
 } from "@/lib/constants/harness";
 import { AssessmentDisclosureVersion } from "@/lib/enums/assessments";
+import { CaptureBodyField } from "@/lib/enums/capture";
 import { ClaudeEditToolName, ClaudeHookEventName } from "@/lib/enums/harness";
 import { WorkbenchToolKind } from "@/lib/enums/workbench";
 import { toRedactedCaptureJson } from "@/lib/helpers/capture/to-redacted-capture-json";
@@ -19,15 +21,16 @@ import { classifyClaudeTool } from "@/lib/helpers/workbench/classify-claude-tool
 import {
   type CaptureAgentResult,
   type CaptureBackgroundTask,
-  type CaptureEditBlob,
   type CaptureJson,
   type ClaudeHookEvent,
   claudeAgentToolResponseSchema,
   claudeBackgroundTaskSchema,
   claudeBashToolResponseSchema,
-  type TruncatedText,
 } from "@/lib/schemas";
-import type { CaptureBlobInput, HookCapturePayload } from "@/lib/types/capture";
+import type {
+  CaptureEventBodies,
+  HookCapturePayload,
+} from "@/lib/types/capture";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -46,13 +49,13 @@ type ToToolCaptureInput = {
   toolInput: unknown;
   /** The tool's raw result, or undefined before it has run. */
   toolResponse: unknown;
-  /** Whether an edit tool's full content is kept in a blob. */
-  isBlobKept: boolean;
+  /** Whether large texts are kept as bodies; a permission hook keeps only what is inline. */
+  isBodyKept: boolean;
 };
 
 type ToolCapture = {
   toolInput: CaptureJson;
-  blob: CaptureBlobInput | null;
+  bodies: CaptureEventBodies;
 };
 
 type BashFacts = {
@@ -73,20 +76,22 @@ type ToBashFactsInput = {
 const EDIT_TOOL_NAMES: readonly string[] = Object.values(ClaudeEditToolName);
 
 // The fields the edit mapper reads off an Edit, Write or NotebookEdit result to
-// rebuild the diff and hash the file; everything else in the result is dropped.
+// rebuild the diff; everything else in the result is dropped.
 const EDIT_RESPONSE_FIELDS: readonly string[] = [
-  "originalFile",
   "structuredPatch",
   "userModified",
   "type",
   "content",
-  "original_file",
   "updated_file",
 ];
 
-const EDIT_BLOB_CONTENT_TYPE = "application/json";
+// Edit and Write name the file's prior text in camel case, NotebookEdit in snake.
+const EDIT_ORIGINAL_FILE_FIELDS: readonly string[] = [
+  "originalFile",
+  "original_file",
+];
 
-const EMPTY_OUTPUT: TruncatedText = { text: "", omittedChars: 0 };
+const NO_BODIES: CaptureEventBodies = {};
 
 // /////////////////////////////////////////////
 /* Helpers */
@@ -98,10 +103,14 @@ function toLabel(value: string | undefined): string | undefined {
     : toCappedText({ value, maxChars: CAPTURE_PAYLOAD_STRING_MAX_CHARS });
 }
 
-function toMessage(value: string | undefined): string | undefined {
-  return value === undefined
-    ? undefined
-    : toCappedText({ value, maxChars: CAPTURE_MESSAGE_TEXT_MAX_CHARS });
+function toMessage(value: string): string {
+  return toCappedText({ value, maxChars: CAPTURE_MESSAGE_TEXT_MAX_CHARS });
+}
+
+function toMessageBodies(message: string | undefined): CaptureEventBodies {
+  return message === undefined
+    ? NO_BODIES
+    : { [CaptureBodyField.AssistantMessage]: toMessage(message) };
 }
 
 function toEditResponseFields(toolResponse: unknown): CaptureJson | undefined {
@@ -121,44 +130,84 @@ function toEditResponseFields(toolResponse: unknown): CaptureJson | undefined {
   });
 }
 
-// An edit tool keeps only its path inline and its whole input and result in a
-// blob, unless the path is a credential file: then only the path survives.
-function toToolCapture({
+// Its own body, redacted as a snapshot's file text is, so the same state of a
+// file is one body whichever source saw it.
+function toOriginalFileBodies(toolResponse: unknown): CaptureEventBodies {
+  const originalFile = EDIT_ORIGINAL_FILE_FIELDS.map((field) =>
+    readStringField(toolResponse, field),
+  ).find((value) => value !== null);
+  return originalFile === undefined
+    ? NO_BODIES
+    : {
+        [CaptureBodyField.EditOriginalFile]: toCappedText({
+          value: originalFile,
+          maxChars: Number.POSITIVE_INFINITY,
+        }),
+      };
+}
+
+// An ExitPlanMode plan is a body capped like a reply, not a 2,000-character
+// input string, so the plan the candidate approved survives whole.
+function toNonEditToolCapture({
   toolName,
   toolInput,
-  toolResponse,
-  isBlobKept,
+  isBodyKept,
 }: ToToolCaptureInput): ToolCapture {
-  if (!EDIT_TOOL_NAMES.includes(toolName)) {
+  const plan = readStringField(toolInput, "plan");
+  const isPlanBody =
+    isBodyKept &&
+    toolName === HARNESS_CLAUDE_EXIT_PLAN_MODE_TOOL_NAME &&
+    plan !== null &&
+    typeof toolInput === "object" &&
+    toolInput !== null;
+  if (!isPlanBody) {
     return {
       toolInput: toRedactedCaptureJson({
         value: toolInput,
         maxChars: CAPTURE_PAYLOAD_STRING_MAX_CHARS,
       }),
-      blob: null,
+      bodies: NO_BODIES,
     };
   }
+  return {
+    toolInput: toRedactedCaptureJson({
+      value: Object.fromEntries(
+        Object.entries(toolInput).filter(([key]) => key !== "plan"),
+      ),
+      maxChars: CAPTURE_PAYLOAD_STRING_MAX_CHARS,
+    }),
+    bodies: { [CaptureBodyField.Plan]: toMessage(plan) },
+  };
+}
+
+// An edit tool keeps only its path inline and its whole input and result as
+// bodies, unless the path is a credential file: then only the path survives.
+function toToolCapture(input: ToToolCaptureInput): ToolCapture {
+  const { toolName, toolInput, toolResponse, isBodyKept } = input;
+  if (!EDIT_TOOL_NAMES.includes(toolName)) return toNonEditToolCapture(input);
   const pathField =
     toolName === ClaudeEditToolName.NotebookEdit
       ? "notebook_path"
       : "file_path";
   const path = readStringField(toolInput, pathField);
   const inlineInput = path === null ? {} : { [pathField]: toLabel(path) ?? "" };
-  if (!isBlobKept || isSensitiveFilePath(path)) {
-    return { toolInput: inlineInput, blob: null };
+  if (!isBodyKept || isSensitiveFilePath(path)) {
+    return { toolInput: inlineInput, bodies: NO_BODIES };
   }
-  const editBlob: CaptureEditBlob = {
-    tool_input: toRedactedCaptureJson({
-      value: toolInput,
-      maxChars: Number.POSITIVE_INFINITY,
-    }),
-    tool_response: toEditResponseFields(toolResponse),
-  };
+  const editResponse = toEditResponseFields(toolResponse);
   return {
     toolInput: inlineInput,
-    blob: {
-      body: JSON.stringify(editBlob),
-      contentType: EDIT_BLOB_CONTENT_TYPE,
+    bodies: {
+      [CaptureBodyField.EditInput]: JSON.stringify(
+        toRedactedCaptureJson({
+          value: toolInput,
+          maxChars: Number.POSITIVE_INFINITY,
+        }),
+      ),
+      ...(editResponse === undefined
+        ? {}
+        : { [CaptureBodyField.EditResponse]: JSON.stringify(editResponse) }),
+      ...toOriginalFileBodies(toolResponse),
     },
   };
 }
@@ -247,7 +296,7 @@ export function toHookCapturePayload({
   };
   const inlineOnly = (
     payload: HookCapturePayload["payload"],
-  ): HookCapturePayload => ({ payload, blob: null });
+  ): HookCapturePayload => ({ payload, bodies: NO_BODIES });
 
   switch (event.hook_event_name) {
     case ClaudeHookEventName.SessionStart:
@@ -267,15 +316,17 @@ export function toHookCapturePayload({
     case ClaudeHookEventName.UserPromptSubmit: {
       const stored = toStoredPromptText(event.prompt);
       const trimmed = event.prompt.trim();
-      return inlineOnly({
-        ...base,
-        hook_event_name: event.hook_event_name,
-        // jsonb rejects a lone surrogate, which the stored cap can leave mid-pair.
-        prompt: stored.text.toWellFormed(),
-        prompt_truncated: stored.textTruncated,
-        prompt_char_count: event.prompt.length,
-        prompt_word_count: trimmed === "" ? 0 : trimmed.split(/\s+/).length,
-      });
+      return {
+        payload: {
+          ...base,
+          hook_event_name: event.hook_event_name,
+          prompt_truncated: stored.textTruncated,
+          prompt_char_count: event.prompt.length,
+          prompt_word_count: trimmed === "" ? 0 : trimmed.split(/\s+/).length,
+        },
+        // The stored cap can leave a lone surrogate mid-pair.
+        bodies: { [CaptureBodyField.Prompt]: stored.text.toWellFormed() },
+      };
     }
 
     case ClaudeHookEventName.PreToolUse: {
@@ -283,7 +334,7 @@ export function toHookCapturePayload({
         toolName: event.tool_name,
         toolInput: event.tool_input,
         toolResponse: undefined,
-        isBlobKept: true,
+        isBodyKept: true,
       });
       return {
         payload: {
@@ -293,7 +344,7 @@ export function toHookCapturePayload({
           tool_use_id: toLabel(event.tool_use_id),
           tool_input: tool.toolInput,
         },
-        blob: tool.blob,
+        bodies: tool.bodies,
       };
     }
 
@@ -304,7 +355,7 @@ export function toHookCapturePayload({
         toolName: event.tool_name,
         toolInput: event.tool_input,
         toolResponse,
-        isBlobKept: true,
+        isBodyKept: true,
       });
       const isEdit = EDIT_TOOL_NAMES.includes(event.tool_name);
       // A Read of a credential file keeps the fact of the read, never its contents.
@@ -314,6 +365,8 @@ export function toHookCapturePayload({
           input: event.tool_input,
         }).toolKind === WorkbenchToolKind.FileRead &&
         isSensitiveFilePath(readStringField(event.tool_input, "file_path"));
+      const output =
+        isEdit || isSensitiveRead ? null : toToolOutput(toolResponse);
       return {
         payload: {
           ...base,
@@ -322,11 +375,9 @@ export function toHookCapturePayload({
           tool_use_id: toLabel(event.tool_use_id),
           tool_input: tool.toolInput,
           duration_ms: event.duration_ms,
-          tool_output: isEdit
+          tool_output_omitted_chars: isEdit
             ? undefined
-            : isSensitiveRead
-              ? EMPTY_OUTPUT
-              : toToolOutput(toolResponse),
+            : (output?.omittedChars ?? 0),
           ...toBashFacts({
             toolName: event.tool_name,
             toolInput: event.tool_input,
@@ -337,7 +388,12 @@ export function toHookCapturePayload({
               ? toAgentResult(toolResponse)
               : undefined,
         },
-        blob: tool.blob,
+        bodies: {
+          ...tool.bodies,
+          ...(output === null
+            ? {}
+            : { [CaptureBodyField.ToolOutput]: output.text }),
+        },
       };
     }
 
@@ -346,8 +402,9 @@ export function toHookCapturePayload({
         toolName: event.tool_name,
         toolInput: event.tool_input,
         toolResponse: event.tool_response,
-        isBlobKept: true,
+        isBodyKept: true,
       });
+      const error = toToolOutput(event.error);
       return {
         payload: {
           ...base,
@@ -356,7 +413,7 @@ export function toHookCapturePayload({
           tool_use_id: toLabel(event.tool_use_id),
           tool_input: tool.toolInput,
           duration_ms: event.duration_ms,
-          error: toToolOutput(event.error),
+          error_omitted_chars: error.omittedChars,
           is_interrupt: event.is_interrupt,
           ...toBashFacts({
             toolName: event.tool_name,
@@ -364,38 +421,42 @@ export function toHookCapturePayload({
             toolResponse: event.tool_response,
           }),
         },
-        blob: tool.blob,
+        bodies: { ...tool.bodies, [CaptureBodyField.ToolOutput]: error.text },
       };
     }
 
     case ClaudeHookEventName.Stop:
-      return inlineOnly({
-        ...base,
-        hook_event_name: event.hook_event_name,
-        last_assistant_message: toMessage(event.last_assistant_message),
-        ...(isFullHookSet
-          ? {
-              background_tasks: event.background_tasks
-                ? toBackgroundTasks(event.background_tasks)
-                : undefined,
-              session_cron_count: event.session_crons?.length,
-            }
-          : {}),
-      });
+      return {
+        payload: {
+          ...base,
+          hook_event_name: event.hook_event_name,
+          ...(isFullHookSet
+            ? {
+                background_tasks: event.background_tasks
+                  ? toBackgroundTasks(event.background_tasks)
+                  : undefined,
+                session_cron_count: event.session_crons?.length,
+              }
+            : {}),
+        },
+        bodies: toMessageBodies(event.last_assistant_message),
+      };
 
     case ClaudeHookEventName.StopFailure:
-      return inlineOnly({
-        ...base,
-        hook_event_name: event.hook_event_name,
-        error: toLabel(event.error),
-        error_type: toLabel(event.error_type),
-        error_details: toLabel(event.error_details),
-        last_assistant_message: toMessage(
+      return {
+        payload: {
+          ...base,
+          hook_event_name: event.hook_event_name,
+          error: toLabel(event.error),
+          error_type: toLabel(event.error_type),
+          error_details: toLabel(event.error_details),
+        },
+        bodies: toMessageBodies(
           typeof event.last_assistant_message === "string"
             ? event.last_assistant_message
             : undefined,
         ),
-      });
+      };
 
     case ClaudeHookEventName.SessionEnd:
       return inlineOnly({
@@ -423,7 +484,7 @@ export function toHookCapturePayload({
           toolName: event.tool_name,
           toolInput: event.tool_input,
           toolResponse: undefined,
-          isBlobKept: false,
+          isBodyKept: false,
         }).toolInput,
       });
 
@@ -436,7 +497,7 @@ export function toHookCapturePayload({
           toolName: event.tool_name,
           toolInput: event.tool_input,
           toolResponse: undefined,
-          isBlobKept: false,
+          isBodyKept: false,
         }).toolInput,
         reason: toLabel(event.reason),
       });
@@ -463,11 +524,10 @@ export function toHookCapturePayload({
       return inlineOnly({ ...base, hook_event_name: event.hook_event_name });
 
     case ClaudeHookEventName.SubagentStop:
-      return inlineOnly({
-        ...base,
-        hook_event_name: event.hook_event_name,
-        last_assistant_message: toMessage(event.last_assistant_message),
-      });
+      return {
+        payload: { ...base, hook_event_name: event.hook_event_name },
+        bodies: toMessageBodies(event.last_assistant_message),
+      };
 
     case ClaudeHookEventName.PreCompact:
       return inlineOnly({
@@ -479,19 +539,23 @@ export function toHookCapturePayload({
 
     // The summary is what the agent carries forward in place of the conversation.
     case ClaudeHookEventName.PostCompact:
-      return inlineOnly({
-        ...base,
-        hook_event_name: event.hook_event_name,
-        trigger: toLabel(event.trigger) ?? "",
-        compact_summary:
+      return {
+        payload: {
+          ...base,
+          hook_event_name: event.hook_event_name,
+          trigger: toLabel(event.trigger) ?? "",
+          compact_summary_char_count: event.compact_summary?.length,
+        },
+        bodies:
           event.compact_summary === undefined
-            ? undefined
-            : toCappedText({
-                value: event.compact_summary,
-                maxChars: HARNESS_COMPACT_SUMMARY_MAX_CHARS,
-              }),
-        compact_summary_char_count: event.compact_summary?.length,
-      });
+            ? NO_BODIES
+            : {
+                [CaptureBodyField.CompactSummary]: toCappedText({
+                  value: event.compact_summary,
+                  maxChars: HARNESS_COMPACT_SUMMARY_MAX_CHARS,
+                }),
+              },
+      };
 
     case ClaudeHookEventName.InstructionsLoaded:
       return inlineOnly({

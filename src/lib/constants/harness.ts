@@ -32,6 +32,13 @@ export const HARNESS_TELEMETRY_RATE_LIMIT_PER_MINUTE = 600;
 /** The Claude Code tool a parent calls to start a sub-agent. */
 export const HARNESS_CLAUDE_AGENT_TOOL_NAME = "Agent";
 
+/** The Claude Code tool that runs a shell command. */
+export const HARNESS_CLAUDE_BASH_TOOL_NAME = "Bash";
+
+// Its input's `plan` is the plan the candidate approved to leave plan mode.
+/** The Claude Code tool the agent calls to present its plan and leave plan mode. */
+export const HARNESS_CLAUDE_EXIT_PLAN_MODE_TOOL_NAME = "ExitPlanMode";
+
 /** The most agent sessions one assessment may hold before new ones are rejected. */
 export const HARNESS_MAX_SESSIONS_PER_ASSESSMENT = 50;
 
@@ -236,7 +243,7 @@ export const HARNESS_COMMITTED_SETTINGS_MARKER =
 // Bumped by every PR that changes what the committed file registers, so a later
 // reader can tell which repositories carry which hook set.
 /** The version of the capture settings provisioning commits today. */
-export const HARNESS_COMMITTED_SETTINGS_VERSION = 4;
+export const HARNESS_COMMITTED_SETTINGS_VERSION = 5;
 
 /** Where provisioning commits the shared Claude Code settings file. */
 export const HARNESS_COMMITTED_SETTINGS_PATH = ".claude/settings.json";
@@ -273,7 +280,8 @@ export const HARNESS_CODE_EDIT_PATCH_MAX_CHARS = 262_144;
 // A fixed namespace, distinct from the event one, so an edit's id can never
 // collide with a session event id derived from the same tool use.
 /** The uuidv5 namespace that turns an edit's tool use into a stable client edit id. */
-export const HARNESS_CODE_EDIT_NAMESPACE = "3e0b6f58-71c2-4d9a-b4e3-5a8c2f1d6e90";
+export const HARNESS_CODE_EDIT_NAMESPACE =
+  "3e0b6f58-71c2-4d9a-b4e3-5a8c2f1d6e90";
 
 // Copilot posts through Claude Code's shared hook route, so it can only be told
 // apart by the request User-Agent, matched lowercased. PLACEHOLDER: verify these
@@ -332,18 +340,27 @@ export const HARNESS_SNAPSHOT_SCRIPT_PATH = ".claude/hooks/telos-snapshot.sh";
 /** How long Claude Code waits on the snapshot hook before killing it, in seconds. */
 export const HARNESS_SNAPSHOT_HOOK_TIMEOUT_SECONDS = 10;
 
-// The script cuts its patch at this many bytes before uploading, so a vendored
-// or generated rewrite arrives truncated rather than rejected.
-/** The largest working-tree patch the snapshot script uploads, in bytes. */
-export const HARNESS_SNAPSHOT_PATCH_MAX_BYTES = 2_000_000;
+// The script cuts its manifest at this many bytes, so a vendored or generated
+// rewrite arrives with its file list truncated rather than rejected.
+/** The largest raw `git diff-tree` manifest the snapshot script uploads, in bytes. */
+export const HARNESS_SNAPSHOT_MANIFEST_MAX_BYTES = 500_000;
 
-/** Largest snapshot upload the endpoint accepts: the capped patch plus multipart overhead. */
-export const HARNESS_SNAPSHOT_BODY_LIMIT_BYTES = 4 * 1024 * 1024;
+/** The most changed files one snapshot window keeps from its manifest. */
+export const HARNESS_SNAPSHOT_MAX_FILES = 2_000;
 
-// Distinct from the event and edit namespaces, so a snapshot row's id can never
-// collide with an id derived from a tool use.
-/** The uuidv5 namespace that turns a snapshot window's file into a stable client edit id. */
-export const HARNESS_SNAPSHOT_NAMESPACE = "c4d19a7e-2f68-4b3e-9a51-7e0d8b6c3f24";
+/** The largest single file version the snapshot script uploads, in bytes. */
+export const HARNESS_SNAPSHOT_FILE_MAX_BYTES = 1_000_000;
+
+// A version past either cap is never sent, so its content stays unknown and the
+// window's change to that file is kept as truncated.
+/** The most file-version bytes one snapshot upload carries in total. */
+export const HARNESS_SNAPSHOT_BLOBS_MAX_BYTES = 3_000_000;
+
+/** Largest snapshot upload the endpoint accepts: the event, manifest and capped blobs plus overhead. */
+export const HARNESS_SNAPSHOT_BODY_LIMIT_BYTES = 6 * 1024 * 1024;
+
+/** Largest missing-versions request the endpoint accepts: the capped manifest plus overhead. */
+export const HARNESS_SNAPSHOT_MISSING_BODY_LIMIT_BYTES = 1024 * 1024;
 
 // /////////////////////////////////////////////
 /* Editor extension */

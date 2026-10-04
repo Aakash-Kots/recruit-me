@@ -51,6 +51,7 @@ import {
   ASSESSMENT_EVAL_EVIDENCE_KEY_MAX_CHARS,
   ASSESSMENT_EVAL_MAX_CITATIONS_PER_ITEM,
   ASSESSMENT_EVAL_QUOTE_MAX_CHARS,
+  ASSESSMENT_EVAL_SUMMARY_MAX_CHARS,
   DEFAULT_EVAL_OUTPUT_LIMITS,
 } from "@/lib/constants/assessment-evals";
 import {
@@ -61,6 +62,7 @@ import {
 import { CAPTURE_EVENT_CURSOR_PATTERN } from "@/lib/constants/capture";
 import {
   CODE_REVIEW_ERROR_TAIL_CHARS,
+  CODE_REVIEW_EVENT_TARGET_MAX_CHARS,
   CODE_REVIEW_MAX_CITATION_LINES,
   CODE_REVIEW_OUTPUT_LIMITS,
 } from "@/lib/constants/code-review";
@@ -127,6 +129,7 @@ import {
   AiCollaborationDimension,
   CodeDimension,
   EngineeringProcessDimension,
+  EvalRunEventKind,
 } from "@/lib/enums/assessment-evals";
 import { AiKeyProvider } from "@/lib/enums/ai-keys";
 import {
@@ -142,8 +145,17 @@ import {
   ObservedDecisionOutcome,
   ReviewDepth,
 } from "@/lib/enums/recording-observations";
-import { CaptureEventKind } from "@/lib/enums/capture";
-import { CodeReviewSlotOutcome } from "@/lib/enums/code-review";
+import {
+  AgentSpanKind,
+  CaptureBodyField,
+  CaptureEventKind,
+} from "@/lib/enums/capture";
+import {
+  CodeReviewSlotOutcome,
+  CodeReviewToolCallStatus,
+  CodeReviewToolKind,
+  CodeReviewTurnKind,
+} from "@/lib/enums/code-review";
 import {
   CompanyDocumentType,
   CompanySourceKind,
@@ -2544,6 +2556,97 @@ export type CodeReviewSlotOutcomeFile = z.infer<
   typeof codeReviewSlotOutcomeFileSchema
 >;
 
+const evalRunEventCountSchema = z.number().int().nonnegative();
+
+const claimedEvalRunEventSchema = z.object({
+  kind: z.literal(EvalRunEventKind.Claimed),
+});
+const capacityWaitingEvalRunEventSchema = z.object({
+  kind: z.literal(EvalRunEventKind.CapacityWaiting),
+  round: evalRunEventCountSchema,
+  maxRounds: evalRunEventCountSchema,
+});
+const sandboxStartedEvalRunEventSchema = z.object({
+  kind: z.literal(EvalRunEventKind.SandboxStarted),
+});
+const scopeListedEvalRunEventSchema = z.object({
+  kind: z.literal(EvalRunEventKind.ScopeListed),
+  scopeCount: evalRunEventCountSchema,
+  diffCount: evalRunEventCountSchema,
+});
+const turnStartedEvalRunEventSchema = z.object({
+  kind: z.literal(EvalRunEventKind.TurnStarted),
+  turn: z.enum(CodeReviewTurnKind),
+});
+const modelStepEvalRunEventSchema = z.object({
+  kind: z.literal(EvalRunEventKind.ModelStep),
+  step: evalRunEventCountSchema,
+  maxSteps: evalRunEventCountSchema,
+  inputTokens: evalRunEventCountSchema,
+  outputTokens: evalRunEventCountSchema,
+});
+const toolCallEvalRunEventSchema = z.object({
+  kind: z.literal(EvalRunEventKind.ToolCall),
+  tool: z.enum(CodeReviewToolKind),
+  /** The repo-relative path a read opened; searches never carry their pattern. */
+  target: z.string().min(1).max(CODE_REVIEW_EVENT_TARGET_MAX_CHARS).nullable(),
+  status: z.enum(CodeReviewToolCallStatus),
+  durationMs: evalRunEventCountSchema,
+});
+const modelRetryEvalRunEventSchema = z.object({
+  kind: z.literal(EvalRunEventKind.ModelRetry),
+  attempt: evalRunEventCountSchema,
+});
+const stepCapReachedEvalRunEventSchema = z.object({
+  kind: z.literal(EvalRunEventKind.StepCapReached),
+  steps: evalRunEventCountSchema,
+  maxSteps: evalRunEventCountSchema,
+});
+const answerCheckedEvalRunEventSchema = z.object({
+  kind: z.literal(EvalRunEventKind.AnswerChecked),
+  attempt: evalRunEventCountSchema,
+  isAccepted: z.boolean(),
+  rejectedCount: evalRunEventCountSchema,
+});
+// Levels and the summary only: rationales and citations wait for the server's own check.
+const answerAcceptedEvalRunEventSchema = z.object({
+  kind: z.literal(EvalRunEventKind.AnswerAccepted),
+  level: evalLevelSchema,
+  summary: z.string().min(1).max(ASSESSMENT_EVAL_SUMMARY_MAX_CHARS),
+  dimensions: z
+    .array(z.object({ key: z.enum(CodeDimension), level: evalLevelSchema }))
+    .max(Object.keys(CodeDimension).length),
+});
+const finishedEvalRunEventSchema = z.object({
+  kind: z.literal(EvalRunEventKind.Finished),
+  outcome: z.enum(CodeReviewSlotOutcome),
+});
+
+/** What one progress event the reviewer reports from its VM says. */
+export const runnerEvalRunEventPayloadSchema = z.discriminatedUnion("kind", [
+  scopeListedEvalRunEventSchema,
+  turnStartedEvalRunEventSchema,
+  modelStepEvalRunEventSchema,
+  toolCallEvalRunEventSchema,
+  modelRetryEvalRunEventSchema,
+  stepCapReachedEvalRunEventSchema,
+  answerCheckedEvalRunEventSchema,
+  answerAcceptedEvalRunEventSchema,
+  finishedEvalRunEventSchema,
+]);
+export type RunnerEvalRunEventPayload = z.infer<
+  typeof runnerEvalRunEventPayloadSchema
+>;
+
+/** What one stored eval run event says, from the server's batch workflow or the reviewer. */
+export const evalRunEventPayloadSchema = z.discriminatedUnion("kind", [
+  claimedEvalRunEventSchema,
+  capacityWaitingEvalRunEventSchema,
+  sandboxStartedEvalRunEventSchema,
+  ...runnerEvalRunEventPayloadSchema.options,
+]);
+export type EvalRunEventPayload = z.infer<typeof evalRunEventPayloadSchema>;
+
 /** An evidence key copied from a row the judge was shown, such as `C:<sha>` or `P:3`. */
 export const evidenceKeyCitationSchema = z
   .string()
@@ -4541,6 +4644,14 @@ export const claudeHookEventSchema = z.discriminatedUnion("hook_event_name", [
 ]);
 export type ClaudeHookEvent = z.infer<typeof claudeHookEventSchema>;
 
+// A repeated multipart key arrives as an array and a lone one as itself.
+const snapshotBlobFilesSchema = z
+  .union([z.instanceof(File), z.array(z.instanceof(File))])
+  .optional()
+  .transform((blobs) =>
+    blobs === undefined ? [] : Array.isArray(blobs) ? blobs : [blobs],
+  );
+
 // Multipart string fields, so flags arrive as "1"/"0". The hook payload rides
 // as raw JSON text in `event`, parsed here so a bad one fails like any field.
 /** One working-tree snapshot the committed script uploads at a turn boundary. */
@@ -4556,7 +4667,10 @@ export const harnessSnapshotUploadSchema = harnessGitContextSchema.extend({
       }
     })
     .pipe(claudeHookEventSchema),
-  patch: z.string().default(""),
+  // Raw `git diff-tree -r -z -M --raw` output; absent when the trees match.
+  manifest: z.instanceof(File).optional(),
+  // Each named by its git blob sha: the versions the missing call asked for.
+  blob: snapshotBlobFilesSchema,
   boundary: z.enum([SnapshotBoundary.Prompt, SnapshotBoundary.Stop]),
   prevBoundary: z.enum(SnapshotBoundary).default(SnapshotBoundary.None),
   tree: gitShaSchema,
@@ -4564,9 +4678,15 @@ export const harnessSnapshotUploadSchema = harnessGitContextSchema.extend({
   // The previous tree is no baseline for this one: HEAD was switched, merged,
   // rebased or reset between the two, or gc pruned it.
   headMoved: z.stringbool().default(false),
-  patchTruncated: z.stringbool().default(false),
+  // The script cut the manifest at its byte cap, so some changed files are missing.
+  filesTruncated: z.stringbool().default(false),
 });
 export type HarnessSnapshotUpload = z.infer<typeof harnessSnapshotUploadSchema>;
+
+/** The manifest the snapshot script sends first, to learn which file versions to upload. */
+export const harnessSnapshotMissingSchema = z.object({
+  manifest: z.instanceof(File),
+});
 
 // The edit tools' inputs and results, parsed out of a hook's raw `tool_input` and
 // `tool_response` with safeParse, so a shape change degrades to the input-only diff.
@@ -4657,14 +4777,17 @@ export const claudeBashToolResponseSchema = z.looseObject({
 export const captureJsonSchema = z.json();
 export type CaptureJson = z.infer<typeof captureJsonSchema>;
 
-// Held in Storage rather than inline so the full content survives: a projector
-// rebuilds each code edit, with its before and after hashes, from this alone.
-/** The blob an edit tool's capture event carries: its whole input and the edit fields of its result. */
-export const captureEditBlobSchema = z.object({
-  tool_input: captureJsonSchema,
-  tool_response: captureJsonSchema.optional(),
-});
-export type CaptureEditBlob = z.infer<typeof captureEditBlobSchema>;
+/** Lowercase hex sha256, the key a capture body is stored under. */
+export const sha256HexSchema = z.string().regex(/^[0-9a-f]{64}$/);
+
+// Kept out of the payload so each large text is stored once per scope, however
+// many events and L1 rows hold it.
+/** The sha256 of each large text a capture event carries, by field. */
+export const captureBodyRefsSchema = z.partialRecord(
+  z.enum(CaptureBodyField),
+  sha256HexSchema,
+);
+export type CaptureBodyRefs = z.infer<typeof captureBodyRefsSchema>;
 
 // Each hook payload keeps Claude Code's own field names, trimmed to what the
 // projector reads; the stream carries the session id, so no payload repeats it.
@@ -4705,8 +4828,9 @@ export const captureBackgroundTaskSchema = z.object({
 });
 export type CaptureBackgroundTask = z.infer<typeof captureBackgroundTaskSchema>;
 
-// The edit tools keep only their path inline; the full input and result ride in
-// the event's blob. Every other tool's input is redacted with each string capped.
+// The edit tools keep only their path inline; the full input and result are the
+// event's bodies. Every other tool's input is redacted with each string capped.
+// Prompts, replies, summaries, plans and tool output are bodies, never inline.
 /** The payload of one raw `agent_hooks` capture event, by Claude Code hook name. */
 export const captureHookPayloadSchema = z.discriminatedUnion(
   "hook_event_name",
@@ -4721,7 +4845,6 @@ export const captureHookPayloadSchema = z.discriminatedUnion(
     // The counts are of the prompt as sent, before redaction and the length cap.
     captureHookPayloadBaseSchema.extend({
       hook_event_name: z.literal(ClaudeHookEventName.UserPromptSubmit),
-      prompt: z.string(),
       prompt_truncated: z.boolean(),
       prompt_char_count: z.number().int().nonnegative(),
       prompt_word_count: z.number().int().nonnegative(),
@@ -4738,7 +4861,8 @@ export const captureHookPayloadSchema = z.discriminatedUnion(
       tool_use_id: z.string().optional(),
       tool_input: captureJsonSchema,
       duration_ms: z.number().optional(),
-      tool_output: truncatedTextSchema.optional(),
+      // Absent for an edit tool, whose result is its edit_response body.
+      tool_output_omitted_chars: z.number().int().nonnegative().optional(),
       interrupted: z.boolean().optional(),
       background_task_id: z.string().optional(),
       agent_result: captureAgentResultSchema.optional(),
@@ -4749,14 +4873,13 @@ export const captureHookPayloadSchema = z.discriminatedUnion(
       tool_use_id: z.string().optional(),
       tool_input: captureJsonSchema,
       duration_ms: z.number().optional(),
-      error: truncatedTextSchema,
+      error_omitted_chars: z.number().int().nonnegative(),
       is_interrupt: z.boolean().optional(),
       interrupted: z.boolean().optional(),
       background_task_id: z.string().optional(),
     }),
     captureHookPayloadBaseSchema.extend({
       hook_event_name: z.literal(ClaudeHookEventName.Stop),
-      last_assistant_message: z.string().optional(),
       background_tasks: z.array(captureBackgroundTaskSchema).optional(),
       session_cron_count: z.number().int().nonnegative().optional(),
     }),
@@ -4765,7 +4888,6 @@ export const captureHookPayloadSchema = z.discriminatedUnion(
       error: z.string().optional(),
       error_type: z.string().optional(),
       error_details: z.string().optional(),
-      last_assistant_message: z.string().optional(),
     }),
     captureHookPayloadBaseSchema.extend({
       hook_event_name: z.literal(ClaudeHookEventName.SessionEnd),
@@ -4807,7 +4929,6 @@ export const captureHookPayloadSchema = z.discriminatedUnion(
     }),
     captureHookPayloadBaseSchema.extend({
       hook_event_name: z.literal(ClaudeHookEventName.SubagentStop),
-      last_assistant_message: z.string().optional(),
     }),
     captureHookPayloadBaseSchema.extend({
       hook_event_name: z.literal(ClaudeHookEventName.PreCompact),
@@ -4817,7 +4938,6 @@ export const captureHookPayloadSchema = z.discriminatedUnion(
     captureHookPayloadBaseSchema.extend({
       hook_event_name: z.literal(ClaudeHookEventName.PostCompact),
       trigger: z.string(),
-      compact_summary: z.string().optional(),
       compact_summary_char_count: z.number().int().nonnegative().optional(),
     }),
     captureHookPayloadBaseSchema.extend({
@@ -4871,7 +4991,20 @@ export const captureSnapshotHookSchema = z.object({
 });
 export type CaptureSnapshotHook = z.infer<typeof captureSnapshotHookSchema>;
 
-// The patch itself rides in the event's blob, redacted, with credential files dropped.
+// Paths are repository-relative and redacted; a credential file never appears.
+/** One file a snapshot window changed, named by git's blob sha on each side. */
+export const snapshotManifestFileSchema = z.object({
+  path: z.string(),
+  /** The name before a rename, or null when the file kept its name. */
+  previousPath: z.string().nullable(),
+  /** Null when the window created the file. */
+  beforeSha: gitShaSchema.nullable(),
+  /** Null when the window deleted the file. */
+  afterSha: gitShaSchema.nullable(),
+});
+export type SnapshotManifestFile = z.infer<typeof snapshotManifestFileSchema>;
+
+// The contents themselves are capture_file_version rows keyed by these shas.
 /** The payload of one raw `snapshot_window` capture event. */
 export const snapshotWindowPayloadSchema = harnessGitContextSchema.extend({
   boundary: z.enum(SnapshotBoundary),
@@ -4879,13 +5012,68 @@ export const snapshotWindowPayloadSchema = harnessGitContextSchema.extend({
   tree: gitShaSchema,
   prevTree: gitShaSchema.optional(),
   headMoved: z.boolean(),
-  patchTruncated: z.boolean(),
-  // The patch would not parse, so no blob was kept for it.
-  patchParseFailed: z.boolean(),
+  files: z.array(snapshotManifestFileSchema),
+  // The manifest hit a cap, so the window changed files it does not list.
+  filesTruncated: z.boolean(),
   provider: z.enum(AgentProviderKind),
   hook: captureSnapshotHookSchema,
 });
 export type SnapshotWindowPayload = z.infer<typeof snapshotWindowPayloadSchema>;
+
+// Kind-specific facts nothing filters on; anything a query filters on is a column.
+/** The typed `detail` of one projected agent span, by span kind. */
+export const agentSpanDetailSchema = z.discriminatedUnion("kind", [
+  z.object({
+    kind: z.literal(AgentSpanKind.ToolCall),
+    /** The redacted tool input as L0 kept it; an edit tool's is its path only. */
+    input: captureJsonSchema,
+    durationMs: z.number().nullable(),
+    backgroundTaskId: z.string().nullable(),
+    /** The end of a check's output or error; null on a call that runs no check. */
+    outputTail: z.string().nullable(),
+  }),
+  z.object({
+    kind: z.literal(AgentSpanKind.Permission),
+    input: captureJsonSchema,
+    deniedReason: z.string().nullable(),
+  }),
+  z.object({
+    kind: z.literal(AgentSpanKind.Subagent),
+    agentId: z.string(),
+    agentType: z.string().nullable(),
+  }),
+  z.object({
+    kind: z.literal(AgentSpanKind.Compaction),
+    trigger: z.string(),
+    summaryChars: z.number().int().nonnegative().nullable(),
+  }),
+  z.object({
+    kind: z.literal(AgentSpanKind.Task),
+    taskId: z.string(),
+    subject: z.string(),
+  }),
+  z.object({
+    kind: z.literal(AgentSpanKind.ConfigChange),
+    source: z.string(),
+    filePath: z.string().nullable(),
+  }),
+  z.object({
+    kind: z.literal(AgentSpanKind.InstructionsLoaded),
+    filePath: z.string(),
+    memoryType: z.string(),
+    loadReason: z.string(),
+  }),
+  z.object({
+    kind: z.literal(AgentSpanKind.Notification),
+    notificationType: z.string(),
+  }),
+  z.object({
+    kind: z.literal(AgentSpanKind.ModelSwitch),
+    fromModel: z.string().nullable(),
+    toModel: z.string(),
+  }),
+]);
+export type AgentSpanDetail = z.infer<typeof agentSpanDetailSchema>;
 
 /** How many sub-agents of each `agent_type` an assessment's sessions started. */
 export const subagentTypeCountsSchema = z.record(
@@ -5379,6 +5567,20 @@ export const activityMetricsRollupEventSchema = z.object({
 });
 export type ActivityMetricsRollupEvent = z.infer<
   typeof activityMetricsRollupEventSchema
+>;
+
+/** Payload for projecting one capture scope's L0 events and external inputs into L1. */
+export const captureScopeAppendedEventSchema = z.object({
+  scopeId: z.string(),
+});
+export type CaptureScopeAppendedEvent = z.infer<
+  typeof captureScopeAppendedEventSchema
+>;
+
+/** Payload for re-projecting every scope a projector version bump left stale. */
+export const captureProjectionReplayRequestedEventSchema = z.object({});
+export type CaptureProjectionReplayRequestedEvent = z.infer<
+  typeof captureProjectionReplayRequestedEventSchema
 >;
 
 /** Payload for fanning one submission out into a run per pinned eval. */

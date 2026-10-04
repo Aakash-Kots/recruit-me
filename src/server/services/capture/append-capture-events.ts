@@ -1,18 +1,31 @@
-import { eq, sql } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import type { AssessmentDisclosureVersion } from "@/lib/enums/assessments";
-import type { CaptureScopeKind, CaptureSource } from "@/lib/enums/capture";
+import {
+  CaptureBodyField,
+  CaptureFileContentKind,
+  type CaptureScopeKind,
+  type CaptureSource,
+} from "@/lib/enums/capture";
 import type { AgentProviderKind } from "@/lib/enums/workbench";
 import { resolveStreamCapabilities } from "@/lib/helpers/capture/resolve-stream-capabilities";
+import { toCaptureBody } from "@/lib/helpers/capture/to-capture-body";
 import {
-  toCaptureBlobKey,
   toCaptureEventId,
   toCaptureStreamId,
 } from "@/lib/helpers/capture/to-capture-ids";
-import { toSha256Hex } from "@/lib/helpers/common/to-sha256-hex";
-import type { CaptureBlobInput, CaptureEventInput } from "@/lib/types/capture";
+import type {
+  CaptureBody,
+  CaptureEventInput,
+  CaptureFileVersionInput,
+} from "@/lib/types/capture";
 import { db, type DbOrTransaction } from "@/server/db/client";
-import { captureEvent, captureStream } from "@/server/db/schema";
-import { uploadObject } from "@/server/storage";
+import {
+  captureBody,
+  captureEvent,
+  captureFileVersion,
+  captureStream,
+} from "@/server/db/schema";
+import { sendCaptureScopeAppended } from "@/server/services/capture/send-capture-scope-appended";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -29,16 +42,27 @@ type AppendCaptureEventsInput = {
   /** The disclosure the scope was opened under, which bounds what is kept. */
   disclosureVersion: AssessmentDisclosureVersion;
   events: readonly CaptureEventInput[];
+  /** The file versions a snapshot upload carried, stored with its window. */
+  fileVersions?: readonly CaptureFileVersionInput[];
   database?: DbOrTransaction;
 };
 
 type PreparedCaptureEvent = {
-  row: typeof captureEvent.$inferInsert;
-  blob: CaptureBlobInput | null;
+  row: Omit<typeof captureEvent.$inferInsert, "ingestOrdinal">;
+  bodies: CaptureBody[];
+};
+
+type PreparedFileVersion = {
+  row: typeof captureFileVersion.$inferInsert;
+  body: CaptureBody | null;
+};
+
+type PrepareFileVersionInput = {
+  scopeId: string;
+  version: CaptureFileVersionInput;
 };
 
 type PrepareCaptureEventInput = {
-  scopeId: string;
   streamId: string;
   event: CaptureEventInput;
 };
@@ -48,23 +72,48 @@ type PrepareCaptureEventInput = {
 // /////////////////////////////////////////////
 
 async function prepareCaptureEvent({
-  scopeId,
   streamId,
   event,
 }: PrepareCaptureEventInput): Promise<PreparedCaptureEvent> {
-  const { blob, ...fields } = event;
-  const id = await toCaptureEventId({ streamId, seq: event.seq });
+  const { bodies, ...fields } = event;
+  const fieldBodies = await Promise.all(
+    Object.values(CaptureBodyField).flatMap((field) => {
+      const text = bodies[field];
+      return text === undefined
+        ? []
+        : [toCaptureBody(text).then((body) => ({ field, body }))];
+    }),
+  );
   return {
     row: {
       ...fields,
-      id,
+      id: await toCaptureEventId({ streamId, seq: event.seq }),
       streamId,
-      blobKey: blob
-        ? toCaptureBlobKey({ scopeId, streamId, eventId: id })
-        : null,
-      blobSha256: blob ? await toSha256Hex(blob.body) : null,
+      bodyRefs: Object.fromEntries(
+        fieldBodies.map(({ field, body }) => [field, body.sha256]),
+      ),
     },
-    blob,
+    bodies: fieldBodies.map(({ body }) => body),
+  };
+}
+
+async function prepareFileVersion({
+  scopeId,
+  version,
+}: PrepareFileVersionInput): Promise<PreparedFileVersion> {
+  const body =
+    version.contentKind === CaptureFileContentKind.Text
+      ? await toCaptureBody(version.content)
+      : null;
+  return {
+    row: {
+      scopeId,
+      gitSha: version.gitSha,
+      contentKind: version.contentKind,
+      byteSize: version.byteSize,
+      bodySha256: body?.sha256 ?? null,
+    },
+    body,
   };
 }
 
@@ -72,10 +121,8 @@ async function prepareCaptureEvent({
 /* Service */
 // /////////////////////////////////////////////
 
-// Blobs land before any row, so a stored event never points at a missing body;
-// a failed upload throws with nothing written and the source's retry starts
-// over. Ids are derived, so a redelivery re-uploads to the same key and its
-// rows are ignored, leaving the stream's count and bounds as they were.
+// Bodies land in their events' transaction, so none is ever missing. The stream
+// row lock serialises appends, so ordinals run on from event_count with no gap.
 /** Append raw events to a scope's stream for one source, returning how many were new. */
 export async function appendCaptureEvents({
   scopeId,
@@ -85,6 +132,7 @@ export async function appendCaptureEvents({
   sourceKey,
   disclosureVersion,
   events,
+  fileVersions = [],
   database = db,
 }: AppendCaptureEventsInput): Promise<number> {
   const capabilities = resolveStreamCapabilities({
@@ -100,25 +148,13 @@ export async function appendCaptureEvents({
       events.findIndex((other) => other.seq === event.seq) === index,
   );
   const prepared = await Promise.all(
-    uniqueEvents.map((event) =>
-      prepareCaptureEvent({ scopeId, streamId, event }),
-    ),
+    uniqueEvents.map((event) => prepareCaptureEvent({ streamId, event })),
   );
-  await Promise.all(
-    prepared.flatMap(({ row, blob }) =>
-      blob && row.blobKey
-        ? [
-            uploadObject({
-              key: row.blobKey,
-              body: new TextEncoder().encode(blob.body),
-              contentType: blob.contentType,
-            }),
-          ]
-        : [],
-    ),
+  const preparedVersions = await Promise.all(
+    fileVersions.map((version) => prepareFileVersion({ scopeId, version })),
   );
 
-  return database.transaction(async (transaction) => {
+  const insertedCount = await database.transaction(async (transaction) => {
     await transaction
       .insert(captureStream)
       .values({
@@ -130,18 +166,58 @@ export async function appendCaptureEvents({
         capabilities: [...capabilities],
       })
       .onConflictDoNothing();
-    const inserted = await transaction
-      .insert(captureEvent)
-      .values(prepared.map(({ row }) => row))
-      .onConflictDoNothing({
-        target: [captureEvent.streamId, captureEvent.seq],
-      })
-      .returning({ occurredAt: captureEvent.occurredAt });
+    const [stream] = await transaction
+      .select({ eventCount: captureStream.eventCount })
+      .from(captureStream)
+      .where(eq(captureStream.id, streamId))
+      .for("update");
+    const existing = await transaction
+      .select({ seq: captureEvent.seq })
+      .from(captureEvent)
+      .where(
+        and(
+          eq(captureEvent.streamId, streamId),
+          inArray(
+            captureEvent.seq,
+            prepared.map(({ row }) => row.seq),
+          ),
+        ),
+      );
+    const existingSeqs = new Set(existing.map(({ seq }) => seq));
+    const inserted = prepared.filter(({ row }) => !existingSeqs.has(row.seq));
+
+    // A Pre and Post edit hook in one batch share their edit_input body.
+    const bodies = [
+      ...new Map(
+        [
+          ...inserted.flatMap((event) => event.bodies),
+          ...preparedVersions.flatMap(({ body }) => (body ? [body] : [])),
+        ].map((body) => [body.sha256, body] as const),
+      ).values(),
+    ];
+    if (bodies.length > 0) {
+      await transaction
+        .insert(captureBody)
+        .values(bodies.map((body) => ({ ...body, scopeId })))
+        .onConflictDoNothing();
+    }
+    if (preparedVersions.length > 0) {
+      await transaction
+        .insert(captureFileVersion)
+        .values(preparedVersions.map(({ row }) => row))
+        .onConflictDoNothing();
+    }
     if (inserted.length === 0) return 0;
 
-    const occurredTimes = inserted.map(({ occurredAt }) =>
-      occurredAt.getTime(),
+    const eventCount = stream?.eventCount ?? 0;
+    await transaction.insert(captureEvent).values(
+      inserted.map(({ row }, index) => ({
+        ...row,
+        ingestOrdinal: eventCount + index + 1,
+      })),
     );
+
+    const occurredTimes = inserted.map(({ row }) => row.occurredAt.getTime());
     const firstEventAt = new Date(Math.min(...occurredTimes));
     const lastEventAt = new Date(Math.max(...occurredTimes));
     await transaction
@@ -154,4 +230,6 @@ export async function appendCaptureEvents({
       .where(eq(captureStream.id, streamId));
     return inserted.length;
   });
+  if (insertedCount > 0) void sendCaptureScopeAppended({ scopeId });
+  return insertedCount;
 }

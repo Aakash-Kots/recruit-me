@@ -1,0 +1,144 @@
+import { applyEditRetention } from "@/lib/helpers/capture-projector/apply-edit-retention";
+import { dedupKeylessHooks } from "@/lib/helpers/capture-projector/dedup-keyless-hooks";
+import { externalizeProjectionBodies } from "@/lib/helpers/capture-projector/externalize-projection-bodies";
+import { projectAgentSessions } from "@/lib/helpers/capture-projector/project-agent-sessions";
+import { projectCommits } from "@/lib/helpers/capture-projector/project-commits";
+import { projectEditChanges } from "@/lib/helpers/capture-projector/project-edit-changes";
+import { projectMediaCoverage } from "@/lib/helpers/capture-projector/project-media-coverage";
+import { projectSnapshotChanges } from "@/lib/helpers/capture-projector/project-snapshot-changes";
+import { projectSpans } from "@/lib/helpers/capture-projector/project-spans";
+import { projectTurns } from "@/lib/helpers/capture-projector/project-turns";
+import { rebuildSnapshotChain } from "@/lib/helpers/capture-projector/rebuild-snapshot-chain";
+import type {
+  CaptureRowIdentity,
+  ProjectedCaptureEvent,
+  ProjectedHookEvent,
+  ProjectedScope,
+  ProjectedSnapshotEvent,
+  ProjectScopeInput,
+} from "@/lib/types/capture";
+
+// /////////////////////////////////////////////
+/* Types */
+// /////////////////////////////////////////////
+
+// The scope's events split by source, each in (occurred_at, id) order.
+type SplitCaptureEvents = {
+  hookEvents: ProjectedHookEvent[];
+  snapshots: ProjectedSnapshotEvent[];
+};
+
+// /////////////////////////////////////////////
+/* Helpers */
+// /////////////////////////////////////////////
+
+function splitCaptureEvents(
+  events: readonly ProjectedCaptureEvent[],
+): SplitCaptureEvents {
+  const ordered = events.toSorted(
+    (left, right) =>
+      left.occurredAt.getTime() - right.occurredAt.getTime() ||
+      (left.id < right.id ? -1 : 1),
+  );
+  return {
+    hookEvents: ordered.flatMap(({ payload, ...event }) =>
+      "hook_event_name" in payload ? [{ ...event, payload }] : [],
+    ),
+    snapshots: ordered.flatMap(
+      ({ id, streamId, occurredAt, payload, bodyRefs }) =>
+        "hook_event_name" in payload
+          ? []
+          : [{ id, streamId, occurredAt, payload, bodyRefs }],
+    ),
+  };
+}
+
+function sortById<Row extends CaptureRowIdentity>(rows: readonly Row[]): Row[] {
+  return rows.toSorted((left, right) => (left.id < right.id ? -1 : 1));
+}
+
+// /////////////////////////////////////////////
+/* Helper */
+// /////////////////////////////////////////////
+
+// Pure and order-free: the same L0 events and inputs give the same rows and
+// bodies, in the same order, whatever order they were read in.
+/** Project one scope's raw capture events and external inputs into its L1 rows and their bodies. */
+export async function projectScope({
+  scope,
+  streams,
+  events,
+  bodies,
+  fileContents,
+  recording,
+  commits,
+}: ProjectScopeInput): Promise<ProjectedScope> {
+  const scopeId = scope.id;
+  const split = splitCaptureEvents(events);
+  const hookEvents = dedupKeylessHooks(split.hookEvents);
+  const sessions = await projectAgentSessions({
+    scopeId,
+    streams,
+    events: hookEvents,
+  });
+  const turns = await projectTurns({
+    scopeId,
+    events: hookEvents,
+    bodies,
+    sessions,
+  });
+  const spans = await projectSpans({
+    scopeId,
+    events: hookEvents,
+    bodies,
+    sessions,
+    turns,
+  });
+  const snapshotProjection = await projectSnapshotChanges({
+    scopeId,
+    windows: await rebuildSnapshotChain({
+      scopeId,
+      snapshots: split.snapshots,
+      hookEvents,
+    }),
+    fileContents,
+    events: hookEvents,
+    sessions,
+    turns,
+    spans,
+    editChanges: await projectEditChanges({
+      scopeId,
+      streams,
+      events: hookEvents,
+      bodies,
+      sessions,
+      turns,
+    }),
+  });
+
+  const externalized = await externalizeProjectionBodies({
+    turns: sortById(turns.rows),
+    // Retention runs over hand and agent changes together, so a later hand edit
+    // charges the agent lines it rewrote.
+    codeChanges: sortById(
+      applyEditRetention([
+        ...snapshotProjection.editChanges,
+        ...snapshotProjection.snapshotChanges,
+      ]),
+    ),
+  });
+
+  return {
+    rows: {
+      sessions: sortById(sessions.rows),
+      turns: externalized.turns,
+      spans: sortById(spans),
+      codeChanges: externalized.codeChanges,
+      commits: sortById(await projectCommits({ scopeId, commits })),
+      mediaCoverage: sortById(
+        await projectMediaCoverage({ scopeId, recording }),
+      ),
+    },
+    bodies: externalized.bodies,
+  };
+}

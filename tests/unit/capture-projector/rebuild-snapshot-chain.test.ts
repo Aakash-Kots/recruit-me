@@ -1,0 +1,258 @@
+import { describe, expect, test } from "vitest";
+import { ClaudeHookEventName, SnapshotBoundary } from "@/lib/enums/harness";
+import { rebuildSnapshotChain } from "@/lib/helpers/capture-projector/rebuild-snapshot-chain";
+import type { ClaudeHookEvent } from "@/lib/schemas";
+import type { SnapshotWindow } from "@/lib/types/capture";
+import {
+  stopFixture,
+  userPromptSubmitFixture,
+} from "../harness/claude-hook-fixtures";
+import {
+  atOffset,
+  type HookStep,
+  type SnapshotStep,
+  TEST_SCOPE_ID,
+  toCapturedSnapshots,
+  toProjectedHookEvents,
+} from "./_capture-fixtures";
+
+// /////////////////////////////////////////////
+/* Types */
+// /////////////////////////////////////////////
+
+type WindowTiming = {
+  at: Date;
+  startedAt: Date | null;
+};
+
+// /////////////////////////////////////////////
+/* Constants */
+// /////////////////////////////////////////////
+
+const TREE_A = "a".repeat(40);
+const TREE_B = "b".repeat(40);
+const TREE_C = "c".repeat(40);
+const TREE_D = "d".repeat(40);
+
+const OTHER_SESSION_ID = "0d4c1f8e-7b6a-4e3d-9c2b-1a0f9e8d7c6b";
+
+// The upload trails its hook, so a paired window takes the hook's time instead.
+const UPLOAD_LAG_MS = 2_000;
+
+const OTHER_PROMPT: ClaudeHookEvent = {
+  hook_event_name: ClaudeHookEventName.UserPromptSubmit,
+  session_id: OTHER_SESSION_ID,
+  cwd: "/home/candidate/assessment-clone",
+  prompt_id: "prompt_other",
+  prompt: "tidy the readme",
+};
+
+const OTHER_STOP: ClaudeHookEvent = {
+  hook_event_name: ClaudeHookEventName.Stop,
+  session_id: OTHER_SESSION_ID,
+  cwd: "/home/candidate/assessment-clone",
+  prompt_id: "prompt_other",
+};
+
+// /////////////////////////////////////////////
+/* Helpers */
+// /////////////////////////////////////////////
+
+async function rebuild(
+  hooks: readonly HookStep[],
+  steps: readonly SnapshotStep[],
+): Promise<SnapshotWindow[]> {
+  const { snapshots } = await toCapturedSnapshots(steps);
+  return rebuildSnapshotChain({
+    scopeId: TEST_SCOPE_ID,
+    snapshots,
+    hookEvents: await toProjectedHookEvents(hooks),
+  });
+}
+
+function toTimings(windows: readonly SnapshotWindow[]): WindowTiming[] {
+  return windows.map(({ at, startedAt }) => ({ at, startedAt }));
+}
+
+// /////////////////////////////////////////////
+/* Tests */
+// /////////////////////////////////////////////
+
+describe("rebuildSnapshotChain", () => {
+  test("a window is timed by its hook and opens where the last one closed", async () => {
+    const windows = await rebuild(
+      [
+        { event: userPromptSubmitFixture, atMs: 0 },
+        { event: stopFixture, atMs: 10_000 },
+      ],
+      [
+        {
+          hook: userPromptSubmitFixture,
+          boundary: SnapshotBoundary.Prompt,
+          tree: TREE_A,
+          atMs: UPLOAD_LAG_MS,
+        },
+        {
+          hook: stopFixture,
+          boundary: SnapshotBoundary.Stop,
+          prevBoundary: SnapshotBoundary.Prompt,
+          prevTree: TREE_A,
+          tree: TREE_B,
+          atMs: 10_000 + UPLOAD_LAG_MS,
+        },
+      ],
+    );
+    expect(toTimings(windows)).toEqual([
+      { at: atOffset(0), startedAt: null },
+      { at: atOffset(10_000), startedAt: atOffset(0) },
+    ]);
+  });
+
+  test("a window whose hook never landed keeps its own upload time", async () => {
+    const windows = await rebuild(
+      [{ event: userPromptSubmitFixture, atMs: 0 }],
+      [
+        {
+          hook: userPromptSubmitFixture,
+          boundary: SnapshotBoundary.Prompt,
+          tree: TREE_A,
+          atMs: UPLOAD_LAG_MS,
+        },
+        {
+          hook: stopFixture,
+          boundary: SnapshotBoundary.Stop,
+          prevTree: TREE_A,
+          tree: TREE_B,
+          atMs: 10_000 + UPLOAD_LAG_MS,
+        },
+      ],
+    );
+    expect(windows.map(({ at }) => at)).toEqual([
+      atOffset(0),
+      atOffset(10_000 + UPLOAD_LAG_MS),
+    ]);
+  });
+
+  test("a window pairs with a prompt the route refused", async () => {
+    const windows = await rebuild(
+      [{ event: userPromptSubmitFixture, atMs: 0, blocked: true }],
+      [
+        {
+          hook: userPromptSubmitFixture,
+          boundary: SnapshotBoundary.Prompt,
+          tree: TREE_A,
+          atMs: UPLOAD_LAG_MS,
+        },
+      ],
+    );
+    expect(windows.map(({ at }) => at)).toEqual([atOffset(0)]);
+  });
+
+  test("two sessions' windows in one checkout form one chain in hook order", async () => {
+    const windows = await rebuild(
+      [
+        { event: userPromptSubmitFixture, atMs: 0 },
+        { event: OTHER_PROMPT, atMs: 5_000 },
+        { event: stopFixture, atMs: 10_000 },
+        { event: OTHER_STOP, atMs: 15_000 },
+      ],
+      [
+        // Uploaded out of order: the second session's lands first.
+        {
+          hook: OTHER_PROMPT,
+          boundary: SnapshotBoundary.Prompt,
+          prevTree: TREE_A,
+          tree: TREE_B,
+          atMs: 5_000 + UPLOAD_LAG_MS,
+        },
+        {
+          hook: userPromptSubmitFixture,
+          boundary: SnapshotBoundary.Prompt,
+          tree: TREE_A,
+          atMs: 8_000,
+        },
+        {
+          hook: OTHER_STOP,
+          boundary: SnapshotBoundary.Stop,
+          prevTree: TREE_C,
+          tree: TREE_D,
+          atMs: 15_000 + UPLOAD_LAG_MS,
+        },
+        {
+          hook: stopFixture,
+          boundary: SnapshotBoundary.Stop,
+          prevTree: TREE_B,
+          tree: TREE_C,
+          atMs: 10_000 + UPLOAD_LAG_MS,
+        },
+      ],
+    );
+    expect(new Set(windows.map(({ streamId }) => streamId)).size).toBe(1);
+    expect(windows.map(({ payload }) => payload.tree)).toEqual([
+      TREE_A,
+      TREE_B,
+      TREE_C,
+      TREE_D,
+    ]);
+    expect(toTimings(windows)).toEqual([
+      { at: atOffset(0), startedAt: null },
+      { at: atOffset(5_000), startedAt: atOffset(0) },
+      { at: atOffset(10_000), startedAt: atOffset(5_000) },
+      { at: atOffset(15_000), startedAt: atOffset(10_000) },
+    ]);
+  });
+
+  test("after a missing window the next opens at the last known one", async () => {
+    const windows = await rebuild(
+      [
+        { event: userPromptSubmitFixture, atMs: 0 },
+        { event: stopFixture, atMs: 10_000 },
+      ],
+      [
+        {
+          hook: userPromptSubmitFixture,
+          boundary: SnapshotBoundary.Prompt,
+          tree: TREE_A,
+          atMs: UPLOAD_LAG_MS,
+        },
+        // The TREE_A..TREE_B window never arrived.
+        {
+          hook: stopFixture,
+          boundary: SnapshotBoundary.Stop,
+          prevTree: TREE_B,
+          tree: TREE_C,
+          atMs: 10_000 + UPLOAD_LAG_MS,
+        },
+      ],
+    );
+    expect(toTimings(windows)).toEqual([
+      { at: atOffset(0), startedAt: null },
+      { at: atOffset(10_000), startedAt: atOffset(0) },
+    ]);
+  });
+
+  test("each checkout is its own chain", async () => {
+    const windows = await rebuild(
+      [
+        { event: userPromptSubmitFixture, atMs: 0 },
+        { event: stopFixture, atMs: 10_000 },
+      ],
+      [
+        {
+          hook: userPromptSubmitFixture,
+          boundary: SnapshotBoundary.Prompt,
+          tree: TREE_A,
+          atMs: UPLOAD_LAG_MS,
+        },
+        {
+          hook: stopFixture,
+          boundary: SnapshotBoundary.Stop,
+          tree: TREE_B,
+          worktreeKey: "e".repeat(64),
+          atMs: 10_000 + UPLOAD_LAG_MS,
+        },
+      ],
+    );
+    expect(windows.map(({ startedAt }) => startedAt)).toEqual([null, null]);
+  });
+});

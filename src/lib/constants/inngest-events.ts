@@ -84,3 +84,10 @@ export const INNGEST_EVENT_COMPANY_DOCUMENT_INDEX =
 
 /** Fired to run one bounded page of a company source sync; re-sent by itself until the source is caught up. */
 export const INNGEST_EVENT_COMPANY_SOURCE_SYNC = "company-context/source.sync";
+
+/** Fired after a scope's capture events or external inputs change, to project it into L1. */
+export const INNGEST_EVENT_CAPTURE_SCOPE_APPENDED = "capture/scope.appended";
+
+/** Fired after a projector version bump, to re-project every stale scope. */
+export const INNGEST_EVENT_CAPTURE_PROJECTION_REPLAY_REQUESTED =
+  "capture/projection.replay-requested";

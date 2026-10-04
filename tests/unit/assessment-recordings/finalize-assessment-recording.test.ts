@@ -8,6 +8,7 @@ import {
   RecordingGapReason,
 } from "@/lib/enums/assessment-recordings";
 import { AssessmentStatus } from "@/lib/enums/assessments";
+import { CaptureScopeKind } from "@/lib/enums/capture";
 import { AssessmentNotFoundError } from "@/lib/errors/assessments";
 import { AssessmentRecordingUploadWindowOpenError } from "@/lib/errors/assessment-recordings";
 import { finalizeAssessmentRecording } from "@/server/services/assessment-recordings/finalize-assessment-recording";
@@ -18,9 +19,14 @@ import {
   type RecordedQuery,
 } from "../_recording-database";
 
-const { findAssessmentByIdMock, removeObjectsMock } = vi.hoisted(() => ({
+const {
+  findAssessmentByIdMock,
+  removeObjectsMock,
+  sendAttemptCaptureScopeAppendedMock,
+} = vi.hoisted(() => ({
   findAssessmentByIdMock: vi.fn(),
   removeObjectsMock: vi.fn(),
+  sendAttemptCaptureScopeAppendedMock: vi.fn(),
 }));
 
 vi.mock("@/server/db/client", () => ({ db: {}, dbRead: {} }));
@@ -28,6 +34,12 @@ vi.mock("@/server/services/assessments/helpers", () => ({
   findAssessmentById: findAssessmentByIdMock,
 }));
 vi.mock("@/server/storage", () => ({ removeObjects: removeObjectsMock }));
+vi.mock(
+  "@/server/services/capture/send-attempt-capture-scope-appended",
+  () => ({
+    sendAttemptCaptureScopeAppended: sendAttemptCaptureScopeAppendedMock,
+  }),
+);
 
 // /////////////////////////////////////////////
 /* Types */
@@ -138,6 +150,9 @@ function finalizeWith(scenario: FinalizeScenario) {
 describe("finalizeAssessmentRecording", () => {
   beforeEach(() => {
     findAssessmentByIdMock.mockReset().mockResolvedValue(SUBMITTED_ROW);
+    sendAttemptCaptureScopeAppendedMock
+      .mockReset()
+      .mockResolvedValue(undefined);
     removeObjectsMock.mockReset().mockResolvedValue(undefined);
   });
 
@@ -196,10 +211,15 @@ describe("finalizeAssessmentRecording", () => {
       steps.push("remove-objects");
     });
 
-    const { result } = finalizeWith({ takes: [STOPPED_TAKE, LIVE_TAKE], steps });
+    const { result } = finalizeWith({
+      takes: [STOPPED_TAKE, LIVE_TAKE],
+      steps,
+    });
 
     await expect(result).resolves.toMatchObject({ droppedSegmentCount: 1 });
-    expect(removeObjectsMock).toHaveBeenCalledWith([PENDING_SEGMENT.storageKey]);
+    expect(removeObjectsMock).toHaveBeenCalledWith([
+      PENDING_SEGMENT.storageKey,
+    ]);
     expect(steps).toEqual(["remove-objects", "delete-rows"]);
   });
 
@@ -233,6 +253,12 @@ describe("finalizeAssessmentRecording", () => {
       },
     ]);
     expect(stamp?.values[0]).not.toHaveProperty("footageDeletedAt");
+    expect(sendAttemptCaptureScopeAppendedMock).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        assessmentId: ASSESSMENT_ID,
+        scopeKind: CaptureScopeKind.Assessment,
+      }),
+    );
   });
 
   test("leaves a stamp alone once retention has deleted its footage", async () => {
@@ -249,5 +275,6 @@ describe("finalizeAssessmentRecording", () => {
     expect(
       queries().every((query) => query.operation === RecordedOperation.Select),
     ).toBe(true);
+    expect(sendAttemptCaptureScopeAppendedMock).not.toHaveBeenCalled();
   });
 });

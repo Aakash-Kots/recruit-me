@@ -64,8 +64,8 @@ function CaptureEventBlock({
         <span className="text-muted-foreground">
           {"  "}
           {streamLabel}
-          {/* The full body sits in Storage; the log shows only what was inlined. */}
-          {event.hasBlob ? "  +blob" : null}
+          {/* Large texts sit in capture_body; the log names them and shows only what was inlined. */}
+          {event.bodyFields.map((field) => `  +${field}`).join("")}
         </span>
       </TerminalLogLine>
       {payloadEntries.length === 0 ? null : (

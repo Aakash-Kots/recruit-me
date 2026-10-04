@@ -1,12 +1,14 @@
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import { CAPTURE_EVENT_PAGE_SIZE } from "@/lib/constants/capture";
 import {
+  CaptureBodyField,
   CaptureCapability,
   CaptureEventKind,
   CaptureEventPageDirection,
   CaptureSource,
 } from "@/lib/enums/capture";
 import { AgentProviderKind } from "@/lib/enums/workbench";
+import type { CaptureBodyRefs } from "@/lib/schemas";
 import type {
   CaptureEventLogFilter,
   CaptureEventPageRequest,
@@ -39,7 +41,7 @@ type EventRow = {
   streamId: string;
   kind: string;
   occurredAt: Date;
-  blobKey: string | null;
+  bodyRefs: CaptureBodyRefs;
   payload: Record<string, unknown>;
 };
 
@@ -112,8 +114,11 @@ function eventRowsOf(length: number, isAscending = false): EventRow[] {
           ? CaptureEventKind.HookUserPromptSubmit
           : CaptureEventKind.SnapshotWindow,
       occurredAt: new Date(STARTED_AT.getTime() + minute * 60_000),
-      blobKey: index === 0 ? "capture/scope/stream/event" : null,
-      payload: { prompt: "fix it" },
+      bodyRefs:
+        index === 0
+          ? { [CaptureBodyField.Prompt]: "a".repeat(64) }
+          : {},
+      payload: { prompt_char_count: 6 },
     };
   });
 }
@@ -216,7 +221,10 @@ describe("listBusinessCaptureEvents", () => {
       CaptureSource.AgentHooks,
       CaptureSource.WorkingTreeSnapshot,
     ]);
-    expect(log.events.map((event) => event.hasBlob)).toEqual([true, false]);
+    expect(log.events.map((event) => event.bodyFields)).toEqual([
+      [CaptureBodyField.Prompt],
+      [],
+    ]);
     expect(log.newerCursor).toBeNull();
     expect(log.olderCursor).toBeNull();
   });

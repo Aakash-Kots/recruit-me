@@ -1,21 +1,56 @@
 import type {
+  AssessmentRecordingStream,
+  RecordingGapReason,
+} from "@/lib/enums/assessment-recordings";
+import type {
+  AgentSpanKind,
+  AgentSpanOutcome,
+  AgentTurnOutcome,
+  CaptureAnnotationKind,
+  CaptureAnnotationProducer,
+  CaptureBodyField,
   CaptureCapability,
   CaptureEventKind,
   CaptureEventPageDirection,
+  CaptureFileContentKind,
+  CaptureMetricName,
   CaptureScopeKind,
   CaptureSource,
+  CodeChangeAttributionBasis,
+  CodeChangeOrigin,
+  CodeChangeStatus,
+  VerificationCategory,
 } from "@/lib/enums/capture";
+import type {
+  ClaudePermissionMode,
+  ClaudeSessionStartSource,
+  ClaudeStopFailureKind,
+} from "@/lib/enums/harness";
 import type { AgentProviderKind } from "@/lib/enums/workbench";
-import type { CaptureHookPayload, SnapshotWindowPayload } from "@/lib/schemas";
+import type {
+  AgentSpanDetail,
+  CaptureBodyRefs,
+  CaptureHookPayload,
+  SnapshotWindowPayload,
+  SubagentTypeCounts,
+} from "@/lib/schemas";
+import type {
+  RecordingGapView,
+  RecordingPlaybackTake,
+} from "@/lib/types/assessment-recordings";
+import type { CountedCommitFlags } from "@/lib/types/assessments";
 
 // /////////////////////////////////////////////
 /* Types */
 // /////////////////////////////////////////////
 
-/** A body too large or too sensitive to inline, uploaded to Storage beside its event. */
-export type CaptureBlobInput = {
-  body: string;
-  contentType: string;
+/** The large texts one capture event carries, by field, before they are hashed into bodies. */
+export type CaptureEventBodies = Partial<Record<CaptureBodyField, string>>;
+
+/** One large capture text as stored, keyed by the sha256 of its content. */
+export type CaptureBody = {
+  sha256: string;
+  content: string;
 };
 
 /** What any capture source's payload can be, by its event kind. */
@@ -28,23 +63,32 @@ export type CaptureEventInput = {
   kind: CaptureEventKind;
   payloadVersion: number;
   payload: CaptureEventPayload;
-  blob: CaptureBlobInput | null;
+  bodies: CaptureEventBodies;
   emitterOccurredAt: Date | null;
   sentAt: Date | null;
   receivedAt: Date;
   occurredAt: Date;
 };
 
-/** A hook payload trimmed for capture, and the blob its full edit content rides in. */
+/** One file version a snapshot upload carried, its git sha already verified against its bytes. */
+export type CaptureFileVersionInput =
+  | {
+      gitSha: string;
+      byteSize: number;
+      contentKind: CaptureFileContentKind.Text;
+      /** The redacted text. */
+      content: string;
+    }
+  | {
+      gitSha: string;
+      byteSize: number;
+      contentKind: CaptureFileContentKind.Binary;
+    };
+
+/** A hook payload trimmed for capture, and the large texts kept beside it as bodies. */
 export type HookCapturePayload = {
   payload: CaptureHookPayload;
-  blob: CaptureBlobInput | null;
-};
-
-/** A snapshot patch after redaction: null when nothing survived it. */
-export type RedactedSnapshotPatch = {
-  patch: string | null;
-  parseFailed: boolean;
+  bodies: CaptureEventBodies;
 };
 
 /** An assessment attempt as the subject of a capture scope. */
@@ -114,8 +158,8 @@ export type CaptureEventView = {
   source: CaptureSource;
   kind: CaptureEventKind;
   occurredAt: Date;
-  /** Whether a body too large or sensitive to inline was stored beside it. */
-  hasBlob: boolean;
+  /** The large texts stored beside it as bodies, by field. */
+  bodyFields: CaptureBodyField[];
   payload: CaptureEventPayload;
 };
 
@@ -141,8 +185,433 @@ export type CaptureEventPayloadEntry = {
   value: string;
 };
 
-/** What one orphaned capture blob sweep found and removed. */
-export type SweptOrphanedCaptureBlobs = {
-  orphanedScopeCount: number;
-  removedObjectCount: number;
+/** The jsonb value of a live annotation whose answer isn't one number. */
+export type CaptureAnnotationValue = SubagentTypeCounts;
+
+// The L1 rows as the projector builds them. They mirror the tables' selects
+// (a type test pins them) so `src/lib/` never imports the schema.
+/** One projected agent session or sub-agent. */
+export type AgentSessionRow = {
+  id: string;
+  scopeId: string;
+  projectorVersion: number;
+  provider: AgentProviderKind;
+  providerSessionId: string;
+  parentSessionId: string | null;
+  parentSpanId: string | null;
+  subagentType: string | null;
+  startSource: ClaudeSessionStartSource | null;
+  model: string | null;
+  startedAt: Date;
+  endedAt: Date | null;
+};
+
+/** One projected prompt and everything up to the hook that closed it. */
+export type AgentTurnRow = {
+  id: string;
+  scopeId: string;
+  projectorVersion: number;
+  sessionId: string;
+  ordinal: number;
+  promptSha256: string;
+  promptChars: number;
+  promptTruncated: boolean;
+  expandedCommand: string | null;
+  permissionMode: ClaudePermissionMode | null;
+  outcome: AgentTurnOutcome;
+  failureKind: ClaudeStopFailureKind | null;
+  startedAt: Date;
+  endedAt: Date | null;
+  finalReplySha256: string | null;
+  finalReplyTruncated: boolean;
+  planSha256: string | null;
+  planTruncated: boolean;
+};
+
+/** The texts an agent turn holds by sha256 once stored. */
+export type AgentTurnTexts = {
+  promptText: string;
+  finalReply: string | null;
+  planText: string | null;
+};
+
+/** An agent turn as the projector builds it, before its texts are hashed into bodies. */
+export type ProjectedAgentTurnRow = Omit<
+  AgentTurnRow,
+  "promptSha256" | "finalReplySha256" | "planSha256"
+> &
+  AgentTurnTexts;
+
+/** One projected tool call, permission, sub-agent launch or other in-turn event. */
+export type AgentSpanRow = {
+  id: string;
+  scopeId: string;
+  projectorVersion: number;
+  turnId: string | null;
+  sessionId: string;
+  parentSpanId: string | null;
+  kind: AgentSpanKind;
+  toolName: string | null;
+  toolUseId: string | null;
+  targetPaths: string[];
+  outcome: AgentSpanOutcome | null;
+  verificationCategory: VerificationCategory | null;
+  startedAt: Date;
+  endedAt: Date | null;
+  detail: AgentSpanDetail;
+};
+
+/** One projected file change, from an agent edit or a snapshot window. */
+export type CodeChangeRow = {
+  id: string;
+  scopeId: string;
+  projectorVersion: number;
+  origin: CodeChangeOrigin;
+  attributionBasis: CodeChangeAttributionBasis;
+  candidateSpanIds: string[] | null;
+  status: CodeChangeStatus;
+  path: string;
+  turnId: string | null;
+  spanId: string | null;
+  sessionId: string | null;
+  patchSha256: string;
+  proposedPatchSha256: string | null;
+  /** The file's whole text before the change; null when unknown or binary. */
+  beforeSha256: string | null;
+  /** The file's whole text after the change; null when unknown or binary. */
+  afterSha256: string | null;
+  patchTruncated: boolean;
+  linesAdded: number;
+  linesRemoved: number;
+  keptLines: number | null;
+  rewrittenLines: number | null;
+  revertedLines: number | null;
+  proposedAt: Date | null;
+  resolvedAt: Date | null;
+};
+
+/** The patches and file texts a code change holds by sha256 once stored. */
+export type CodeChangeTexts = {
+  patch: string;
+  proposedPatch: string | null;
+  beforeContent: string | null;
+  afterContent: string | null;
+};
+
+/** A code change as the projector builds it, before its texts are hashed into bodies. */
+export type ProjectedCodeChangeRow = Omit<
+  CodeChangeRow,
+  "patchSha256" | "proposedPatchSha256" | "beforeSha256" | "afterSha256"
+> &
+  CodeChangeTexts;
+
+/** One projected counted candidate commit. */
+export type CaptureCommitRow = {
+  id: string;
+  scopeId: string;
+  projectorVersion: number;
+  sha: string;
+  message: string;
+  authoredAt: Date;
+  committedAt: Date;
+  linesAdded: number;
+  linesRemoved: number;
+  filesChanged: number | null;
+  afterDeadline: boolean;
+};
+
+/** One projected covered stretch or gap of one recording stream. */
+export type MediaCoverageRow = {
+  id: string;
+  scopeId: string;
+  projectorVersion: number;
+  recordingId: string;
+  stream: AssessmentRecordingStream;
+  covered: boolean;
+  gapReason: RecordingGapReason | null;
+  startedAt: Date;
+  endedAt: Date;
+};
+
+/** One live rule value; `created_at` is the database's, so a recompute never diffs on it. */
+export type CaptureAnnotationRow = {
+  id: string;
+  scopeId: string;
+  subjectKey: string | null;
+  kind: CaptureAnnotationKind;
+  producer: CaptureAnnotationProducer;
+  version: number;
+  metricName: CaptureMetricName | null;
+  valueNumeric: number | null;
+  value: CaptureAnnotationValue | null;
+};
+
+/** A string enum read back from Postgres: its literal values, not the enum. */
+export type StoredEnumValue<Value> = Value extends string ? `${Value}` : Value;
+
+// A select types a pgEnum column as its literal union, so the rows a load reads
+// are this shape, and the pure rows are assignable to it.
+/** An L1 row as a drizzle select returns it. */
+export type StoredCaptureRow<Row> = {
+  [Field in keyof Row]: StoredEnumValue<Row[Field]>;
+};
+
+/** Every L1 row of one scope, one array per table, each sorted by id. */
+export type CaptureRowSet = {
+  sessions: AgentSessionRow[];
+  turns: AgentTurnRow[];
+  spans: AgentSpanRow[];
+  codeChanges: CodeChangeRow[];
+  commits: CaptureCommitRow[];
+  mediaCoverage: MediaCoverageRow[];
+};
+
+/** Capture body contents by sha256. */
+export type CaptureBodyContents = ReadonlyMap<string, string>;
+
+/** A scope's captured file texts by git blob sha; null for a binary file. */
+export type CaptureFileContents = ReadonlyMap<string, string | null>;
+
+/** A scope's projected L1 rows, and every body their sha256 columns name. */
+export type ProjectedScope = {
+  rows: CaptureRowSet;
+  bodies: CaptureBodyContents;
+};
+
+/** A scope's turns and code changes with their texts hashed into bodies. */
+export type ExternalizedProjectionBodies = {
+  turns: AgentTurnRow[];
+  codeChanges: CodeChangeRow[];
+  bodies: CaptureBodyContents;
+};
+
+/** The one field every L1 row shares, all that sorting and diffing need. */
+export type CaptureRowIdentity = {
+  id: string;
+};
+
+/** A scope's L1 rows with its live annotations: one side of a projection diff. */
+export type ScopeProjection = CaptureRowSet & {
+  annotations: CaptureAnnotationRow[];
+};
+
+/** A scope's projection as the load reads it back from Postgres. */
+export type StoredScopeProjection = {
+  [Table in keyof ScopeProjection]: StoredCaptureRow<
+    ScopeProjection[Table][number]
+  >[];
+};
+
+/** The capture scope fields the projector reads. */
+export type ProjectedCaptureScope = {
+  id: string;
+  kind: CaptureScopeKind;
+};
+
+/** The capture stream fields the projector reads. */
+export type ProjectedCaptureStream = {
+  id: string;
+  source: CaptureSource;
+  provider: AgentProviderKind | null;
+  sourceKey: string | null;
+  capabilities: CaptureCapability[];
+};
+
+/** The capture event fields the projector reads. */
+export type ProjectedCaptureEvent = {
+  id: string;
+  streamId: string;
+  seq: string;
+  kind: CaptureEventKind;
+  payload: CaptureEventPayload;
+  bodyRefs: CaptureBodyRefs;
+  occurredAt: Date;
+};
+
+/** A projected capture event whose payload is an agent hook's. */
+export type ProjectedHookEvent = {
+  id: string;
+  streamId: string;
+  seq: string;
+  kind: CaptureEventKind;
+  payload: CaptureHookPayload;
+  bodyRefs: CaptureBodyRefs;
+  occurredAt: Date;
+};
+
+/** A scope's projected agent sessions, and which one each hook event belongs to. */
+export type ProjectedAgentSessions = {
+  rows: AgentSessionRow[];
+  /** A sub-agent's hooks map to its own session, every other hook to its stream's. */
+  sessionIdByEventId: ReadonlyMap<string, string>;
+  /** Each `agent_hooks` stream's top-level session, which owns every turn on it. */
+  topSessionIdByStreamId: ReadonlyMap<string, string>;
+};
+
+/** A scope's projected turns, and which turn each hook event happened in. */
+export type ProjectedAgentTurns = {
+  rows: ProjectedAgentTurnRow[];
+  /** Absent for a hook outside every turn, or one on no session. */
+  turnIdByEventId: ReadonlyMap<string, string>;
+};
+
+/** A `PermissionDenied` hook, waiting to pair with the request it answers. */
+export type PermissionDenial = {
+  eventId: string;
+  sessionId: string;
+  toolName: string;
+  targetPaths: string[];
+  occurredAt: Date;
+  reason: string | null;
+};
+
+/** What one edit hook says about its change, before a tool use's hooks are folded. */
+export type ObservedEditChange = {
+  status: CodeChangeStatus;
+  path: string;
+  patch: string;
+  proposedPatch: string | null;
+  beforeContent: string | null;
+  afterContent: string | null;
+  patchTruncated: boolean;
+  linesAdded: number;
+  linesRemoved: number;
+  proposedAt: Date | null;
+  resolvedAt: Date | null;
+};
+
+/** A projected capture event whose payload is a working-tree snapshot window's. */
+export type ProjectedSnapshotEvent = {
+  id: string;
+  streamId: string;
+  occurredAt: Date;
+  payload: SnapshotWindowPayload;
+  bodyRefs: CaptureBodyRefs;
+};
+
+/** One snapshot window placed in its checkout's chain, timed by the hook that fired it. */
+export type SnapshotWindow = {
+  eventId: string;
+  streamId: string;
+  /** The `agent_hooks` stream of the session whose hook fired it. */
+  hookStreamId: string;
+  /** The paired hook event's time, else the upload's own. */
+  at: Date;
+  /** The previous window's time in the chain; null for the checkout's first window. */
+  startedAt: Date | null;
+  payload: SnapshotWindowPayload;
+  bodyRefs: CaptureBodyRefs;
+};
+
+/** A stretch of time one agent span could have written to a checkout outside its edit tools. */
+export type WriterInterval = {
+  spanId: string;
+  sessionId: string;
+  turnId: string | null;
+  /** The shell command it ran, read for the path it names; null for MCP calls and sub-agents. */
+  command: string | null;
+  startedAt: Date;
+  /** Null while it may still be running. */
+  endedAt: Date | null;
+};
+
+/** One uploaded recording segment's stretch of one stream. */
+export type ProjectedRecordingSegment = {
+  recordingId: string;
+  stream: AssessmentRecordingStream;
+  startedAt: Date;
+  endedAt: Date;
+};
+
+/** The scope's recording takes, their uploaded segments, and the stamp once finalized. */
+export type ProjectedRecording = {
+  /** Sorted by start. */
+  takes: RecordingPlaybackTake[];
+  segments: ProjectedRecordingSegment[];
+  /** Null until the upload window closes. */
+  stampedGaps: RecordingGapView[] | null;
+};
+
+/** One repository commit with the flags that decide whether it counts. */
+export type ProjectedRepositoryCommit = CountedCommitFlags & {
+  sha: string;
+  message: string;
+  authoredAt: Date;
+  committedAt: Date;
+  additions: number;
+  deletions: number;
+  changedFileCount: number | null;
+  afterDeadline: boolean;
+};
+
+/** Everything one projection of a scope reads: L0 events, their bodies and the external inputs. */
+export type ProjectScopeInput = {
+  scope: ProjectedCaptureScope;
+  streams: ProjectedCaptureStream[];
+  events: ProjectedCaptureEvent[];
+  /** Every body the events reference, by sha256. */
+  bodies: CaptureBodyContents;
+  fileContents: CaptureFileContents;
+  recording: ProjectedRecording;
+  commits: ProjectedRepositoryCommit[];
+};
+
+/** One table's rows to insert and update, and the ids to delete. */
+export type CaptureRowDiff<Row> = {
+  inserts: Row[];
+  updates: Row[];
+  deleteIds: string[];
+};
+
+/** What one projection run changes in a scope's L1 rows and live annotations. */
+export type ScopeProjectionDiff = {
+  sessions: CaptureRowDiff<AgentSessionRow>;
+  turns: CaptureRowDiff<AgentTurnRow>;
+  spans: CaptureRowDiff<AgentSpanRow>;
+  codeChanges: CaptureRowDiff<CodeChangeRow>;
+  commits: CaptureRowDiff<CaptureCommitRow>;
+  mediaCoverage: CaptureRowDiff<MediaCoverageRow>;
+  annotations: CaptureRowDiff<CaptureAnnotationRow>;
+};
+
+/** The highest ingest ordinal of one stream a projection read, for its watermark. */
+export type CaptureStreamWatermark = {
+  streamId: string;
+  maxIngestOrdinal: number;
+};
+
+/** One read of a scope for projection: the projector's input, the rows it replaces, and what to stamp. */
+export type LoadedScopeProjection = {
+  input: ProjectScopeInput;
+  current: StoredScopeProjection;
+  streamWatermarks: CaptureStreamWatermark[];
+  recordingSegmentCount: number;
+  commitCount: number;
+};
+
+/** One page of scopes a projector version bump left stale, and where the next page starts. */
+export type StaleCaptureScopePage = {
+  scopeIds: string[];
+  /** The last scope id on a full page, or null once there is nothing after it. */
+  nextCursor: string | null;
+};
+
+/** How many L1 and annotation rows one projection run inserted, updated and deleted. */
+export type CaptureProjectionCounts = {
+  inserted: number;
+  updated: number;
+  deleted: number;
+};
+
+/** What one rule feature computes: a number, a structured value, or null for an empty denominator. */
+export type CaptureFeatureValue = number | CaptureAnnotationValue | null;
+
+// It reads only rows, so the same function runs over live L1 and, later, over a
+// frozen session record.
+/** One rule metric: the capability it needs to see anything, and how it reads a scope's rows. */
+export type CaptureFeature = {
+  name: CaptureMetricName;
+  version: number;
+  requires: CaptureCapability;
+  compute: (rows: CaptureRowSet) => CaptureFeatureValue;
 };
