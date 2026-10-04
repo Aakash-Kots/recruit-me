@@ -518,6 +518,13 @@ export type LoadedScopeProjection = {
   commitCount: number;
 };
 
+/** One page of scopes a projector version bump left stale, and where the next page starts. */
+export type StaleCaptureScopePage = {
+  scopeIds: string[];
+  /** The last scope id on a full page, or null once there is nothing after it. */
+  nextCursor: string | null;
+};
+
 /** How many L1 and annotation rows one projection run inserted, updated and deleted. */
 export type CaptureProjectionCounts = {
   inserted: number;

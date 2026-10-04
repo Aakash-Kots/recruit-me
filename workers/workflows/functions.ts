@@ -8,6 +8,8 @@ import { reconcileAssessmentActivityFunction } from "./assessment-activity/recon
 import { finalizeAssessmentRecordingFunction } from "./assessment-recordings/finalize";
 import { purgeExpiredRecordingsFunction } from "./assessment-recordings/purge-expired";
 import { closeFollowUpSandboxFunction } from "./assessments/close-follow-up-sandbox";
+import { projectCaptureScopeFunction } from "./capture/project-scope";
+import { replayCaptureProjectionFunction } from "./capture/replay-projection";
 import { sweepOrphanedCaptureBlobsFunction } from "./capture/sweep-orphaned-blobs";
 import { downgradeAssessmentCollaboratorFunction } from "./assessments/downgrade-collaborator";
 import { enforceAssessmentDeadlineFunction } from "./assessments/enforce-deadline";
@@ -50,6 +52,8 @@ export const functions: InngestFunction.Any[] = [
   freezeAssessmentRepositoryFunction,
   provisionAssessmentRepositoryFunction,
   runFollowUpWindowFunction,
+  projectCaptureScopeFunction,
+  replayCaptureProjectionFunction,
   sweepOrphanedCaptureBlobsFunction,
   embedProfileChunksFunction,
   extractProfileClaimsFunction,
