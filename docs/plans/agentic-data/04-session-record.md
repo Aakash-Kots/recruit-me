@@ -22,7 +22,7 @@ An eval that read live L1 on Monday and is re-run on Friday could see different 
 | Part | Holds | From |
 |---|---|---|
 | `meta` | Scope id, assessment id, head, environment, kind (code or simulation), format (timed or take-home), started, due and submitted times, cutoff, disclosure version, `SESSION_RECORD_VERSION`, `CAPTURE_PROJECTOR_VERSION`, `T:` milestones | `capture_scope`, `assessment` |
-| `sources` | One entry per stream: source, provider, provider session id, capabilities, `eventCount` and `projectedEventCount` at freeze. Plus the projected and live counts of each external input | `capture_stream`, `capture_scope` ([03](03-canonical-model.md#watermark-for-external-inputs)) |
+| `sources` | One entry per stream: source, provider, provider session id, capabilities, `eventCount` and `projectedEventCount` at freeze, and the stream's [input digest](#input-digests). Plus the projected and live counts of each external input | `capture_stream`, `capture_scope` ([03](03-canonical-model.md#watermark-for-external-inputs)) |
 | `agentSessions` | `AgentSessionRow[]` | `agent_session` |
 | `turns` | `AgentTurnRow[]` | `agent_turn` |
 | `spans` | `AgentSpanRow[]`: tool calls, permissions, sub-agent launches, tasks, compactions, intermediate replies, API errors | `agent_span` |
@@ -135,6 +135,10 @@ The `build` step:
 
 `sources` records, per stream, `eventCount` and `projectedEventCount` as loaded. They're equal unless an ingest request that started before the close committed after step 4 read. The record is then exact about the gap ("812 of 815 events on this stream"); the build logs it and doesn't wait. The same holds for an external input that landed after the projection: its projected and live counts are both in `sources`.
 
+### Input digests
+
+Each `sources` entry carries `inputDigest`: sha256 over the stream's event ids in `ingest_ordinal` order, up to `projectedEventCount`, each followed by its `body_refs` hashes and, for a snapshot window, its manifest's file shas. Ordinals are gapless and positional ([02](02-raw-capture.md#ingest)), so the digest pins exactly what the projection read. A re-projection at the same projector version over the same digests must produce the same rows; when an eval re-run disagrees with its first run, comparing digests says at once whether the input moved or the consumer did. The digest is computed in `freezeSessionRecord` from the loaded events, not stored on L0 or L1.
+
 The record never crosses an Inngest step. The build returns `{ sessionRecordId }` only.
 
 ## Reading it
@@ -205,6 +209,7 @@ Each update lands with the PR that implements the doc it changes, not in one swe
 - Two consumers invoking the build at once produce one row.
 - Bumping `SESSION_RECORD_VERSION` or `CAPTURE_PROJECTOR_VERSION` builds a second row on the next invoke and leaves the first.
 - A record built while a stream's `projected_event_count` trails `event_count` records both counts in `sources`.
+- Two builds over the same events give the same `inputDigest` per stream; a late event past the watermark leaves it unchanged; a redelivered event changes nothing.
 - Building a record writes frozen metric rows, including the seven new ones; a scope without recording has no recording metric rows.
 - The `project` step runs even when the debounced projection is pending: the build's L1 load sees every event committed before the close. Check whether `step.invoke` of a debounced function waits out the debounce; if it does, `project` calls the projection service directly under the same per-scope concurrency key.
 - `D:` keys resolve against `code_change`, with the patch read from `capture_body`, and render as patch chips.

@@ -88,7 +88,7 @@ Three tables: streams, their events, and the bodies the events name.
 | `capabilities` | What this stream *could* observe (e.g. `prompts`, `edits`, `tool_results`, `human_saves`). Lets every consumer tell "didn't happen" from "couldn't see". Replaces the nullable-by-disclosure columns in `assessment_activity_metrics` |
 | `first_event_at`, `last_event_at` | Cheap counters |
 | `event_count` | Events accepted on this stream. Incremented in the same transaction as the insert, by the number actually inserted (duplicates don't count). The ingest side of the [watermark](#projection-watermark) |
-| `projected_event_count`, `projected_version`, `projected_at` | How many of this stream's events the last projection read, with which projector version, and when. The projection side of the watermark |
+| `projected_event_count`, `projected_version`, `projected_at` | The highest `ingest_ordinal` the last projection read, with which projector version, and when. The projection side of the watermark |
 | `projected_unmatched_count` | Events the last projection couldn't place in L1 ([10](10-claude-code-transcript.md#projection)) |
 
 Unique on `(scope_id, source, source_key)` with `NULLS NOT DISTINCT`, so two concurrent first events for a source with no key find one stream instead of creating two.
@@ -175,7 +175,7 @@ No L1 id is ever a fresh random UUID. Otherwise a replay would orphan every cita
 A projector runs a little after ingest, so L1 can trail L0. The watermark says whether it's caught up, exactly:
 
 - `capture_stream.event_count` is bumped in the **same transaction** that inserts the events.
-- The projector reads a stream's events and its `event_count` in **one snapshot**, so it sees both or neither of any in-flight insert. It stores what it read as `projected_event_count`, with `projected_version`.
+- The projector reads a stream's events and its `event_count` in **one snapshot**, so it sees both or neither of any in-flight insert. Each event takes the stream's next `ingest_ordinal` under the stream row's lock, so ordinals have no gaps. The projector stores the highest ordinal it read as `projected_event_count`, with `projected_version`: a position, so it also says *which* events the run saw.
 - A stream is **caught up** when `projected_event_count = event_count` and `projected_version` is the current projector version. A scope is caught up when every stream is.
 
 Counts, not timestamps. An ingest can stamp `received_at = 10:04:30` but commit at `10:04:33`. A projector reading at `10:04:32` misses it, yet a "projected through 10:04:32" mark would claim it's covered.

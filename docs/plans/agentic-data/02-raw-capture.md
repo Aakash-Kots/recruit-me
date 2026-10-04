@@ -21,6 +21,7 @@ With L0 source-faithful and the projector doing a full recompute per scope, orde
 | `id` | text pk | Deterministic: UUIDv5 of `(stream_id, seq)`. The "L0 identity" that L1 ids derive from ([03](03-canonical-model.md#deterministic-ids)) |
 | `stream_id` | fk → `capture_stream`, cascade | |
 | `seq` | text | Unique per stream. See [Idempotency](#idempotency) |
+| `ingest_ordinal` | integer | 1, 2, 3… in arrival order within the stream, unique per stream. Taken under the stream row's lock, so it has no gaps and a redelivery takes none. The [watermark](README.md#projection-watermark) is the highest ordinal a run read |
 | `kind` | `capture_event_kind` pgEnum + TS enum `CaptureEventKind` | Source-faithful. See [Kinds](#kinds) |
 | `payload_version` | integer | Schema version of `payload` for this kind. Bumped when we change what we keep, not when the source changes |
 | `payload` | jsonb | Small. Typed per kind by a Zod schema in `src/lib/schemas.ts`. Redacted before insert |
@@ -30,7 +31,7 @@ With L0 source-faithful and the projector doing a full recompute per scope, orde
 | `received_at` | timestamp | Server clock |
 | `occurred_at` | timestamp | Corrected once at ingest ([Clock correction](#clock-correction)). The only time projectors read |
 
-Unique on `(stream_id, seq)`. Index on `(stream_id, occurred_at)`.
+Unique on `(stream_id, seq)` and `(stream_id, ingest_ordinal)`. Index on `(stream_id, occurred_at)`.
 
 There is no `scope_id` on the event: the stream carries it, and the projector reads a scope's events through its streams.
 
@@ -55,9 +56,10 @@ The payload is the source's body **after** the consent gate and redaction, trimm
 
 - **Redaction runs at ingest, unchanged.** `to-stored-prompt-text.ts`, `redact-tool-use-detail.ts` and `is-sensitive-file-path.ts` apply before the insert. What they remove is never written.
 - **Consent-gated fields are dropped at ingest.** `should-ingest-claude-hook-event.ts` keeps deciding which hooks a disclosure version admits; a hook it rejects is not written.
+- **A snapshot keeps its file list, not a patch.** `files` is the window's manifest: each changed file's path, its name before a rename, and git's blob sha before and after (null for a created or deleted file); `filesTruncated` says the script cut it. The contents are [file versions](#capture_file_version) keyed by those shas.
 - **A snapshot keeps the hook that fired it.** `hook_event_name`, `session_id`, `prompt_id`, `agent_id`, `tool_use_id`, `tool_name` and `cwd`, plus the detected provider, since the stream itself is the checkout's. The tool ids pair the window with its hook event ([Clock correction](#clock-correction)).
 - **Facts about other writers survive the output cap.** `Stop` keeps its `background_tasks` list (`id`, `type`, `status`, `agent_type`). A `Bash` result keeps `interrupted` and `backgroundTaskId` as fields, and its input keeps `run_in_background`. The projector builds writer intervals from them ([03](03-canonical-model.md#snapshot-attribution)).
-- **Large texts are bodies, by field, never by size.** These always leave the payload for [`capture_body`](#capture_body) and are named in `body_refs` (TS enum `CaptureBodyField`, no pgEnum): the prompt, an assistant message (`Stop`, `StopFailure`, `SubagentStop`), a compact summary, a tool's output or error text, an `ExitPlanMode` plan, an edit tool's input and response (two JSON bodies, so a `PreToolUse` and its `PostToolUse` share the input), and a snapshot's patch. Short strings stay inline: a Bash `command`, paths, labels, counts and truncation flags. Texts are capped and redacted before they become bodies, as `classifyClaudeTool` and `redact-tool-use-detail.ts` do today; a plan is capped at `CAPTURE_MESSAGE_TEXT_MAX_CHARS` like a reply, not at the 2,000-character input cap. A full tool output is never stored.
+- **Large texts are bodies, by field, never by size.** These always leave the payload for [`capture_body`](#capture_body) and are named in `body_refs` (TS enum `CaptureBodyField`, no pgEnum): the prompt, an assistant message (`Stop`, `StopFailure`, `SubagentStop`), a compact summary, a tool's output or error text, an `ExitPlanMode` plan, an edit tool's input and response (two JSON bodies, so a `PreToolUse` and its `PostToolUse` share the input), and an edit's prior file text (`edit_original_file`, Edit's `originalFile` or NotebookEdit's `original_file`). That last one is redacted as a [file version](#capture_file_version) is and never capped, so the file the edit started from and the snapshot's version of it are one body. Short strings stay inline: a Bash `command`, paths, labels, counts and truncation flags. Texts are capped and redacted before they become bodies, as `classifyClaudeTool` and `redact-tool-use-detail.ts` do today; a plan is capped at `CAPTURE_MESSAGE_TEXT_MAX_CHARS` like a reply, not at the 2,000-character input cap. A full tool output is never stored.
 
 ### Idempotency
 
@@ -81,7 +83,7 @@ Every route follows the same steps, through one service, `appendCaptureEvents` i
 3. **Parse and redact** per kind, dropping what the disclosure doesn't admit.
 4. **Correct the clock** ([below](#clock-correction)).
 5. **Hash the bodies.** Replace NUL with U+FFFD (Postgres `text` rejects it), make the text well-formed, and take the sha256 of its UTF-8 bytes. A batch's identical bodies collapse to one.
-6. **One transaction:** ensure the stream, insert the bodies (`ON CONFLICT DO NOTHING`), insert the events (`ON CONFLICT (stream_id, seq) DO NOTHING`), bump `event_count`, `first_event_at` and `last_event_at` by what was actually inserted.
+6. **One transaction:** ensure the stream and lock its row (`FOR UPDATE`); read which of the batch's seqs it already holds; insert the bodies and any [file versions](#capture_file_version) (`ON CONFLICT DO NOTHING`); insert the new events with ordinals `event_count + 1…` in batch order; bump `event_count`, `first_event_at` and `last_event_at` by what was inserted. The lock serialises appends to one stream, so ordinals never collide or skip.
 7. **After commit:** send `capture/scope.appended` with the `scope_id`. The projector is debounced on it ([03](03-canonical-model.md#triggering)).
 
 A request whose transaction fails leaves nothing behind, and no stored event ever names a missing body.
@@ -91,7 +93,8 @@ A request whose transaction fails leaves nothing behind, and no stored event eve
 | Route | Source | Today | After |
 |---|---|---|---|
 | `POST /api/harness/hooks/claude-code` | `agent_hooks` | `ingest-claude-hook-event.ts` maps the hook into session events, agent session rows, transcript rows and code edits | One `capture_event` per hook. The reply (block or allow) is unchanged |
-| `POST /api/harness/hooks/claude-code/snapshot` | `working_tree_snapshot` | `record-snapshot-window.ts` classifies the window against stored edits and advances `last_snapshot_at` | One `snapshot_window` event, patch in `capture_body`, git context in the payload. Classification moves to the projector |
+| `POST /api/harness/hooks/claude-code/snapshot/missing` | `working_tree_snapshot` | Doesn't exist | **New**. Takes the window's manifest and answers, one per line, the shas the scope holds no version of. Writes nothing ([below](#snapshot-upload)) |
+| `POST /api/harness/hooks/claude-code/snapshot` | `working_tree_snapshot` | `record-snapshot-window.ts` classified the window against stored edits and advanced `last_snapshot_at` (deleted) | One `snapshot_window` event with the manifest and git context in its payload, plus the uploaded file versions. Classification is the projector's |
 | `POST /api/harness/telemetry` | `editor_extension` | `ingest-telemetry-batch.ts` writes session events and the CLI's transcript entries and sessions | Events go to the `editor_extension` stream. `transcript` and `sessions` are rejected once the CLI is retired ([01](01-scope-and-streams.md#open-questions)) |
 | `POST /api/harness/hooks/claude-code/transcript` | `agent_transcript` | Doesn't exist | **New**, [10](10-claude-code-transcript.md) |
 
@@ -140,6 +143,33 @@ Data that already lives in its own tables, with its own clock and retention, isn
 
 External inputs count toward the watermark the same way: each loader returns a row count, and the projector stores it per input ([03](03-canonical-model.md#watermark-for-external-inputs)).
 
+## Snapshot upload
+
+The snapshot script runs at each prompt and `Stop`. It writes the working tree into a private index, takes its tree, and diffs it against the last window's tree:
+
+1. **Manifest.** `git diff-tree -r -z -M --raw --no-abbrev <prevTree> <tree>`, excluding credential files and diff-ignored paths (lockfiles, build output, `linguist-generated`), cut at `HARNESS_SNAPSHOT_MANIFEST_MAX_BYTES`. A cut sets `filesTruncated`. No manifest when HEAD moved or the trees match.
+2. **Missing.** The script posts the manifest to `/snapshot/missing`. The server parses it as ingest would and answers the shas with no `capture_file_version` in the scope.
+3. **Upload.** The script reads each answered sha with `git cat-file`, skipping one over `HARNESS_SNAPSHOT_FILE_MAX_BYTES` or past `HARNESS_SNAPSHOT_BLOBS_MAX_BYTES` in total, and posts the event, the manifest and those blobs, each a `blob` part named by its sha.
+
+A file's text crosses the network once however many windows touch it. Any failure along the way answers or uploads nothing: the window still lands, and a file whose version never arrived projects as a change of unknown size ([03](03-canonical-model.md#snapshot-attribution)).
+
+**At ingest** `parseSnapshotManifest` keeps whole records only (a cut one sets `filesTruncated`), drops credential paths, submodules (mode `160000`) and byte-identical renames, redacts paths, and stops at `HARNESS_SNAPSHOT_MAX_FILES`. `readSnapshotFileVersions` keeps a blob only if the manifest names its sha and `toGitBlobSha` of its bytes matches, so a client can't file content under another sha. A blob with a NUL or invalid UTF-8 is binary and keeps no text; a text blob is redacted and becomes a body.
+
+## `capture_file_version`
+
+One state of one file in the candidate's checkout, keyed by git's own blob sha.
+
+| Column | Type | Notes |
+|---|---|---|
+| `scope_id` | fk → `capture_scope`, cascade | |
+| `git_sha` | text | Checked against the uploaded bytes before the row is written |
+| `content_kind` | `capture_file_content_kind` pgEnum (`text`, `binary`) + TS enum `CaptureFileContentKind` | |
+| `byte_size` | integer | Of the bytes as uploaded, before redaction |
+| `body_sha256` | text, null | The redacted text's [`capture_body`](#capture_body), composite fk. Set exactly when `content_kind` is `text` (a check) |
+| `created_at` | timestamp | |
+
+Primary key `(scope_id, git_sha)`. Written in the snapshot event's transaction, `ON CONFLICT DO NOTHING`. The projector loads the versions a scope's windows name and reads each file's before and after text through them.
+
 ## `capture_body`
 
 Every large text, stored once per scope and keyed by its own hash. Events (`body_refs`) and L1 rows (the `*_sha256` columns, [03](03-canonical-model.md#agent_turn)) hold the hash, never the text. This replaces the Storage blobs, their Redis cache and the orphan sweep that PRs 1 and 2 first built (decided 2026-10-04).
@@ -163,8 +193,8 @@ Cut over, no backfill ([README](README.md#decisions); the full list is in [08](0
 
 - own-harness writes to `assessment_session_event`, `assessment_agent_session` and `assessment_agent_message`. The tables themselves stay as the workbench's own until the workbench is removed ([08](08-migration.md#workbench-only-from-the-cut-over));
 - `assessment_code_edit` and its origin and status enums move to L1 `code_change` ([03](03-canonical-model.md#code_change));
-- the mapping services: `ingest-claude-hook-event.ts`'s mapping half, `record-code-edits.ts`, `record-snapshot-window.ts`, `ensure-harness-agent-session.ts`. Their pure helpers (`map-claude-hook-event.ts`, `map-claude-edit-hook.ts`, `merge-code-edit.ts`, `classify-snapshot-window.ts`, `subtract-explained-hunks.ts`, `split-snapshot-patch.ts`, `to-snapshot-code-edits.ts`) move into the projector ([03](03-canonical-model.md#projector-layout));
-- `assessment_worktree.last_snapshot_at` and its arrival-order guard.
+- the mapping services: `ingest-claude-hook-event.ts`'s mapping half, `record-code-edits.ts`, `ensure-harness-agent-session.ts`. Their pure helpers (`map-claude-hook-event.ts`, `map-claude-edit-hook.ts`, `merge-code-edit.ts`, `subtract-explained-hunks.ts`) move into the projector ([03](03-canonical-model.md#projector-layout));
+- **already gone** (PR 2, 2026-10-04): the snapshot route's own writer `record-snapshot-window.ts`, which wrote `assessment_code_edit` rows, with `classify-snapshot-window.ts`, `split-snapshot-patch.ts`, `to-snapshot-code-edits.ts` and `to-redacted-snapshot-patch.ts`; and `assessment_worktree.last_snapshot_at` with its arrival-order guard. Snapshot attribution is the projector's alone.
 
 `assessment_sandbox` and `assessment_worktree` stay: they are workbench infrastructure, not capture data.
 
@@ -172,8 +202,11 @@ Cut over, no backfill ([README](README.md#decisions); the full list is in [08](0
 
 | File | Change |
 |---|---|
-| `src/server/db/schema.ts` | `capture_event`, `capture_body`; `capture_event_kind` pgEnum; the deletions above |
-| `src/lib/enums/capture.ts` | `CaptureEventKind`, `CaptureBodyField` |
+| `src/server/db/schema.ts` | `capture_event` (with `ingest_ordinal`), `capture_body`, `capture_file_version`; `capture_event_kind` and `capture_file_content_kind` pgEnums; the deletions above |
+| `src/lib/enums/capture.ts` | `CaptureEventKind`, `CaptureBodyField`, `CaptureFileContentKind` |
+| `src/lib/helpers/harness/render-snapshot-script.ts` | Manifest, the missing call, blob upload ([Snapshot upload](#snapshot-upload)) |
+| `src/lib/helpers/harness/parse-snapshot-manifest.ts`, `to-git-blob-sha.ts`; `src/lib/helpers/capture/read-snapshot-file-versions.ts` | **new**: the ingest side of the upload |
+| `src/server/services/capture/find-missing-file-versions.ts` | **new**: answers `/snapshot/missing` |
 | `src/lib/schemas.ts` | One payload schema per kind |
 | `src/lib/constants/capture.ts` | **new**: payload string caps, keyless-dedup window, payload versions |
 | `src/lib/helpers/capture/correct-event-occurred-at.ts` | Moved from `src/lib/helpers/workbench/` |
