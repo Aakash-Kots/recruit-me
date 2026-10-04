@@ -1,12 +1,41 @@
 import type {
+  AssessmentRecordingStream,
+  RecordingGapReason,
+} from "@/lib/enums/assessment-recordings";
+import type {
+  AgentSpanKind,
+  AgentSpanOutcome,
+  AgentTurnOutcome,
+  CaptureAnnotationKind,
+  CaptureAnnotationProducer,
   CaptureCapability,
   CaptureEventKind,
   CaptureEventPageDirection,
+  CaptureMetricName,
   CaptureScopeKind,
   CaptureSource,
+  CodeChangeAttributionBasis,
+  CodeChangeOrigin,
+  CodeChangeStatus,
+  VerificationCategory,
 } from "@/lib/enums/capture";
+import type {
+  ClaudePermissionMode,
+  ClaudeSessionStartSource,
+  ClaudeStopFailureKind,
+} from "@/lib/enums/harness";
 import type { AgentProviderKind } from "@/lib/enums/workbench";
-import type { CaptureHookPayload, SnapshotWindowPayload } from "@/lib/schemas";
+import type {
+  AgentSpanDetail,
+  CaptureHookPayload,
+  SnapshotWindowPayload,
+  SubagentTypeCounts,
+} from "@/lib/schemas";
+import type {
+  RecordingGapView,
+  RecordingPlaybackTake,
+} from "@/lib/types/assessment-recordings";
+import type { CountedCommitFlags } from "@/lib/types/assessments";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -145,4 +174,236 @@ export type CaptureEventPayloadEntry = {
 export type SweptOrphanedCaptureBlobs = {
   orphanedScopeCount: number;
   removedObjectCount: number;
+};
+
+/** The jsonb value of a live annotation whose answer isn't one number. */
+export type CaptureAnnotationValue = SubagentTypeCounts;
+
+// The L1 rows as the projector builds them. They mirror the tables' selects
+// (a type test pins them) so `src/lib/` never imports the schema.
+/** One projected agent session or sub-agent. */
+export type AgentSessionRow = {
+  id: string;
+  scopeId: string;
+  projectorVersion: number;
+  provider: AgentProviderKind;
+  providerSessionId: string;
+  parentSessionId: string | null;
+  parentSpanId: string | null;
+  subagentType: string | null;
+  startSource: ClaudeSessionStartSource | null;
+  model: string | null;
+  startedAt: Date;
+  endedAt: Date | null;
+};
+
+/** One projected prompt and everything up to the hook that closed it. */
+export type AgentTurnRow = {
+  id: string;
+  scopeId: string;
+  projectorVersion: number;
+  sessionId: string;
+  ordinal: number;
+  promptText: string;
+  promptChars: number;
+  promptTruncated: boolean;
+  expandedCommand: string | null;
+  permissionMode: ClaudePermissionMode | null;
+  outcome: AgentTurnOutcome;
+  failureKind: ClaudeStopFailureKind | null;
+  startedAt: Date;
+  endedAt: Date | null;
+  finalReply: string | null;
+  finalReplyTruncated: boolean;
+  planText: string | null;
+  planTruncated: boolean;
+};
+
+/** One projected tool call, permission, sub-agent launch or other in-turn event. */
+export type AgentSpanRow = {
+  id: string;
+  scopeId: string;
+  projectorVersion: number;
+  turnId: string | null;
+  sessionId: string;
+  parentSpanId: string | null;
+  kind: AgentSpanKind;
+  toolName: string | null;
+  toolUseId: string | null;
+  targetPaths: string[];
+  outcome: AgentSpanOutcome | null;
+  verificationCategory: VerificationCategory | null;
+  startedAt: Date;
+  endedAt: Date | null;
+  detail: AgentSpanDetail;
+};
+
+/** One projected file change, from an agent edit or a snapshot window. */
+export type CodeChangeRow = {
+  id: string;
+  scopeId: string;
+  projectorVersion: number;
+  origin: CodeChangeOrigin;
+  attributionBasis: CodeChangeAttributionBasis;
+  candidateSpanIds: string[] | null;
+  status: CodeChangeStatus;
+  path: string;
+  turnId: string | null;
+  spanId: string | null;
+  sessionId: string | null;
+  patch: string;
+  proposedPatch: string | null;
+  patchTruncated: boolean;
+  linesAdded: number;
+  linesRemoved: number;
+  keptLines: number | null;
+  rewrittenLines: number | null;
+  revertedLines: number | null;
+  proposedAt: Date | null;
+  resolvedAt: Date | null;
+};
+
+/** One projected counted candidate commit. */
+export type CaptureCommitRow = {
+  id: string;
+  scopeId: string;
+  projectorVersion: number;
+  sha: string;
+  message: string;
+  authoredAt: Date;
+  committedAt: Date;
+  linesAdded: number;
+  linesRemoved: number;
+  filesChanged: number | null;
+  afterDeadline: boolean;
+};
+
+/** One projected covered stretch or gap of one recording stream. */
+export type MediaCoverageRow = {
+  id: string;
+  scopeId: string;
+  projectorVersion: number;
+  recordingId: string;
+  stream: AssessmentRecordingStream;
+  covered: boolean;
+  gapReason: RecordingGapReason | null;
+  startedAt: Date;
+  endedAt: Date;
+};
+
+/** One live rule value; `created_at` is the database's, so a recompute never diffs on it. */
+export type CaptureAnnotationRow = {
+  id: string;
+  scopeId: string;
+  subjectKey: string | null;
+  kind: CaptureAnnotationKind;
+  producer: CaptureAnnotationProducer;
+  version: number;
+  metricName: CaptureMetricName | null;
+  valueNumeric: number | null;
+  value: CaptureAnnotationValue | null;
+};
+
+/** A string enum read back from Postgres: its literal values, not the enum. */
+export type StoredEnumValue<Value> = Value extends string ? `${Value}` : Value;
+
+// A select types a pgEnum column as its literal union, so the rows a load reads
+// are this shape, and the pure rows are assignable to it.
+/** An L1 row as a drizzle select returns it. */
+export type StoredCaptureRow<Row> = {
+  [Field in keyof Row]: StoredEnumValue<Row[Field]>;
+};
+
+/** Every L1 row of one scope, one array per table, each sorted by id. */
+export type CaptureRowSet = {
+  sessions: AgentSessionRow[];
+  turns: AgentTurnRow[];
+  spans: AgentSpanRow[];
+  codeChanges: CodeChangeRow[];
+  commits: CaptureCommitRow[];
+  mediaCoverage: MediaCoverageRow[];
+};
+
+/** The capture scope fields the projector reads. */
+export type ProjectedCaptureScope = {
+  id: string;
+  kind: CaptureScopeKind;
+};
+
+/** The capture stream fields the projector reads. */
+export type ProjectedCaptureStream = {
+  id: string;
+  source: CaptureSource;
+  provider: AgentProviderKind | null;
+  sourceKey: string | null;
+  capabilities: CaptureCapability[];
+};
+
+/** The capture event fields the projector reads. */
+export type ProjectedCaptureEvent = {
+  id: string;
+  streamId: string;
+  seq: string;
+  kind: CaptureEventKind;
+  payload: CaptureEventPayload;
+  blobKey: string | null;
+  occurredAt: Date;
+};
+
+/** One uploaded recording segment's stretch of one stream. */
+export type ProjectedRecordingSegment = {
+  recordingId: string;
+  stream: AssessmentRecordingStream;
+  startedAt: Date;
+  endedAt: Date;
+};
+
+/** The scope's recording takes, their uploaded segments, and the stamp once finalized. */
+export type ProjectedRecording = {
+  /** Sorted by start. */
+  takes: RecordingPlaybackTake[];
+  segments: ProjectedRecordingSegment[];
+  /** Null until the upload window closes. */
+  stampedGaps: RecordingGapView[] | null;
+};
+
+/** One repository commit with the flags that decide whether it counts. */
+export type ProjectedRepositoryCommit = CountedCommitFlags & {
+  sha: string;
+  message: string;
+  authoredAt: Date;
+  committedAt: Date;
+  additions: number;
+  deletions: number;
+  changedFileCount: number | null;
+  afterDeadline: boolean;
+};
+
+/** Everything one projection of a scope reads: L0 events, their blobs and the external inputs. */
+export type ProjectScopeInput = {
+  scope: ProjectedCaptureScope;
+  streams: ProjectedCaptureStream[];
+  events: ProjectedCaptureEvent[];
+  /** Blob bodies by event id; a missing entry is unknown content. */
+  blobs: Readonly<Record<string, string>>;
+  recording: ProjectedRecording;
+  commits: ProjectedRepositoryCommit[];
+};
+
+/** One table's rows to insert and update, and the ids to delete. */
+export type CaptureRowDiff<Row> = {
+  inserts: Row[];
+  updates: Row[];
+  deleteIds: string[];
+};
+
+/** What one projection run changes in a scope's L1 rows and live annotations. */
+export type ScopeProjectionDiff = {
+  sessions: CaptureRowDiff<AgentSessionRow>;
+  turns: CaptureRowDiff<AgentTurnRow>;
+  spans: CaptureRowDiff<AgentSpanRow>;
+  codeChanges: CaptureRowDiff<CodeChangeRow>;
+  commits: CaptureRowDiff<CaptureCommitRow>;
+  mediaCoverage: CaptureRowDiff<MediaCoverageRow>;
+  annotations: CaptureRowDiff<CaptureAnnotationRow>;
 };

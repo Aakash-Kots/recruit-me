@@ -145,7 +145,7 @@ import {
   ObservedDecisionOutcome,
   ReviewDepth,
 } from "@/lib/enums/recording-observations";
-import { CaptureEventKind } from "@/lib/enums/capture";
+import { AgentSpanKind, CaptureEventKind } from "@/lib/enums/capture";
 import {
   CodeReviewSlotOutcome,
   CodeReviewToolCallStatus,
@@ -4986,6 +4986,61 @@ export const snapshotWindowPayloadSchema = harnessGitContextSchema.extend({
 });
 export type SnapshotWindowPayload = z.infer<typeof snapshotWindowPayloadSchema>;
 
+// Kind-specific facts nothing filters on; anything a query filters on is a column.
+/** The typed `detail` of one projected agent span, by span kind. */
+export const agentSpanDetailSchema = z.discriminatedUnion("kind", [
+  z.object({
+    kind: z.literal(AgentSpanKind.ToolCall),
+    /** The redacted tool input as L0 kept it; an edit tool's is its path only. */
+    input: captureJsonSchema,
+    durationMs: z.number().nullable(),
+    backgroundTaskId: z.string().nullable(),
+    /** The end of a check's output or error; null on a call that runs no check. */
+    outputTail: z.string().nullable(),
+  }),
+  z.object({
+    kind: z.literal(AgentSpanKind.Permission),
+    input: captureJsonSchema,
+    deniedReason: z.string().nullable(),
+  }),
+  z.object({
+    kind: z.literal(AgentSpanKind.Subagent),
+    agentId: z.string(),
+    agentType: z.string().nullable(),
+  }),
+  z.object({
+    kind: z.literal(AgentSpanKind.Compaction),
+    trigger: z.string(),
+    summaryChars: z.number().int().nonnegative().nullable(),
+  }),
+  z.object({
+    kind: z.literal(AgentSpanKind.Task),
+    taskId: z.string(),
+    subject: z.string(),
+  }),
+  z.object({
+    kind: z.literal(AgentSpanKind.ConfigChange),
+    source: z.string(),
+    filePath: z.string().nullable(),
+  }),
+  z.object({
+    kind: z.literal(AgentSpanKind.InstructionsLoaded),
+    filePath: z.string(),
+    memoryType: z.string(),
+    loadReason: z.string(),
+  }),
+  z.object({
+    kind: z.literal(AgentSpanKind.Notification),
+    notificationType: z.string(),
+  }),
+  z.object({
+    kind: z.literal(AgentSpanKind.ModelSwitch),
+    fromModel: z.string().nullable(),
+    toModel: z.string(),
+  }),
+]);
+export type AgentSpanDetail = z.infer<typeof agentSpanDetailSchema>;
+
 /** How many sub-agents of each `agent_type` an assessment's sessions started. */
 export const subagentTypeCountsSchema = z.record(
   z.string(),
@@ -5478,6 +5533,20 @@ export const activityMetricsRollupEventSchema = z.object({
 });
 export type ActivityMetricsRollupEvent = z.infer<
   typeof activityMetricsRollupEventSchema
+>;
+
+/** Payload for projecting one capture scope's L0 events and external inputs into L1. */
+export const captureScopeAppendedEventSchema = z.object({
+  scopeId: z.string(),
+});
+export type CaptureScopeAppendedEvent = z.infer<
+  typeof captureScopeAppendedEventSchema
+>;
+
+/** Payload for re-projecting every scope a projector version bump left stale. */
+export const captureProjectionReplayRequestedEventSchema = z.object({});
+export type CaptureProjectionReplayRequestedEvent = z.infer<
+  typeof captureProjectionReplayRequestedEventSchema
 >;
 
 /** Payload for fanning one submission out into a run per pinned eval. */

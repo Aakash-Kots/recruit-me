@@ -36,6 +36,7 @@ import {
 import { PlatformRole } from "@/lib/enums/platform";
 import { AgentCredentialStatus } from "@/lib/enums/workbench";
 import type {
+  AgentSpanDetail,
   AgentTranscriptEntry,
   AiCollaborationDigest,
   CopilotActionInput,
@@ -59,7 +60,10 @@ import type {
   StoredEvalFinding,
 } from "@/lib/types/assessment-evals";
 import type { StampedRecordingGap } from "@/lib/types/assessment-recordings";
-import type { CaptureEventPayload } from "@/lib/types/capture";
+import type {
+  CaptureAnnotationValue,
+  CaptureEventPayload,
+} from "@/lib/types/capture";
 import type { ClaimEvidenceBundle } from "@/lib/types/claims";
 import type { GithubGrantedPermissions } from "@/lib/types/github-app";
 import type { ResumeTextDiagnostics } from "@/lib/types/resume";
@@ -3665,6 +3669,124 @@ export const captureEventKindEnum = pgEnum("capture_event_kind", [
   "snapshot_window",
 ]);
 
+export const agentTurnOutcomeEnum = pgEnum("agent_turn_outcome", [
+  "completed",
+  "interrupted",
+  "failed",
+  "blocked",
+  "open",
+]);
+
+export const agentSpanKindEnum = pgEnum("agent_span_kind", [
+  "tool_call",
+  "permission",
+  "subagent",
+  "compaction",
+  "task",
+  "config_change",
+  "instructions_loaded",
+  "notification",
+  "model_switch",
+]);
+
+export const agentSpanOutcomeEnum = pgEnum("agent_span_outcome", [
+  "succeeded",
+  "failed",
+  "interrupted",
+  "allowed",
+  "denied",
+  "open",
+]);
+
+export const verificationCategoryEnum = pgEnum("verification_category", [
+  "test",
+  "build",
+  "lint",
+  "typecheck",
+]);
+
+export const codeChangeOriginEnum = pgEnum("code_change_origin", [
+  "agent_tool",
+  "agent_shell",
+  "human",
+  "unattributed",
+]);
+
+export const codeChangeStatusEnum = pgEnum("code_change_status", [
+  "proposed",
+  "applied",
+  "modified",
+  "rejected",
+  "failed",
+]);
+
+export const codeChangeAttributionBasisEnum = pgEnum(
+  "code_change_attribution_basis",
+  ["edit_hook", "command_window", "turn_window", "no_agent_writer", "inferred"],
+);
+
+export const claudeSessionStartSourceEnum = pgEnum(
+  "claude_session_start_source",
+  ["startup", "resume", "clear", "compact", "fork"],
+);
+
+export const claudeStopFailureKindEnum = pgEnum("claude_stop_failure_kind", [
+  "rate_limit",
+  "authentication_failed",
+  "oauth_org_not_allowed",
+  "account_on_hold",
+  "billing_error",
+  "cloud_credential_error",
+  "other",
+]);
+
+export const claudePermissionModeEnum = pgEnum("claude_permission_mode", [
+  "default",
+  "plan",
+  "acceptEdits",
+  "bypassPermissions",
+  "dontAsk",
+  "auto",
+]);
+
+export const recordingGapReasonEnum = pgEnum("recording_gap_reason", [
+  "before_first_take",
+  "share_stopped",
+  "device_lost",
+  "page_closed",
+  "not_uploaded",
+  "still_uploading",
+]);
+
+export const captureAnnotationKindEnum = pgEnum("capture_annotation_kind", [
+  "metric",
+]);
+
+export const captureAnnotationProducerEnum = pgEnum(
+  "capture_annotation_producer",
+  ["rule"],
+);
+
+export const captureMetricNameEnum = pgEnum("capture_metric_name", [
+  "prompt_count",
+  "median_prompt_gap_ms",
+  "median_prompt_chars",
+  "interrupt_count",
+  "failed_turn_count",
+  "plan_mode_prompt_count",
+  "tool_use_count",
+  "permission_prompt_count",
+  "compaction_count",
+  "subagent_tool_call_count",
+  "session_count",
+  "subagent_count",
+  "subagent_type_counts",
+  "rejected_edit_count",
+  "modified_edit_count",
+  "manual_lines_changed",
+  "attributed_line_coverage",
+]);
+
 // One window of candidate work that capture streams belong to: an assessment
 // attempt from accept, or a follow-up from start. Its bounds gate ingest.
 export const captureScope = pgTable(
@@ -3696,6 +3818,15 @@ export const captureScope = pgTable(
     startedAt: timestamp("started_at").notNull(),
     // Null while the scope is live; ingest stays open for a grace period after it.
     endedAt: timestamp("ended_at"),
+    // The projector version and time of the last L1 run, so replay finds stale
+    // scopes even when they have no stream to carry a watermark.
+    projectedVersion: integer("projected_version"),
+    projectedAt: timestamp("projected_at"),
+    // How many uploaded recording segments and repository commits that run read.
+    projectedRecordingSegmentCount: integer(
+      "projected_recording_segment_count",
+    ),
+    projectedCommitCount: integer("projected_commit_count"),
     createdAt: timestamp("created_at").notNull().defaultNow(),
   },
   (table) => [
@@ -3734,6 +3865,11 @@ export const captureStream = pgTable(
     firstEventAt: timestamp("first_event_at"),
     lastEventAt: timestamp("last_event_at"),
     eventCount: integer("event_count").notNull().default(0),
+    // How many events the last L1 run read; caught up once it equals event_count
+    // at the current projector version.
+    projectedEventCount: integer("projected_event_count").notNull().default(0),
+    projectedVersion: integer("projected_version"),
+    projectedAt: timestamp("projected_at"),
     createdAt: timestamp("created_at").notNull().defaultNow(),
   },
   (table) => [
@@ -3780,6 +3916,245 @@ export const captureEvent = pgTable(
     check(
       "capture_event_blob_pair_check",
       sql`(${table.blobKey} is null) = (${table.blobSha256} is null)`,
+    ),
+  ],
+);
+
+// One agent session or sub-agent, projected from a scope's L0 events. Every L1
+// row is rebuilt by the projector and nothing else writes it.
+export const agentSession = pgTable(
+  "agent_session",
+  {
+    // UUIDv5 of what opened the row, so every projection derives the same id.
+    id: text("id").primaryKey(),
+    scopeId: text("scope_id")
+      .notNull()
+      .references(() => captureScope.id, { onDelete: "cascade" }),
+    projectorVersion: integer("projector_version").notNull(),
+    provider: agentProviderEnum("provider").notNull(),
+    // The Claude session id, or the sub-agent's agent id.
+    providerSessionId: text("provider_session_id").notNull(),
+    parentSessionId: text("parent_session_id").references(
+      (): AnyPgColumn => agentSession.id,
+      { onDelete: "cascade" },
+    ),
+    // The Agent call that launched a sub-agent. No FK: a span belongs to a
+    // session, so a constraint here would be a cycle.
+    parentSpanId: text("parent_span_id"),
+    subagentType: text("subagent_type"),
+    startSource: claudeSessionStartSourceEnum("start_source"),
+    model: text("model"),
+    startedAt: timestamp("started_at").notNull(),
+    endedAt: timestamp("ended_at"),
+  },
+  (table) => [
+    index("agent_session_scope_idx").on(table.scopeId),
+    index("agent_session_parent_session_idx").on(table.parentSessionId),
+    index("agent_session_parent_span_idx").on(table.parentSpanId),
+  ],
+);
+
+// One prompt and everything up to the hook that closed it.
+export const agentTurn = pgTable(
+  "agent_turn",
+  {
+    id: text("id").primaryKey(),
+    scopeId: text("scope_id")
+      .notNull()
+      .references(() => captureScope.id, { onDelete: "cascade" }),
+    projectorVersion: integer("projector_version").notNull(),
+    // Top-level sessions only; a sub-agent's work lands on its parent's turn.
+    sessionId: text("session_id")
+      .notNull()
+      .references(() => agentSession.id, { onDelete: "cascade" }),
+    // Position in the session, for display; never part of a key.
+    ordinal: integer("ordinal").notNull(),
+    promptText: text("prompt_text").notNull(),
+    promptChars: integer("prompt_chars").notNull(),
+    promptTruncated: boolean("prompt_truncated").notNull(),
+    expandedCommand: text("expanded_command"),
+    permissionMode: claudePermissionModeEnum("permission_mode"),
+    outcome: agentTurnOutcomeEnum("outcome").notNull(),
+    failureKind: claudeStopFailureKindEnum("failure_kind"),
+    startedAt: timestamp("started_at").notNull(),
+    endedAt: timestamp("ended_at"),
+    finalReply: text("final_reply"),
+    finalReplyTruncated: boolean("final_reply_truncated").notNull(),
+    planText: text("plan_text"),
+    planTruncated: boolean("plan_truncated").notNull(),
+  },
+  (table) => [
+    index("agent_turn_scope_started_idx").on(table.scopeId, table.startedAt),
+    index("agent_turn_session_idx").on(table.sessionId),
+  ],
+);
+
+// Everything that happens inside a turn, one table with a kind so a timeline
+// is one indexed read.
+export const agentSpan = pgTable(
+  "agent_span",
+  {
+    id: text("id").primaryKey(),
+    scopeId: text("scope_id")
+      .notNull()
+      .references(() => captureScope.id, { onDelete: "cascade" }),
+    projectorVersion: integer("projector_version").notNull(),
+    // Null only for a span between turns, like a config change.
+    turnId: text("turn_id").references(() => agentTurn.id, {
+      onDelete: "cascade",
+    }),
+    sessionId: text("session_id")
+      .notNull()
+      .references(() => agentSession.id, { onDelete: "cascade" }),
+    // The sub-agent launch, or the tool call a permission gated. No FK: self-reference.
+    parentSpanId: text("parent_span_id"),
+    kind: agentSpanKindEnum("kind").notNull(),
+    toolName: text("tool_name"),
+    toolUseId: text("tool_use_id"),
+    // Relative to the session's working directory, sorted.
+    targetPaths: text("target_paths").array().notNull(),
+    outcome: agentSpanOutcomeEnum("outcome"),
+    verificationCategory: verificationCategoryEnum("verification_category"),
+    startedAt: timestamp("started_at").notNull(),
+    endedAt: timestamp("ended_at"),
+    detail: jsonb("detail").$type<AgentSpanDetail>().notNull(),
+  },
+  (table) => [
+    index("agent_span_scope_started_idx").on(table.scopeId, table.startedAt),
+    index("agent_span_turn_idx").on(table.turnId),
+    index("agent_span_session_idx").on(table.sessionId),
+    index("agent_span_parent_span_idx").on(table.parentSpanId),
+  ],
+);
+
+// One file per agent edit or per snapshot window, with how its origin was decided.
+export const codeChange = pgTable(
+  "code_change",
+  {
+    id: text("id").primaryKey(),
+    scopeId: text("scope_id")
+      .notNull()
+      .references(() => captureScope.id, { onDelete: "cascade" }),
+    projectorVersion: integer("projector_version").notNull(),
+    origin: codeChangeOriginEnum("origin").notNull(),
+    attributionBasis:
+      codeChangeAttributionBasisEnum("attribution_basis").notNull(),
+    // The agent spans that could have written an unattributed or turn-window change.
+    candidateSpanIds: text("candidate_span_ids").array(),
+    status: codeChangeStatusEnum("status").notNull(),
+    path: text("path").notNull(),
+    turnId: text("turn_id").references(() => agentTurn.id, {
+      onDelete: "cascade",
+    }),
+    spanId: text("span_id").references(() => agentSpan.id, {
+      onDelete: "cascade",
+    }),
+    // Null for a human or unattributed change.
+    sessionId: text("session_id").references(() => agentSession.id, {
+      onDelete: "cascade",
+    }),
+    patch: text("patch").notNull(),
+    proposedPatch: text("proposed_patch"),
+    patchTruncated: boolean("patch_truncated").notNull(),
+    linesAdded: integer("lines_added").notNull(),
+    linesRemoved: integer("lines_removed").notNull(),
+    // Agent-tool rows only; null when the content is unknown.
+    keptLines: integer("kept_lines"),
+    rewrittenLines: integer("rewritten_lines"),
+    revertedLines: integer("reverted_lines"),
+    proposedAt: timestamp("proposed_at"),
+    resolvedAt: timestamp("resolved_at"),
+  },
+  (table) => [
+    index("code_change_scope_path_idx").on(table.scopeId, table.path),
+    index("code_change_turn_idx").on(table.turnId),
+  ],
+);
+
+// One counted candidate commit of the scope's repository. The table name is a
+// keyword drizzle quotes; the export says what it holds.
+export const captureCommit = pgTable(
+  "commit",
+  {
+    // UUIDv5 of the scope and sha, so a retake pushing the same sha gets its own row.
+    id: text("id").primaryKey(),
+    scopeId: text("scope_id")
+      .notNull()
+      .references(() => captureScope.id, { onDelete: "cascade" }),
+    projectorVersion: integer("projector_version").notNull(),
+    sha: text("sha").notNull(),
+    message: text("message").notNull(),
+    authoredAt: timestamp("authored_at").notNull(),
+    committedAt: timestamp("committed_at").notNull(),
+    linesAdded: integer("lines_added").notNull(),
+    linesRemoved: integer("lines_removed").notNull(),
+    // Null when GitHub timed out counting, as on the mirror.
+    filesChanged: integer("files_changed"),
+    afterDeadline: boolean("after_deadline").notNull(),
+  },
+  (table) => [uniqueIndex("commit_scope_sha_idx").on(table.scopeId, table.sha)],
+);
+
+// One covered stretch or gap of one recording stream.
+export const mediaCoverage = pgTable(
+  "media_coverage",
+  {
+    id: text("id").primaryKey(),
+    scopeId: text("scope_id")
+      .notNull()
+      .references(() => captureScope.id, { onDelete: "cascade" }),
+    projectorVersion: integer("projector_version").notNull(),
+    recordingId: text("recording_id")
+      .notNull()
+      .references(() => assessmentRecording.id, { onDelete: "cascade" }),
+    stream: assessmentRecordingStreamEnum("stream").notNull(),
+    covered: boolean("covered").notNull(),
+    // Set on a gap whose reason is known.
+    gapReason: recordingGapReasonEnum("gap_reason"),
+    startedAt: timestamp("started_at").notNull(),
+    endedAt: timestamp("ended_at").notNull(),
+  },
+  (table) => [
+    index("media_coverage_scope_started_idx").on(
+      table.scopeId,
+      table.startedAt,
+    ),
+  ],
+);
+
+// One live rule value over a scope's L1 rows, recomputed after every projection.
+export const captureAnnotation = pgTable(
+  "capture_annotation",
+  {
+    // UUIDv5 of the unique key, so a recompute updates the row in place.
+    id: text("id").primaryKey(),
+    scopeId: text("scope_id")
+      .notNull()
+      .references(() => captureScope.id, { onDelete: "cascade" }),
+    // An L1 evidence key; null for a scope-level value.
+    subjectKey: text("subject_key"),
+    kind: captureAnnotationKindEnum("kind").notNull(),
+    producer: captureAnnotationProducerEnum("producer").notNull(),
+    version: integer("version").notNull(),
+    metricName: captureMetricNameEnum("metric_name"),
+    // Null when the scope could observe the metric but had nothing to divide by.
+    valueNumeric: numeric("value_numeric", { mode: "number" }),
+    value: jsonb("value").$type<CaptureAnnotationValue>(),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+  },
+  (table) => [
+    unique("capture_annotation_rule_unique")
+      .on(
+        table.scopeId,
+        table.kind,
+        table.metricName,
+        table.version,
+        table.subjectKey,
+      )
+      .nullsNotDistinct(),
+    check(
+      "capture_annotation_metric_name_check",
+      sql`(${table.metricName} is not null) = (${table.kind} = 'metric')`,
     ),
   ],
 );

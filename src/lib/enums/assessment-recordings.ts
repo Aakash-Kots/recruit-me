@@ -156,7 +156,7 @@ export enum RecordingMarkerKind {
   Question = "question",
 }
 
-// TS-only: derived from the takes around each gap; kept inside the coverage stamp's jsonb.
+// Mirrors the `recording_gap_reason` pgEnum in schema.ts; also kept inside the coverage stamp's jsonb.
 /** Why a stretch of the assessment clock has no recording, as a reviewer is told. */
 export enum RecordingGapReason {
   /** No take had begun yet. */

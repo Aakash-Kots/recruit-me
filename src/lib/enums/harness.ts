@@ -36,6 +36,7 @@ export enum ClaudeHookEventName {
   TaskCompleted = "TaskCompleted",
 }
 
+// Mirrors the `claude_session_start_source` pgEnum in schema.ts.
 /** How a Claude Code session came to exist, from the `SessionStart.source` field. */
 export enum ClaudeSessionStartSource {
   Startup = "startup",
@@ -45,7 +46,8 @@ export enum ClaudeSessionStartSource {
   Fork = "fork",
 }
 
-/** The `StopFailure.error` values the mapper classifies; unknown values fall through to an execution error. */
+// Mirrors the `claude_stop_failure_kind` pgEnum in schema.ts.
+/** The `StopFailure.error` values the mapper classifies; anything else is `Other`. */
 export enum ClaudeStopFailureKind {
   RateLimit = "rate_limit",
   AuthenticationFailed = "authentication_failed",
@@ -53,12 +55,19 @@ export enum ClaudeStopFailureKind {
   AccountOnHold = "account_on_hold",
   BillingError = "billing_error",
   CloudCredentialError = "cloud_credential_error",
+  /** An error Claude Code reported that none of the above names. */
+  Other = "other",
 }
 
-/** The `permission_mode` values the rollup branches on; others are stored as sent. */
+// Mirrors the `claude_permission_mode` pgEnum in schema.ts.
+/** The `permission_mode` values Claude Code sends with a hook. */
 export enum ClaudePermissionMode {
   Default = "default",
   Plan = "plan",
+  AcceptEdits = "acceptEdits",
+  BypassPermissions = "bypassPermissions",
+  DontAsk = "dontAsk",
+  Auto = "auto",
 }
 
 /** The `Agent` tool result `status` values; a background agent returns before its totals exist. */

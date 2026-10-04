@@ -1,5 +1,8 @@
 import type { InferSelectModel } from "drizzle-orm";
 import type {
+  agentSession,
+  agentSpan,
+  agentTurn,
   assessment,
   assessmentActivityMetrics,
   assessmentAgentMessage,
@@ -18,12 +21,15 @@ import type {
   assessmentRecordingCoverage,
   assessmentRecordingSegment,
   assessmentWorktree,
+  captureAnnotation,
+  captureCommit,
   captureEvent,
   captureScope,
   captureStream,
   candidateAgentCredential,
   candidateProfile,
   claimEvidence,
+  codeChange,
   copilotAction,
   copilotMessage,
   copilotThread,
@@ -33,6 +39,7 @@ import type {
   githubRepository,
   githubRepositoryLanguage,
   invitation,
+  mediaCoverage,
   roleCandidate,
   roleCandidateNote,
   member,
@@ -184,3 +191,17 @@ export type CaptureScope = InferSelectModel<typeof captureScope>;
 export type CaptureStream = InferSelectModel<typeof captureStream>;
 
 export type CaptureEvent = InferSelectModel<typeof captureEvent>;
+
+export type AgentSession = InferSelectModel<typeof agentSession>;
+
+export type AgentTurn = InferSelectModel<typeof agentTurn>;
+
+export type AgentSpan = InferSelectModel<typeof agentSpan>;
+
+export type CodeChange = InferSelectModel<typeof codeChange>;
+
+export type CaptureCommit = InferSelectModel<typeof captureCommit>;
+
+export type MediaCoverage = InferSelectModel<typeof mediaCoverage>;
+
+export type CaptureAnnotation = InferSelectModel<typeof captureAnnotation>;

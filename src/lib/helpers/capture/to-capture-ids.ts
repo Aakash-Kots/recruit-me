@@ -21,6 +21,12 @@ type ToCaptureEventIdInput = {
   seq: string;
 };
 
+type ToCaptureRowIdInput = {
+  namespace: string;
+  /** What makes the row what it is, in a fixed order; null parts join as empty. */
+  parts: readonly (string | null)[];
+};
+
 type ToCaptureBlobKeyInput = {
   scopeId: string;
   streamId: string;
@@ -53,6 +59,19 @@ export function toCaptureEventId({
   return toUuidV5({
     namespace: CAPTURE_EVENT_NAMESPACE,
     name: `${streamId}|${seq}`,
+  });
+}
+
+// Each projector file names its table's namespace and the parts that make a
+// row what it is, so a rerun over the same events derives the same ids.
+/** The deterministic id of one projected L1 row or live annotation. */
+export function toCaptureRowId({
+  namespace,
+  parts,
+}: ToCaptureRowIdInput): Promise<string> {
+  return toUuidV5({
+    namespace,
+    name: parts.map((part) => part ?? "").join("|"),
   });
 }
 
