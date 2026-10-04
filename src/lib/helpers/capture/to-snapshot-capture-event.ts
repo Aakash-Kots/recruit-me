@@ -1,5 +1,5 @@
 import { CAPTURE_SNAPSHOT_PAYLOAD_VERSION } from "@/lib/constants/capture";
-import { CaptureEventKind } from "@/lib/enums/capture";
+import { CaptureBodyField, CaptureEventKind } from "@/lib/enums/capture";
 import type { AgentProviderKind } from "@/lib/enums/workbench";
 import { toRedactedSnapshotPatch } from "@/lib/helpers/capture/to-redacted-snapshot-patch";
 import { readStringField } from "@/lib/helpers/common/read-string-field";
@@ -20,12 +20,6 @@ type ToSnapshotCaptureEventInput = {
   provider: AgentProviderKind;
   receivedAt: Date;
 };
-
-// /////////////////////////////////////////////
-/* Constants */
-// /////////////////////////////////////////////
-
-const PATCH_CONTENT_TYPE = "text/x-diff";
 
 // /////////////////////////////////////////////
 /* Helpers */
@@ -57,7 +51,7 @@ function toSnapshotHook(
 
 // The checkout is the stream, so the seq names the session and the hook that
 // fired: two sessions, or two tools in one prompt, can each see the same trees.
-/** Turn one working-tree snapshot upload into a raw capture event with its redacted patch as the blob. */
+/** Turn one working-tree snapshot upload into a raw capture event with its redacted patch as a body. */
 export function toSnapshotCaptureEvent({
   upload,
   provider,
@@ -97,10 +91,10 @@ export function toSnapshotCaptureEvent({
     kind: CaptureEventKind.SnapshotWindow,
     payloadVersion: CAPTURE_SNAPSHOT_PAYLOAD_VERSION,
     payload,
-    blob:
+    bodies:
       redacted.patch === null
-        ? null
-        : { body: redacted.patch, contentType: PATCH_CONTENT_TYPE },
+        ? {}
+        : { [CaptureBodyField.SnapshotPatch]: redacted.patch },
     emitterOccurredAt: null,
     sentAt: null,
     receivedAt,

@@ -9,18 +9,19 @@ import { diffScopeProjection } from "@/lib/helpers/capture-projector/diff-scope-
 import { projectScope } from "@/lib/helpers/capture-projector/project-scope";
 import { splitIntoBatches } from "@/lib/helpers/common/split-into-batches";
 import type {
+  CaptureBodyContents,
   CaptureProjectionCounts,
   CaptureRowDiff,
   LoadedScopeProjection,
   ScopeProjectionDiff,
 } from "@/lib/types/capture";
-import { readCaptureBlobs } from "@/server/cache/capture-blob-cache";
 import { db, type DbOrTransaction } from "@/server/db/client";
 import {
   agentSession,
   agentSpan,
   agentTurn,
   captureAnnotation,
+  captureBody,
   captureCommit,
   captureScope,
   captureStream,
@@ -56,6 +57,15 @@ type WriteScopeProjectionInput = {
   scopeId: string;
   loaded: LoadedScopeProjection;
   diff: ScopeProjectionDiff;
+  bodies: CaptureBodyContents;
+  transaction: DbOrTransaction;
+};
+
+type InsertProjectionBodiesInput = {
+  scopeId: string;
+  loaded: LoadedScopeProjection;
+  diff: ScopeProjectionDiff;
+  bodies: CaptureBodyContents;
   transaction: DbOrTransaction;
 };
 
@@ -118,14 +128,70 @@ function toUpserts<Row>({ inserts, updates }: CaptureRowDiff<Row>): Row[] {
   return [...inserts, ...updates];
 }
 
-// Parents are written before children and deleted after them, so no foreign key
-// ever points at a missing row and no cascade removes a row this run keeps.
+// A body a stored row already names is in the table, so a version bump that
+// rewrites every row sends only the hashes that are new.
+async function insertProjectionBodies({
+  scopeId,
+  loaded,
+  diff,
+  bodies,
+  transaction,
+}: InsertProjectionBodiesInput): Promise<void> {
+  const storedSha256s = new Set([
+    ...loaded.current.turns.flatMap((turn) => [
+      turn.promptSha256,
+      turn.finalReplySha256,
+      turn.planSha256,
+    ]),
+    ...loaded.current.codeChanges.flatMap((change) => [
+      change.patchSha256,
+      change.proposedPatchSha256,
+    ]),
+  ]);
+  const referenced = new Set(
+    [
+      ...toUpserts(diff.turns).flatMap((turn) => [
+        turn.promptSha256,
+        turn.finalReplySha256,
+        turn.planSha256,
+      ]),
+      ...toUpserts(diff.codeChanges).flatMap((change) => [
+        change.patchSha256,
+        change.proposedPatchSha256,
+      ]),
+    ].filter(
+      (sha256): sha256 is string =>
+        sha256 !== null && !storedSha256s.has(sha256),
+    ),
+  );
+  const rows = [...referenced].flatMap((sha256) => {
+    const content = bodies.get(sha256);
+    return content === undefined ? [] : [{ scopeId, sha256, content }];
+  });
+  for (const batch of splitIntoBatches(
+    rows,
+    CAPTURE_PROJECTION_WRITE_BATCH_SIZE,
+  )) {
+    await transaction.insert(captureBody).values(batch).onConflictDoNothing();
+  }
+}
+
+// Bodies and parents are written before children and deleted after them, so no
+// foreign key ever points at a missing row and no cascade removes a kept row.
 async function writeScopeProjection({
   scopeId,
   loaded,
   diff,
+  bodies,
   transaction,
 }: WriteScopeProjectionInput): Promise<void> {
+  await insertProjectionBodies({
+    scopeId,
+    loaded,
+    diff,
+    bodies,
+    transaction,
+  });
   await upsertCaptureRows({
     transaction,
     table: agentSession,
@@ -249,8 +315,7 @@ export async function projectCaptureScope({
   const loaded = await loadScopeProjectionInput({ scopeId, database });
   if (loaded === null) return NOTHING_PROJECTED;
 
-  const blobs = await readCaptureBlobs({ events: loaded.input.events });
-  const rows = await projectScope({ ...loaded.input, blobs });
+  const { rows, bodies } = await projectScope(loaded.input);
   const annotations = await computeCaptureFeatures({
     scopeId,
     rows,
@@ -273,7 +338,13 @@ export async function projectCaptureScope({
       .for("key share");
     if (!scope) return NOTHING_PROJECTED;
 
-    await writeScopeProjection({ scopeId, loaded, diff, transaction });
+    await writeScopeProjection({
+      scopeId,
+      loaded,
+      diff,
+      bodies,
+      transaction,
+    });
     return countDiff(diff);
   });
 }

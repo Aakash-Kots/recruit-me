@@ -4,10 +4,15 @@ import {
   CAPTURE_PROJECTOR_VERSION,
 } from "@/lib/constants/capture";
 import { HARNESS_CLAUDE_BASH_TOOL_NAME } from "@/lib/constants/harness";
-import { AgentSpanKind, AgentSpanOutcome } from "@/lib/enums/capture";
+import {
+  AgentSpanKind,
+  AgentSpanOutcome,
+  CaptureBodyField,
+} from "@/lib/enums/capture";
 import { ClaudeHookEventName } from "@/lib/enums/harness";
 import { toCaptureRowId } from "@/lib/helpers/capture/to-capture-ids";
 import { pairPermissions } from "@/lib/helpers/capture-projector/pair-permissions";
+import { readEventBody } from "@/lib/helpers/capture-projector/read-event-body";
 import { toToolCallSpanId } from "@/lib/helpers/capture-projector/to-tool-call-span-id";
 import { toVerificationCategory } from "@/lib/helpers/capture-projector/to-verification-category";
 import { readStringField } from "@/lib/helpers/common/read-string-field";
@@ -15,6 +20,7 @@ import { toCwdRelativePath } from "@/lib/helpers/harness/to-cwd-relative-path";
 import type { CaptureJson } from "@/lib/schemas";
 import type {
   AgentSpanRow,
+  CaptureBodyContents,
   PermissionDenial,
   ProjectedAgentSessions,
   ProjectedAgentTurns,
@@ -29,12 +35,14 @@ type ProjectSpansInput = {
   scopeId: string;
   /** Sorted by (occurred_at, id). */
   events: readonly ProjectedHookEvent[];
+  bodies: CaptureBodyContents;
   sessions: ProjectedAgentSessions;
   turns: ProjectedAgentTurns;
 };
 
 type SpanContext = {
   scopeId: string;
+  bodies: CaptureBodyContents;
   sessions: ProjectedAgentSessions;
   turns: ProjectedAgentTurns;
   /** A sub-agent session's launch span, which parents every span it holds. */
@@ -177,11 +185,14 @@ async function projectToolCallSpans({
         : null;
     const verificationCategory =
       command === null ? null : toVerificationCategory(command);
-    const outputText = isSuccess
-      ? resultPayload.tool_output?.text
-      : isFailure
-        ? resultPayload.error.text
-        : undefined;
+    const outputText =
+      result === undefined
+        ? null
+        : readEventBody({
+            event: result,
+            field: CaptureBodyField.ToolOutput,
+            bodies: context.bodies,
+          });
     const outcome = isSuccess
       ? resultPayload.interrupted
         ? AgentSpanOutcome.Interrupted
@@ -223,7 +234,7 @@ async function projectToolCallSpans({
               ? (resultPayload.background_task_id ?? null)
               : null,
           outputTail:
-            verificationCategory === null || outputText === undefined
+            verificationCategory === null || outputText === null
               ? null
               : outputText.slice(-CAPTURE_OUTPUT_TAIL_CHARS),
         },
@@ -551,11 +562,13 @@ function toPermissionDenials(
 export async function projectSpans({
   scopeId,
   events,
+  bodies,
   sessions,
   turns,
 }: ProjectSpansInput): Promise<AgentSpanRow[]> {
   const context: SpanContext = {
     scopeId,
+    bodies,
     sessions,
     turns,
     parentSpanIdBySessionId: new Map(

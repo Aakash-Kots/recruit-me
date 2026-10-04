@@ -4,6 +4,7 @@ import {
   CAPTURE_PROJECTOR_VERSION,
 } from "@/lib/constants/capture";
 import {
+  CaptureBodyField,
   CodeChangeAttributionBasis,
   CodeChangeOrigin,
   CodeChangeStatus,
@@ -11,13 +12,15 @@ import {
 import { toCaptureRowId } from "@/lib/helpers/capture/to-capture-ids";
 import { buildWriterIntervals } from "@/lib/helpers/capture-projector/build-writer-intervals";
 import { isSamePathEitherWay } from "@/lib/helpers/capture-projector/is-same-path-either-way";
+import { readEventBody } from "@/lib/helpers/capture-projector/read-event-body";
 import { isSameEditPath } from "@/lib/helpers/harness/is-same-edit-path";
 import { splitSnapshotPatch } from "@/lib/helpers/harness/split-snapshot-patch";
 import { subtractExplainedHunks } from "@/lib/helpers/harness/subtract-explained-hunks";
 import { toStoredCodeEditPatch } from "@/lib/helpers/harness/to-stored-code-edit-patch";
 import type {
   AgentSpanRow,
-  CodeChangeRow,
+  CaptureBodyContents,
+  ProjectedCodeChangeRow,
   ProjectedAgentSessions,
   ProjectedAgentTurns,
   ProjectedHookEvent,
@@ -34,21 +37,20 @@ type ProjectSnapshotChangesInput = {
   scopeId: string;
   /** Every checkout's chain, as rebuilt. */
   windows: readonly SnapshotWindow[];
-  /** Blob bodies by event id; a missing entry is unknown content. */
-  blobs: Readonly<Record<string, string>>;
+  bodies: CaptureBodyContents;
   /** Sorted by (occurred_at, id). */
   events: readonly ProjectedHookEvent[];
   sessions: ProjectedAgentSessions;
   turns: ProjectedAgentTurns;
   spans: readonly AgentSpanRow[];
   /** The scope's edit-hook changes, before any window has seen them. */
-  editChanges: readonly CodeChangeRow[];
+  editChanges: readonly ProjectedCodeChangeRow[];
 };
 
 // The edit changes after the windows have been read, and the windows' own changes.
 type ProjectedSnapshotChanges = {
-  editChanges: CodeChangeRow[];
-  snapshotChanges: CodeChangeRow[];
+  editChanges: ProjectedCodeChangeRow[];
+  snapshotChanges: ProjectedCodeChangeRow[];
 };
 
 type ProjectChainInput = {
@@ -69,19 +71,19 @@ type ProjectResidueInput = {
   file: UnexplainedFileDiff;
   writers: readonly WriterInterval[];
   /** Agent edits on the window's paths whose content the residue can't be checked against yet. */
-  unsettledEdits: readonly CodeChangeRow[];
+  unsettledEdits: readonly ProjectedCodeChangeRow[];
   context: ProjectSnapshotChangesInput;
 };
 
 type ToAttributionInput = {
   path: string;
   writers: readonly WriterInterval[];
-  unsettledEdits: readonly CodeChangeRow[];
+  unsettledEdits: readonly ProjectedCodeChangeRow[];
 };
 
 // Who a residue is credited to, and on what basis.
 type SnapshotAttribution = Pick<
-  CodeChangeRow,
+  ProjectedCodeChangeRow,
   | "origin"
   | "attributionBasis"
   | "candidateSpanIds"
@@ -92,7 +94,7 @@ type SnapshotAttribution = Pick<
 
 // What one window adds: its changes, and the lost-Post proposals it proved landed.
 type ProjectedWindow = {
-  snapshotChanges: CodeChangeRow[];
+  snapshotChanges: ProjectedCodeChangeRow[];
   landedProposals: LandedProposal[];
 };
 
@@ -250,7 +252,7 @@ async function projectResidue({
   writers,
   unsettledEdits,
   context,
-}: ProjectResidueInput): Promise<CodeChangeRow> {
+}: ProjectResidueInput): Promise<ProjectedCodeChangeRow> {
   const stored = toStoredCodeEditPatch({
     oldFileName: file.previousPath ?? file.path,
     newFileName: file.path,
@@ -289,8 +291,12 @@ async function projectWindow({
   writers,
   context,
 }: ProjectWindowInput): Promise<ProjectedWindow> {
-  const patch = context.blobs[window.eventId];
-  if (window.payload.headMoved || patch === undefined) {
+  const patch = readEventBody({
+    event: window,
+    field: CaptureBodyField.SnapshotPatch,
+    bodies: context.bodies,
+  });
+  if (window.payload.headMoved || patch === null) {
     return { snapshotChanges: [], landedProposals: [] };
   }
   const agentEdits = context.editChanges.filter(

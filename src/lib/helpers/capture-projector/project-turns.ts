@@ -1,21 +1,21 @@
 import {
   CAPTURE_AGENT_TURN_NAMESPACE,
   CAPTURE_MESSAGE_TEXT_MAX_CHARS,
-  CAPTURE_PAYLOAD_STRING_MAX_CHARS,
   CAPTURE_PROJECTOR_VERSION,
 } from "@/lib/constants/capture";
 import { HARNESS_CLAUDE_EXIT_PLAN_MODE_TOOL_NAME } from "@/lib/constants/harness";
-import { AgentTurnOutcome } from "@/lib/enums/capture";
+import { AgentTurnOutcome, CaptureBodyField } from "@/lib/enums/capture";
 import {
   ClaudeHookEventName,
   ClaudePermissionMode,
   ClaudeStopFailureKind,
 } from "@/lib/enums/harness";
 import { toCaptureRowId } from "@/lib/helpers/capture/to-capture-ids";
-import { readStringField } from "@/lib/helpers/common/read-string-field";
+import { readEventBody } from "@/lib/helpers/capture-projector/read-event-body";
 import type {
-  AgentTurnRow,
+  CaptureBodyContents,
   ProjectedAgentSessions,
+  ProjectedAgentTurnRow,
   ProjectedAgentTurns,
   ProjectedHookEvent,
 } from "@/lib/types/capture";
@@ -28,6 +28,7 @@ type ProjectTurnsInput = {
   scopeId: string;
   /** Sorted by (occurred_at, id). */
   events: readonly ProjectedHookEvent[];
+  bodies: CaptureBodyContents;
   sessions: ProjectedAgentSessions;
 };
 
@@ -53,6 +54,7 @@ type ToTurnDraftsInput = {
   sessionId: string;
   /** The stream's top-level hooks, in order. */
   events: readonly ProjectedHookEvent[];
+  bodies: CaptureBodyContents;
 };
 
 type IdentifiedTurnDraft = TurnDraft & {
@@ -88,7 +90,11 @@ function toFailureKind(error: string | undefined): ClaudeStopFailureKind {
 
 // A blocked prompt never reached the agent, so it is a turn of its own that
 // leaves the open one running; the allowed resend is a second, ordinary turn.
-function toTurnDrafts({ sessionId, events }: ToTurnDraftsInput): TurnDraft[] {
+function toTurnDrafts({
+  sessionId,
+  events,
+  bodies,
+}: ToTurnDraftsInput): TurnDraft[] {
   const closed: TurnDraft[] = [];
   let open: TurnDraft | null = null;
   for (const event of events) {
@@ -100,7 +106,9 @@ function toTurnDrafts({ sessionId, events }: ToTurnDraftsInput): TurnDraft[] {
           streamId: event.streamId,
           sessionId,
           promptId: payload.prompt_id ?? null,
-          promptText: payload.prompt,
+          promptText:
+            readEventBody({ event, field: CaptureBodyField.Prompt, bodies }) ??
+            "",
           promptChars: payload.prompt_char_count,
           promptTruncated: payload.prompt_truncated,
           permissionMode:
@@ -157,7 +165,11 @@ function toTurnDrafts({ sessionId, events }: ToTurnDraftsInput): TurnDraft[] {
             ? toFailureKind(payload.error ?? payload.error_type)
             : null,
           endedAt: event.occurredAt,
-          finalReply: payload.last_assistant_message ?? null,
+          finalReply: readEventBody({
+            event,
+            field: CaptureBodyField.AssistantMessage,
+            bodies,
+          }),
         });
         open = null;
         break;
@@ -210,6 +222,7 @@ function findTurn({
 export async function projectTurns({
   scopeId,
   events,
+  bodies,
   sessions,
 }: ProjectTurnsInput): Promise<ProjectedAgentTurns> {
   const { topSessionIdByStreamId, sessionIdByEventId } = sessions;
@@ -220,6 +233,7 @@ export async function projectTurns({
         (event) =>
           event.streamId === streamId && event.payload.agent_id === undefined,
       ),
+      bodies,
     }),
   );
   const turns: IdentifiedTurnDraft[] = await Promise.all(
@@ -258,7 +272,7 @@ export async function projectTurns({
   });
   const eventsByTurnId = Map.groupBy(assigned, ({ turn }) => turn.id);
 
-  const rows = turns.map((turn): AgentTurnRow => {
+  const rows = turns.map((turn): ProjectedAgentTurnRow => {
     const turnEvents = (eventsByTurnId.get(turn.id) ?? []).map(
       ({ event }) => event,
     );
@@ -278,11 +292,11 @@ export async function projectTurns({
     );
     const planText =
       turnEvents
-        .map(({ payload }) =>
-          payload.hook_event_name === ClaudeHookEventName.PostToolUse &&
-          payload.agent_id === undefined &&
-          payload.tool_name === HARNESS_CLAUDE_EXIT_PLAN_MODE_TOOL_NAME
-            ? readStringField(payload.tool_input, "plan")
+        .map((event) =>
+          event.payload.hook_event_name === ClaudeHookEventName.PostToolUse &&
+          event.payload.agent_id === undefined &&
+          event.payload.tool_name === HARNESS_CLAUDE_EXIT_PLAN_MODE_TOOL_NAME
+            ? readEventBody({ event, field: CaptureBodyField.Plan, bodies })
             : null,
         )
         .findLast((plan) => plan !== null) ?? null;
@@ -311,8 +325,7 @@ export async function projectTurns({
       finalReplyTruncated:
         (turn.finalReply?.length ?? 0) >= CAPTURE_MESSAGE_TEXT_MAX_CHARS,
       planText,
-      planTruncated:
-        (planText?.length ?? 0) >= CAPTURE_PAYLOAD_STRING_MAX_CHARS,
+      planTruncated: (planText?.length ?? 0) >= CAPTURE_MESSAGE_TEXT_MAX_CHARS,
     };
   });
 

@@ -14,11 +14,12 @@ import { mergeEditChange } from "@/lib/helpers/capture-projector/merge-edit-chan
 import { toEditChange } from "@/lib/helpers/capture-projector/to-edit-change";
 import { toToolCallSpanId } from "@/lib/helpers/capture-projector/to-tool-call-span-id";
 import type {
-  CodeChangeRow,
+  CaptureBodyContents,
   ObservedEditChange,
   ProjectedAgentSessions,
   ProjectedAgentTurns,
   ProjectedCaptureStream,
+  ProjectedCodeChangeRow,
   ProjectedHookEvent,
 } from "@/lib/types/capture";
 
@@ -31,8 +32,7 @@ type ProjectEditChangesInput = {
   streams: readonly ProjectedCaptureStream[];
   /** Sorted by (occurred_at, id). */
   events: readonly ProjectedHookEvent[];
-  /** Blob bodies by event id; a missing entry is unknown content. */
-  blobs: Readonly<Record<string, string>>;
+  bodies: CaptureBodyContents;
   sessions: ProjectedAgentSessions;
   turns: ProjectedAgentTurns;
 };
@@ -100,8 +100,8 @@ function toRejectedAt({
 /** Fold a scope's edit-tool hooks into one agent code change per tool use. */
 export async function projectEditChanges(
   input: ProjectEditChangesInput,
-): Promise<CodeChangeRow[]> {
-  const { scopeId, streams, events, blobs, sessions, turns } = input;
+): Promise<ProjectedCodeChangeRow[]> {
+  const { scopeId, streams, events, bodies, sessions, turns } = input;
   const editStreamIds = new Set(
     streams
       .filter(({ capabilities }) =>
@@ -112,7 +112,7 @@ export async function projectEditChanges(
   const folds = new Map<string, EditChangeFold>();
   for (const event of events) {
     if (!editStreamIds.has(event.streamId)) continue;
-    const change = toEditChange({ event, blobBody: blobs[event.id] });
+    const change = toEditChange({ event, bodies });
     const toolUseId =
       "tool_use_id" in event.payload ? event.payload.tool_use_id : undefined;
     if (!change || !toolUseId) continue;
@@ -133,7 +133,7 @@ export async function projectEditChanges(
   }
 
   return Promise.all(
-    [...folds.values()].map(async (fold): Promise<CodeChangeRow> => {
+    [...folds.values()].map(async (fold): Promise<ProjectedCodeChangeRow> => {
       const { firstEvent, toolUseId, change } = fold;
       const sessionId = sessions.sessionIdByEventId.get(firstEvent.id) ?? null;
       const turnId = turns.turnIdByEventId.get(firstEvent.id) ?? null;

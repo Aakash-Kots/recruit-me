@@ -1,6 +1,5 @@
 import {
   CAPTURE_EVENT_NAMESPACE,
-  CAPTURE_STORAGE_PREFIX,
   CAPTURE_STREAM_NAMESPACE,
 } from "@/lib/constants/capture";
 import type { CaptureSource } from "@/lib/enums/capture";
@@ -25,12 +24,6 @@ type ToCaptureRowIdInput = {
   namespace: string;
   /** What makes the row what it is, in a fixed order; null parts join as empty. */
   parts: readonly (string | null)[];
-};
-
-type ToCaptureBlobKeyInput = {
-  scopeId: string;
-  streamId: string;
-  eventId: string;
 };
 
 // /////////////////////////////////////////////
@@ -73,14 +66,4 @@ export function toCaptureRowId({
     namespace,
     name: parts.map((part) => part ?? "").join("|"),
   });
-}
-
-// Scope first, so the orphan sweep finds a deleted scope's blobs by one prefix.
-/** The Storage key an event's blob is uploaded under. */
-export function toCaptureBlobKey({
-  scopeId,
-  streamId,
-  eventId,
-}: ToCaptureBlobKeyInput): string {
-  return `${CAPTURE_STORAGE_PREFIX}/${scopeId}/${streamId}/${eventId}`;
 }

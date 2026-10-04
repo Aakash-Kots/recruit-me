@@ -1,4 +1,5 @@
 import { describe, expect, test } from "vitest";
+import { CAPTURE_MESSAGE_TEXT_MAX_CHARS } from "@/lib/constants/capture";
 import { AgentSpanKind, AgentTurnOutcome } from "@/lib/enums/capture";
 import {
   ClaudeHookEventName,
@@ -6,7 +7,7 @@ import {
   ClaudeStopFailureKind,
 } from "@/lib/enums/harness";
 import type { ClaudeHookEvent } from "@/lib/schemas";
-import type { AgentTurnRow } from "@/lib/types/capture";
+import type { ProjectedAgentTurnRow } from "@/lib/types/capture";
 import {
   postToolUseEditFixture,
   postToolUseFailureFixture,
@@ -51,7 +52,7 @@ const EXIT_PLAN_MODE_POST: ClaudeHookEvent = {
 
 async function projectOnlyTurn(
   steps: readonly HookStep[],
-): Promise<AgentTurnRow> {
+): Promise<ProjectedAgentTurnRow> {
   const { turns } = await projectHooks(steps);
   const [turn] = turns.rows;
   if (turns.rows.length !== 1 || !turn) {
@@ -202,7 +203,7 @@ describe("projectTurns", () => {
     expect(turn.expandedCommand).toBe("greet");
   });
 
-  test("an approved plan is kept, and flagged when it hit the capture cap", async () => {
+  test("an approved plan is kept whole, and flagged when it hit the capture cap", async () => {
     const shortPlan = await projectOnlyTurn([
       { event: userPromptSubmitPlanModeFixture, atMs: 0 },
       { event: EXIT_PLAN_MODE_POST, atMs: 1_000 },
@@ -220,7 +221,20 @@ describe("projectTurns", () => {
         atMs: 1_000,
       },
     ]);
-    expect(longPlan.planTruncated).toBe(true);
+    expect(longPlan.planText).toHaveLength(5_000);
+    expect(longPlan.planTruncated).toBe(false);
+
+    const cappedPlan = await projectOnlyTurn([
+      { event: userPromptSubmitPlanModeFixture, atMs: 0 },
+      {
+        event: {
+          ...EXIT_PLAN_MODE_POST,
+          tool_input: { plan: "x".repeat(CAPTURE_MESSAGE_TEXT_MAX_CHARS + 1) },
+        },
+        atMs: 1_000,
+      },
+    ]);
+    expect(cappedPlan.planTruncated).toBe(true);
   });
 
   test("permission_mode is read off the prompt, an unknown one as null", async () => {

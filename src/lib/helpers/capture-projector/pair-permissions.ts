@@ -6,7 +6,7 @@ import { AgentSpanKind, AgentSpanOutcome } from "@/lib/enums/capture";
 import { ClaudeEditToolName } from "@/lib/enums/harness";
 import type {
   AgentSpanRow,
-  AgentTurnRow,
+  ProjectedAgentTurnRow,
   PermissionDenial,
 } from "@/lib/types/capture";
 
@@ -17,7 +17,7 @@ import type {
 type PairPermissionsInput = {
   spans: readonly AgentSpanRow[];
   denials: readonly PermissionDenial[];
-  turns: readonly AgentTurnRow[];
+  turns: readonly ProjectedAgentTurnRow[];
 };
 
 // What a permission prompt can be answered by: the gated call finishing, or a denial.

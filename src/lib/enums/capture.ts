@@ -57,6 +57,22 @@ export enum CaptureEventKind {
   SnapshotWindow = "snapshot_window",
 }
 
+// TS-only: a key of `capture_event.body_refs`, never a column.
+/** Which large text a capture body holds for its event, which also says how to parse it. */
+export enum CaptureBodyField {
+  Prompt = "prompt",
+  AssistantMessage = "assistant_message",
+  CompactSummary = "compact_summary",
+  /** A tool's output, or its error when the call failed. */
+  ToolOutput = "tool_output",
+  Plan = "plan",
+  /** JSON of an edit tool's input. */
+  EditInput = "edit_input",
+  /** JSON of the edit tool response fields the projector reads. */
+  EditResponse = "edit_response",
+  SnapshotPatch = "snapshot_patch",
+}
+
 // Mirrors the `agent_turn_outcome` pgEnum in schema.ts.
 /** How one agent turn ended, or that it hasn't. */
 export enum AgentTurnOutcome {

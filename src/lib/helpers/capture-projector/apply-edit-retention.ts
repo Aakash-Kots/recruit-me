@@ -3,7 +3,7 @@ import { CAPTURE_LANDED_CODE_CHANGE_STATUSES } from "@/lib/constants/capture";
 import { CodeChangeOrigin } from "@/lib/enums/capture";
 import { isSamePathEitherWay } from "@/lib/helpers/capture-projector/is-same-path-either-way";
 import { isSensitiveFilePath } from "@/lib/helpers/harness/is-sensitive-file-path";
-import type { CodeChangeRow } from "@/lib/types/capture";
+import type { ProjectedCodeChangeRow } from "@/lib/types/capture";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -67,7 +67,7 @@ function consumeAgentLine({
   return pool.changeId;
 }
 
-function isRetentionKnown(change: CodeChangeRow): boolean {
+function isRetentionKnown(change: ProjectedCodeChangeRow): boolean {
   return !change.patchTruncated && !isSensitiveFilePath(change.path);
 }
 
@@ -79,8 +79,8 @@ function isRetentionKnown(change: CodeChangeRow): boolean {
 // a later change of any origin counts, so an agent rewriting its own output is a rewrite.
 /** Stamp each landed agent change with how many of its lines were kept, rewritten or reverted. */
 export function applyEditRetention(
-  changes: readonly CodeChangeRow[],
-): CodeChangeRow[] {
+  changes: readonly ProjectedCodeChangeRow[],
+): ProjectedCodeChangeRow[] {
   const ordered = changes.toSorted(
     (left, right) =>
       (left.resolvedAt ?? left.proposedAt ?? new Date(0)).getTime() -

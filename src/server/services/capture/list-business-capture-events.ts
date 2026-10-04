@@ -1,6 +1,9 @@
 import { and, asc, count, desc, eq, gt, inArray, lt, or } from "drizzle-orm";
 import { CAPTURE_EVENT_PAGE_SIZE } from "@/lib/constants/capture";
-import { CaptureEventPageDirection } from "@/lib/enums/capture";
+import {
+  CaptureBodyField,
+  CaptureEventPageDirection,
+} from "@/lib/enums/capture";
 import { toCaptureCapability } from "@/lib/helpers/capture/to-capture-capability";
 import { toCaptureEventKind } from "@/lib/helpers/capture/to-capture-event-kind";
 import { toCaptureSource } from "@/lib/helpers/capture/to-capture-source";
@@ -190,7 +193,7 @@ export async function listBusinessCaptureEvents({
       streamId: captureEvent.streamId,
       kind: captureEvent.kind,
       occurredAt: captureEvent.occurredAt,
-      blobKey: captureEvent.blobKey,
+      bodyRefs: captureEvent.bodyRefs,
       payload: captureEvent.payload,
     })
     .from(captureEvent)
@@ -218,7 +221,9 @@ export async function listBusinessCaptureEvents({
         source,
         kind,
         occurredAt: row.occurredAt,
-        hasBlob: row.blobKey !== null,
+        bodyFields: Object.values(CaptureBodyField).filter(
+          (field) => row.bodyRefs[field] !== undefined,
+        ),
         payload: row.payload,
       },
     ];

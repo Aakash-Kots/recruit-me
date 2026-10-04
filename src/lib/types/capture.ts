@@ -8,6 +8,7 @@ import type {
   AgentTurnOutcome,
   CaptureAnnotationKind,
   CaptureAnnotationProducer,
+  CaptureBodyField,
   CaptureCapability,
   CaptureEventKind,
   CaptureEventPageDirection,
@@ -27,6 +28,7 @@ import type {
 import type { AgentProviderKind } from "@/lib/enums/workbench";
 import type {
   AgentSpanDetail,
+  CaptureBodyRefs,
   CaptureHookPayload,
   SnapshotWindowPayload,
   SubagentTypeCounts,
@@ -41,10 +43,13 @@ import type { CountedCommitFlags } from "@/lib/types/assessments";
 /* Types */
 // /////////////////////////////////////////////
 
-/** A body too large or too sensitive to inline, uploaded to Storage beside its event. */
-export type CaptureBlobInput = {
-  body: string;
-  contentType: string;
+/** The large texts one capture event carries, by field, before they are hashed into bodies. */
+export type CaptureEventBodies = Partial<Record<CaptureBodyField, string>>;
+
+/** One large capture text as stored, keyed by the sha256 of its content. */
+export type CaptureBody = {
+  sha256: string;
+  content: string;
 };
 
 /** What any capture source's payload can be, by its event kind. */
@@ -57,17 +62,17 @@ export type CaptureEventInput = {
   kind: CaptureEventKind;
   payloadVersion: number;
   payload: CaptureEventPayload;
-  blob: CaptureBlobInput | null;
+  bodies: CaptureEventBodies;
   emitterOccurredAt: Date | null;
   sentAt: Date | null;
   receivedAt: Date;
   occurredAt: Date;
 };
 
-/** A hook payload trimmed for capture, and the blob its full edit content rides in. */
+/** A hook payload trimmed for capture, and the large texts kept beside it as bodies. */
 export type HookCapturePayload = {
   payload: CaptureHookPayload;
-  blob: CaptureBlobInput | null;
+  bodies: CaptureEventBodies;
 };
 
 /** A snapshot patch after redaction: null when nothing survived it. */
@@ -143,8 +148,8 @@ export type CaptureEventView = {
   source: CaptureSource;
   kind: CaptureEventKind;
   occurredAt: Date;
-  /** Whether a body too large or sensitive to inline was stored beside it. */
-  hasBlob: boolean;
+  /** The large texts stored beside it as bodies, by field. */
+  bodyFields: CaptureBodyField[];
   payload: CaptureEventPayload;
 };
 
@@ -168,12 +173,6 @@ export type BusinessCaptureEventLog = {
 export type CaptureEventPayloadEntry = {
   key: string;
   value: string;
-};
-
-/** What one orphaned capture blob sweep found and removed. */
-export type SweptOrphanedCaptureBlobs = {
-  orphanedScopeCount: number;
-  removedObjectCount: number;
 };
 
 /** The jsonb value of a live annotation whose answer isn't one number. */
@@ -204,7 +203,7 @@ export type AgentTurnRow = {
   projectorVersion: number;
   sessionId: string;
   ordinal: number;
-  promptText: string;
+  promptSha256: string;
   promptChars: number;
   promptTruncated: boolean;
   expandedCommand: string | null;
@@ -213,11 +212,25 @@ export type AgentTurnRow = {
   failureKind: ClaudeStopFailureKind | null;
   startedAt: Date;
   endedAt: Date | null;
-  finalReply: string | null;
+  finalReplySha256: string | null;
   finalReplyTruncated: boolean;
-  planText: string | null;
+  planSha256: string | null;
   planTruncated: boolean;
 };
+
+/** The texts an agent turn holds by sha256 once stored. */
+export type AgentTurnTexts = {
+  promptText: string;
+  finalReply: string | null;
+  planText: string | null;
+};
+
+/** An agent turn as the projector builds it, before its texts are hashed into bodies. */
+export type ProjectedAgentTurnRow = Omit<
+  AgentTurnRow,
+  "promptSha256" | "finalReplySha256" | "planSha256"
+> &
+  AgentTurnTexts;
 
 /** One projected tool call, permission, sub-agent launch or other in-turn event. */
 export type AgentSpanRow = {
@@ -251,8 +264,8 @@ export type CodeChangeRow = {
   turnId: string | null;
   spanId: string | null;
   sessionId: string | null;
-  patch: string;
-  proposedPatch: string | null;
+  patchSha256: string;
+  proposedPatchSha256: string | null;
   patchTruncated: boolean;
   linesAdded: number;
   linesRemoved: number;
@@ -262,6 +275,19 @@ export type CodeChangeRow = {
   proposedAt: Date | null;
   resolvedAt: Date | null;
 };
+
+/** The patches a code change holds by sha256 once stored. */
+export type CodeChangeTexts = {
+  patch: string;
+  proposedPatch: string | null;
+};
+
+/** A code change as the projector builds it, before its patches are hashed into bodies. */
+export type ProjectedCodeChangeRow = Omit<
+  CodeChangeRow,
+  "patchSha256" | "proposedPatchSha256"
+> &
+  CodeChangeTexts;
 
 /** One projected counted candidate commit. */
 export type CaptureCommitRow = {
@@ -324,6 +350,22 @@ export type CaptureRowSet = {
   mediaCoverage: MediaCoverageRow[];
 };
 
+/** Capture body contents by sha256. */
+export type CaptureBodyContents = ReadonlyMap<string, string>;
+
+/** A scope's projected L1 rows, and every body their sha256 columns name. */
+export type ProjectedScope = {
+  rows: CaptureRowSet;
+  bodies: CaptureBodyContents;
+};
+
+/** A scope's turns and code changes with their texts hashed into bodies. */
+export type ExternalizedProjectionBodies = {
+  turns: AgentTurnRow[];
+  codeChanges: CodeChangeRow[];
+  bodies: CaptureBodyContents;
+};
+
 /** The one field every L1 row shares, all that sorting and diffing need. */
 export type CaptureRowIdentity = {
   id: string;
@@ -363,7 +405,7 @@ export type ProjectedCaptureEvent = {
   seq: string;
   kind: CaptureEventKind;
   payload: CaptureEventPayload;
-  blobKey: string | null;
+  bodyRefs: CaptureBodyRefs;
   occurredAt: Date;
 };
 
@@ -374,7 +416,7 @@ export type ProjectedHookEvent = {
   seq: string;
   kind: CaptureEventKind;
   payload: CaptureHookPayload;
-  blobKey: string | null;
+  bodyRefs: CaptureBodyRefs;
   occurredAt: Date;
 };
 
@@ -389,7 +431,7 @@ export type ProjectedAgentSessions = {
 
 /** A scope's projected turns, and which turn each hook event happened in. */
 export type ProjectedAgentTurns = {
-  rows: AgentTurnRow[];
+  rows: ProjectedAgentTurnRow[];
   /** Absent for a hook outside every turn, or one on no session. */
   turnIdByEventId: ReadonlyMap<string, string>;
 };
@@ -423,6 +465,7 @@ export type ProjectedSnapshotEvent = {
   streamId: string;
   occurredAt: Date;
   payload: SnapshotWindowPayload;
+  bodyRefs: CaptureBodyRefs;
 };
 
 /** One snapshot window placed in its checkout's chain, timed by the hook that fired it. */
@@ -436,6 +479,7 @@ export type SnapshotWindow = {
   /** The previous window's time in the chain; null for the checkout's first window. */
   startedAt: Date | null;
   payload: SnapshotWindowPayload;
+  bodyRefs: CaptureBodyRefs;
 };
 
 /** A stretch of time one agent span could have written to a checkout outside its edit tools. */
@@ -479,13 +523,13 @@ export type ProjectedRepositoryCommit = CountedCommitFlags & {
   afterDeadline: boolean;
 };
 
-/** Everything one projection of a scope reads: L0 events, their blobs and the external inputs. */
+/** Everything one projection of a scope reads: L0 events, their bodies and the external inputs. */
 export type ProjectScopeInput = {
   scope: ProjectedCaptureScope;
   streams: ProjectedCaptureStream[];
   events: ProjectedCaptureEvent[];
-  /** Blob bodies by event id; a missing entry is unknown content. */
-  blobs: Readonly<Record<string, string>>;
+  /** Every body the events reference, by sha256. */
+  bodies: CaptureBodyContents;
   recording: ProjectedRecording;
   commits: ProjectedRepositoryCommit[];
 };
@@ -514,9 +558,9 @@ export type CaptureStreamEventCount = {
   eventCount: number;
 };
 
-/** One read of a scope for projection: the projector's input bar blobs, the rows it replaces, and what to stamp. */
+/** One read of a scope for projection: the projector's input, the rows it replaces, and what to stamp. */
 export type LoadedScopeProjection = {
-  input: Omit<ProjectScopeInput, "blobs">;
+  input: ProjectScopeInput;
   current: StoredScopeProjection;
   streamEventCounts: CaptureStreamEventCount[];
   recordingSegmentCount: number;

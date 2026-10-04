@@ -53,12 +53,13 @@ function toDisclosedCapabilities(
 }
 
 async function projectFeatureScenario(): Promise<CaptureRowSet> {
-  return projectScope(
+  const { rows } = await projectScope(
     await toProjectScopeInput({
       hooks: FEATURE_HOOKS,
       snapshots: FEATURE_SNAPSHOTS,
     }),
   );
+  return rows;
 }
 
 async function computeValues({
@@ -140,7 +141,7 @@ describe("computeCaptureFeatures", () => {
   });
 
   test("an empty denominator writes a row with a null value", async () => {
-    const rows = await projectScope(
+    const { rows } = await projectScope(
       await toProjectScopeInput({
         hooks: [{ event: sessionStartStartupFixture, atMs: 0 }],
       }),

@@ -145,7 +145,11 @@ import {
   ObservedDecisionOutcome,
   ReviewDepth,
 } from "@/lib/enums/recording-observations";
-import { AgentSpanKind, CaptureEventKind } from "@/lib/enums/capture";
+import {
+  AgentSpanKind,
+  CaptureBodyField,
+  CaptureEventKind,
+} from "@/lib/enums/capture";
 import {
   CodeReviewSlotOutcome,
   CodeReviewToolCallStatus,
@@ -4756,14 +4760,17 @@ export const claudeBashToolResponseSchema = z.looseObject({
 export const captureJsonSchema = z.json();
 export type CaptureJson = z.infer<typeof captureJsonSchema>;
 
-// Held in Storage rather than inline so the full content survives: a projector
-// rebuilds each code edit, with its before and after hashes, from this alone.
-/** The blob an edit tool's capture event carries: its whole input and the edit fields of its result. */
-export const captureEditBlobSchema = z.object({
-  tool_input: captureJsonSchema,
-  tool_response: captureJsonSchema.optional(),
-});
-export type CaptureEditBlob = z.infer<typeof captureEditBlobSchema>;
+/** Lowercase hex sha256, the key a capture body is stored under. */
+export const sha256HexSchema = z.string().regex(/^[0-9a-f]{64}$/);
+
+// Kept out of the payload so each large text is stored once per scope, however
+// many events and L1 rows hold it.
+/** The sha256 of each large text a capture event carries, by field. */
+export const captureBodyRefsSchema = z.partialRecord(
+  z.enum(CaptureBodyField),
+  sha256HexSchema,
+);
+export type CaptureBodyRefs = z.infer<typeof captureBodyRefsSchema>;
 
 // Each hook payload keeps Claude Code's own field names, trimmed to what the
 // projector reads; the stream carries the session id, so no payload repeats it.
@@ -4804,8 +4811,9 @@ export const captureBackgroundTaskSchema = z.object({
 });
 export type CaptureBackgroundTask = z.infer<typeof captureBackgroundTaskSchema>;
 
-// The edit tools keep only their path inline; the full input and result ride in
-// the event's blob. Every other tool's input is redacted with each string capped.
+// The edit tools keep only their path inline; the full input and result are the
+// event's bodies. Every other tool's input is redacted with each string capped.
+// Prompts, replies, summaries, plans and tool output are bodies, never inline.
 /** The payload of one raw `agent_hooks` capture event, by Claude Code hook name. */
 export const captureHookPayloadSchema = z.discriminatedUnion(
   "hook_event_name",
@@ -4820,7 +4828,6 @@ export const captureHookPayloadSchema = z.discriminatedUnion(
     // The counts are of the prompt as sent, before redaction and the length cap.
     captureHookPayloadBaseSchema.extend({
       hook_event_name: z.literal(ClaudeHookEventName.UserPromptSubmit),
-      prompt: z.string(),
       prompt_truncated: z.boolean(),
       prompt_char_count: z.number().int().nonnegative(),
       prompt_word_count: z.number().int().nonnegative(),
@@ -4837,7 +4844,8 @@ export const captureHookPayloadSchema = z.discriminatedUnion(
       tool_use_id: z.string().optional(),
       tool_input: captureJsonSchema,
       duration_ms: z.number().optional(),
-      tool_output: truncatedTextSchema.optional(),
+      // Absent for an edit tool, whose result is its edit_response body.
+      tool_output_omitted_chars: z.number().int().nonnegative().optional(),
       interrupted: z.boolean().optional(),
       background_task_id: z.string().optional(),
       agent_result: captureAgentResultSchema.optional(),
@@ -4848,14 +4856,13 @@ export const captureHookPayloadSchema = z.discriminatedUnion(
       tool_use_id: z.string().optional(),
       tool_input: captureJsonSchema,
       duration_ms: z.number().optional(),
-      error: truncatedTextSchema,
+      error_omitted_chars: z.number().int().nonnegative(),
       is_interrupt: z.boolean().optional(),
       interrupted: z.boolean().optional(),
       background_task_id: z.string().optional(),
     }),
     captureHookPayloadBaseSchema.extend({
       hook_event_name: z.literal(ClaudeHookEventName.Stop),
-      last_assistant_message: z.string().optional(),
       background_tasks: z.array(captureBackgroundTaskSchema).optional(),
       session_cron_count: z.number().int().nonnegative().optional(),
     }),
@@ -4864,7 +4871,6 @@ export const captureHookPayloadSchema = z.discriminatedUnion(
       error: z.string().optional(),
       error_type: z.string().optional(),
       error_details: z.string().optional(),
-      last_assistant_message: z.string().optional(),
     }),
     captureHookPayloadBaseSchema.extend({
       hook_event_name: z.literal(ClaudeHookEventName.SessionEnd),
@@ -4906,7 +4912,6 @@ export const captureHookPayloadSchema = z.discriminatedUnion(
     }),
     captureHookPayloadBaseSchema.extend({
       hook_event_name: z.literal(ClaudeHookEventName.SubagentStop),
-      last_assistant_message: z.string().optional(),
     }),
     captureHookPayloadBaseSchema.extend({
       hook_event_name: z.literal(ClaudeHookEventName.PreCompact),
@@ -4916,7 +4921,6 @@ export const captureHookPayloadSchema = z.discriminatedUnion(
     captureHookPayloadBaseSchema.extend({
       hook_event_name: z.literal(ClaudeHookEventName.PostCompact),
       trigger: z.string(),
-      compact_summary: z.string().optional(),
       compact_summary_char_count: z.number().int().nonnegative().optional(),
     }),
     captureHookPayloadBaseSchema.extend({
@@ -4970,7 +4974,7 @@ export const captureSnapshotHookSchema = z.object({
 });
 export type CaptureSnapshotHook = z.infer<typeof captureSnapshotHookSchema>;
 
-// The patch itself rides in the event's blob, redacted, with credential files dropped.
+// The patch itself is the event's snapshot_patch body, redacted, with credential files dropped.
 /** The payload of one raw `snapshot_window` capture event. */
 export const snapshotWindowPayloadSchema = harnessGitContextSchema.extend({
   boundary: z.enum(SnapshotBoundary),
@@ -4979,7 +4983,7 @@ export const snapshotWindowPayloadSchema = harnessGitContextSchema.extend({
   prevTree: gitShaSchema.optional(),
   headMoved: z.boolean(),
   patchTruncated: z.boolean(),
-  // The patch would not parse, so no blob was kept for it.
+  // The patch would not parse, so no body was kept for it.
   patchParseFailed: z.boolean(),
   provider: z.enum(AgentProviderKind),
   hook: captureSnapshotHookSchema,

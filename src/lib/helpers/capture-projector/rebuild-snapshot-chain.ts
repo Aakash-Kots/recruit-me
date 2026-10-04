@@ -131,6 +131,7 @@ export async function rebuildSnapshotChain({
           at,
           startedAt: chain[index - 1]?.at ?? null,
           payload: snapshot.payload,
+          bodyRefs: snapshot.bodyRefs,
         }),
       ),
     )

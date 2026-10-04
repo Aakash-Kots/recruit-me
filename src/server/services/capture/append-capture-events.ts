@@ -1,19 +1,21 @@
 import { eq, sql } from "drizzle-orm";
 import type { AssessmentDisclosureVersion } from "@/lib/enums/assessments";
-import type { CaptureScopeKind, CaptureSource } from "@/lib/enums/capture";
+import {
+  CaptureBodyField,
+  type CaptureScopeKind,
+  type CaptureSource,
+} from "@/lib/enums/capture";
 import type { AgentProviderKind } from "@/lib/enums/workbench";
 import { resolveStreamCapabilities } from "@/lib/helpers/capture/resolve-stream-capabilities";
+import { toCaptureBody } from "@/lib/helpers/capture/to-capture-body";
 import {
-  toCaptureBlobKey,
   toCaptureEventId,
   toCaptureStreamId,
 } from "@/lib/helpers/capture/to-capture-ids";
-import { toSha256Hex } from "@/lib/helpers/common/to-sha256-hex";
-import type { CaptureBlobInput, CaptureEventInput } from "@/lib/types/capture";
+import type { CaptureBody, CaptureEventInput } from "@/lib/types/capture";
 import { db, type DbOrTransaction } from "@/server/db/client";
-import { captureEvent, captureStream } from "@/server/db/schema";
+import { captureBody, captureEvent, captureStream } from "@/server/db/schema";
 import { sendCaptureScopeAppended } from "@/server/services/capture/send-capture-scope-appended";
-import { uploadObject } from "@/server/storage";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -35,11 +37,10 @@ type AppendCaptureEventsInput = {
 
 type PreparedCaptureEvent = {
   row: typeof captureEvent.$inferInsert;
-  blob: CaptureBlobInput | null;
+  bodies: CaptureBody[];
 };
 
 type PrepareCaptureEventInput = {
-  scopeId: string;
   streamId: string;
   event: CaptureEventInput;
 };
@@ -49,23 +50,28 @@ type PrepareCaptureEventInput = {
 // /////////////////////////////////////////////
 
 async function prepareCaptureEvent({
-  scopeId,
   streamId,
   event,
 }: PrepareCaptureEventInput): Promise<PreparedCaptureEvent> {
-  const { blob, ...fields } = event;
-  const id = await toCaptureEventId({ streamId, seq: event.seq });
+  const { bodies, ...fields } = event;
+  const fieldBodies = await Promise.all(
+    Object.values(CaptureBodyField).flatMap((field) => {
+      const text = bodies[field];
+      return text === undefined
+        ? []
+        : [toCaptureBody(text).then((body) => ({ field, body }))];
+    }),
+  );
   return {
     row: {
       ...fields,
-      id,
+      id: await toCaptureEventId({ streamId, seq: event.seq }),
       streamId,
-      blobKey: blob
-        ? toCaptureBlobKey({ scopeId, streamId, eventId: id })
-        : null,
-      blobSha256: blob ? await toSha256Hex(blob.body) : null,
+      bodyRefs: Object.fromEntries(
+        fieldBodies.map(({ field, body }) => [field, body.sha256]),
+      ),
     },
-    blob,
+    bodies: fieldBodies.map(({ body }) => body),
   };
 }
 
@@ -73,11 +79,10 @@ async function prepareCaptureEvent({
 /* Service */
 // /////////////////////////////////////////////
 
-// Blobs land before any row, so a stored event never points at a missing body;
-// a failed upload throws with nothing written and the source's retry starts
-// over. Ids are derived, so a redelivery re-uploads to the same key and its
-// rows are ignored, leaving the stream's count and bounds as they were, and
-// enqueues no projection.
+// Bodies land in the same transaction as the events that name them, so a stored
+// event never points at a missing body. Ids and body keys are derived, so a
+// redelivery's rows are all ignored, leaving the stream's count and bounds as
+// they were, and enqueues no projection.
 /** Append raw events to a scope's stream for one source, returning how many were new. */
 export async function appendCaptureEvents({
   scopeId,
@@ -102,23 +107,16 @@ export async function appendCaptureEvents({
       events.findIndex((other) => other.seq === event.seq) === index,
   );
   const prepared = await Promise.all(
-    uniqueEvents.map((event) =>
-      prepareCaptureEvent({ scopeId, streamId, event }),
-    ),
+    uniqueEvents.map((event) => prepareCaptureEvent({ streamId, event })),
   );
-  await Promise.all(
-    prepared.flatMap(({ row, blob }) =>
-      blob && row.blobKey
-        ? [
-            uploadObject({
-              key: row.blobKey,
-              body: new TextEncoder().encode(blob.body),
-              contentType: blob.contentType,
-            }),
-          ]
-        : [],
-    ),
-  );
+  // A Pre and Post edit hook in one batch share their edit_input body.
+  const bodies = [
+    ...new Map(
+      prepared.flatMap((event) =>
+        event.bodies.map((body) => [body.sha256, body] as const),
+      ),
+    ).values(),
+  ];
 
   const insertedCount = await database.transaction(async (transaction) => {
     await transaction
@@ -132,6 +130,12 @@ export async function appendCaptureEvents({
         capabilities: [...capabilities],
       })
       .onConflictDoNothing();
+    if (bodies.length > 0) {
+      await transaction
+        .insert(captureBody)
+        .values(bodies.map((body) => ({ ...body, scopeId })))
+        .onConflictDoNothing();
+    }
     const inserted = await transaction
       .insert(captureEvent)
       .values(prepared.map(({ row }) => row))

@@ -4,12 +4,14 @@ import {
   bigint,
   boolean,
   check,
+  foreignKey,
   index,
   integer,
   jsonb,
   numeric,
   pgEnum,
   pgTable,
+  primaryKey,
   real,
   text,
   timestamp,
@@ -39,6 +41,7 @@ import type {
   AgentSpanDetail,
   AgentTranscriptEntry,
   AiCollaborationDigest,
+  CaptureBodyRefs,
   CopilotActionInput,
   CopilotActionOutcome,
   CopilotActionPreview,
@@ -3896,9 +3899,9 @@ export const captureEvent = pgTable(
     // Bumped when what we keep changes, not when the source does.
     payloadVersion: integer("payload_version").notNull(),
     payload: jsonb("payload").$type<CaptureEventPayload>().notNull(),
-    // A body too large or too sensitive to inline, like a patch or an edit's content.
-    blobKey: text("blob_key"),
-    blobSha256: text("blob_sha256"),
+    // The sha256 of each large text the event carries, by field; the text is in
+    // capture_body, written in the same transaction.
+    bodyRefs: jsonb("body_refs").$type<CaptureBodyRefs>().notNull().default({}),
     // As sent; audit only, never read by projectors.
     emitterOccurredAt: timestamp("emitter_occurred_at"),
     sentAt: timestamp("sent_at"),
@@ -3913,9 +3916,27 @@ export const captureEvent = pgTable(
       table.occurredAt,
       table.id,
     ),
+  ],
+);
+
+// One large capture text, stored once per scope and keyed by its own hash, so
+// every event and L1 row that holds the same text points at one copy.
+export const captureBody = pgTable(
+  "capture_body",
+  {
+    scopeId: text("scope_id")
+      .notNull()
+      .references(() => captureScope.id, { onDelete: "cascade" }),
+    // Lowercase hex sha256 of the content's UTF-8 bytes.
+    sha256: text("sha256").notNull(),
+    content: text("content").notNull(),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.scopeId, table.sha256] }),
     check(
-      "capture_event_blob_pair_check",
-      sql`(${table.blobKey} is null) = (${table.blobSha256} is null)`,
+      "capture_body_sha256_check",
+      sql`${table.sha256} = encode(sha256(convert_to(${table.content}, 'UTF8')), 'hex')`,
     ),
   ],
 );
@@ -3969,7 +3990,7 @@ export const agentTurn = pgTable(
       .references(() => agentSession.id, { onDelete: "cascade" }),
     // Position in the session, for display; never part of a key.
     ordinal: integer("ordinal").notNull(),
-    promptText: text("prompt_text").notNull(),
+    promptSha256: text("prompt_sha256").notNull(),
     promptChars: integer("prompt_chars").notNull(),
     promptTruncated: boolean("prompt_truncated").notNull(),
     expandedCommand: text("expanded_command"),
@@ -3978,14 +3999,29 @@ export const agentTurn = pgTable(
     failureKind: claudeStopFailureKindEnum("failure_kind"),
     startedAt: timestamp("started_at").notNull(),
     endedAt: timestamp("ended_at"),
-    finalReply: text("final_reply"),
+    finalReplySha256: text("final_reply_sha256"),
     finalReplyTruncated: boolean("final_reply_truncated").notNull(),
-    planText: text("plan_text"),
+    planSha256: text("plan_sha256"),
     planTruncated: boolean("plan_truncated").notNull(),
   },
   (table) => [
     index("agent_turn_scope_started_idx").on(table.scopeId, table.startedAt),
     index("agent_turn_session_idx").on(table.sessionId),
+    foreignKey({
+      name: "agent_turn_prompt_body_fk",
+      columns: [table.scopeId, table.promptSha256],
+      foreignColumns: [captureBody.scopeId, captureBody.sha256],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "agent_turn_final_reply_body_fk",
+      columns: [table.scopeId, table.finalReplySha256],
+      foreignColumns: [captureBody.scopeId, captureBody.sha256],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "agent_turn_plan_body_fk",
+      columns: [table.scopeId, table.planSha256],
+      foreignColumns: [captureBody.scopeId, captureBody.sha256],
+    }).onDelete("cascade"),
   ],
 );
 
@@ -4053,8 +4089,8 @@ export const codeChange = pgTable(
     sessionId: text("session_id").references(() => agentSession.id, {
       onDelete: "cascade",
     }),
-    patch: text("patch").notNull(),
-    proposedPatch: text("proposed_patch"),
+    patchSha256: text("patch_sha256").notNull(),
+    proposedPatchSha256: text("proposed_patch_sha256"),
     patchTruncated: boolean("patch_truncated").notNull(),
     linesAdded: integer("lines_added").notNull(),
     linesRemoved: integer("lines_removed").notNull(),
@@ -4068,6 +4104,16 @@ export const codeChange = pgTable(
   (table) => [
     index("code_change_scope_path_idx").on(table.scopeId, table.path),
     index("code_change_turn_idx").on(table.turnId),
+    foreignKey({
+      name: "code_change_patch_body_fk",
+      columns: [table.scopeId, table.patchSha256],
+      foreignColumns: [captureBody.scopeId, captureBody.sha256],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "code_change_proposed_patch_body_fk",
+      columns: [table.scopeId, table.proposedPatchSha256],
+      foreignColumns: [captureBody.scopeId, captureBody.sha256],
+    }).onDelete("cascade"),
   ],
 );
 

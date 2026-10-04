@@ -135,7 +135,8 @@ const SCENARIO: ScopeScenario = {
 async function projectScenario(
   scenario: ScopeScenario,
 ): Promise<CaptureRowSet> {
-  return projectScope(await toProjectScopeInput(scenario));
+  const { rows } = await projectScope(await toProjectScopeInput(scenario));
+  return rows;
 }
 
 function toRowIds(rows: CaptureRowSet): CaptureRowIds {

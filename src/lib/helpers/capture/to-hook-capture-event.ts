@@ -78,7 +78,7 @@ export async function toHookCaptureEvent({
     hookEventName: event.hook_event_name,
     discriminator: toClaudeHookDiscriminator(event),
   });
-  const { payload, blob } = toHookCapturePayload({
+  const { payload, bodies } = toHookCapturePayload({
     event,
     disclosureVersion,
     blocked,
@@ -88,7 +88,7 @@ export async function toHookCaptureEvent({
     kind: HOOK_EVENT_KINDS[event.hook_event_name],
     payloadVersion: CAPTURE_HOOK_PAYLOAD_VERSION,
     payload,
-    blob,
+    bodies,
     emitterOccurredAt: null,
     sentAt: null,
     receivedAt,

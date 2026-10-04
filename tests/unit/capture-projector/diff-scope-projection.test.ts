@@ -42,7 +42,7 @@ const EMPTY_TABLE_DIFF = { inserts: [], updates: [], deleteIds: [] };
 // /////////////////////////////////////////////
 
 async function projectTurn(): Promise<ScopeProjection> {
-  const rows = await projectScope(
+  const { rows } = await projectScope(
     await toProjectScopeInput({
       hooks: [
         { event: userPromptSubmitFixture, atMs: 0 },

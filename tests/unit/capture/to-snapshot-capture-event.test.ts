@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import { CAPTURE_SNAPSHOT_PAYLOAD_VERSION } from "@/lib/constants/capture";
-import { CaptureEventKind } from "@/lib/enums/capture";
+import { CaptureBodyField, CaptureEventKind } from "@/lib/enums/capture";
 import { ClaudeHookEventName, SnapshotBoundary } from "@/lib/enums/harness";
 import { AgentProviderKind } from "@/lib/enums/workbench";
 import { toSnapshotCaptureEvent } from "@/lib/helpers/capture/to-snapshot-capture-event";
@@ -220,16 +220,18 @@ describe("toSnapshotCaptureEvent", () => {
   test("drops a credential file and redacts a secret in a hunk", () => {
     const captured = capture({ patch: `${SECRET_FILE_DIFF}${TOKEN_DIFF}` });
 
-    expect(captured.blob?.contentType).toBe("text/x-diff");
-    expect(captured.blob?.body).not.toContain(".env.local");
-    expect(captured.blob?.body).not.toContain("hunter2");
-    expect(captured.blob?.body).toContain("+export GH=[redacted]");
+    const patch = captured.bodies[CaptureBodyField.SnapshotPatch];
+    expect(patch).not.toContain(".env.local");
+    expect(patch).not.toContain("hunter2");
+    expect(patch).toContain("+export GH=[redacted]");
   });
 
   test("keeps rename, similarity, index and binary headers as git wrote them", () => {
     const patch = `${APP_DIFF}${RENAME_DIFF}${BINARY_DIFF}`;
 
-    expect(capture({ patch }).blob?.body).toBe(patch);
+    expect(capture({ patch }).bodies[CaptureBodyField.SnapshotPatch]).toBe(
+      patch,
+    );
   });
 
   test("drops the file a truncated patch was cut inside", () => {
@@ -239,29 +241,29 @@ describe("toSnapshotCaptureEvent", () => {
       patchTruncated: true,
     });
 
-    expect(captured.blob?.body).toBe(APP_DIFF);
+    expect(captured.bodies[CaptureBodyField.SnapshotPatch]).toBe(APP_DIFF);
     expect(asSnapshotPayload(captured).patchTruncated).toBe(true);
   });
 
-  test("an empty or all-credential patch keeps no blob", () => {
-    expect(capture({ patch: "" }).blob).toBeNull();
-    expect(capture({ patch: SECRET_FILE_DIFF }).blob).toBeNull();
+  test("an empty or all-credential patch keeps no body", () => {
+    expect(capture({ patch: "" }).bodies).toEqual({});
+    expect(capture({ patch: SECRET_FILE_DIFF }).bodies).toEqual({});
     expect(asSnapshotPayload(capture({ patch: "" })).patchParseFailed).toBe(
       false,
     );
   });
 
-  test("a patch that will not parse keeps no blob and says so", () => {
+  test("a patch that will not parse keeps no body and says so", () => {
     const captured = capture({ patch: "not a diff at all\n" });
 
-    expect(captured.blob).toBeNull();
+    expect(captured.bodies).toEqual({});
     expect(asSnapshotPayload(captured).patchParseFailed).toBe(true);
   });
 
   test("a window across a moved HEAD keeps its patch", () => {
     const captured = capture({ headMoved: true });
 
-    expect(captured.blob?.body).toBe(APP_DIFF);
+    expect(captured.bodies[CaptureBodyField.SnapshotPatch]).toBe(APP_DIFF);
     expect(asSnapshotPayload(captured).headMoved).toBe(true);
   });
 });

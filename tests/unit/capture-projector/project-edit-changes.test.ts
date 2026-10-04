@@ -9,7 +9,7 @@ import {
 import { ClaudeHookEventName } from "@/lib/enums/harness";
 import { projectEditChanges } from "@/lib/helpers/capture-projector/project-edit-changes";
 import type { ClaudeHookEvent } from "@/lib/schemas";
-import type { CodeChangeRow } from "@/lib/types/capture";
+import type { ProjectedCodeChangeRow } from "@/lib/types/capture";
 import {
   postToolUseEditAppliedFixture,
   postToolUseFailureEditFixture,
@@ -34,14 +34,14 @@ import {
 // /////////////////////////////////////////////
 
 type ProjectEditsOptions = {
-  /** Drop every edit blob, as when Storage never returned them. */
-  withoutBlobs?: boolean;
+  /** Drop every edit body, as for an event whose edit content was never kept. */
+  withoutBodies?: boolean;
   capabilities?: CaptureCapability[];
 };
 
 type ProjectedEdits = {
   hooks: ProjectedHooks;
-  changes: CodeChangeRow[];
+  changes: ProjectedCodeChangeRow[];
 };
 
 // /////////////////////////////////////////////
@@ -86,7 +86,7 @@ function toModifiedEdit(): ClaudeHookEvent {
 
 async function projectEdits(
   steps: readonly HookStep[],
-  { withoutBlobs = false, capabilities }: ProjectEditsOptions = {},
+  { withoutBodies = false, capabilities }: ProjectEditsOptions = {},
 ): Promise<ProjectedEdits> {
   const hooks = await projectHooks([
     { event: userPromptSubmitFixture, atMs: 0 },
@@ -99,7 +99,7 @@ async function projectEdits(
       capabilities: capabilities ?? stream.capabilities,
     })),
     events: hooks.events,
-    blobs: withoutBlobs ? {} : hooks.blobs,
+    bodies: withoutBodies ? new Map() : hooks.bodies,
     sessions: hooks.sessions,
     turns: hooks.turns,
   });
@@ -212,10 +212,10 @@ describe("projectEditChanges", () => {
     ]);
   });
 
-  test("an edit whose blob is missing has unknown content", async () => {
+  test("an edit with no edit body has unknown content", async () => {
     const { changes } = await projectEdits(
       [{ event: postToolUseEditAppliedFixture, atMs: 1_000 }],
-      { withoutBlobs: true },
+      { withoutBodies: true },
     );
     expect(changes[0]).toMatchObject({
       status: CodeChangeStatus.Applied,

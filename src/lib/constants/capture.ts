@@ -20,9 +20,6 @@ export const CAPTURE_PAYLOAD_STRING_MAX_CHARS = 2_000;
 /** The longest assistant message a capture payload stores, after redaction. */
 export const CAPTURE_MESSAGE_TEXT_MAX_CHARS = 32_000;
 
-/** The bucket folder capture blobs are stored under, one subfolder per scope. */
-export const CAPTURE_STORAGE_PREFIX = "capture";
-
 // Fixed so a stream's id is the same in every process that derives it.
 /** The uuidv5 namespace that turns a scope, source and source key into a stable stream id. */
 export const CAPTURE_STREAM_NAMESPACE = "4c545dde-8f48-4280-8ca5-1e8ca5d33258";
@@ -32,24 +29,13 @@ export const CAPTURE_STREAM_NAMESPACE = "4c545dde-8f48-4280-8ca5-1e8ca5d33258";
 export const CAPTURE_EVENT_NAMESPACE = "0e25a00a-7805-4586-adbb-462244cdb42e";
 
 /** The payload shape version every agent hook capture event is written with. */
-export const CAPTURE_HOOK_PAYLOAD_VERSION = 1;
+export const CAPTURE_HOOK_PAYLOAD_VERSION = 2;
 
 /** The payload shape version every snapshot window capture event is written with. */
-export const CAPTURE_SNAPSHOT_PAYLOAD_VERSION = 1;
+export const CAPTURE_SNAPSHOT_PAYLOAD_VERSION = 2;
 
 /** What a hook capture event's seq ends with when the route refused the hook. */
 export const CAPTURE_BLOCKED_SEQ_SUFFIX = ":blocked";
-
-// Half an hour after the recording sweep, so the two never contend for Storage.
-/** When the orphaned capture blob sweep runs. */
-export const CAPTURE_BLOB_SWEEP_CRON = "30 3 * * *";
-
-/** How many times the capture blob sweep retries a failed step before giving up. */
-export const CAPTURE_BLOB_SWEEP_RETRIES = 3;
-
-// A backlog drains over successive nights rather than in one unbounded run.
-/** Most orphaned scope folders one capture blob sweep deletes. */
-export const CAPTURE_BLOB_SWEEP_BATCH_SIZE = 50;
 
 /** How many capture events the org events page shows per page. */
 export const CAPTURE_EVENT_PAGE_SIZE = 100;
@@ -62,7 +48,7 @@ export const CAPTURE_EVENT_CURSOR_PATTERN =
 // Any change to a projection rule, an L1 column or an id derivation bumps this,
 // and ships with a replay.
 /** The version of the L1 projector every row and watermark is stamped with. */
-export const CAPTURE_PROJECTOR_VERSION = 1;
+export const CAPTURE_PROJECTOR_VERSION = 2;
 
 // One namespace per L1 table, fixed so a row's id is the same in every run.
 /** The uuidv5 namespace for `agent_session` ids. */
@@ -152,15 +138,9 @@ export const CAPTURE_VERIFICATION_PROGRAMS: Readonly<
   typecheck: VerificationCategory.Typecheck,
 };
 
-/** The Redis key prefix capture blob bodies are cached under. */
-export const CAPTURE_BLOB_CACHE_PREFIX = "capture-blob";
-
-// A blob never changes once written, so the TTL only bounds memory.
-/** How long a capture blob body stays cached. */
-export const CAPTURE_BLOB_CACHE_TTL_SECONDS = 24 * 60 * 60;
-
-/** How many capture blobs one projection downloads at once. */
-export const CAPTURE_BLOB_FETCH_CONCURRENCY = 8;
+// Well under Postgres's bind parameter limit, however many bodies a scope holds.
+/** Most capture body hashes one projection load asks for in one query. */
+export const CAPTURE_BODY_LOAD_BATCH_SIZE = 1_000;
 
 /** How many stale scopes one replay page lists. */
 export const CAPTURE_REPLAY_PAGE_SIZE = 500;

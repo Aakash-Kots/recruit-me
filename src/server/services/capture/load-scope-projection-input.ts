@@ -1,12 +1,16 @@
-import { asc, eq, getTableColumns } from "drizzle-orm";
+import { and, asc, eq, getTableColumns, inArray } from "drizzle-orm";
+import { CAPTURE_BODY_LOAD_BATCH_SIZE } from "@/lib/constants/capture";
 import { AssessmentRecordingKind } from "@/lib/enums/assessment-recordings";
 import { CaptureScopeKind } from "@/lib/enums/capture";
+import { CaptureBodyMissingError } from "@/lib/errors/capture";
 import { toAssessmentRecordingStream } from "@/lib/helpers/assessment-recordings/to-assessment-recording-enums";
 import { toCaptureCapability } from "@/lib/helpers/capture/to-capture-capability";
 import { toCaptureEventKind } from "@/lib/helpers/capture/to-capture-event-kind";
 import { toCaptureSource } from "@/lib/helpers/capture/to-capture-source";
+import { splitIntoBatches } from "@/lib/helpers/common/split-into-batches";
 import { toAgentProviderKind } from "@/lib/helpers/workbench/to-agent-provider-kind";
 import type {
+  CaptureBodyContents,
   LoadedScopeProjection,
   ProjectedCaptureEvent,
   ProjectedCaptureStream,
@@ -23,6 +27,7 @@ import {
   assessmentFollowUp,
   assessmentRepository,
   captureAnnotation,
+  captureBody,
   captureCommit,
   captureEvent,
   captureScope,
@@ -53,6 +58,12 @@ type ScopedLoadInput = {
 type LoadScopeRecordingInput = {
   assessmentId: string;
   kind: AssessmentRecordingKind;
+  database: DbOrTransaction;
+};
+
+type LoadEventBodiesInput = {
+  scopeId: string;
+  events: readonly ProjectedCaptureEvent[];
   database: DbOrTransaction;
 };
 
@@ -213,7 +224,7 @@ function loadScopeEvents({ scopeId, database }: ScopedLoadInput) {
       seq: captureEvent.seq,
       kind: captureEvent.kind,
       payload: captureEvent.payload,
-      blobKey: captureEvent.blobKey,
+      bodyRefs: captureEvent.bodyRefs,
       occurredAt: captureEvent.occurredAt,
     })
     .from(captureEvent)
@@ -222,13 +233,39 @@ function loadScopeEvents({ scopeId, database }: ScopedLoadInput) {
     .orderBy(asc(captureEvent.occurredAt), asc(captureEvent.id));
 }
 
+// Only the bodies events name: a derived L1 body is the projector's output, not its input.
+async function loadEventBodies({
+  scopeId,
+  events,
+  database,
+}: LoadEventBodiesInput): Promise<CaptureBodyContents> {
+  const refs = [
+    ...new Set(events.flatMap(({ bodyRefs }) => Object.values(bodyRefs))),
+  ];
+  const batches = await Promise.all(
+    splitIntoBatches(refs, CAPTURE_BODY_LOAD_BATCH_SIZE).map((batch) =>
+      database
+        .select({ sha256: captureBody.sha256, content: captureBody.content })
+        .from(captureBody)
+        .where(
+          and(eq(captureBody.scopeId, scopeId), inArray(captureBody.sha256, batch)),
+        ),
+    ),
+  );
+  const bodies = new Map(
+    batches.flat().map(({ sha256, content }) => [sha256, content]),
+  );
+  if (bodies.size !== refs.length) throw new CaptureBodyMissingError();
+  return bodies;
+}
+
 // /////////////////////////////////////////////
 /* Service */
 // /////////////////////////////////////////////
 
 // One repeatable-read snapshot, so the events, the rows they replace and the
 // counts stamped as read all describe the same moment. Null when the scope is gone.
-/** Read everything one projection of a capture scope needs, bar the blob bodies. */
+/** Read everything one projection of a capture scope needs, the bodies its events name included. */
 export async function loadScopeProjectionInput({
   scopeId,
   database = db,
@@ -284,6 +321,11 @@ export async function loadScopeProjectionInput({
         const eventKind = toCaptureEventKind(row.kind);
         return eventKind === null ? [] : [{ ...row, kind: eventKind }];
       });
+      const bodies = await loadEventBodies({
+        scopeId,
+        events,
+        database: transaction,
+      });
       const eventsByStreamId = Map.groupBy(
         eventRows,
         ({ streamId }) => streamId,
@@ -293,6 +335,7 @@ export async function loadScopeProjectionInput({
           scope: { id: scopeId, kind },
           streams,
           events,
+          bodies,
           recording,
           commits,
         },

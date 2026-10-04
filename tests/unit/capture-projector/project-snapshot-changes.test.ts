@@ -11,7 +11,10 @@ import { projectEditChanges } from "@/lib/helpers/capture-projector/project-edit
 import { projectSnapshotChanges } from "@/lib/helpers/capture-projector/project-snapshot-changes";
 import { rebuildSnapshotChain } from "@/lib/helpers/capture-projector/rebuild-snapshot-chain";
 import type { ClaudeHookEvent } from "@/lib/schemas";
-import type { AgentSpanRow, CodeChangeRow } from "@/lib/types/capture";
+import type {
+  AgentSpanRow,
+  ProjectedCodeChangeRow,
+} from "@/lib/types/capture";
 import {
   postToolUseAgentAsyncFixture,
   postToolUseBashFixture,
@@ -44,8 +47,8 @@ type SnapshotScenario = {
 
 type ProjectedScenario = {
   hooks: ProjectedHooks;
-  editChanges: CodeChangeRow[];
-  snapshotChanges: CodeChangeRow[];
+  editChanges: ProjectedCodeChangeRow[];
+  snapshotChanges: ProjectedCodeChangeRow[];
 };
 
 type BashCallInput = {
@@ -212,7 +215,7 @@ async function projectScenario({
     scopeId: TEST_SCOPE_ID,
     streams: projected.streams,
     events: projected.events,
-    blobs: projected.blobs,
+    bodies: projected.bodies,
     sessions: projected.sessions,
     turns: projected.turns,
   });
@@ -224,7 +227,7 @@ async function projectScenario({
       snapshots: captured.snapshots,
       hookEvents: projected.events,
     }),
-    blobs: captured.blobs,
+    bodies: captured.bodies,
     events: projected.events,
     sessions: projected.sessions,
     turns: projected.turns,

@@ -97,7 +97,7 @@ async function computeTodaysMetrics(): Promise<ActivityMetrics> {
 }
 
 async function computeLiveMetrics(): Promise<ComparedMetrics> {
-  const rows = await projectScope(
+  const { rows } = await projectScope(
     await toProjectScopeInput({
       hooks: FEATURE_HOOKS,
       snapshots: FEATURE_SNAPSHOTS,

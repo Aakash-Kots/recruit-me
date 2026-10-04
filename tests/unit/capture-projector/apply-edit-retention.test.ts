@@ -7,7 +7,7 @@ import {
   CodeChangeStatus,
 } from "@/lib/enums/capture";
 import { applyEditRetention } from "@/lib/helpers/capture-projector/apply-edit-retention";
-import type { CodeChangeRow } from "@/lib/types/capture";
+import type { ProjectedCodeChangeRow } from "@/lib/types/capture";
 import { atOffset, TEST_SCOPE_ID } from "./_capture-fixtures";
 
 // /////////////////////////////////////////////
@@ -26,7 +26,7 @@ type ChangeInput = {
 };
 
 type Retention = Pick<
-  CodeChangeRow,
+  ProjectedCodeChangeRow,
   "keptLines" | "rewrittenLines" | "revertedLines"
 >;
 
@@ -50,7 +50,7 @@ function changeOf({
   path = "src/queue.ts",
   status = CodeChangeStatus.Applied,
   patchTruncated = false,
-}: ChangeInput): CodeChangeRow {
+}: ChangeInput): ProjectedCodeChangeRow {
   const patch = createPatch(path, before, after);
   return {
     id,
@@ -84,7 +84,7 @@ function changeOf({
 }
 
 function toRetentionById(
-  changes: readonly CodeChangeRow[],
+  changes: readonly ProjectedCodeChangeRow[],
 ): Record<string, Retention> {
   return Object.fromEntries(
     changes.map(({ id, keptLines, rewrittenLines, revertedLines }) => [

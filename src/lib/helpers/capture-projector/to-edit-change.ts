@@ -1,19 +1,19 @@
 import { type StructuredPatch, structuredPatch } from "diff";
 import { CAPTURE_EDIT_DIFF_MAX_EDIT_LENGTH } from "@/lib/constants/capture";
-import { CodeChangeStatus } from "@/lib/enums/capture";
+import { CaptureBodyField, CodeChangeStatus } from "@/lib/enums/capture";
 import {
   ClaudeEditToolName,
   ClaudeHookEventName,
   ClaudeWriteResultType,
 } from "@/lib/enums/harness";
+import { readEventBody } from "@/lib/helpers/capture-projector/read-event-body";
 import { readStringField } from "@/lib/helpers/common/read-string-field";
 import { isSensitiveFilePath } from "@/lib/helpers/harness/is-sensitive-file-path";
 import { toCwdRelativePath } from "@/lib/helpers/harness/to-cwd-relative-path";
 import { toStoredCodeEditPatch } from "@/lib/helpers/harness/to-stored-code-edit-patch";
 import {
-  type CaptureEditBlob,
   type CaptureJson,
-  captureEditBlobSchema,
+  captureJsonSchema,
   claudeEditToolInputSchema,
   claudeFileEditToolResponseSchema,
   claudeNotebookEditToolInputSchema,
@@ -21,6 +21,7 @@ import {
   claudeWriteToolInputSchema,
 } from "@/lib/schemas";
 import type {
+  CaptureBodyContents,
   ObservedEditChange,
   ProjectedHookEvent,
 } from "@/lib/types/capture";
@@ -31,8 +32,7 @@ import type {
 
 type ToEditChangeInput = {
   event: ProjectedHookEvent;
-  /** The event's blob body, or undefined when it has none or it couldn't be read. */
-  blobBody: string | undefined;
+  bodies: CaptureBodyContents;
 };
 
 type ToDiffInput = {
@@ -109,10 +109,10 @@ function toDiff({
   );
 }
 
-function toEditBlob(blobBody: string | undefined): CaptureEditBlob | null {
-  if (blobBody === undefined) return null;
+function toJsonBody(body: string | null): CaptureJson | null {
+  if (body === null) return null;
   try {
-    const parsed = captureEditBlobSchema.safeParse(JSON.parse(blobBody));
+    const parsed = captureJsonSchema.safeParse(JSON.parse(body));
     return parsed.success ? parsed.data : null;
   } catch {
     return null;
@@ -226,7 +226,7 @@ function toLineCounts(diff: StructuredPatch): LineCounts {
 /** What an edit tool's PreToolUse, PostToolUse or PostToolUseFailure says about its change. */
 export function toEditChange({
   event,
-  blobBody,
+  bodies,
 }: ToEditChangeInput): ObservedEditChange | null {
   const { payload } = event;
   if (
@@ -252,13 +252,23 @@ export function toEditChange({
   });
   if (path === null) return null;
 
-  const blob = toEditBlob(blobBody);
+  const toolInput = toJsonBody(
+    readEventBody({ event, field: CaptureBodyField.EditInput, bodies }),
+  );
   const resolved =
-    payload.hook_event_name === ClaudeHookEventName.PostToolUse && blob
+    payload.hook_event_name === ClaudeHookEventName.PostToolUse &&
+    toolInput !== null
       ? toResolvedEdit({
           toolName,
-          toolInput: blob.tool_input,
-          toolResponse: blob.tool_response,
+          toolInput,
+          toolResponse:
+            toJsonBody(
+              readEventBody({
+                event,
+                field: CaptureBodyField.EditResponse,
+                bodies,
+              }),
+            ) ?? undefined,
           path,
         })
       : null;
@@ -276,11 +286,10 @@ export function toEditChange({
     proposedAt: status === CodeChangeStatus.Proposed ? event.occurredAt : null,
     resolvedAt: status === CodeChangeStatus.Proposed ? null : event.occurredAt,
   };
-  // A credential file's content never reaches L0; one with no readable blob,
+  // A credential file's content never reaches L0; one with no readable input,
   // or a diff past the cap, is content this projection can't know.
-  const proposed = blob
-    ? toProposedDiff({ toolName, toolInput: blob.tool_input, path })
-    : null;
+  const proposed =
+    toolInput === null ? null : toProposedDiff({ toolName, toolInput, path });
   const diff = resolved?.diff ?? proposed;
   if (isSensitiveFilePath(path) || !diff) {
     return {

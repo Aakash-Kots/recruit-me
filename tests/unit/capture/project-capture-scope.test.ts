@@ -26,21 +26,14 @@ import {
   FEATURE_SNAPSHOTS,
 } from "../capture-features/_feature-scenario";
 
-const { loadScopeProjectionInputMock, readCaptureBlobsMock } = vi.hoisted(
-  () => ({
-    loadScopeProjectionInputMock: vi.fn(),
-    readCaptureBlobsMock: vi.fn(),
-  }),
-);
+const { loadScopeProjectionInputMock } = vi.hoisted(() => ({
+  loadScopeProjectionInputMock: vi.fn(),
+}));
 
 vi.mock("@/server/db/client", () => ({ db: {}, dbRead: {} }));
 
 vi.mock("@/server/services/capture/load-scope-projection-input", () => ({
   loadScopeProjectionInput: loadScopeProjectionInputMock,
-}));
-
-vi.mock("@/server/cache/capture-blob-cache", () => ({
-  readCaptureBlobs: readCaptureBlobsMock,
 }));
 
 // /////////////////////////////////////////////
@@ -94,9 +87,8 @@ function toLoaded({
   input,
   current = NO_ROWS,
 }: ToLoadedInput): LoadedScopeProjection {
-  const { blobs: _blobs, ...rest } = input;
   return {
-    input: rest,
+    input,
     current,
     streamEventCounts: input.streams.map(({ id }) => ({
       streamId: id,
@@ -117,7 +109,7 @@ function scenarioInput(): Promise<ProjectScopeInput> {
 async function toProjection(
   input: ProjectScopeInput,
 ): Promise<ScopeProjection> {
-  const rows = await projectScope(input);
+  const { rows } = await projectScope(input);
   const annotations = await computeCaptureFeatures({
     scopeId: TEST_SCOPE_ID,
     rows,
@@ -172,12 +164,10 @@ function rowCount(projection: ScopeProjection): number {
 describe("projectCaptureScope", () => {
   beforeEach(() => {
     loadScopeProjectionInputMock.mockReset();
-    readCaptureBlobsMock.mockReset();
   });
 
   test("a first run locks the scope, inserts parents first, then stamps the watermark", async () => {
     const input = await scenarioInput();
-    readCaptureBlobsMock.mockResolvedValue(input.blobs);
     const projection = await toProjection(input);
 
     const { queries, counts } = await runProjection(toLoaded({ input }));
@@ -190,11 +180,12 @@ describe("projectCaptureScope", () => {
     expect(
       queries.every(({ transactionDepth }) => transactionDepth === 1),
     ).toBe(true);
-    expect([...new Set(tablesOf(queries, RecordedOperation.Insert))]).toEqual(
-      TABLE_NAME_BY_KEY.flatMap(([key, tableName]) =>
+    expect([...new Set(tablesOf(queries, RecordedOperation.Insert))]).toEqual([
+      "capture_body",
+      ...TABLE_NAME_BY_KEY.flatMap(([key, tableName]) =>
         projection[key].length === 0 ? [] : [tableName],
       ),
-    );
+    ]);
     expect(tablesOf(queries, RecordedOperation.Delete)).toEqual([]);
     expect(counts).toEqual({
       inserted: rowCount(projection),
@@ -213,9 +204,68 @@ describe("projectCaptureScope", () => {
     ).toEqual([true, false]);
   });
 
+  test("a first run writes every body its rows name, once, before any row", async () => {
+    const input = await scenarioInput();
+    const { rows, bodies } = await projectScope(input);
+
+    const { queries } = await runProjection(toLoaded({ input }));
+    const bodyInserts = queries.filter(
+      ({ operation, table }) =>
+        operation === RecordedOperation.Insert && table === "capture_body",
+    );
+    const named = new Set(
+      [
+        ...rows.turns.flatMap((turn) => [
+          turn.promptSha256,
+          turn.finalReplySha256,
+          turn.planSha256,
+        ]),
+        ...rows.codeChanges.flatMap((change) => [
+          change.patchSha256,
+          change.proposedPatchSha256,
+        ]),
+      ].filter((sha256) => sha256 !== null),
+    );
+
+    expect(queries.findIndex(({ table }) => table === "capture_body")).toBe(
+      queries.findIndex(
+        ({ operation }) => operation === RecordedOperation.Insert,
+      ),
+    );
+    expect(bodyInserts.every(({ isConflictIgnored }) => isConflictIgnored)).toBe(
+      true,
+    );
+    expect(
+      bodyInserts.flatMap(({ values }) => values).toSorted((left, right) =>
+        String(left.sha256) < String(right.sha256) ? -1 : 1,
+      ),
+    ).toEqual(
+      [...named].toSorted().map((sha256) => ({
+        scopeId: TEST_SCOPE_ID,
+        sha256,
+        content: bodies.get(sha256),
+      })),
+    );
+  });
+
+  test("a rerun whose rows change sends no body a stored row already names", async () => {
+    const input = await scenarioInput();
+    const projection = await toProjection(input);
+    const current = {
+      ...projection,
+      turns: projection.turns.map((turn) => ({ ...turn, ordinal: 0 })),
+    };
+
+    const { queries } = await runProjection(toLoaded({ input, current }));
+
+    expect(tablesOf(queries, RecordedOperation.Insert)).toContain("agent_turn");
+    expect(tablesOf(queries, RecordedOperation.Insert)).not.toContain(
+      "capture_body",
+    );
+  });
+
   test("the watermark records the counts the load read", async () => {
     const input = await scenarioInput();
-    readCaptureBlobsMock.mockResolvedValue(input.blobs);
     const loaded = toLoaded({ input });
 
     const { queries } = await runProjection(loaded);
@@ -244,7 +294,6 @@ describe("projectCaptureScope", () => {
 
   test("a rerun on a caught-up scope writes only the watermark", async () => {
     const input = await scenarioInput();
-    readCaptureBlobsMock.mockResolvedValue(input.blobs);
     const current = await toProjection(input);
 
     const { queries, counts } = await runProjection(
@@ -262,7 +311,6 @@ describe("projectCaptureScope", () => {
 
   test("rows no longer projected are deleted after every upsert, children first", async () => {
     const input = await scenarioInput();
-    readCaptureBlobsMock.mockResolvedValue(input.blobs);
     const current = await toProjection(input);
     const lastPromptAt = Math.max(
       ...current.turns.map(({ startedAt }) => startedAt.getTime()),
@@ -303,7 +351,6 @@ describe("projectCaptureScope", () => {
   });
 
   test("an empty scope writes nothing but its watermark", async () => {
-    readCaptureBlobsMock.mockResolvedValue({});
     const input = await toProjectScopeInput({ hooks: [] });
 
     const { queries, counts } = await runProjection(toLoaded({ input }));
@@ -318,7 +365,6 @@ describe("projectCaptureScope", () => {
 
   test("a scope deleted before the write writes nothing", async () => {
     const input = await scenarioInput();
-    readCaptureBlobsMock.mockResolvedValue(input.blobs);
 
     const { queries, counts } = await runProjection(toLoaded({ input }), false);
 
@@ -332,7 +378,6 @@ describe("projectCaptureScope", () => {
     const { queries, counts } = await runProjection(null);
 
     expect(queries).toEqual([]);
-    expect(readCaptureBlobsMock).not.toHaveBeenCalled();
     expect(counts).toEqual({ inserted: 0, updated: 0, deleted: 0 });
   });
 });

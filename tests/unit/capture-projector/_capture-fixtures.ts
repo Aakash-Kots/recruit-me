@@ -1,11 +1,13 @@
 import { AssessmentDisclosureVersion } from "@/lib/enums/assessments";
 import {
+  CaptureBodyField,
   CaptureCapability,
   CaptureScopeKind,
   CaptureSource,
 } from "@/lib/enums/capture";
 import { SnapshotBoundary } from "@/lib/enums/harness";
 import { AgentProviderKind } from "@/lib/enums/workbench";
+import { toCaptureBody } from "@/lib/helpers/capture/to-capture-body";
 import {
   toCaptureEventId,
   toCaptureStreamId,
@@ -16,6 +18,7 @@ import { projectAgentSessions } from "@/lib/helpers/capture-projector/project-ag
 import { projectSpans } from "@/lib/helpers/capture-projector/project-spans";
 import { projectTurns } from "@/lib/helpers/capture-projector/project-turns";
 import {
+  type CaptureBodyRefs,
   type ClaudeHookEvent,
   captureHookPayloadSchema,
   harnessSnapshotUploadSchema,
@@ -23,6 +26,9 @@ import {
 } from "@/lib/schemas";
 import type {
   AgentSpanRow,
+  CaptureBody,
+  CaptureBodyContents,
+  CaptureEventBodies,
   ProjectedAgentSessions,
   ProjectedAgentTurns,
   ProjectedCaptureEvent,
@@ -52,8 +58,8 @@ export type ProjectedHooks = {
   sessions: ProjectedAgentSessions;
   turns: ProjectedAgentTurns;
   spans: AgentSpanRow[];
-  /** Edit blob bodies by event id, as the blob cache returns them. */
-  blobs: Record<string, string>;
+  /** Every body the events name, by sha256, as the load returns them. */
+  bodies: CaptureBodyContents;
 };
 
 /** One working-tree snapshot upload in a scenario, fired by `hook` and received at its offset. */
@@ -69,10 +75,10 @@ export type SnapshotStep = {
   atMs: number;
 };
 
-/** A scenario's snapshot events as L0 stores them, and their patch blobs by event id. */
+/** A scenario's snapshot events as L0 stores them, and their patch bodies by sha256. */
 export type CapturedSnapshots = {
   snapshots: ProjectedSnapshotEvent[];
-  blobs: Record<string, string>;
+  bodies: CaptureBodyContents;
 };
 
 /** A whole scope's capture in a scenario: its hooks, snapshots and external inputs. */
@@ -83,17 +89,23 @@ export type ScopeScenario = {
   commits?: ProjectedRepositoryCommit[];
 };
 
-// One captured hook with the blob body the hook route would upload beside it.
+// One captured hook with the bodies ingest would write beside it.
 type CapturedHook = {
   event: ProjectedHookEvent;
-  blobBody: string | null;
+  bodies: CaptureBody[];
 };
 
 // One captured snapshot window, as L0 stores it and as the chain reads it.
 type CapturedSnapshot = {
   event: ProjectedCaptureEvent;
   snapshot: ProjectedSnapshotEvent;
-  blobBody: string | null;
+  bodies: CaptureBody[];
+};
+
+// An event's bodies hashed the way ingest stores them, and the refs naming them.
+type CapturedBodies = {
+  bodyRefs: CaptureBodyRefs;
+  bodies: CaptureBody[];
 };
 
 // /////////////////////////////////////////////
@@ -140,6 +152,35 @@ export async function toHookStream(
   };
 }
 
+async function toCapturedBodies(
+  bodies: CaptureEventBodies,
+): Promise<CapturedBodies> {
+  const fieldBodies = await Promise.all(
+    Object.values(CaptureBodyField).flatMap((field) => {
+      const text = bodies[field];
+      return text === undefined
+        ? []
+        : [toCaptureBody(text).then((body) => ({ field, body }))];
+    }),
+  );
+  return {
+    bodyRefs: Object.fromEntries(
+      fieldBodies.map(({ field, body }) => [field, body.sha256]),
+    ),
+    bodies: fieldBodies.map(({ body }) => body),
+  };
+}
+
+function toBodyContents(
+  captured: readonly Pick<CapturedBodies, "bodies">[],
+): CaptureBodyContents {
+  return new Map(
+    captured.flatMap(({ bodies }) =>
+      bodies.map((body) => [body.sha256, body.content] as const),
+    ),
+  );
+}
+
 function toSnapshotStreamId(worktreeKey: string): Promise<string> {
   return toCaptureStreamId({
     scopeId: TEST_SCOPE_ID,
@@ -163,6 +204,7 @@ async function toCapturedHooks(
       });
       if (input === null) throw new Error("expected the hook to be captured");
       const stream = await toHookStream(event.session_id);
+      const { bodyRefs, bodies } = await toCapturedBodies(input.bodies);
       return {
         event: {
           id: await toCaptureEventId({ streamId: stream.id, seq: input.seq }),
@@ -172,10 +214,10 @@ async function toCapturedHooks(
           payload: captureHookPayloadSchema.parse(
             JSON.parse(JSON.stringify(input.payload)),
           ),
-          blobKey: null,
+          bodyRefs,
           occurredAt: input.occurredAt,
         },
-        blobBody: input.blob?.body ?? null,
+        bodies,
       };
     }),
   );
@@ -193,17 +235,13 @@ export async function toProjectedHookEvents(
   return (await toCapturedHooks(steps)).map(({ event }) => event);
 }
 
-/** Run sessions, turns and spans over a scenario's hooks, keeping their edit blobs. */
+/** Run sessions, turns and spans over a scenario's hooks, keeping their bodies. */
 export async function projectHooks(
   steps: readonly HookStep[],
 ): Promise<ProjectedHooks> {
   const captured = await toCapturedHooks(steps);
   const events = captured.map(({ event }) => event);
-  const blobs = Object.fromEntries(
-    captured.flatMap(({ event, blobBody }) =>
-      blobBody === null ? [] : [[event.id, blobBody]],
-    ),
-  );
+  const bodies = toBodyContents(captured);
   const streams = await Promise.all(
     [...new Set(steps.map(({ event }) => event.session_id))].map(toHookStream),
   );
@@ -215,15 +253,17 @@ export async function projectHooks(
   const turns = await projectTurns({
     scopeId: TEST_SCOPE_ID,
     events,
+    bodies,
     sessions,
   });
   const spans = await projectSpans({
     scopeId: TEST_SCOPE_ID,
     events,
+    bodies,
     sessions,
     turns,
   });
-  return { streams, events, sessions, turns, spans, blobs };
+  return { streams, events, sessions, turns, spans, bodies };
 }
 
 // Parsed through the upload schema as the multipart route does, captured, then
@@ -252,6 +292,7 @@ async function captureSnapshotSteps(
         receivedAt: atOffset(step.atMs),
       });
       const streamId = await toSnapshotStreamId(worktreeKey);
+      const { bodyRefs, bodies } = await toCapturedBodies(input.bodies);
       const snapshot: ProjectedSnapshotEvent = {
         id: await toCaptureEventId({ streamId, seq: input.seq }),
         streamId,
@@ -259,33 +300,30 @@ async function captureSnapshotSteps(
         payload: snapshotWindowPayloadSchema.parse(
           JSON.parse(JSON.stringify(input.payload)),
         ),
+        bodyRefs,
       };
       return {
-        event: { ...snapshot, seq: input.seq, kind: input.kind, blobKey: null },
+        event: { ...snapshot, seq: input.seq, kind: input.kind },
         snapshot,
-        blobBody: input.blob?.body ?? null,
+        bodies,
       };
     }),
   );
 }
 
-/** Turn snapshot steps into the L0 snapshot events and blobs the projector reads. */
+/** Turn snapshot steps into the L0 snapshot events and bodies the projector reads. */
 export async function toCapturedSnapshots(
   steps: readonly SnapshotStep[],
 ): Promise<CapturedSnapshots> {
   const captured = await captureSnapshotSteps(steps);
   return {
     snapshots: captured.map(({ snapshot }) => snapshot),
-    blobs: Object.fromEntries(
-      captured.flatMap(({ event, blobBody }) =>
-        blobBody === null ? [] : [[event.id, blobBody]],
-      ),
-    ),
+    bodies: toBodyContents(captured),
   };
 }
 
 // Built the way the load reads a scope: hook and snapshot events side by side
-// on their own streams, with every blob body keyed by event id.
+// on their own streams, with every body they name keyed by sha256.
 /** Turn a scenario into the whole input `projectScope` reads. */
 export async function toProjectScopeInput({
   hooks,
@@ -318,11 +356,7 @@ export async function toProjectScopeInput({
     scope: { id: TEST_SCOPE_ID, kind: CaptureScopeKind.Assessment },
     streams: [...hookStreams, ...snapshotStreams],
     events: captured.map(({ event }) => event),
-    blobs: Object.fromEntries(
-      captured.flatMap(({ event, blobBody }) =>
-        blobBody === null ? [] : [[event.id, blobBody]],
-      ),
-    ),
+    bodies: toBodyContents(captured),
     recording,
     commits,
   };
