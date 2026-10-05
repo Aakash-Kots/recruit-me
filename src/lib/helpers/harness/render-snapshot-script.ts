@@ -41,6 +41,10 @@ const STALE_LOCK_MINUTES = 1;
 
 const UPLOAD_TIMEOUT_SECONDS = 20;
 
+// Claude Code writes a turn's last lines only once its sync Stop hooks return,
+// so a stop's upload waits this long, at most, for the file to grow.
+const TRANSCRIPT_FLUSH_WAIT_SECONDS = 10;
+
 // Only commit entries leave the working tree where it was; anything else in the
 // reflog between two snapshots (checkout, merge, reset, rebase) replaced it.
 const WORKING_TREE_PRESERVING_REFLOG_SUBJECTS = [
@@ -154,12 +158,21 @@ if [ "$1" = transcript ]; then
   tmp=$(mktemp -d "\${TMPDIR:-/tmp}/telos.XXXXXX") || exit 0
   head -c ${EVENT_MAX_BYTES} > "$tmp/event" || exit 0
   session=$(${toHookFieldReader("session_id")})
-  if [ "$(${toHookFieldReader("hook_event_name")})" = ${ClaudeHookEventName.SubagentStop} ]; then
+  hook=$(${toHookFieldReader("hook_event_name")})
+  if [ "$hook" = ${ClaudeHookEventName.SubagentStop} ]; then
     transcript=$(${toHookFieldReader("agent_transcript_path")})
   else
     transcript=$(${toHookFieldReader("transcript_path")})
   fi
   [ -n "$session" ] && [ -f "$transcript" ] || exit 0
+  case "$hook" in
+    ${ClaudeHookEventName.Stop}|${ClaudeHookEventName.SubagentStop})
+      size=$(($(wc -c < "$transcript")))
+      deadline=$(($(date +%s) + ${TRANSCRIPT_FLUSH_WAIT_SECONDS}))
+      while [ $(($(wc -c < "$transcript"))) -le "$size" ] && [ "$(date +%s)" -lt "$deadline" ]; do
+        sleep 0.1 || sleep 1
+      done ;;
+  esac
   offsets="$gitdir/telos/transcripts"
   mkdir -p "$offsets" || exit 0
   offset_file="$offsets/\${transcript##*/}.offset"

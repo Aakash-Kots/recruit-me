@@ -1,5 +1,6 @@
 import { execFileSync, spawn, spawnSync } from "node:child_process";
 import {
+  appendFileSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -584,7 +585,7 @@ describe("renderSnapshotScript transcript mode", () => {
     };
     const hook = {
       session_id: "session-1",
-      hook_event_name: "Stop",
+      hook_event_name: "SessionEnd",
       transcript_path: transcriptPath,
     };
 
@@ -633,7 +634,7 @@ describe("renderSnapshotScript transcript mode", () => {
     writeFileSync(transcriptPath, '{"uuid":"line-1"}\n');
     const hook = {
       session_id: "session-3",
-      hook_event_name: "Stop",
+      hook_event_name: "SessionEnd",
       transcript_path: transcriptPath,
     };
     transcriptAnswer = { status: 400, body: '{"data":{"consumedBytes":18}}' };
@@ -655,7 +656,7 @@ describe("renderSnapshotScript transcript mode", () => {
     writeFileSync(parentPath, '{"uuid":"parent"}\n');
     writeFileSync(agentPath, '{"uuid":"child"}\n');
 
-    await runTranscript({
+    const run = runTranscript({
       cwd: clone,
       hook: {
         session_id: "session-4",
@@ -664,11 +665,36 @@ describe("renderSnapshotScript transcript mode", () => {
         agent_transcript_path: agentPath,
       },
     });
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    appendFileSync(agentPath, '{"uuid":"reply"}\n');
+    await run;
 
     expect(transcriptUploads.map((upload) => upload.range)).toEqual([
-      '{"uuid":"child"}\n',
+      '{"uuid":"child"}\n{"uuid":"reply"}\n',
     ]);
-    expect(readOffset(clone, agentPath)).toBe("17");
+    expect(readOffset(clone, agentPath)).toBe("34");
+  });
+
+  test("a stop waits for the lines written after its hooks return", async () => {
+    const clone = createClone("transcript-stop-flush");
+    const transcriptPath = join(root, "session-6.jsonl");
+    writeFileSync(transcriptPath, '{"uuid":"tool-use"}\n');
+
+    const run = runTranscript({
+      cwd: clone,
+      hook: {
+        session_id: "session-6",
+        hook_event_name: "Stop",
+        transcript_path: transcriptPath,
+      },
+    });
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    appendFileSync(transcriptPath, '{"uuid":"final-reply"}\n');
+    await run;
+
+    expect(transcriptUploads.map((upload) => upload.range)).toEqual([
+      '{"uuid":"tool-use"}\n{"uuid":"final-reply"}\n',
+    ]);
   });
 
   test("skips a path a key inside another value tries to forge", async () => {
