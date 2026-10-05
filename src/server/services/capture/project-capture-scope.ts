@@ -26,6 +26,7 @@ import {
   captureScope,
   captureStream,
   codeChange,
+  humanAction,
   mediaCoverage,
 } from "@/server/db/schema";
 import { loadScopeProjectionInput } from "@/server/services/capture/load-scope-projection-input";
@@ -231,6 +232,11 @@ async function writeScopeProjection({
   });
   await upsertCaptureRows({
     transaction,
+    table: humanAction,
+    rows: toUpserts(diff.humanActions),
+  });
+  await upsertCaptureRows({
+    transaction,
     table: captureAnnotation,
     rows: toUpserts(diff.annotations),
   });
@@ -239,6 +245,11 @@ async function writeScopeProjection({
     transaction,
     table: captureAnnotation,
     ids: diff.annotations.deleteIds,
+  });
+  await deleteCaptureRows({
+    transaction,
+    table: humanAction,
+    ids: diff.humanActions.deleteIds,
   });
   await deleteCaptureRows({
     transaction,
@@ -319,12 +330,12 @@ export async function projectCaptureScope({
   const loaded = await loadScopeProjectionInput({ scopeId, database });
   if (loaded === null) return NOTHING_PROJECTED;
 
-  const { rows, bodies, unmatchedCountByStreamId } = await projectScope(
-    loaded.input,
-  );
+  const { rows, bodies, scopeSpan, unmatchedCountByStreamId } =
+    await projectScope(loaded.input);
   const annotations = await computeCaptureFeatures({
     scopeId,
     rows,
+    scopeSpan,
     capabilities: [
       ...new Set(
         loaded.input.streams.flatMap(({ capabilities }) => capabilities),

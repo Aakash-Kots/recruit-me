@@ -4044,6 +4044,63 @@ export type AgentTranscriptEntryInput = z.infer<
   typeof agentTranscriptEntryInputSchema
 >;
 
+const terminalCommandExecutedEventSchema = sessionEventEnvelopeSchema.extend({
+  kind: z.literal(AssessmentSessionEventKind.TerminalCommandExecuted),
+  worktreeId: requiredEventReferenceSchema,
+  agentSessionId: z.null(),
+  payload: z.object({
+    command: sessionEventTextSchema.max(WORKBENCH_TERMINAL_COMMAND_MAX_CHARS),
+    commandTruncated: z.boolean(),
+    exitCode: z.number().int().nullable(),
+    durationMs: telemetryDurationMsSchema,
+  }),
+});
+
+const fileSavedEventSchema = sessionEventEnvelopeSchema.extend({
+  kind: z.literal(AssessmentSessionEventKind.FileSaved),
+  worktreeId: requiredEventReferenceSchema,
+  agentSessionId: z.null(),
+  payload: z.object({
+    path: worktreeRelativePathSchema,
+    linesAdded: telemetryCountSchema,
+    linesRemoved: telemetryCountSchema,
+  }),
+});
+
+const idleStartedEventSchema = sessionEventEnvelopeSchema.extend({
+  kind: z.literal(AssessmentSessionEventKind.IdleStarted),
+  worktreeId: optionalEventReferenceSchema,
+  agentSessionId: z.null(),
+  payload: z.object({ thresholdMs: telemetryDurationMsSchema }),
+});
+
+const idleEndedEventSchema = sessionEventEnvelopeSchema.extend({
+  kind: z.literal(AssessmentSessionEventKind.IdleEnded),
+  worktreeId: optionalEventReferenceSchema,
+  agentSessionId: z.null(),
+  payload: z.object({ idleMs: telemetryDurationMsSchema }),
+});
+
+const diffPanelDwellEventSchema = sessionEventEnvelopeSchema.extend({
+  kind: z.literal(AssessmentSessionEventKind.DiffPanelDwell),
+  worktreeId: requiredEventReferenceSchema,
+  agentSessionId: z.null(),
+  payload: z.object({
+    ms: telemetryDurationMsSchema,
+    startedAfter: z.enum(DiffRefreshReason).nullable(),
+  }),
+});
+
+const diffFileViewedEventSchema = sessionEventEnvelopeSchema.extend({
+  kind: z.literal(AssessmentSessionEventKind.DiffFileViewed),
+  worktreeId: requiredEventReferenceSchema,
+  agentSessionId: z.null(),
+  payload: z.object({
+    path: worktreeRelativePathSchema,
+    ms: telemetryDurationMsSchema,
+  }),
+});
+
 // One branch per kind, each declaring whether the event needs a worktree or an
 // agent session, so the envelope is checked by the same parse as the payload.
 /** One behavioral fact as an emitter posts it; the edge adds source and receivedAt. */
@@ -4086,17 +4143,7 @@ export const sessionEventInputSchema = z.discriminatedUnion("kind", [
       stage: z.enum(WorkbenchBootstrapStage),
     }),
   }),
-  sessionEventEnvelopeSchema.extend({
-    kind: z.literal(AssessmentSessionEventKind.TerminalCommandExecuted),
-    worktreeId: requiredEventReferenceSchema,
-    agentSessionId: z.null(),
-    payload: z.object({
-      command: sessionEventTextSchema.max(WORKBENCH_TERMINAL_COMMAND_MAX_CHARS),
-      commandTruncated: z.boolean(),
-      exitCode: z.number().int().nullable(),
-      durationMs: telemetryDurationMsSchema,
-    }),
-  }),
+  terminalCommandExecutedEventSchema,
   sessionEventEnvelopeSchema.extend({
     kind: z.literal(AssessmentSessionEventKind.BranchPushed),
     worktreeId: requiredEventReferenceSchema,
@@ -4329,16 +4376,7 @@ export const sessionEventInputSchema = z.discriminatedUnion("kind", [
       branchName: sessionEventTextSchema.min(1),
     }),
   }),
-  sessionEventEnvelopeSchema.extend({
-    kind: z.literal(AssessmentSessionEventKind.FileSaved),
-    worktreeId: requiredEventReferenceSchema,
-    agentSessionId: z.null(),
-    payload: z.object({
-      path: worktreeRelativePathSchema,
-      linesAdded: telemetryCountSchema,
-      linesRemoved: telemetryCountSchema,
-    }),
-  }),
+  fileSavedEventSchema,
   sessionEventEnvelopeSchema.extend({
     kind: z.literal(AssessmentSessionEventKind.WorkbenchOpened),
     worktreeId: optionalEventReferenceSchema,
@@ -4364,18 +4402,8 @@ export const sessionEventInputSchema = z.discriminatedUnion("kind", [
     agentSessionId: z.null(),
     payload: z.object({ visible: z.boolean() }),
   }),
-  sessionEventEnvelopeSchema.extend({
-    kind: z.literal(AssessmentSessionEventKind.IdleStarted),
-    worktreeId: optionalEventReferenceSchema,
-    agentSessionId: z.null(),
-    payload: z.object({ thresholdMs: telemetryDurationMsSchema }),
-  }),
-  sessionEventEnvelopeSchema.extend({
-    kind: z.literal(AssessmentSessionEventKind.IdleEnded),
-    worktreeId: optionalEventReferenceSchema,
-    agentSessionId: z.null(),
-    payload: z.object({ idleMs: telemetryDurationMsSchema }),
-  }),
+  idleStartedEventSchema,
+  idleEndedEventSchema,
   // The terminal drawer has its own kind, so only the side panes are panels.
   sessionEventEnvelopeSchema.extend({
     kind: z.literal(AssessmentSessionEventKind.PanelToggled),
@@ -4411,24 +4439,8 @@ export const sessionEventInputSchema = z.discriminatedUnion("kind", [
     agentSessionId: z.null(),
     payload: z.object({ path: worktreeRelativePathSchema }),
   }),
-  sessionEventEnvelopeSchema.extend({
-    kind: z.literal(AssessmentSessionEventKind.DiffPanelDwell),
-    worktreeId: requiredEventReferenceSchema,
-    agentSessionId: z.null(),
-    payload: z.object({
-      ms: telemetryDurationMsSchema,
-      startedAfter: z.enum(DiffRefreshReason).nullable(),
-    }),
-  }),
-  sessionEventEnvelopeSchema.extend({
-    kind: z.literal(AssessmentSessionEventKind.DiffFileViewed),
-    worktreeId: requiredEventReferenceSchema,
-    agentSessionId: z.null(),
-    payload: z.object({
-      path: worktreeRelativePathSchema,
-      ms: telemetryDurationMsSchema,
-    }),
-  }),
+  diffPanelDwellEventSchema,
+  diffFileViewedEventSchema,
   // A server outside every worktree has no worktree to name, so `worktreeId` is
   // optional on all three; `processName` is guarded like every stored string.
   sessionEventEnvelopeSchema.extend({
@@ -4514,12 +4526,24 @@ export const harnessSessionInputSchema = z.object({
 });
 export type HarnessSessionInput = z.infer<typeof harnessSessionInputSchema>;
 
-// Parsed only to be acknowledged: the extension's batches are not stored.
+// Events stay unparsed here so one bad event is rejected alone, not the batch.
 /** A batch pushed from a candidate's own harness, its assessment named by the token. */
 export const harnessTelemetryBatchSchema = z.object({
   sentAt: z.iso.datetime(),
   events: z.array(z.unknown()).max(WORKBENCH_TELEMETRY_MAX_BATCH_EVENTS),
 });
+export type HarnessTelemetryBatch = z.infer<typeof harnessTelemetryBatchSchema>;
+
+/** One editor extension event of a kind capture keeps. */
+export const harnessExtensionEventSchema = z.discriminatedUnion("kind", [
+  terminalCommandExecutedEventSchema,
+  fileSavedEventSchema,
+  idleStartedEventSchema,
+  idleEndedEventSchema,
+  diffPanelDwellEventSchema,
+  diffFileViewedEventSchema,
+]);
+export type HarnessExtensionEvent = z.infer<typeof harnessExtensionEventSchema>;
 
 /** One recent agent file-write the extension matches a save against to suppress it. */
 export const harnessAgentFileWriteSchema = z.object({
@@ -5253,6 +5277,63 @@ export type TranscriptCapturePayload = z.infer<
 >;
 export type TranscriptAssistantPayload = z.infer<
   typeof transcriptAssistantPayloadSchema
+>;
+
+// The extension's worktree id is not kept: a scope has one checkout.
+/** A file the candidate saved in their editor. */
+const editorFileSavedPayloadSchema = z.object({
+  kind: z.literal(CaptureEventKind.EditorFileSaved),
+  path: worktreeRelativePathSchema,
+  linesAdded: telemetryCountSchema,
+  linesRemoved: telemetryCountSchema,
+});
+
+/** A command the candidate ran in their editor's terminal, redacted. */
+const editorTerminalCommandPayloadSchema = z.object({
+  kind: z.literal(CaptureEventKind.EditorTerminalCommand),
+  command: sessionEventTextSchema.max(WORKBENCH_TERMINAL_COMMAND_MAX_CHARS),
+  commandTruncated: z.boolean(),
+  exitCode: z.number().int().nullable(),
+  durationMs: telemetryDurationMsSchema,
+});
+
+/** The editor went idle after this long without input. */
+const editorIdleStartedPayloadSchema = z.object({
+  kind: z.literal(CaptureEventKind.EditorIdleStarted),
+  thresholdMs: telemetryDurationMsSchema,
+});
+
+/** The editor came back from an idle spell this long. */
+const editorIdleEndedPayloadSchema = z.object({
+  kind: z.literal(CaptureEventKind.EditorIdleEnded),
+  idleMs: telemetryDurationMsSchema,
+});
+
+/** Time the candidate spent on one file's diff. */
+const editorDiffFileViewedPayloadSchema = z.object({
+  kind: z.literal(CaptureEventKind.EditorDiffFileViewed),
+  path: worktreeRelativePathSchema,
+  ms: telemetryDurationMsSchema,
+});
+
+/** Time the candidate spent on the whole diff panel. */
+const editorDiffPanelDwellPayloadSchema = z.object({
+  kind: z.literal(CaptureEventKind.EditorDiffPanelDwell),
+  ms: telemetryDurationMsSchema,
+  startedAfter: z.enum(DiffRefreshReason).nullable(),
+});
+
+/** The payload of any raw `editor_extension` capture event, by its kind. */
+export const extensionCapturePayloadSchema = z.discriminatedUnion("kind", [
+  editorFileSavedPayloadSchema,
+  editorTerminalCommandPayloadSchema,
+  editorIdleStartedPayloadSchema,
+  editorIdleEndedPayloadSchema,
+  editorDiffFileViewedPayloadSchema,
+  editorDiffPanelDwellPayloadSchema,
+]);
+export type ExtensionCapturePayload = z.infer<
+  typeof extensionCapturePayloadSchema
 >;
 
 // Kind-specific facts nothing filters on; anything a query filters on is a column.

@@ -35,6 +35,7 @@ import {
   captureScope,
   captureStream,
   codeChange,
+  humanAction,
   mediaCoverage,
 } from "@/server/db/schema";
 import {
@@ -90,28 +91,37 @@ async function loadCurrentRows({
   scopeId,
   database,
 }: ScopedLoadInput): Promise<StoredScopeProjection> {
-  const [sessions, turns, spans, codeChanges, commits, coverage, annotations] =
-    await Promise.all([
-      database
-        .select()
-        .from(agentSession)
-        .where(eq(agentSession.scopeId, scopeId)),
-      database.select().from(agentTurn).where(eq(agentTurn.scopeId, scopeId)),
-      database.select().from(agentSpan).where(eq(agentSpan.scopeId, scopeId)),
-      database.select().from(codeChange).where(eq(codeChange.scopeId, scopeId)),
-      database
-        .select()
-        .from(captureCommit)
-        .where(eq(captureCommit.scopeId, scopeId)),
-      database
-        .select()
-        .from(mediaCoverage)
-        .where(eq(mediaCoverage.scopeId, scopeId)),
-      database
-        .select(ANNOTATION_COLUMNS)
-        .from(captureAnnotation)
-        .where(eq(captureAnnotation.scopeId, scopeId)),
-    ]);
+  const [
+    sessions,
+    turns,
+    spans,
+    codeChanges,
+    commits,
+    coverage,
+    humanActions,
+    annotations,
+  ] = await Promise.all([
+    database
+      .select()
+      .from(agentSession)
+      .where(eq(agentSession.scopeId, scopeId)),
+    database.select().from(agentTurn).where(eq(agentTurn.scopeId, scopeId)),
+    database.select().from(agentSpan).where(eq(agentSpan.scopeId, scopeId)),
+    database.select().from(codeChange).where(eq(codeChange.scopeId, scopeId)),
+    database
+      .select()
+      .from(captureCommit)
+      .where(eq(captureCommit.scopeId, scopeId)),
+    database
+      .select()
+      .from(mediaCoverage)
+      .where(eq(mediaCoverage.scopeId, scopeId)),
+    database.select().from(humanAction).where(eq(humanAction.scopeId, scopeId)),
+    database
+      .select(ANNOTATION_COLUMNS)
+      .from(captureAnnotation)
+      .where(eq(captureAnnotation.scopeId, scopeId)),
+  ]);
   return {
     sessions,
     turns,
@@ -119,6 +129,7 @@ async function loadCurrentRows({
     codeChanges,
     commits,
     mediaCoverage: coverage,
+    humanActions,
     annotations,
   };
 }
@@ -301,6 +312,8 @@ export async function loadScopeProjectionInput({
         .select({
           assessmentId: captureScope.assessmentId,
           followUpId: captureScope.followUpId,
+          startedAt: captureScope.startedAt,
+          endedAt: captureScope.endedAt,
         })
         .from(captureScope)
         .where(eq(captureScope.id, scopeId))
@@ -365,7 +378,12 @@ export async function loadScopeProjectionInput({
       );
       return {
         input: {
-          scope: { id: scopeId, kind },
+          scope: {
+            id: scopeId,
+            kind,
+            startedAt: scope.startedAt,
+            endedAt: scope.endedAt,
+          },
           streams,
           events,
           bodies,

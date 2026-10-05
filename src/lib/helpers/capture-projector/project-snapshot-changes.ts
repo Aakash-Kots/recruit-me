@@ -20,6 +20,7 @@ import type { SnapshotManifestFile } from "@/lib/schemas";
 import type {
   AgentSpanRow,
   CaptureFileContents,
+  HumanActionRow,
   ProjectedAgentSessions,
   ProjectedAgentTurnRow,
   ProjectedAgentTurns,
@@ -44,6 +45,8 @@ type ProjectSnapshotChangesInput = {
   sessions: ProjectedAgentSessions;
   turns: ProjectedAgentTurns;
   spans: readonly AgentSpanRow[];
+  /** The candidate's editor saves, empty without an extension stream. */
+  fileSaves: readonly HumanActionRow[];
   /** The scope's edit-hook changes, before any window has seen them. */
   editChanges: readonly ProjectedCodeChangeRow[];
 };
@@ -137,6 +140,8 @@ type ToAttributionInput = {
   unsettledEdits: readonly ProjectedCodeChangeRow[];
   /** Whether no turn of the checkout's sessions ran at any point in the gap. */
   isIdle: boolean;
+  /** Whether the candidate saved the path in their editor during the gap. */
+  isSavedInEditor: boolean;
 };
 
 // Who a residue is credited to, and on what basis.
@@ -238,12 +243,14 @@ function readFileContent(
 }
 
 // Two sessions' writers stay ambiguous unless one ran a command naming the file.
-// No writer is the candidate's only when no turn ran: a lost hook isn't a human.
+// No writer is the candidate's only when no turn ran or they saved the file: a
+// lost hook isn't a human.
 function toAttribution({
   path,
   writers,
   unsettledEdits,
   isIdle,
+  isSavedInEditor,
 }: ToAttributionInput): SnapshotAttribution {
   const candidateSpanIds = [
     ...new Set([
@@ -272,10 +279,15 @@ function toAttribution({
   }
   if (writers.length === 0) {
     return {
-      origin: isIdle ? CodeChangeOrigin.Human : CodeChangeOrigin.Untracked,
+      origin:
+        isIdle || isSavedInEditor
+          ? CodeChangeOrigin.Human
+          : CodeChangeOrigin.Untracked,
       attributionBasis: isIdle
         ? CodeChangeAttributionBasis.IdleWindow
-        : CodeChangeAttributionBasis.NoAgentWriter,
+        : isSavedInEditor
+          ? CodeChangeAttributionBasis.EditorSave
+          : CodeChangeAttributionBasis.NoAgentWriter,
       candidateSpanIds: null,
       spanId: null,
       sessionId: null,
@@ -347,6 +359,12 @@ async function projectResidue({
             turn.startedAt < endedAt &&
             (turn.endedAt === null || turn.endedAt > startedAt),
         ),
+      isSavedInEditor: context.fileSaves.some(
+        (save) =>
+          save.path !== null &&
+          isOnFilePath(file, save.path) &&
+          isInInterval(startedAt, endedAt, save.startedAt),
+      ),
     }),
     ...change,
     id: await toCaptureRowId({

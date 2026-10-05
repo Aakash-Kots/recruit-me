@@ -1,9 +1,11 @@
 import { describe, expect, test } from "vitest";
+import { CAPTURE_PROJECTOR_VERSION } from "@/lib/constants/capture";
 import {
   AgentSpanKind,
   CodeChangeAttributionBasis,
   CodeChangeOrigin,
   CodeChangeStatus,
+  HumanActionKind,
 } from "@/lib/enums/capture";
 import { ClaudeHookEventName, SnapshotBoundary } from "@/lib/enums/harness";
 import { readStringField } from "@/lib/helpers/common/read-string-field";
@@ -11,7 +13,11 @@ import { projectEditChanges } from "@/lib/helpers/capture-projector/project-edit
 import { projectSnapshotChanges } from "@/lib/helpers/capture-projector/project-snapshot-changes";
 import { rebuildSnapshotChain } from "@/lib/helpers/capture-projector/rebuild-snapshot-chain";
 import type { ClaudeHookEvent } from "@/lib/schemas";
-import type { AgentSpanRow, ProjectedCodeChangeRow } from "@/lib/types/capture";
+import type {
+  AgentSpanRow,
+  HumanActionRow,
+  ProjectedCodeChangeRow,
+} from "@/lib/types/capture";
 import {
   postToolUseAgentAsyncFixture,
   postToolUseBashFixture,
@@ -41,6 +47,12 @@ import {
 type SnapshotScenario = {
   hooks: readonly HookStep[];
   snapshots: readonly SnapshotStep[];
+  fileSaves?: readonly HumanActionRow[];
+};
+
+type FileSaveInput = {
+  path: string;
+  atMs: number;
 };
 
 type ProjectedScenario = {
@@ -178,6 +190,22 @@ function bashCall({
   };
 }
 
+function fileSave({ path, atMs }: FileSaveInput): HumanActionRow {
+  return {
+    id: `save-${atMs}`,
+    scopeId: TEST_SCOPE_ID,
+    projectorVersion: CAPTURE_PROJECTOR_VERSION,
+    kind: HumanActionKind.FileSaved,
+    path,
+    command: null,
+    exitCode: null,
+    verificationCategory: null,
+    startedAt: atOffset(atMs),
+    endedAt: atOffset(atMs),
+    durationMs: 0,
+  };
+}
+
 /** The first turn's two windows: an empty one at the prompt, then `files` at its Stop. */
 function turnSnapshots({
   files,
@@ -206,6 +234,7 @@ function turnSnapshots({
 async function projectScenario({
   hooks,
   snapshots,
+  fileSaves = [],
 }: SnapshotScenario): Promise<ProjectedScenario> {
   const projected = await projectHooks(hooks);
   const editChanges = await projectEditChanges({
@@ -229,6 +258,7 @@ async function projectScenario({
     sessions: projected.sessions,
     turns: projected.turns,
     spans: projected.spans,
+    fileSaves,
     editChanges,
   });
   return { hooks: projected, ...result };
@@ -283,6 +313,64 @@ describe("projectSnapshotChanges", () => {
       }),
     ]);
     expect(hooks.spans).toEqual([]);
+  });
+
+  test("a change no writer explains, saved in the editor mid-turn, is the candidate's", async () => {
+    const { snapshotChanges } = await projectScenario({
+      hooks: [
+        { event: userPromptSubmitFixture, atMs: 0 },
+        { event: stopFixture, atMs: 10_000 },
+      ],
+      snapshots: turnSnapshots({ files: [QUEUE_FILE] }),
+      fileSaves: [fileSave({ path: "src/queue.ts", atMs: 5_000 })],
+    });
+    expect(snapshotChanges).toEqual([
+      expect.objectContaining({
+        origin: CodeChangeOrigin.Human,
+        attributionBasis: CodeChangeAttributionBasis.EditorSave,
+        path: "src/queue.ts",
+        spanId: null,
+      }),
+    ]);
+  });
+
+  test("a save of another file, or outside the window, leaves the change untracked", async () => {
+    const { snapshotChanges } = await projectScenario({
+      hooks: [
+        { event: userPromptSubmitFixture, atMs: 0 },
+        { event: stopFixture, atMs: 10_000 },
+      ],
+      snapshots: turnSnapshots({ files: [QUEUE_FILE] }),
+      fileSaves: [
+        fileSave({ path: "src/greet.ts", atMs: 5_000 }),
+        fileSave({ path: "src/queue.ts", atMs: 12_000 }),
+      ],
+    });
+    expect(snapshotChanges).toEqual([
+      expect.objectContaining({
+        origin: CodeChangeOrigin.Untracked,
+        attributionBasis: CodeChangeAttributionBasis.NoAgentWriter,
+      }),
+    ]);
+  });
+
+  test("a save beside a live writer keeps the writer's credit", async () => {
+    const bash = bashCall({ toolUseId: "toolu_FMT", command: "bun run fmt" });
+    const { hooks, snapshotChanges } = await projectScenario({
+      hooks: [
+        { event: userPromptSubmitFixture, atMs: 0 },
+        { event: bash, atMs: 5_000 },
+        { event: stopFixture, atMs: 10_000 },
+      ],
+      snapshots: turnSnapshots({ files: [QUEUE_FILE] }),
+      fileSaves: [fileSave({ path: "src/queue.ts", atMs: 4_000 })],
+    });
+    expect(snapshotChanges).toEqual([
+      expect.objectContaining({
+        origin: CodeChangeOrigin.AgentShell,
+        spanId: findShellSpan(hooks, "bun run fmt").id,
+      }),
+    ]);
   });
 
   test("a lockfile in the window becomes no change", async () => {

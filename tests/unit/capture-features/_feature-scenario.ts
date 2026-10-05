@@ -14,7 +14,16 @@ import {
   subagentStopFixture,
   userPromptSubmitPlanModeFixture,
 } from "../harness/claude-hook-fixtures";
+import {
+  extensionDiffFileViewedFixture,
+  extensionDiffPanelDwellFixture,
+  extensionFileSavedFixture,
+  extensionIdleEndedFixture,
+  extensionIdleStartedFixture,
+  extensionTerminalCommandFixture,
+} from "../capture/extension-fixtures";
 import type {
+  ExtensionStep,
   HookStep,
   SnapshotFileStep,
   SnapshotStep,
@@ -120,4 +129,16 @@ export const FEATURE_SNAPSHOTS: readonly SnapshotStep[] = [
     files: [QUEUE_FILE],
     atMs: 40_500,
   },
+];
+
+// The candidate reviews the first turn's diff, idles 18s, then saves the hand
+// edit and runs the tests before the second prompt; the second turn goes unreviewed.
+/** The scenario's editor extension events. */
+export const FEATURE_EXTENSION: readonly ExtensionStep[] = [
+  { event: extensionDiffPanelDwellFixture, atMs: 11_000 },
+  { event: extensionDiffFileViewedFixture, atMs: 11_500 },
+  { event: extensionIdleStartedFixture, atMs: 12_000 },
+  { event: extensionIdleEndedFixture, atMs: 30_000 },
+  { event: extensionFileSavedFixture, atMs: 35_000 },
+  { event: extensionTerminalCommandFixture, atMs: 36_000 },
 ];

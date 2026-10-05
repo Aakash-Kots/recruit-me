@@ -97,7 +97,7 @@ async function computeTodaysMetrics(): Promise<ActivityMetrics> {
 }
 
 async function computeLiveMetrics(): Promise<ComparedMetrics> {
-  const { rows } = await projectScope(
+  const { rows, scopeSpan } = await projectScope(
     await toProjectScopeInput({
       hooks: FEATURE_HOOKS,
       snapshots: FEATURE_SNAPSHOTS,
@@ -106,6 +106,7 @@ async function computeLiveMetrics(): Promise<ComparedMetrics> {
   const annotations = await computeCaptureFeatures({
     scopeId: TEST_SCOPE_ID,
     rows,
+    scopeSpan,
     capabilities: Object.values(CaptureCapability),
   });
   return Object.fromEntries(

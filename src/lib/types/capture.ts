@@ -32,6 +32,7 @@ import type {
   AgentSpanDetail,
   CaptureBodyRefs,
   CaptureHookPayload,
+  ExtensionCapturePayload,
   SnapshotWindowPayload,
   SubagentTypeCounts,
   TranscriptCapturePayload,
@@ -59,7 +60,8 @@ export type CaptureBody = {
 export type CaptureEventPayload =
   | CaptureHookPayload
   | SnapshotWindowPayload
-  | TranscriptCapturePayload;
+  | TranscriptCapturePayload
+  | ExtensionCapturePayload;
 
 /** One raw event ready to append to a capture stream, before its ids are derived. */
 export type CaptureEventInput = {
@@ -404,6 +406,7 @@ export type CaptureRowSet = {
   codeChanges: CodeChangeRow[];
   commits: CaptureCommitRow[];
   mediaCoverage: MediaCoverageRow[];
+  humanActions: HumanActionRow[];
 };
 
 /** Capture body contents by sha256. */
@@ -416,6 +419,7 @@ export type CaptureFileContents = ReadonlyMap<string, string | null>;
 export type ProjectedScope = {
   rows: CaptureRowSet;
   bodies: CaptureBodyContents;
+  scopeSpan: CaptureScopeSpan;
   /** How many of each transcript stream's events matched no turn. */
   unmatchedCountByStreamId: Record<string, number>;
 };
@@ -448,6 +452,9 @@ export type StoredScopeProjection = {
 export type ProjectedCaptureScope = {
   id: string;
   kind: CaptureScopeKind;
+  startedAt: Date;
+  /** Null while the scope still takes work. */
+  endedAt: Date | null;
 };
 
 /** The capture stream fields the projector reads. */
@@ -552,6 +559,13 @@ export type ProjectedTranscriptEvent = {
   occurredAt: Date;
 };
 
+/** A projected capture event whose payload is an editor extension event's. */
+export type ProjectedExtensionEvent = {
+  id: string;
+  occurredAt: Date;
+  payload: ExtensionCapturePayload;
+};
+
 /** One snapshot window placed in its checkout's chain, timed by the hook that fired it. */
 export type SnapshotWindow = {
   eventId: string;
@@ -634,6 +648,7 @@ export type ScopeProjectionDiff = {
   codeChanges: CaptureRowDiff<CodeChangeRow>;
   commits: CaptureRowDiff<CaptureCommitRow>;
   mediaCoverage: CaptureRowDiff<MediaCoverageRow>;
+  humanActions: CaptureRowDiff<HumanActionRow>;
   annotations: CaptureRowDiff<CaptureAnnotationRow>;
 };
 
@@ -669,12 +684,18 @@ export type CaptureProjectionCounts = {
 /** What one rule feature computes: a number, a structured value, or null for an empty denominator. */
 export type CaptureFeatureValue = number | CaptureAnnotationValue | null;
 
-// It reads only rows, so the same function runs over live L1 and, later, over a
-// frozen session record.
+/** When a scope's work ran, closed at its end or, while open, at its latest event. */
+export type CaptureScopeSpan = {
+  startedAt: Date;
+  endedAt: Date;
+};
+
+// It reads only rows and the scope's span, so the same function runs over live
+// L1 and, later, over a frozen session record.
 /** One rule metric: the capability it needs to see anything, and how it reads a scope's rows. */
 export type CaptureFeature = {
   name: CaptureMetricName;
   version: number;
   requires: CaptureCapability;
-  compute: (rows: CaptureRowSet) => CaptureFeatureValue;
+  compute: (rows: CaptureRowSet, scopeSpan: CaptureScopeSpan) => CaptureFeatureValue;
 };

@@ -13,20 +13,30 @@ import { projectScope } from "@/lib/helpers/capture-projector/project-scope";
 import type {
   CaptureAnnotationValue,
   CaptureRowSet,
+  CaptureScopeSpan,
 } from "@/lib/types/capture";
 import { sessionStartStartupFixture } from "../harness/claude-hook-fixtures";
 import {
   TEST_SCOPE_ID,
   toProjectScopeInput,
 } from "../capture-projector/_capture-fixtures";
-import { FEATURE_HOOKS, FEATURE_SNAPSHOTS } from "./_feature-scenario";
+import {
+  FEATURE_EXTENSION,
+  FEATURE_HOOKS,
+  FEATURE_SNAPSHOTS,
+} from "./_feature-scenario";
 
 // /////////////////////////////////////////////
 /* Types */
 // /////////////////////////////////////////////
 
-type ComputeValuesInput = {
+// The projection the features read.
+type FeatureProjection = {
   rows: CaptureRowSet;
+  scopeSpan: CaptureScopeSpan;
+};
+
+type ComputeValuesInput = FeatureProjection & {
   capabilities: readonly CaptureCapability[];
 };
 
@@ -42,7 +52,11 @@ type MetricValues = Partial<
 function toDisclosedCapabilities(
   disclosureVersion: AssessmentDisclosureVersion,
 ): CaptureCapability[] {
-  return [CaptureSource.AgentHooks, CaptureSource.WorkingTreeSnapshot].flatMap(
+  return [
+    CaptureSource.AgentHooks,
+    CaptureSource.WorkingTreeSnapshot,
+    CaptureSource.EditorExtension,
+  ].flatMap(
     (source) =>
       resolveStreamCapabilities({
         scopeKind: CaptureScopeKind.Assessment,
@@ -52,23 +66,26 @@ function toDisclosedCapabilities(
   );
 }
 
-async function projectFeatureScenario(): Promise<CaptureRowSet> {
-  const { rows } = await projectScope(
+async function projectFeatureScenario(): Promise<FeatureProjection> {
+  const { rows, scopeSpan } = await projectScope(
     await toProjectScopeInput({
       hooks: FEATURE_HOOKS,
       snapshots: FEATURE_SNAPSHOTS,
+      extension: FEATURE_EXTENSION,
     }),
   );
-  return rows;
+  return { rows, scopeSpan };
 }
 
 async function computeValues({
   rows,
+  scopeSpan,
   capabilities,
 }: ComputeValuesInput): Promise<MetricValues> {
   const annotations = await computeCaptureFeatures({
     scopeId: TEST_SCOPE_ID,
     rows,
+    scopeSpan,
     capabilities,
   });
   return Object.fromEntries(
@@ -85,7 +102,7 @@ async function computeValues({
 describe("computeCaptureFeatures", () => {
   test("every metric reads the scope's rows", async () => {
     const values = await computeValues({
-      rows: await projectFeatureScenario(),
+      ...(await projectFeatureScenario()),
       capabilities: Object.values(CaptureCapability),
     });
     expect(values).toEqual({
@@ -108,12 +125,73 @@ describe("computeCaptureFeatures", () => {
       [CaptureMetricName.ModifiedEditCount]: 0,
       [CaptureMetricName.ManualLinesChanged]: 2,
       [CaptureMetricName.AttributedLineCoverage]: 1,
+      [CaptureMetricName.ManualSaveCount]: 1,
+      [CaptureMetricName.TerminalCommandCount]: 1,
+      [CaptureMetricName.IdleMs]: 18_000,
+      // The scope is open, so its span runs to the second Stop at 50s.
+      [CaptureMetricName.ActiveMs]: 32_000,
+      // The single file's view is part of the panel review, not a second one.
+      [CaptureMetricName.DiffReviewMs]: 5_000,
+      [CaptureMetricName.DiffReviewCount]: 1,
+      [CaptureMetricName.ReviewAfterTurnRate]: 0.5,
     });
+  });
+
+  test("a V8 scope, with no editor extension stream, writes no editor metric", async () => {
+    const values = await computeValues({
+      ...(await projectFeatureScenario()),
+      capabilities: toDisclosedCapabilities(AssessmentDisclosureVersion.V8),
+    });
+    expect(values).toHaveProperty(CaptureMetricName.ManualLinesChanged, 2);
+    expect(values).not.toHaveProperty(CaptureMetricName.ManualSaveCount);
+    expect(values).not.toHaveProperty(CaptureMetricName.ActiveMs);
+    expect(values).not.toHaveProperty(CaptureMetricName.ReviewAfterTurnRate);
+  });
+
+  test("a V9 scope writes every editor metric", async () => {
+    const values = await computeValues({
+      ...(await projectFeatureScenario()),
+      capabilities: toDisclosedCapabilities(AssessmentDisclosureVersion.V9),
+    });
+    expect(values).toMatchObject({
+      [CaptureMetricName.ManualSaveCount]: 1,
+      [CaptureMetricName.IdleMs]: 18_000,
+      [CaptureMetricName.DiffReviewCount]: 1,
+    });
+  });
+
+  test("a closed scope's active time runs to its close", async () => {
+    const { rows } = await projectFeatureScenario();
+    const values = await computeValues({
+      rows,
+      scopeSpan: {
+        startedAt: new Date("2026-10-04T10:00:00.000Z"),
+        endedAt: new Date("2026-10-04T10:01:40.000Z"),
+      },
+      capabilities: Object.values(CaptureCapability),
+    });
+    expect(values).toHaveProperty(CaptureMetricName.ActiveMs, 82_000);
+  });
+
+  test("a review shorter than the minimum dwell reviews no turn", async () => {
+    const { rows, scopeSpan } = await projectFeatureScenario();
+    const values = await computeValues({
+      rows: {
+        ...rows,
+        humanActions: rows.humanActions.map((action) => ({
+          ...action,
+          durationMs: Math.min(action.durationMs ?? 0, 1_000),
+        })),
+      },
+      scopeSpan,
+      capabilities: Object.values(CaptureCapability),
+    });
+    expect(values).toHaveProperty(CaptureMetricName.ReviewAfterTurnRate, 0);
   });
 
   test("a V4 scope writes no row for what its hooks never reported", async () => {
     const values = await computeValues({
-      rows: await projectFeatureScenario(),
+      ...(await projectFeatureScenario()),
       capabilities: toDisclosedCapabilities(AssessmentDisclosureVersion.V4),
     });
     expect(Object.keys(values).toSorted()).toEqual(
@@ -131,7 +209,7 @@ describe("computeCaptureFeatures", () => {
 
   test("a V6 scope, with no snapshots, writes no working-tree metric", async () => {
     const values = await computeValues({
-      rows: await projectFeatureScenario(),
+      ...(await projectFeatureScenario()),
       capabilities: toDisclosedCapabilities(AssessmentDisclosureVersion.V6),
     });
     expect(values).toHaveProperty(CaptureMetricName.CompactionCount, 1);
@@ -141,13 +219,14 @@ describe("computeCaptureFeatures", () => {
   });
 
   test("an empty denominator writes a row with a null value", async () => {
-    const { rows } = await projectScope(
+    const { rows, scopeSpan } = await projectScope(
       await toProjectScopeInput({
         hooks: [{ event: sessionStartStartupFixture, atMs: 0 }],
       }),
     );
     const values = await computeValues({
       rows,
+      scopeSpan,
       capabilities: Object.values(CaptureCapability),
     });
     expect(values).toMatchObject({
@@ -155,12 +234,14 @@ describe("computeCaptureFeatures", () => {
       [CaptureMetricName.MedianPromptGapMs]: null,
       [CaptureMetricName.MedianPromptChars]: null,
       [CaptureMetricName.AttributedLineCoverage]: null,
+      [CaptureMetricName.ReviewAfterTurnRate]: null,
     });
   });
 
   test("unattributed lines count as neither the candidate's nor attributed", async () => {
-    const rows = await projectFeatureScenario();
+    const { rows, scopeSpan } = await projectFeatureScenario();
     const values = await computeValues({
+      scopeSpan,
       rows: {
         ...rows,
         codeChanges: rows.codeChanges.map((change) =>
@@ -178,10 +259,9 @@ describe("computeCaptureFeatures", () => {
   });
 
   test("a recompute derives the same ids", async () => {
-    const rows = await projectFeatureScenario();
     const input = {
       scopeId: TEST_SCOPE_ID,
-      rows,
+      ...(await projectFeatureScenario()),
       capabilities: Object.values(CaptureCapability),
     };
     const first = await computeCaptureFeatures(input);

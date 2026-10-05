@@ -39,6 +39,7 @@ import { env } from "@/env";
 import { isWorkSessionRecordingLive } from "@/server/cache/work-session-recording-live";
 import { exchangeHarnessSetupToken } from "@/server/services/harness/exchange-harness-setup-token";
 import { captureClaudeHookEvent } from "@/server/services/capture/capture-claude-hook-event";
+import { captureExtensionBatch } from "@/server/services/capture/capture-extension-batch";
 import { captureSnapshotWindow } from "@/server/services/capture/capture-snapshot-window";
 import { captureTranscriptRange } from "@/server/services/capture/capture-transcript-range";
 import { findMissingFileVersions } from "@/server/services/capture/find-missing-file-versions";
@@ -59,7 +60,7 @@ import {
 // /////////////////////////////////////////////
 
 // The same ceiling the daemon uses: two hundred events of the largest stored
-// payload, so an extension batch still parses before it is acknowledged.
+// payload, so a full extension batch always parses.
 const TELEMETRY_BODY_LIMIT_BYTES = 2 * 1024 * 1024;
 
 // One second short of a minute so the window is a rolling per-minute rate; a
@@ -109,18 +110,20 @@ export const harnessRoutes = new Hono<HarnessAuthEnv>()
       message: "Too many telemetry batches.",
     }),
     zValidator("json", harnessTelemetryBatchSchema),
-    (c) => {
-      const batch = c.req.valid("json");
-      // Acknowledged so the extension drains its queue, never stored: its events
-      // have no capture source yet, and an empty answer is all it reads.
+    async (c) => {
+      const receivedAt = new Date();
+      const outcomes = await Promise.allSettled([
+        captureExtensionBatch({
+          harness: c.get("harness"),
+          batch: c.req.valid("json"),
+          receivedAt,
+        }),
+      ]);
+      logRejectedIngests(outcomes);
+      const [outcome] = outcomes;
+      if (outcome?.status !== "fulfilled") return c.json({}, 500);
       return c.json<{ data: SessionEventIngestResult }>(
-        {
-          data: {
-            acceptedCount: 0,
-            duplicateCount: 0,
-            rejectedCount: batch.events.length,
-          },
-        },
+        { data: outcome.value },
         200,
       );
     },

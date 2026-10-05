@@ -61,6 +61,7 @@ const NO_ROWS: StoredScopeProjection = {
   codeChanges: [],
   commits: [],
   mediaCoverage: [],
+  humanActions: [],
   annotations: [],
 };
 
@@ -74,6 +75,7 @@ const TABLE_NAME_BY_KEY: [keyof ScopeProjection, string][] = [
   ["codeChanges", "code_change"],
   ["commits", "commit"],
   ["mediaCoverage", "media_coverage"],
+  ["humanActions", "human_action"],
   ["annotations", "capture_annotation"],
 ];
 
@@ -110,10 +112,11 @@ function scenarioInput(): Promise<ProjectScopeInput> {
 async function toProjection(
   input: ProjectScopeInput,
 ): Promise<ScopeProjection> {
-  const { rows } = await projectScope(input);
+  const { rows, scopeSpan } = await projectScope(input);
   const annotations = await computeCaptureFeatures({
     scopeId: TEST_SCOPE_ID,
     rows,
+    scopeSpan,
     capabilities: Object.values(CaptureCapability),
   });
   return { ...rows, annotations };

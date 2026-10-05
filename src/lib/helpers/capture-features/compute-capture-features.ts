@@ -6,6 +6,7 @@ import {
 } from "@/lib/enums/capture";
 import { toCaptureRowId } from "@/lib/helpers/capture/to-capture-ids";
 import { CODE_CHANGE_FEATURES } from "@/lib/helpers/capture-features/code-change-features";
+import { HUMAN_ACTION_FEATURES } from "@/lib/helpers/capture-features/human-action-features";
 import { SESSION_FEATURES } from "@/lib/helpers/capture-features/session-features";
 import { SPAN_FEATURES } from "@/lib/helpers/capture-features/span-features";
 import { TURN_FEATURES } from "@/lib/helpers/capture-features/turn-features";
@@ -13,6 +14,7 @@ import type {
   CaptureAnnotationRow,
   CaptureFeature,
   CaptureRowSet,
+  CaptureScopeSpan,
 } from "@/lib/types/capture";
 
 // /////////////////////////////////////////////
@@ -22,6 +24,7 @@ import type {
 type ComputeCaptureFeaturesInput = {
   scopeId: string;
   rows: CaptureRowSet;
+  scopeSpan: CaptureScopeSpan;
   /** Every capability any of the scope's streams has. */
   capabilities: readonly CaptureCapability[];
 };
@@ -35,6 +38,7 @@ const CAPTURE_FEATURES: readonly CaptureFeature[] = [
   ...SPAN_FEATURES,
   ...SESSION_FEATURES,
   ...CODE_CHANGE_FEATURES,
+  ...HUMAN_ACTION_FEATURES,
 ];
 
 // /////////////////////////////////////////////
@@ -47,13 +51,14 @@ const CAPTURE_FEATURES: readonly CaptureFeature[] = [
 export async function computeCaptureFeatures({
   scopeId,
   rows,
+  scopeSpan,
   capabilities,
 }: ComputeCaptureFeaturesInput): Promise<CaptureAnnotationRow[]> {
   const annotations = await Promise.all(
     CAPTURE_FEATURES.filter(({ requires }) =>
       capabilities.includes(requires),
     ).map(async ({ name, version, compute }): Promise<CaptureAnnotationRow> => {
-      const value = compute(rows);
+      const value = compute(rows, scopeSpan);
       return {
         id: await toCaptureRowId({
           namespace: CAPTURE_ANNOTATION_NAMESPACE,

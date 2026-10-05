@@ -13,6 +13,7 @@ import {
   toCaptureEventId,
   toCaptureStreamId,
 } from "@/lib/helpers/capture/to-capture-ids";
+import { toExtensionCaptureEvent } from "@/lib/helpers/capture/to-extension-capture-event";
 import { toHookCaptureEvent } from "@/lib/helpers/capture/to-hook-capture-event";
 import { toSnapshotCaptureEvent } from "@/lib/helpers/capture/to-snapshot-capture-event";
 import { projectAgentSessions } from "@/lib/helpers/capture-projector/project-agent-sessions";
@@ -24,6 +25,8 @@ import {
   type CaptureBodyRefs,
   type ClaudeHookEvent,
   captureHookPayloadSchema,
+  extensionCapturePayloadSchema,
+  type HarnessExtensionEvent,
   harnessSnapshotUploadSchema,
   snapshotWindowPayloadSchema,
 } from "@/lib/schemas";
@@ -96,10 +99,19 @@ export type CapturedSnapshots = {
   fileContents: CaptureFileContents;
 };
 
-/** A whole scope's capture in a scenario: its hooks, snapshots and external inputs. */
+/** One editor extension event in a scenario, stamped, sent and received at its offset. */
+export type ExtensionStep = {
+  event: HarnessExtensionEvent;
+  atMs: number;
+};
+
+/** A whole scope's capture in a scenario: its hooks, snapshots, editor events and external inputs. */
 export type ScopeScenario = {
   hooks: readonly HookStep[];
   snapshots?: readonly SnapshotStep[];
+  extension?: readonly ExtensionStep[];
+  /** When the scope closed, or open while unset. */
+  endedAtMs?: number;
   recording?: ProjectedRecording;
   commits?: ProjectedRepositoryCommit[];
 };
@@ -176,6 +188,21 @@ export async function toHookStream(
     source: CaptureSource.AgentHooks,
     provider: AgentProviderKind.ClaudeCode,
     sourceKey: sessionId,
+    capabilities: Object.values(CaptureCapability),
+  };
+}
+
+// The scope's one editor extension stream.
+async function toExtensionStream(): Promise<ProjectedCaptureStream> {
+  return {
+    id: await toCaptureStreamId({
+      scopeId: TEST_SCOPE_ID,
+      source: CaptureSource.EditorExtension,
+      sourceKey: null,
+    }),
+    source: CaptureSource.EditorExtension,
+    provider: null,
+    sourceKey: null,
     capabilities: Object.values(CaptureCapability),
   };
 }
@@ -405,6 +432,35 @@ async function captureSnapshotSteps(
   );
 }
 
+// Captured the way the telemetry route writes L0, then round-tripped through
+// JSON as jsonb stores the payload.
+async function captureExtensionSteps(
+  steps: readonly ExtensionStep[],
+): Promise<ProjectedCaptureEvent[]> {
+  const { id: streamId } = await toExtensionStream();
+  return Promise.all(
+    steps.map(async ({ event, atMs }) => {
+      const input = toExtensionCaptureEvent({
+        event: { ...event, occurredAt: atOffset(atMs).toISOString() },
+        sentAt: atOffset(atMs),
+        receivedAt: atOffset(atMs),
+        scopeStartedAt: atOffset(0),
+      });
+      return {
+        id: await toCaptureEventId({ streamId, seq: input.seq }),
+        streamId,
+        seq: input.seq,
+        kind: input.kind,
+        payload: extensionCapturePayloadSchema.parse(
+          JSON.parse(JSON.stringify(input.payload)),
+        ),
+        bodyRefs: {},
+        occurredAt: input.occurredAt,
+      };
+    }),
+  );
+}
+
 /** Turn snapshot steps into the L0 snapshot events and file texts the projector reads. */
 export async function toCapturedSnapshots(
   steps: readonly SnapshotStep[],
@@ -416,17 +472,22 @@ export async function toCapturedSnapshots(
   };
 }
 
-// Built the way the load reads a scope: hook and snapshot events side by side
-// on their own streams, with every body they name keyed by sha256.
+// Built the way the load reads a scope: hook, snapshot and editor events side by
+// side on their own streams, with every body they name keyed by sha256.
 /** Turn a scenario into the whole input `projectScope` reads. */
 export async function toProjectScopeInput({
   hooks,
   snapshots = [],
+  extension = [],
+  endedAtMs,
   recording = EMPTY_RECORDING,
   commits = [],
 }: ScopeScenario): Promise<ProjectScopeInput> {
   const capturedHooks = await toCapturedHooks(hooks);
   const capturedSnapshots = await captureSnapshotSteps(snapshots);
+  const extensionEvents = await captureExtensionSteps(extension);
+  const extensionStreams =
+    extension.length > 0 ? [await toExtensionStream()] : [];
   const hookStreams = await Promise.all(
     [...new Set(hooks.map(({ event }) => event.session_id))].map(toHookStream),
   );
@@ -447,9 +508,14 @@ export async function toProjectScopeInput({
   );
   const captured = [...capturedHooks, ...capturedSnapshots];
   return {
-    scope: { id: TEST_SCOPE_ID, kind: CaptureScopeKind.Assessment },
-    streams: [...hookStreams, ...snapshotStreams],
-    events: captured.map(({ event }) => event),
+    scope: {
+      id: TEST_SCOPE_ID,
+      kind: CaptureScopeKind.Assessment,
+      startedAt: atOffset(0),
+      endedAt: endedAtMs === undefined ? null : atOffset(endedAtMs),
+    },
+    streams: [...hookStreams, ...snapshotStreams, ...extensionStreams],
+    events: [...captured.map(({ event }) => event), ...extensionEvents],
     bodies: toBodyContents(captured),
     fileContents: toFileContents(capturedSnapshots),
     recording,
