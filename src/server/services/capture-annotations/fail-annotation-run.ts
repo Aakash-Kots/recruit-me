@@ -1,5 +1,5 @@
 import { and, eq } from "drizzle-orm";
-import { CAPTURE_PROMPT_INTENT_VERSION } from "@/lib/constants/capture";
+import { CAPTURE_ANNOTATION_VERSIONS } from "@/lib/constants/capture";
 import { CaptureAnnotationRunStatus } from "@/lib/enums/capture";
 import type { CaptureAnnotationRequestedEvent } from "@/lib/schemas";
 import { db, type DbOrTransaction } from "@/server/db/client";
@@ -32,7 +32,7 @@ export async function failAnnotationRun({
       and(
         eq(captureAnnotationRun.sessionRecordId, sessionRecordId),
         eq(captureAnnotationRun.kind, kind),
-        eq(captureAnnotationRun.version, CAPTURE_PROMPT_INTENT_VERSION),
+        eq(captureAnnotationRun.version, CAPTURE_ANNOTATION_VERSIONS[kind]),
         eq(captureAnnotationRun.status, CaptureAnnotationRunStatus.Running),
       ),
     );

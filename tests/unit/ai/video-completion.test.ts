@@ -36,8 +36,8 @@ const USAGE_METADATA = {
   thoughtsTokenCount: 200,
 };
 
-// 29k uncached at 300, 1k cached at 30, 700 output (thinking included) at 2500 nano-USD.
-const EXPECTED_COST_NANO_USD = 29_000 * 300 + 1_000 * 30 + 700 * 2500;
+// 29k uncached at 750, 1k cached at 75, 700 output (thinking included) at 3750 nano-USD.
+const EXPECTED_COST_NANO_USD = 29_000 * 750 + 1_000 * 75 + 700 * 3750;
 
 // /////////////////////////////////////////////
 /* Helpers */
@@ -65,7 +65,7 @@ describe("createVideoCompletion", () => {
   test("a valid answer is parsed, priced, and ledgered as a Gemini call", async () => {
     generateContent.mockResolvedValue({
       text: '{"activity":"reading the diff"}',
-      modelVersion: "gemini-3.5-flash-lite-001",
+      modelVersion: "gemini-3.8-flash-001",
       usageMetadata: USAGE_METADATA,
     });
 
@@ -81,7 +81,7 @@ describe("createVideoCompletion", () => {
     });
     expect(recordLlmUsage).toHaveBeenCalledWith({
       stage: LlmCallStage.RecordingObservation,
-      modelId: "gemini-3.5-flash-lite-001",
+      modelId: "gemini-3.8-flash-001",
       providerSlug: LlmProvider.Gemini,
       ...result.usage,
     });

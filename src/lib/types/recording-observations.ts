@@ -5,18 +5,17 @@ import type {
   AssessmentRecordingSegmentStatus,
   AssessmentRecordingStream,
 } from "@/lib/enums/assessment-recordings";
-import type { CodeEditStatus } from "@/lib/enums/harness";
 import type {
-  DecisionPointOutcome,
-  DecisionPointSource,
   ObservationVisibility,
   ObservedActivity,
-  ObservedApp,
-  ObservedDecisionOutcome,
   RecordingObservationWindowOutcome,
-  ReviewDepth,
 } from "@/lib/enums/recording-observations";
 import type { OpenRouterUsage } from "@/lib/types/ai";
+import type {
+  RecordingObservationSaidAloudValue,
+  RecordingObservationStepValue,
+  RecordingObservationUnhookedAgentValue,
+} from "@/lib/types/capture";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -60,7 +59,7 @@ export type RecordingObservationTuning = {
 export type VideoCompletionInput<TResult> = {
   stage: LlmCallStage;
   systemPrompt: string;
-  /** Everything the model reads before the clips: brief, telemetry, decision points. */
+  /** Everything the model reads before the clips: the brief and the window's capture rows. */
   contextText: string;
   clips: UploadedWindowClip[];
   schema: z.ZodType<TResult>;
@@ -100,74 +99,16 @@ export type RecordingObservationWindow = {
   clips: RecordingObservationClip[];
 };
 
-/** One agent tool edit from the ledger, as decision points and the context block read it. */
-export type RecordingObservationCodeEdit = {
-  id: string;
-  agentSessionId: string | null;
-  toolName: string | null;
-  path: string;
-  status: CodeEditStatus;
-  proposedAt: Date | null;
-  resolvedAt: Date | null;
-};
-
 /** The brief as each window's context shows it. */
 export type RecordingObservationBrief = {
   title: string;
   body: string;
 };
 
-type DecisionPointBase = {
-  /** `D<n>`, unique within the run and numbered before the window cap. */
-  key: string;
-  windowKey: string;
-  agentSessionId: string;
-  askedAt: Date;
-  /** When telemetry says it was answered; null when nothing answered it. */
-  answeredAt: Date | null;
-  /** `answeredAt − askedAt` from telemetry, never from the model. */
-  latencyMs: number | null;
-  /** The answer, or the window's end when the answer falls past it or never came. */
-  visibleUntil: Date;
-  /** The answer falls past the window's end, or never came. */
-  truncated: boolean;
-};
-
-/** A permission prompt the candidate answered, for an edit or any other tool. */
-export type PromptDecisionPoint = DecisionPointBase & {
-  source: DecisionPointSource.Edit | DecisionPointSource.Permission;
-  toolName: string;
-  path: string | null;
-  outcome: DecisionPointOutcome;
-};
-
-/** A turn that applied edits: the stretch until the candidate prompted again. */
-export type PostTurnReviewDecisionPoint = DecisionPointBase & {
-  source: DecisionPointSource.PostTurnReview;
-  appliedEditCount: number;
-  /** The first few distinct paths the turn edited. */
-  paths: string[];
-};
-
-/** A moment telemetry says the agent needed the candidate. */
-export type DecisionPoint = PromptDecisionPoint | PostTurnReviewDecisionPoint;
-
-/** One window ready for its observation call: its clips, its decision points, and its context text. */
+/** One window's context text, and the turn keys a step may cite from it. */
 export type RecordingObservationWindowContext = {
-  window: RecordingObservationWindow;
-  decisionPoints: DecisionPoint[];
   contextText: string;
-};
-
-/** One stretch of a window's footage with a single app and activity, on the wall clock. */
-export type StoredObservationStep = {
-  /** `O:<windowOrdinal>.<n>`, the key a judge cites. */
-  key: string;
-  startedAt: string;
-  endedAt: string;
-  app: ObservedApp;
-  activity: ObservedActivity;
-  description: string;
+  contextTurnKeys: string[];
 };
 
 /** The system turn and context text one window's observation call sends ahead of its clips. */
@@ -176,104 +117,68 @@ export type WindowObservationRequest = {
   contextText: string;
 };
 
-/** One decision point with what the footage showed of it, carrying its telemetry so rows stand alone. */
-export type StoredObservedDecision = {
-  /** `O:<windowOrdinal>.<n>`. */
-  key: string;
-  /** The `D<n>` key telemetry numbered it with. */
-  decisionKey: string;
-  source: DecisionPointSource;
-  askedAt: string;
-  answeredAt: string | null;
-  latencyMs: number | null;
-  /** The answer falls past the window's end, or never came. */
-  truncated: boolean;
-  /** How telemetry says a prompt was answered; null for a post-turn review. */
-  telemetryOutcome: DecisionPointOutcome | null;
-  /** The prompted tool; null for a post-turn review. */
-  toolName: string | null;
-  paths: string[];
-  /** Null when the model never answered for it: unobserved, never `none`. */
-  reviewDepth: ReviewDepth | null;
-  outcome: ObservedDecisionOutcome;
-  /** What was on screen between asked and answered; null when unobserved. */
-  onScreen: string | null;
+/** What one stored observation item says, without the window row's shape. */
+export type RecordingObservationItemValue =
+  | RecordingObservationStepValue
+  | RecordingObservationUnhookedAgentValue
+  | RecordingObservationSaidAloudValue;
+
+// ISO strings, not dates, because it crosses an Inngest step on its way to the write.
+/** One step, unhooked AI moment or quote seen in a window, keyed `W<n>.<m>`. */
+export type NormalizedObservationItem = {
+  itemKey: string;
+  rangeStart: string;
+  /** The start again for a moment. */
+  rangeEnd: string;
+  /** The `E:` turn a step works on; null when none was named or the key wasn't in its context. */
+  turnKey: string | null;
+  /** The words, for something said aloud; null otherwise. */
+  quote: string | null;
+  value: RecordingObservationItemValue;
 };
 
-/** An agent interaction seen on screen that no hook reported. */
-export type StoredUnhookedAgentMoment = {
-  key: string;
-  at: string;
-  tool: string;
-  reviewDepth: ReviewDepth;
-  description: string;
-};
-
-/** A timed note: something said aloud that explains a decision, or a notable moment. */
-export type StoredObservationNote = {
-  key: string;
-  at: string;
-  note: string;
-};
-
-/** One window's normalised observation, JSON-safe, with wall-clock times and `O:` keys. */
-export type StoredWindowObservation = {
+/** One window's observation ready to store: the window row's fields and its items. */
+export type NormalizedWindowObservation = {
   windowKey: string;
-  windowOrdinal: number;
-  startedAt: string;
-  endedAt: string;
-  promptVersion: number;
-  visibility: ObservationVisibility;
-  steps: StoredObservationStep[];
-  decisions: StoredObservedDecision[];
-  unhookedAgentMoments: StoredUnhookedAgentMoment[];
-  saidAloud: StoredObservationNote[];
-  notable: StoredObservationNote[];
+  rangeStart: string;
+  rangeEnd: string;
+  outcome: RecordingObservationWindowOutcome;
+  /** Null for a failed window, which the model never answered. */
+  visibility: ObservationVisibility | null;
+  segmentCount: number;
+  /** Empty for an unreadable or failed window. */
+  items: NormalizedObservationItem[];
 };
 
-/** What observing one window returned; usage is set whenever a call was billed. */
-export type WindowObservationResult =
-  | {
-      outcome:
-        | RecordingObservationWindowOutcome.Observed
-        | RecordingObservationWindowOutcome.Unreadable;
-      observation: StoredWindowObservation;
-      modelId: string;
-      usage: OpenRouterUsage;
-    }
-  | {
-      outcome: RecordingObservationWindowOutcome.Failed;
-      observation: null;
-      modelId: null;
-      usage: OpenRouterUsage | null;
-    };
-
-/** One citable `O:` moment of a stored observation: when it happened and what it was. */
-export type RecordingObservationMoment = {
-  key: string;
-  at: Date;
-  label: string;
+/** What observing one window returned, the model that served it, and what it cost. */
+export type WindowObservationResult = {
+  observation: NormalizedWindowObservation;
+  /** Null when no call returned a usable answer. */
+  modelId: string | null;
+  /** Null when no call was billed. */
+  usage: OpenRouterUsage | null;
 };
 
-/** One labelled decision and the observed decision nearest it, if any was close enough. */
-export type RecordingCalibrationDecisionMatch = {
-  expectedAt: string;
-  expectedDepth: ReviewDepth;
-  observed: StoredObservedDecision | null;
+/** Active-vs-idle and per-activity agreement over labelled minutes the footage covered. */
+export type RecordingCalibrationActivityScore = {
+  activeAgreement: number | null;
+  activityAgreement: number | null;
+  /** Labelled minutes by labelled activity, then by the observed dominant activity. */
+  confusion: Partial<Record<ObservedActivity, Partial<Record<ObservedActivity, number>>>>;
+  scoredMinutes: number;
 };
 
-/** Review-depth agreement over labelled decisions; null when none matched. */
-export type RecordingCalibrationDecisionAgreement = {
-  /** Exact review-depth agreement over matched decisions. */
-  depthAgreement: number | null;
-  /** `none` vs `read|verified` agreement, over matched decisions labelled one or the other. */
-  rubberStampAgreement: number | null;
+/** How many labelled moments were found within tolerance, and how many observed matched none. */
+export type RecordingCalibrationMomentScore = {
+  labelled: number;
+  matched: number;
+  recall: number | null;
+  /** Observed moments no label matched. */
+  falsePositives: number;
 };
 
-/** How one fixture's observation compares with its labels. */
-export type RecordingCalibrationScore =
-  RecordingCalibrationDecisionAgreement & {
-    decisions: RecordingCalibrationDecisionMatch[];
-    /** Dominant-activity agreement over labelled minutes the footage covered. */
-    activityAgreement: number | null;
-  };
+/** How one fixture's observations compare with its hand labels. */
+export type RecordingCalibrationScore = RecordingCalibrationActivityScore & {
+  unhookedAgent: RecordingCalibrationMomentScore;
+  saidAloud: RecordingCalibrationMomentScore;
+};

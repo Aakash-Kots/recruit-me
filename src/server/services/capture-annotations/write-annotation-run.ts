@@ -1,11 +1,15 @@
 import { and, eq } from "drizzle-orm";
 import {
+  CaptureAnnotationKind,
   CaptureAnnotationProducer,
   CaptureAnnotationRunStatus,
   PromptIntent,
 } from "@/lib/enums/capture";
+import { RecordingObservationWindowOutcome } from "@/lib/enums/recording-observations";
+import { toObservationRows } from "@/lib/helpers/capture-annotations/to-observation-rows";
 import { toCaptureEvidenceKey } from "@/lib/helpers/capture/to-capture-evidence-key";
-import type { VerifiedPromptIntentLabel } from "@/lib/types/capture-annotations";
+import type { CaptureAnnotationValue } from "@/lib/types/capture";
+import type { CaptureAnnotationRunAnswers } from "@/lib/types/capture-annotations";
 import { db, type DbOrTransaction } from "@/server/db/client";
 import { captureAnnotation, captureAnnotationRun } from "@/server/db/schema";
 
@@ -13,36 +17,86 @@ import { captureAnnotation, captureAnnotationRun } from "@/server/db/schema";
 /* Types */
 // /////////////////////////////////////////////
 
-type WriteAnnotationRunInput = {
+type WriteAnnotationRunInput = CaptureAnnotationRunAnswers & {
   runId: string;
-  labels: readonly VerifiedPromptIntentLabel[];
   /** The model that served the run; null when it had nothing to label. */
   modelId: string | null;
   database?: DbOrTransaction;
 };
+
+type AnnotationRowFields = {
+  subjectKey: string | null;
+  itemKey: string | null;
+  rangeStart: Date | null;
+  rangeEnd: Date | null;
+  value: CaptureAnnotationValue;
+  quote: string | null;
+};
+
+type RunContents = {
+  itemCount: number;
+  unclearCount: number;
+  rows: AnnotationRowFields[];
+};
+
+// /////////////////////////////////////////////
+/* Helpers */
+// /////////////////////////////////////////////
+
+// An observation run counts its items, not its window rows, and a window it
+// could not read or never got an answer for is its unclear.
+/** A run's rows and the counts its run row carries, by kind. */
+function toRunContents(answers: CaptureAnnotationRunAnswers): RunContents {
+  if (answers.kind === CaptureAnnotationKind.PromptIntent) {
+    return {
+      itemCount: answers.labels.length,
+      unclearCount: answers.labels.filter(
+        ({ intent }) => intent === PromptIntent.Unclear,
+      ).length,
+      rows: answers.labels.map(({ turnId, intent, scope, quote }) => ({
+        subjectKey: toCaptureEvidenceKey(turnId),
+        itemKey: null,
+        rangeStart: null,
+        rangeEnd: null,
+        value: { intent, scope },
+        quote,
+      })),
+    };
+  }
+
+  return {
+    itemCount: answers.windows.reduce(
+      (count, { items }) => count + items.length,
+      0,
+    ),
+    unclearCount: answers.windows.filter(
+      ({ outcome }) => outcome !== RecordingObservationWindowOutcome.Observed,
+    ).length,
+    rows: toObservationRows(answers.windows),
+  };
+}
 
 // /////////////////////////////////////////////
 /* Service */
 // /////////////////////////////////////////////
 
 // Guarded on running, so a replayed write after completion adds nothing.
-/** Complete a labelling run and write its labels, one row per prompt, in one transaction. */
+/** Complete a labelling run and write its rows in one transaction. */
 export async function writeAnnotationRun({
   runId,
-  labels,
   modelId,
   database = db,
+  ...answers
 }: WriteAnnotationRunInput): Promise<void> {
+  const { itemCount, unclearCount, rows } = toRunContents(answers);
   await database.transaction(async (transaction) => {
     const [run] = await transaction
       .update(captureAnnotationRun)
       .set({
         status: CaptureAnnotationRunStatus.Completed,
         modelId,
-        itemCount: labels.length,
-        unclearCount: labels.filter(
-          ({ intent }) => intent === PromptIntent.Unclear,
-        ).length,
+        itemCount,
+        unclearCount,
         completedAt: new Date(),
       })
       .where(
@@ -57,22 +111,20 @@ export async function writeAnnotationRun({
         kind: captureAnnotationRun.kind,
         version: captureAnnotationRun.version,
       });
-    if (!run || labels.length === 0) return;
+    if (!run || rows.length === 0) return;
 
     await transaction.insert(captureAnnotation).values(
-      labels.map(({ turnId, intent, scope, quote }) => ({
+      rows.map((row) => ({
+        ...row,
         id: crypto.randomUUID(),
         scopeId: run.scopeId,
         sessionRecordId: run.sessionRecordId,
         runId,
-        subjectKey: toCaptureEvidenceKey(turnId),
         kind: run.kind,
         producer: CaptureAnnotationProducer.Model,
         version: run.version,
         metricName: null,
         valueNumeric: null,
-        value: { intent, scope },
-        quote,
       })),
     );
   });

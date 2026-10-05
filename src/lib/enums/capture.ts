@@ -229,6 +229,13 @@ export enum CaptureAnnotationRunStatus {
   Failed = "failed",
 }
 
+// TS-only: what a labelling function returns, never stored.
+/** Whether a labelling request ran, or found nothing it could label. */
+export enum CaptureAnnotationLabelOutcomeKind {
+  Run = "run",
+  Unavailable = "unavailable",
+}
+
 // TS-only: stored inside `capture_annotation.value`.
 /** What a prompt asked the agent to do. */
 export enum PromptIntent {

@@ -123,6 +123,7 @@ describe("renderCaptureRows", () => {
     });
 
     expect(rendered.truncated).toBe(true);
+    expect(rendered.keptRowCount).toBe(1);
     expect(rendered.text.length).toBeLessThanOrEqual(budgetChars);
     expect(rendered.text.split("\n")).toEqual([
       '+0s  E:t1  prompt "make the tests pass"',

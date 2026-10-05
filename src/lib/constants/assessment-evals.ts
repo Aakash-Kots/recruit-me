@@ -98,6 +98,8 @@ export const ASSESSMENT_EVAL_SETTLE_SUMMARIES: Record<
     "The screen recording covers too little of the session to judge.",
   [AssessmentEvalSettleReason.NoObservableFootage]:
     "No part of the screen recording could be made out, so there was nothing to judge.",
+  [AssessmentEvalSettleReason.RecordingNotFinalized]:
+    "The screen recording was never finalized, so its footage was not analysed.",
 };
 
 /** Retries per eval function run. */

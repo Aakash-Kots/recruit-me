@@ -49,10 +49,10 @@ export const MODEL_COMPANY_CHUNK_CONTEXT =
 export const MODEL_QUERY_UNDERSTANDING = "z-ai/glm-5.3-flash";
 
 // Called on the Gemini API directly, not OpenRouter: video needs the Files API,
-// per-clip fps and media resolution. A wrong slug here fails every window. Flash-lite
-// while testing: its own free-tier daily quota, and well under half 3.8 Flash's price.
+// per-clip fps and media resolution. A wrong slug here fails every window. Full
+// Flash on a paid key: flash-lite misreads activity on dense screens.
 /** Watches assessment screen recordings, window by window. */
-export const MODEL_RECORDING_OBSERVATION = "gemini-3.5-flash-lite";
+export const MODEL_RECORDING_OBSERVATION = "gemini-3.8-flash";
 
 // Called on the Gemini API directly by a dev script only: the samples are rendered
 // once into public/, never at request time.

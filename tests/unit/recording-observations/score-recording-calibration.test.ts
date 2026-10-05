@@ -1,82 +1,140 @@
 import { describe, expect, test } from "vitest";
-import { RECORDING_CALIBRATION_DECISION_MATCH_MS } from "@/lib/constants/recording-observations";
+import { RECORDING_CALIBRATION_MATCH_MS } from "@/lib/constants/recording-observations";
+import { RecordingObservationItem } from "@/lib/enums/capture";
 import {
+  ObservationVisibility,
   ObservedActivity,
-  ReviewDepth,
+  ObservedApp,
+  RecordingObservationWindowOutcome,
 } from "@/lib/enums/recording-observations";
-import {
-  scoreRecordingCalibration,
-  scoreRecordingCalibrationDecisions,
-} from "@/lib/helpers/recording-observations/score-recording-calibration";
+import { scoreRecordingCalibration } from "@/lib/helpers/recording-observations/score-recording-calibration";
 import type { RecordingCalibrationFixture } from "@/lib/schemas";
 import type {
-  RecordingCalibrationDecisionMatch,
-  StoredObservationStep,
-  StoredObservedDecision,
+  NormalizedObservationItem,
+  NormalizedWindowObservation,
 } from "@/lib/types/recording-observations";
-import {
-  decision,
-  iso,
-  observation,
-  step,
-} from "./_stored-observation-fixtures";
+import { at } from "./_recording-observation-fixtures";
 
 // /////////////////////////////////////////////
 /* Types */
 // /////////////////////////////////////////////
 
-type ScoreInput = {
-  labels?: RecordingCalibrationFixture["decisions"];
-  activities?: RecordingCalibrationFixture["activities"];
-  decisions?: StoredObservedDecision[];
-  steps?: StoredObservationStep[];
+type WindowInput = {
+  start: number;
+  end: number;
+  items?: NormalizedObservationItem[];
+  outcome?: RecordingObservationWindowOutcome;
 };
 
-type MatchInput = {
-  expected: ReviewDepth;
-  observed: ReviewDepth | null;
+type StepInput = {
+  key: string;
+  start: number;
+  end: number;
+  activity: ObservedActivity;
+};
+
+type MomentInput = {
+  key: string;
+  seconds: number;
+};
+
+type ActivityLabelInput = {
+  start: number;
+  end: number;
+  activity: ObservedActivity;
 };
 
 // /////////////////////////////////////////////
 /* Constants */
 // /////////////////////////////////////////////
 
-const MATCH_SECONDS = RECORDING_CALIBRATION_DECISION_MATCH_MS / 1_000;
+const MATCH_SECONDS = RECORDING_CALIBRATION_MATCH_MS / 1_000;
+
+const EMPTY_FIXTURE: RecordingCalibrationFixture = {
+  assessmentId: "asm_1",
+  activities: [],
+  unhookedAgentMoments: [],
+  saidAloud: [],
+};
 
 // /////////////////////////////////////////////
 /* Helpers */
 // /////////////////////////////////////////////
 
-/** A fixture scored against one window over 0–600 s. */
-function score({
-  labels = [],
-  activities = [],
-  decisions = [],
-  steps = [],
-}: ScoreInput) {
-  return scoreRecordingCalibration({
-    fixture: { assessmentId: "asm_1", decisions: labels, activities },
-    observations: [
-      observation({ ordinal: 1, start: 0, end: 600, decisions, steps }),
-    ],
-  });
+/** The ISO time a number of seconds after the fixture epoch. */
+function iso(seconds: number): string {
+  return at(seconds).toISOString();
 }
 
-/** A labelled decision at seconds after the fixture epoch. */
-function label(seconds: number, reviewDepth: ReviewDepth) {
-  return { at: iso(seconds), reviewDepth };
-}
-
-/** A labelled decision already matched to an observed one of the given depth, or to none. */
-function match({
-  expected,
-  observed,
-}: MatchInput): RecordingCalibrationDecisionMatch {
+/** One normalised window spanning seconds after the fixture epoch. */
+function observedWindow({
+  start,
+  end,
+  items = [],
+  outcome = RecordingObservationWindowOutcome.Observed,
+}: WindowInput): NormalizedWindowObservation {
   return {
-    expectedAt: iso(0),
-    expectedDepth: expected,
-    observed: decision({ key: "O:1.1", asked: 0, reviewDepth: observed }),
+    windowKey: "W1",
+    rangeStart: iso(start),
+    rangeEnd: iso(end),
+    outcome,
+    visibility:
+      outcome === RecordingObservationWindowOutcome.Failed
+        ? null
+        : ObservationVisibility.Clear,
+    segmentCount: 1,
+    items,
   };
+}
+
+/** An observed step. */
+function step({ key, start, end, activity }: StepInput): NormalizedObservationItem {
+  return {
+    itemKey: key,
+    rangeStart: iso(start),
+    rangeEnd: iso(end),
+    turnKey: null,
+    quote: null,
+    value: {
+      item: RecordingObservationItem.Step,
+      app: ObservedApp.Editor,
+      activity,
+      description: "step",
+    },
+  };
+}
+
+/** An observed unhooked AI moment. */
+function unhooked({ key, seconds }: MomentInput): NormalizedObservationItem {
+  return {
+    itemKey: key,
+    rangeStart: iso(seconds),
+    rangeEnd: iso(seconds),
+    turnKey: null,
+    quote: null,
+    value: {
+      item: RecordingObservationItem.UnhookedAgent,
+      tool: "ChatGPT",
+      description: "asked",
+    },
+  };
+}
+
+/** An observed quote. */
+function saidAloud({ key, seconds }: MomentInput): NormalizedObservationItem {
+  return {
+    itemKey: key,
+    rangeStart: iso(seconds),
+    rangeEnd: iso(seconds),
+    turnKey: null,
+    quote: "hmm",
+    value: { item: RecordingObservationItem.SaidAloud },
+  };
+}
+
+/** A labelled stretch of one activity. */
+function activityLabel({ start, end, activity }: ActivityLabelInput) {
+  return { startedAt: iso(start), endedAt: iso(end), activity };
 }
 
 // /////////////////////////////////////////////
@@ -84,165 +142,170 @@ function match({
 // /////////////////////////////////////////////
 
 describe("scoreRecordingCalibration", () => {
-  test("each label claims the nearest observed decision no other label has claimed", () => {
-    const early = decision({
-      key: "O:1.1",
-      asked: 100,
-      reviewDepth: ReviewDepth.Read,
-    });
-    const late = decision({
-      key: "O:1.2",
-      asked: 108,
-      reviewDepth: ReviewDepth.None,
-    });
-
-    const result = score({
-      labels: [label(103, ReviewDepth.Read), label(105, ReviewDepth.None)],
-      decisions: [late, early],
-    });
-
-    expect(result.decisions.map((each) => each.observed?.key)).toEqual([
-      "O:1.1",
-      "O:1.2",
-    ]);
-    expect(result.depthAgreement).toBe(1);
-  });
-
-  test("a label matches only within the tolerance, inclusive", () => {
-    const result = score({
-      labels: [
-        label(100 + MATCH_SECONDS, ReviewDepth.Read),
-        label(300 + MATCH_SECONDS + 1, ReviewDepth.Read),
-      ],
-      decisions: [
-        decision({ key: "O:1.1", asked: 100, reviewDepth: ReviewDepth.Read }),
-        decision({ key: "O:1.2", asked: 300, reviewDepth: ReviewDepth.Read }),
-      ],
-    });
-
-    expect(result.decisions).toEqual([
-      {
-        expectedAt: iso(100 + MATCH_SECONDS),
-        expectedDepth: ReviewDepth.Read,
-        observed: expect.objectContaining({ key: "O:1.1" }),
-      },
-      {
-        expectedAt: iso(300 + MATCH_SECONDS + 1),
-        expectedDepth: ReviewDepth.Read,
-        observed: null,
-      },
-    ]);
-    expect(result.depthAgreement).toBe(1);
-  });
-
-  test("with no labels or no matches every agreement is null", () => {
-    const result = score({ labels: [label(100, ReviewDepth.Read)] });
-
-    expect(result.depthAgreement).toBeNull();
-    expect(result.rubberStampAgreement).toBeNull();
-    expect(result.activityAgreement).toBeNull();
-  });
-
-  test("activity agreement compares each labelled minute's dominant activity", () => {
-    const result = score({
-      activities: [
-        {
-          startedAt: iso(0),
-          endedAt: iso(180),
-          activity: ObservedActivity.EditingCode,
+  describe("activities", () => {
+    test("each labelled minute takes the step activity with the most time in it", () => {
+      const result = scoreRecordingCalibration({
+        fixture: {
+          ...EMPTY_FIXTURE,
+          activities: [
+            activityLabel({ start: 0, end: 120, activity: ObservedActivity.EditingCode }),
+          ],
         },
-      ],
-      steps: [
-        step({
-          key: "O:1.1",
-          start: 0,
-          end: 50,
-          activity: ObservedActivity.EditingCode,
-        }),
-        step({
-          key: "O:1.2",
-          start: 50,
-          end: 60,
-          activity: ObservedActivity.Idle,
-        }),
-        step({
-          key: "O:1.3",
-          start: 60,
-          end: 80,
-          activity: ObservedActivity.EditingCode,
-        }),
-        step({
-          key: "O:1.4",
-          start: 80,
-          end: 120,
-          activity: ObservedActivity.RunningTests,
-        }),
-      ],
+        observations: [
+          observedWindow({
+            start: 0,
+            end: 120,
+            items: [
+              step({ key: "W1.1", start: 0, end: 40, activity: ObservedActivity.EditingCode }),
+              step({ key: "W1.2", start: 40, end: 60, activity: ObservedActivity.Git }),
+              step({ key: "W1.3", start: 60, end: 120, activity: ObservedActivity.ResearchingWeb }),
+            ],
+          }),
+        ],
+      });
+
+      expect(result.scoredMinutes).toBe(2);
+      expect(result.activityAgreement).toBe(0.5);
+      expect(result.activeAgreement).toBe(1);
+      expect(result.confusion).toEqual({
+        [ObservedActivity.EditingCode]: {
+          [ObservedActivity.EditingCode]: 1,
+          [ObservedActivity.ResearchingWeb]: 1,
+        },
+      });
     });
 
-    // Minute 1 is editing, minute 2 mostly tests, minute 3 has no steps and is skipped.
-    expect(result.activityAgreement).toBe(0.5);
-  });
-});
+    test("a watched minute with no step reads as idle", () => {
+      const result = scoreRecordingCalibration({
+        fixture: {
+          ...EMPTY_FIXTURE,
+          activities: [
+            activityLabel({ start: 0, end: 60, activity: ObservedActivity.Idle }),
+            activityLabel({ start: 60, end: 120, activity: ObservedActivity.ReadingDocs }),
+          ],
+        },
+        observations: [observedWindow({ start: 0, end: 120 })],
+      });
 
-describe("scoreRecordingCalibrationDecisions", () => {
-  test("depth agreement is exact over matched decisions only", () => {
-    const agreement = scoreRecordingCalibrationDecisions([
-      match({ expected: ReviewDepth.Read, observed: ReviewDepth.Read }),
-      match({ expected: ReviewDepth.Glance, observed: ReviewDepth.None }),
-      { expectedAt: iso(0), expectedDepth: ReviewDepth.None, observed: null },
-    ]);
-
-    expect(agreement.depthAgreement).toBe(0.5);
-  });
-
-  test("rubber-stamp agreement is none vs read-or-verified, glance labels left out", () => {
-    const agreement = scoreRecordingCalibrationDecisions([
-      match({ expected: ReviewDepth.None, observed: ReviewDepth.None }),
-      match({ expected: ReviewDepth.Read, observed: ReviewDepth.Verified }),
-      match({ expected: ReviewDepth.Verified, observed: ReviewDepth.Glance }),
-      match({ expected: ReviewDepth.Glance, observed: ReviewDepth.Read }),
-    ]);
-
-    expect(agreement.rubberStampAgreement).toBeCloseTo(2 / 3);
-  });
-
-  test("an unobserved depth counts as disagreeing with either side of the call", () => {
-    const agreement = scoreRecordingCalibrationDecisions([
-      match({ expected: ReviewDepth.None, observed: null }),
-      match({ expected: ReviewDepth.Read, observed: null }),
-      match({ expected: ReviewDepth.Read, observed: ReviewDepth.Read }),
-    ]);
-
-    expect(agreement.rubberStampAgreement).toBeCloseTo(1 / 3);
-    expect(agreement.depthAgreement).toBeCloseTo(1 / 3);
-  });
-
-  test("matches pooled from several fixtures are scored together, not averaged", () => {
-    const first = score({
-      labels: [label(100, ReviewDepth.None)],
-      decisions: [
-        decision({ key: "O:1.1", asked: 100, reviewDepth: ReviewDepth.None }),
-      ],
-    });
-    const second = score({
-      labels: [
-        label(100, ReviewDepth.Read),
-        label(200, ReviewDepth.Read),
-        label(300, ReviewDepth.Read),
-      ],
-      decisions: [
-        decision({ key: "O:1.1", asked: 100, reviewDepth: ReviewDepth.Read }),
-        decision({ key: "O:1.2", asked: 200, reviewDepth: ReviewDepth.None }),
-        decision({ key: "O:1.3", asked: 300, reviewDepth: ReviewDepth.None }),
-      ],
+      expect(result.scoredMinutes).toBe(2);
+      expect(result.activityAgreement).toBe(0.5);
+      expect(result.activeAgreement).toBe(0.5);
     });
 
-    const pooled = scoreRecordingCalibrationDecisions([
-      ...first.decisions,
-      ...second.decisions,
-    ]);
+    test("off-task and idle agree on active-vs-idle without agreeing on activity", () => {
+      const result = scoreRecordingCalibration({
+        fixture: {
+          ...EMPTY_FIXTURE,
+          activities: [
+            activityLabel({ start: 0, end: 60, activity: ObservedActivity.OffTask }),
+          ],
+        },
+        observations: [observedWindow({ start: 0, end: 60 })],
+      });
 
-    expect(pooled).toEqual({ depthAgreement: 0.5, rubberStampAgreement: 0.5 });
+      expect(result.activeAgreement).toBe(1);
+      expect(result.activityAgreement).toBe(0);
+    });
+
+    test("minutes no observed window covers are left out, including unreadable and failed windows", () => {
+      const result = scoreRecordingCalibration({
+        fixture: {
+          ...EMPTY_FIXTURE,
+          activities: [
+            activityLabel({ start: 0, end: 180, activity: ObservedActivity.EditingCode }),
+          ],
+        },
+        observations: [
+          observedWindow({ start: 0, end: 60, outcome: RecordingObservationWindowOutcome.Unreadable }),
+          observedWindow({ start: 60, end: 120, outcome: RecordingObservationWindowOutcome.Failed }),
+        ],
+      });
+
+      expect(result.scoredMinutes).toBe(0);
+      expect(result.activityAgreement).toBeNull();
+      expect(result.activeAgreement).toBeNull();
+      expect(result.confusion).toEqual({});
+    });
+  });
+
+  describe("moments", () => {
+    test("each label claims the nearest observed moment no other label has claimed", () => {
+      const result = scoreRecordingCalibration({
+        fixture: {
+          ...EMPTY_FIXTURE,
+          unhookedAgentMoments: [
+            { at: iso(103), tool: "ChatGPT" },
+            { at: iso(105), tool: "ChatGPT" },
+          ],
+        },
+        observations: [
+          observedWindow({
+            start: 0,
+            end: 600,
+            items: [unhooked({ key: "W1.1", seconds: 100 })],
+          }),
+        ],
+      });
+
+      expect(result.unhookedAgent).toEqual({
+        labelled: 2,
+        matched: 1,
+        recall: 0.5,
+        falsePositives: 0,
+      });
+    });
+
+    test("a label matches only within the tolerance, inclusive", () => {
+      const result = scoreRecordingCalibration({
+        fixture: {
+          ...EMPTY_FIXTURE,
+          saidAloud: [
+            { at: iso(100 + MATCH_SECONDS), quote: "a" },
+            { at: iso(300 + MATCH_SECONDS + 1), quote: "b" },
+          ],
+        },
+        observations: [
+          observedWindow({
+            start: 0,
+            end: 600,
+            items: [
+              saidAloud({ key: "W1.1", seconds: 100 }),
+              saidAloud({ key: "W1.2", seconds: 300 }),
+            ],
+          }),
+        ],
+      });
+
+      expect(result.saidAloud).toEqual({
+        labelled: 2,
+        matched: 1,
+        recall: 0.5,
+        falsePositives: 1,
+      });
+    });
+
+    test("unhooked moments and quotes are matched only against their own kind", () => {
+      const result = scoreRecordingCalibration({
+        fixture: {
+          ...EMPTY_FIXTURE,
+          unhookedAgentMoments: [{ at: iso(50), tool: "Copilot" }],
+        },
+        observations: [
+          observedWindow({
+            start: 0,
+            end: 600,
+            items: [saidAloud({ key: "W1.1", seconds: 50 })],
+          }),
+        ],
+      });
+
+      expect(result.unhookedAgent.matched).toBe(0);
+      expect(result.saidAloud).toEqual({
+        labelled: 0,
+        matched: 0,
+        recall: null,
+        falsePositives: 1,
+      });
+    });
   });
 });

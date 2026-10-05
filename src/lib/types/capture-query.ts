@@ -78,4 +78,6 @@ export type CaptureWindowRow = CaptureWindowRowPlacement &
 export type RenderedCaptureRows = {
   text: string;
   truncated: boolean;
+  /** How many of the leading rows the text holds. */
+  keptRowCount: number;
 };

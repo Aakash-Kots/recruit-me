@@ -1,9 +1,11 @@
 import { AssessmentDisclosureVersion } from "@/lib/enums/assessments";
+import { RECORDING_OBSERVATION_PROMPT_VERSION } from "@/lib/constants/recording-observations";
 import {
   CaptureAnnotationKind,
   CodeChangeStatus,
   VerificationCategory,
 } from "@/lib/enums/capture";
+import type { CaptureModelAnnotationKind } from "@/lib/types/capture";
 
 // /////////////////////////////////////////////
 /* Constants */
@@ -191,9 +193,22 @@ export const CAPTURE_ANNOTATION_LABEL_RETRIES = 3;
 /** The `prompt_intent` prompt's version; a bump labels every record again. */
 export const CAPTURE_PROMPT_INTENT_VERSION = 2;
 
+// A run is keyed on its kind's version, so a prompt bump opens a fresh run.
+/** The version each model kind's runs are stamped with. */
+export const CAPTURE_ANNOTATION_VERSIONS: Readonly<
+  Record<CaptureModelAnnotationKind, number>
+> = {
+  [CaptureAnnotationKind.PromptIntent]: CAPTURE_PROMPT_INTENT_VERSION,
+  [CaptureAnnotationKind.RecordingObservation]:
+    RECORDING_OBSERVATION_PROMPT_VERSION,
+};
+
 /** The model kinds every ready session record is labelled with unasked. */
-export const CAPTURE_EAGER_ANNOTATION_KINDS: readonly CaptureAnnotationKind.PromptIntent[] =
-  [CaptureAnnotationKind.PromptIntent];
+export const CAPTURE_EAGER_ANNOTATION_KINDS: readonly CaptureModelAnnotationKind[] =
+  [
+    CaptureAnnotationKind.PromptIntent,
+    CaptureAnnotationKind.RecordingObservation,
+  ];
 
 /** Most characters of a prompt, reply or plan one rendered capture row previews. */
 export const CAPTURE_QUERY_PREVIEW_CHARS = 300;

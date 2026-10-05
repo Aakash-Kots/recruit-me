@@ -1,8 +1,15 @@
+import type { AssessmentEvalSettleReason } from "@/lib/enums/assessment-evals";
+import type {
+  CaptureAnnotationKind,
+  CaptureAnnotationLabelOutcomeKind,
+} from "@/lib/enums/capture";
 import type { PromptIntentBatch } from "@/lib/schemas";
 import type {
   CaptureBodyContents,
   PromptIntentLabel,
+  RecordingObservationValue,
 } from "@/lib/types/capture";
+import type { NormalizedWindowObservation } from "@/lib/types/recording-observations";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -48,10 +55,38 @@ export type PromptIntentBatchResult = {
   servingModel: string;
 };
 
-/** A labelling run's claim: the run, and the items left to label when it is not yet complete. */
+/** A labelling run's claim: the run, and whether it was already complete. */
 export type CaptureAnnotationRunClaim = {
   runId: string;
   isCompleted: boolean;
-  /** The labelled turns, in record order; empty for a completed run. */
-  turnIds: string[];
+};
+
+/** What one labelling request came to: its run, or why there was nothing to label. */
+export type CaptureAnnotationLabelOutcome =
+  | { kind: CaptureAnnotationLabelOutcomeKind.Run; runId: string }
+  | {
+      kind: CaptureAnnotationLabelOutcomeKind.Unavailable;
+      reason: AssessmentEvalSettleReason;
+    };
+
+/** What a finished labelling run writes, by kind. */
+export type CaptureAnnotationRunAnswers =
+  | {
+      kind: CaptureAnnotationKind.PromptIntent;
+      labels: VerifiedPromptIntentLabel[];
+    }
+  | {
+      kind: CaptureAnnotationKind.RecordingObservation;
+      windows: NormalizedWindowObservation[];
+    };
+
+/** One `recording_observation` row's own fields, before its run's shared ones. */
+export type RecordingObservationRow = {
+  itemKey: string;
+  /** The `E:` turn a step works on; null for a window row or an unlinked item. */
+  subjectKey: string | null;
+  rangeStart: Date;
+  rangeEnd: Date;
+  value: RecordingObservationValue;
+  quote: string | null;
 };

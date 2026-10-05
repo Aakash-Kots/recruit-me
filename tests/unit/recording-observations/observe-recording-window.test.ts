@@ -6,29 +6,28 @@ import {
   AssessmentRecordingStream,
 } from "@/lib/enums/assessment-recordings";
 import {
-  DecisionPointOutcome,
-  DecisionPointSource,
   ObservationVisibility,
   ObservedActivity,
   ObservedApp,
-  ObservedDecisionOutcome,
   RecordingObservationWindowOutcome,
-  ReviewDepth,
 } from "@/lib/enums/recording-observations";
-import { GeminiCompletionError } from "@/lib/errors/ai";
 import {
-  recordingWindowObservationSchema,
-  type RecordingWindowObservation,
+  GeminiCompletionError,
+  GeminiFileProcessingError,
+} from "@/lib/errors/ai";
+import {
+  type RecordingObservation,
+  recordingObservationSchema,
 } from "@/lib/schemas";
 import type { OpenRouterUsage } from "@/lib/types/ai";
 import type {
   RecordingObservationTuning,
-  RecordingObservationWindowContext,
+  RecordingObservationWindow,
   UploadedWindowClip,
   UploadWindowClipsInput,
   VideoCompletionResult,
 } from "@/lib/types/recording-observations";
-import { at, SESSION_ID } from "./_recording-observation-fixtures";
+import { at } from "./_recording-observation-fixtures";
 
 const { createVideoCompletion, withUploadedWindowClips } = vi.hoisted(() => ({
   createVideoCompletion: vi.fn(),
@@ -68,51 +67,32 @@ type CompletionCall = {
 
 const ASSESSMENT_ID = "asm_1";
 
-const WINDOW_KEY = "seg_0";
+const WINDOW_KEY = "W1";
 
 const MODEL_ID = "gemini-3.8-flash";
 
 const CONTEXT_TEXT = "<brief>\nRate limiter\n</brief>";
 
-const WINDOW_CONTEXT: RecordingObservationWindowContext = {
-  window: {
-    key: WINDOW_KEY,
-    ordinal: 1,
-    startedAt: at(0),
-    endedAt: at(60),
-    clips: [
-      {
-        index: 1,
-        segmentId: WINDOW_KEY,
-        storageKey: "recordings/rec_1/seg_0.webm",
-        mimeType: "video/webm",
-        startedAt: at(0),
-        endedAt: at(60),
-      },
-    ],
-  },
-  decisionPoints: [
+const WINDOW: RecordingObservationWindow = {
+  key: WINDOW_KEY,
+  ordinal: 1,
+  startedAt: at(0),
+  endedAt: at(60),
+  clips: [
     {
-      key: "D1",
-      windowKey: WINDOW_KEY,
-      agentSessionId: SESSION_ID,
-      askedAt: at(10),
-      answeredAt: at(14),
-      latencyMs: 4_000,
-      visibleUntil: at(14),
-      truncated: false,
-      source: DecisionPointSource.Edit,
-      toolName: "Edit",
-      path: "src/limiter.ts",
-      outcome: DecisionPointOutcome.Applied,
+      index: 1,
+      segmentId: "seg_0",
+      storageKey: "recordings/rec_1/seg_0.webm",
+      mimeType: "video/webm",
+      startedAt: at(0),
+      endedAt: at(60),
     },
   ],
-  contextText: CONTEXT_TEXT,
 };
 
 const UPLOADED_CLIPS: UploadedWindowClip[] = [
   {
-    segmentId: WINDOW_KEY,
+    segmentId: "seg_0",
     fileUri: "https://generativelanguage.googleapis.com/v1beta/files/a",
     mimeType: "video/webm",
     startedAt: at(0),
@@ -120,7 +100,7 @@ const UPLOADED_CLIPS: UploadedWindowClip[] = [
   },
 ];
 
-const OBSERVATION: RecordingWindowObservation = {
+const OBSERVATION: RecordingObservation = {
   steps: [
     {
       clip: 1,
@@ -129,19 +109,11 @@ const OBSERVATION: RecordingWindowObservation = {
       app: ObservedApp.Editor,
       activity: ObservedActivity.ReviewingAgentOutput,
       description: "read the diff",
-    },
-  ],
-  decisions: [
-    {
-      key: "D1",
-      reviewDepth: ReviewDepth.Read,
-      onScreen: "the diff of src/limiter.ts",
-      outcome: ObservedDecisionOutcome.Approved,
+      turnKey: "E:turn_1",
     },
   ],
   unhookedAgentMoments: [],
   saidAloud: [],
-  notable: [],
   visibility: ObservationVisibility.Clear,
 };
 
@@ -173,9 +145,9 @@ const TUNING: RecordingObservationTuning = {
 
 /** A validated completion with the given answer and usage. */
 function completion(
-  data: RecordingWindowObservation,
+  data: RecordingObservation,
   usage: OpenRouterUsage,
-): VideoCompletionResult<RecordingWindowObservation> {
+): VideoCompletionResult<RecordingObservation> {
   return { data, modelId: MODEL_ID, usage };
 }
 
@@ -183,7 +155,9 @@ function completion(
 function observe(tuning?: RecordingObservationTuning) {
   return observeRecordingWindow({
     assessmentId: ASSESSMENT_ID,
-    ...WINDOW_CONTEXT,
+    window: WINDOW,
+    contextText: CONTEXT_TEXT,
+    contextTurnKeys: ["E:turn_1"],
     tuning,
   });
 }
@@ -213,20 +187,18 @@ describe("observeRecordingWindow", () => {
 
     const result = await observe(TUNING);
 
-    expect(result.outcome).toBe(RecordingObservationWindowOutcome.Observed);
     expect(result.modelId).toBe(MODEL_ID);
     expect(result.usage).toEqual(FIRST_USAGE);
     expect(result.observation).toMatchObject({
       windowKey: WINDOW_KEY,
-      steps: [
+      outcome: RecordingObservationWindowOutcome.Observed,
+      items: [
         {
-          key: "O:1.1",
-          startedAt: at(0).toISOString(),
-          endedAt: at(20).toISOString(),
+          itemKey: "W1.1",
+          rangeStart: at(0).toISOString(),
+          rangeEnd: at(20).toISOString(),
+          turnKey: "E:turn_1",
         },
-      ],
-      decisions: [
-        { key: "O:1.2", decisionKey: "D1", reviewDepth: ReviewDepth.Read },
       ],
     });
     expect(createVideoCompletion).toHaveBeenCalledOnce();
@@ -234,11 +206,9 @@ describe("observeRecordingWindow", () => {
     const call = completionCall(0);
     expect(call.stage).toBe(LlmCallStage.RecordingObservation);
     expect(call.clips).toBe(UPLOADED_CLIPS);
-    expect(call.schema).toBe(recordingWindowObservationSchema);
+    expect(call.schema).toBe(recordingObservationSchema);
     expect(call.tuning).toBe(TUNING);
-    expect(call.contextText.startsWith(CONTEXT_TEXT)).toBe(true);
-    expect(call.contextText).toContain("Answer every one of D1, once each.");
-    expect(call.contextText).not.toContain("previous_answer_error");
+    expect(call.contextText).toBe(CONTEXT_TEXT);
   });
 
   test("uploads the window's clips as screen segments", async () => {
@@ -251,7 +221,7 @@ describe("observeRecordingWindow", () => {
     expect(withUploadedWindowClips.mock.calls[0]?.[0]).toEqual({
       segments: [
         {
-          id: WINDOW_KEY,
+          id: "seg_0",
           stream: AssessmentRecordingStream.Screen,
           status: AssessmentRecordingSegmentStatus.Uploaded,
           storageKey: "recordings/rec_1/seg_0.webm",
@@ -267,7 +237,7 @@ describe("observeRecordingWindow", () => {
     createVideoCompletion
       .mockRejectedValueOnce(
         new GeminiCompletionError(
-          "decisions.0.key: expected <string>",
+          "steps.0.clip: expected <number>",
           FIRST_USAGE,
         ),
       )
@@ -275,13 +245,15 @@ describe("observeRecordingWindow", () => {
 
     const result = await observe();
 
-    expect(result.outcome).toBe(RecordingObservationWindowOutcome.Observed);
+    expect(result.observation.outcome).toBe(
+      RecordingObservationWindowOutcome.Observed,
+    );
     expect(createVideoCompletion).toHaveBeenCalledTimes(2);
     expect(completionCall(0).contextText).not.toContain(
       "previous_answer_error",
     );
     expect(completionCall(1).contextText).toContain(
-      "<previous_answer_error>\nYour previous answer was rejected. Answer again in the required shape.\ndecisions.0.key: expected \\u003cstring\\u003e\n</previous_answer_error>",
+      "<previous_answer_error>\nYour previous answer was rejected. Answer again in the required shape.\nsteps.0.clip: expected \\u003cnumber\\u003e\n</previous_answer_error>",
     );
     expect(completionCall(1).systemPrompt).toBe(completionCall(0).systemPrompt);
     expect(result.usage).toEqual({
@@ -318,8 +290,15 @@ describe("observeRecordingWindow", () => {
     const result = await observe();
 
     expect(result).toEqual({
-      outcome: RecordingObservationWindowOutcome.Failed,
-      observation: null,
+      observation: {
+        windowKey: WINDOW_KEY,
+        rangeStart: at(0).toISOString(),
+        rangeEnd: at(60).toISOString(),
+        outcome: RecordingObservationWindowOutcome.Failed,
+        visibility: null,
+        segmentCount: 1,
+        items: [],
+      },
       modelId: null,
       usage: {
         promptTokens: 2_200,
@@ -345,7 +324,9 @@ describe("observeRecordingWindow", () => {
 
     const result = await observe();
 
-    expect(result.outcome).toBe(RecordingObservationWindowOutcome.Failed);
+    expect(result.observation.outcome).toBe(
+      RecordingObservationWindowOutcome.Failed,
+    );
     expect(result.usage).toBeNull();
     consoleError.mockRestore();
   });
@@ -360,11 +341,30 @@ describe("observeRecordingWindow", () => {
 
     const result = await observe();
 
-    expect(result.outcome).toBe(RecordingObservationWindowOutcome.Unreadable);
-    expect(result.observation?.visibility).toBe(
-      ObservationVisibility.Unreadable,
-    );
+    expect(result.observation).toMatchObject({
+      outcome: RecordingObservationWindowOutcome.Unreadable,
+      visibility: ObservationVisibility.Unreadable,
+      items: [],
+    });
     expect(result.usage).toEqual(FIRST_USAGE);
+  });
+
+  test("a clip Gemini can't process leaves the window failed, not thrown", async () => {
+    const consoleError = vi
+      .spyOn(console, "error")
+      .mockImplementation(() => undefined);
+    withUploadedWindowClips.mockRejectedValueOnce(
+      new GeminiFileProcessingError(),
+    );
+
+    const result = await observe();
+
+    expect(result.observation.outcome).toBe(
+      RecordingObservationWindowOutcome.Failed,
+    );
+    expect(result.usage).toBeNull();
+    expect(createVideoCompletion).not.toHaveBeenCalled();
+    consoleError.mockRestore();
   });
 
   test("a non-Gemini error propagates without a re-ask", async () => {

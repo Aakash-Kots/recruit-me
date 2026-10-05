@@ -12,3 +12,12 @@ export class CaptureBodyMissingError extends AppError {
     super("CAPTURE_BODY_MISSING", message);
   }
 }
+
+// A record cuts the same windows on every read, so a missing key means the
+// footage under it changed, and a retry would miss it again.
+/** An observation step names a window its session record no longer cuts. */
+export class RecordingObservationWindowNotFoundError extends AppError {
+  constructor(message = "The recording observation window no longer exists") {
+    super("RECORDING_OBSERVATION_WINDOW_NOT_FOUND", message);
+  }
+}

@@ -4,18 +4,19 @@ import {
   AssessmentRecordingSegmentStatus,
   AssessmentRecordingStream,
 } from "@/lib/enums/assessment-recordings";
+import { RecordingObservationWindowOutcome } from "@/lib/enums/recording-observations";
 import {
-  ObservationVisibility,
-  RecordingObservationWindowOutcome,
-} from "@/lib/enums/recording-observations";
-import { GeminiCompletionError } from "@/lib/errors/ai";
+  GeminiCompletionError,
+  GeminiFileProcessingError,
+} from "@/lib/errors/ai";
 import { sumOpenRouterUsage } from "@/lib/helpers/ai/sum-openrouter-usage";
 import { buildWindowObservationRequest } from "@/lib/helpers/recording-observations/build-window-observation-request";
 import { normalizeWindowObservation } from "@/lib/helpers/recording-observations/normalize-window-observation";
-import { recordingWindowObservationSchema } from "@/lib/schemas";
+import { recordingObservationSchema } from "@/lib/schemas";
 import type { OpenRouterUsage } from "@/lib/types/ai";
 import type {
   RecordingObservationTuning,
+  RecordingObservationWindow,
   RecordingObservationWindowContext,
   WindowObservationResult,
 } from "@/lib/types/recording-observations";
@@ -28,22 +29,47 @@ import { withUploadedWindowClips } from "@/server/services/recording-observation
 
 type ObserveRecordingWindowInput = RecordingObservationWindowContext & {
   assessmentId: string;
+  window: RecordingObservationWindow;
   /** Window size, frame rate and resolution; `DEFAULT_RECORDING_OBSERVATION_TUNING` when omitted. */
   tuning?: RecordingObservationTuning;
 };
 
 // /////////////////////////////////////////////
+/* Helpers */
+// /////////////////////////////////////////////
+
+/** A window the model never usefully answered for, with what its attempts cost. */
+function toFailedWindowResult(
+  window: RecordingObservationWindow,
+  usage: OpenRouterUsage | null,
+): WindowObservationResult {
+  return {
+    observation: {
+      windowKey: window.key,
+      rangeStart: window.startedAt.toISOString(),
+      rangeEnd: window.endedAt.toISOString(),
+      outcome: RecordingObservationWindowOutcome.Failed,
+      visibility: null,
+      segmentCount: window.clips.length,
+      items: [],
+    },
+    modelId: null,
+    usage,
+  };
+}
+
+// /////////////////////////////////////////////
 /* Service */
 // /////////////////////////////////////////////
 
-// A second unusable answer leaves the window undigested rather than failing the run;
-// quota, upload and configuration errors propagate to the caller's retry policy.
+// A clip Gemini can't process, or a second unusable answer, leaves the window
+// undigested rather than failing the run; quota and configuration errors propagate.
 /** Watch one window of a work-session recording and describe it, never judge it. */
 export async function observeRecordingWindow({
   assessmentId,
   window,
-  decisionPoints,
   contextText,
+  contextTurnKeys,
   tuning,
 }: ObserveRecordingWindowInput): Promise<WindowObservationResult> {
   const segments = window.clips.map((clip) => ({
@@ -56,7 +82,7 @@ export async function observeRecordingWindow({
     endedAt: clip.endedAt,
   }));
 
-  return withUploadedWindowClips({ segments }, async (clips) => {
+  const observeClips = withUploadedWindowClips({ segments }, async (clips) => {
     let usages: OpenRouterUsage[] = [];
     let previousAnswerError: string | null = null;
 
@@ -67,7 +93,6 @@ export async function observeRecordingWindow({
     ) {
       const request = buildWindowObservationRequest({
         windowContext: contextText,
-        decisionPoints,
         previousAnswerError,
       });
       try {
@@ -75,20 +100,15 @@ export async function observeRecordingWindow({
           stage: LlmCallStage.RecordingObservation,
           ...request,
           clips,
-          schema: recordingWindowObservationSchema,
+          schema: recordingObservationSchema,
           tuning,
         });
-        const observation = normalizeWindowObservation({
-          observation: completion.data,
-          window,
-          decisionPoints,
-        });
         return {
-          outcome:
-            observation.visibility === ObservationVisibility.Unreadable
-              ? RecordingObservationWindowOutcome.Unreadable
-              : RecordingObservationWindowOutcome.Observed,
-          observation,
+          observation: normalizeWindowObservation({
+            observation: completion.data,
+            window,
+            contextTurnKeys,
+          }),
           modelId: completion.modelId,
           usage:
             sumOpenRouterUsage([...usages, completion.usage]) ??
@@ -104,11 +124,16 @@ export async function observeRecordingWindow({
     console.error(
       `[observe-recording-window] window ${window.key} of assessment ${assessmentId} left undigested after ${RECORDING_OBSERVATION_ATTEMPTS} attempts: ${previousAnswerError}`,
     );
-    return {
-      outcome: RecordingObservationWindowOutcome.Failed,
-      observation: null,
-      modelId: null,
-      usage: sumOpenRouterUsage(usages),
-    };
+    return toFailedWindowResult(window, sumOpenRouterUsage(usages));
   });
+
+  try {
+    return await observeClips;
+  } catch (error) {
+    if (!(error instanceof GeminiFileProcessingError)) throw error;
+    console.error(
+      `[observe-recording-window] window ${window.key} of assessment ${assessmentId} has a clip Gemini could not process: ${error.message}`,
+    );
+    return toFailedWindowResult(window, null);
+  }
 }

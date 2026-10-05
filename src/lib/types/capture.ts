@@ -429,6 +429,11 @@ export type HumanActionRow = {
   durationMs: number | null;
 };
 
+/** The annotation kinds a model labels, each in runs of its own. */
+export type CaptureModelAnnotationKind =
+  | CaptureAnnotationKind.PromptIntent
+  | CaptureAnnotationKind.RecordingObservation;
+
 /** One rule value, live or frozen, or one model label; `created_at` is the database's, so a recompute never diffs on it. */
 export type CaptureAnnotationRow = {
   id: string;

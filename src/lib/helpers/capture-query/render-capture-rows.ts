@@ -209,7 +209,11 @@ export function renderCaptureRows({
   });
 
   if (countLeadingFitting(blocks, budgetChars) === blocks.length) {
-    return { text: blocks.join("\n"), truncated: false };
+    return {
+      text: blocks.join("\n"),
+      truncated: false,
+      keptRowCount: blocks.length,
+    };
   }
 
   const noteChars = `(${blocks.length} later rows omitted)`.length + 1;
@@ -220,5 +224,6 @@ export function renderCaptureRows({
       `(${blocks.length - keptCount} later rows omitted)`,
     ].join("\n"),
     truncated: true,
+    keptRowCount: keptCount,
   };
 }

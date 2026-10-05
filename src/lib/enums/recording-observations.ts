@@ -2,27 +2,7 @@
 /* Enums */
 // /////////////////////////////////////////////
 
-// TS-only: decision points are rebuilt from telemetry on every read and stored
-// only inside observation jsonb, never in a column of their own.
-/** What asked the candidate for a decision: an edit prompt, another tool's prompt, or a finished turn. */
-export enum DecisionPointSource {
-  Edit = "edit",
-  Permission = "permission",
-  PostTurnReview = "post_turn_review",
-}
-
-/** How telemetry says a permission prompt was answered. */
-export enum DecisionPointOutcome {
-  Ran = "ran",
-  Applied = "applied",
-  Modified = "modified",
-  Rejected = "rejected",
-  Failed = "failed",
-  Denied = "denied",
-  Unresolved = "unresolved",
-}
-
-// TS-only, like the decision enums above: these live in observation jsonb.
+// TS-only: these live in observation jsonb, never in a column of their own.
 /** The kind of application in the foreground during an observed step. */
 export enum ObservedApp {
   Editor = "editor",
@@ -49,23 +29,6 @@ export enum ObservedActivity {
   Idle = "idle",
   OffTask = "off_task",
   Other = "other",
-}
-
-/** How closely the footage shows the candidate looked at what the agent proposed. */
-export enum ReviewDepth {
-  None = "none",
-  Glance = "glance",
-  Read = "read",
-  Verified = "verified",
-}
-
-/** How a decision ended, as the footage and telemetry together tell it. */
-export enum ObservedDecisionOutcome {
-  Approved = "approved",
-  Rejected = "rejected",
-  Steered = "steered",
-  Interrupted = "interrupted",
-  Unclear = "unclear",
 }
 
 /** Whether the model could make out the screen in a window. */

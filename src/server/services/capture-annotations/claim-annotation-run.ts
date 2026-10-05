@@ -1,8 +1,7 @@
 import { and, eq, ne } from "drizzle-orm";
-import { CAPTURE_PROMPT_INTENT_VERSION } from "@/lib/constants/capture";
+import { CAPTURE_ANNOTATION_VERSIONS } from "@/lib/constants/capture";
 import { CaptureAnnotationRunStatus } from "@/lib/enums/capture";
 import { SessionRecordNotFoundError } from "@/lib/errors/session-record";
-import { listPromptIntentItems } from "@/lib/helpers/capture-annotations/list-prompt-intent-items";
 import type { CaptureAnnotationRequestedEvent } from "@/lib/schemas";
 import type { CaptureAnnotationRunClaim } from "@/lib/types/capture-annotations";
 import { db, type DbOrTransaction } from "@/server/db/client";
@@ -29,17 +28,15 @@ export async function claimAnnotationRun({
   kind,
   database = db,
 }: ClaimAnnotationRunInput): Promise<CaptureAnnotationRunClaim> {
-  const { scopeId, record } = await loadSessionRecord({
-    sessionRecordId,
-    database,
-  });
+  const { scopeId } = await loadSessionRecord({ sessionRecordId, database });
+  const version = CAPTURE_ANNOTATION_VERSIONS[kind];
   const [claimed] = await database
     .insert(captureAnnotationRun)
     .values({
       scopeId,
       sessionRecordId,
       kind,
-      version: CAPTURE_PROMPT_INTENT_VERSION,
+      version,
       status: CaptureAnnotationRunStatus.Running,
     })
     .onConflictDoUpdate({
@@ -59,11 +56,7 @@ export async function claimAnnotationRun({
     })
     .returning({ id: captureAnnotationRun.id });
   if (claimed) {
-    return {
-      runId: claimed.id,
-      isCompleted: false,
-      turnIds: listPromptIntentItems(record).map(({ turnId }) => turnId),
-    };
+    return { runId: claimed.id, isCompleted: false };
   }
 
   // The upsert skipped the row, so it is already completed.
@@ -74,10 +67,10 @@ export async function claimAnnotationRun({
       and(
         eq(captureAnnotationRun.sessionRecordId, sessionRecordId),
         eq(captureAnnotationRun.kind, kind),
-        eq(captureAnnotationRun.version, CAPTURE_PROMPT_INTENT_VERSION),
+        eq(captureAnnotationRun.version, version),
       ),
     )
     .limit(1);
   if (!completed) throw new SessionRecordNotFoundError();
-  return { runId: completed.id, isCompleted: true, turnIds: [] };
+  return { runId: completed.id, isCompleted: true };
 }

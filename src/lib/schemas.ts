@@ -14,7 +14,6 @@ import {
   RESUME_REVISION_MAX_URL_CHARACTERS,
 } from "@/lib/constants/resume-revision";
 import {
-  RECORDING_OBSERVATION_MAX_NOTABLE,
   RECORDING_OBSERVATION_MAX_SAID_ALOUD,
   RECORDING_OBSERVATION_MAX_STEPS,
   RECORDING_OBSERVATION_MAX_UNHOOKED_MOMENTS,
@@ -152,8 +151,6 @@ import {
   ObservationVisibility,
   ObservedActivity,
   ObservedApp,
-  ObservedDecisionOutcome,
-  ReviewDepth,
 } from "@/lib/enums/recording-observations";
 import {
   AgentSpanKind,
@@ -2335,16 +2332,13 @@ export type RecordingObservationSmoke = z.infer<
 const clipTimeDescription = "Offset within the clip as mm:ss, e.g. 01:07.";
 const clipIndexDescription =
   "The clip's number from its label, counted from 1.";
-const observationNoteSchema = z.object({
-  clip: z.number().int().describe(clipIndexDescription),
-  at: z.string().describe(clipTimeDescription),
-  note: z
-    .string()
-    .describe(`At most ${RECORDING_OBSERVATION_NOTE_CHARS} characters.`),
-});
+const noteDescription = `At most ${RECORDING_OBSERVATION_NOTE_CHARS} characters.`;
 
+// A turn key is optional and checked against the window's context by the
+// normaliser, so a made-up key costs the link, never the step.
 /** What Gemini returns for one window of footage: a description, never a judgement. */
-export const recordingWindowObservationSchema = z.object({
+export const recordingObservationSchema = z.object({
+  visibility: z.enum(ObservationVisibility),
   steps: z
     .array(
       z.object({
@@ -2353,26 +2347,18 @@ export const recordingWindowObservationSchema = z.object({
         end: z.string().describe(clipTimeDescription),
         app: z.enum(ObservedApp),
         activity: z.enum(ObservedActivity),
-        description: z
+        description: z.string().describe(noteDescription),
+        turnKey: z
           .string()
-          .describe(`At most ${RECORDING_OBSERVATION_NOTE_CHARS} characters.`),
+          .optional()
+          .describe(
+            "The E: key of the agent turn this step works on, copied from <capture>; omit when none fits.",
+          ),
       }),
     )
     .describe(
       `At most ${RECORDING_OBSERVATION_MAX_STEPS} steps, in time order.`,
     ),
-  decisions: z
-    .array(
-      z.object({
-        key: z.string().describe("A D key from <decision_points>, e.g. D4."),
-        reviewDepth: z.enum(ReviewDepth),
-        onScreen: z
-          .string()
-          .describe(`At most ${RECORDING_OBSERVATION_NOTE_CHARS} characters.`),
-        outcome: z.enum(ObservedDecisionOutcome),
-      }),
-    )
-    .describe("One entry per D key in <decision_points>."),
   unhookedAgentMoments: z
     .array(
       z.object({
@@ -2381,24 +2367,21 @@ export const recordingWindowObservationSchema = z.object({
         tool: z
           .string()
           .describe(`At most ${RECORDING_OBSERVATION_TOOL_CHARS} characters.`),
-        reviewDepth: z.enum(ReviewDepth),
-        description: z
-          .string()
-          .describe(`At most ${RECORDING_OBSERVATION_NOTE_CHARS} characters.`),
+        description: z.string().describe(noteDescription),
       }),
     )
     .describe(`At most ${RECORDING_OBSERVATION_MAX_UNHOOKED_MOMENTS} moments.`),
   saidAloud: z
-    .array(observationNoteSchema)
-    .describe(`At most ${RECORDING_OBSERVATION_MAX_SAID_ALOUD} notes.`),
-  notable: z
-    .array(observationNoteSchema)
-    .describe(`At most ${RECORDING_OBSERVATION_MAX_NOTABLE} notes.`),
-  visibility: z.enum(ObservationVisibility),
+    .array(
+      z.object({
+        clip: z.number().int().describe(clipIndexDescription),
+        at: z.string().describe(clipTimeDescription),
+        quote: z.string().describe(`Verbatim. ${noteDescription}`),
+      }),
+    )
+    .describe(`At most ${RECORDING_OBSERVATION_MAX_SAID_ALOUD} quotes.`),
 });
-export type RecordingWindowObservation = z.infer<
-  typeof recordingWindowObservationSchema
->;
+export type RecordingObservation = z.infer<typeof recordingObservationSchema>;
 
 /** A workspace cancelling an assessment it issued. */
 export const cancelAssessmentSchema = z.object({
@@ -2469,18 +2452,24 @@ export const evalLevelSchema = z.number().int().min(1).max(5);
 /** One hand-labelled calibration recording: the assessment and what truly happened in it. */
 export const recordingCalibrationFixtureSchema = z.object({
   assessmentId: z.string().min(1),
-  decisions: z.array(
-    z.object({
-      /** When the agent asked, read off a clock while recording. */
-      at: z.iso.datetime({ offset: true }),
-      reviewDepth: z.enum(ReviewDepth),
-    }),
-  ),
   activities: z.array(
     z.object({
       startedAt: z.iso.datetime({ offset: true }),
       endedAt: z.iso.datetime({ offset: true }),
       activity: z.enum(ObservedActivity),
+    }),
+  ),
+  /** AI use the capture can't see, such as a browser chat or inline completions. */
+  unhookedAgentMoments: z.array(
+    z.object({
+      at: z.iso.datetime({ offset: true }),
+      tool: z.string().min(1),
+    }),
+  ),
+  saidAloud: z.array(
+    z.object({
+      at: z.iso.datetime({ offset: true }),
+      quote: z.string().min(1),
     }),
   ),
 });
@@ -6003,11 +5992,13 @@ export type CaptureProjectionReplayRequestedEvent = z.infer<
   typeof captureProjectionReplayRequestedEventSchema
 >;
 
-// One literal until a second model kind exists to widen it to.
 /** Payload for labelling one ready session record's items with one model kind. */
 export const captureAnnotationRequestedEventSchema = z.object({
   sessionRecordId: z.string(),
-  kind: z.literal(CaptureAnnotationKind.PromptIntent),
+  kind: z.enum([
+    CaptureAnnotationKind.PromptIntent,
+    CaptureAnnotationKind.RecordingObservation,
+  ]),
 });
 export type CaptureAnnotationRequestedEvent = z.infer<
   typeof captureAnnotationRequestedEventSchema
