@@ -132,7 +132,8 @@ function toUpserts<Row>({ inserts, updates }: CaptureRowDiff<Row>): Row[] {
 }
 
 // A body a stored row already names is in the table, so a version bump that
-// rewrites every row sends only the hashes that are new.
+// rewrites every row sends only the hashes that are new. Before and after texts
+// go too: an absent file's empty text or an applied edit was never an L0 body.
 async function insertProjectionBodies({
   scopeId,
   loaded,
@@ -149,6 +150,8 @@ async function insertProjectionBodies({
     ...loaded.current.codeChanges.flatMap((change) => [
       change.patchSha256,
       change.proposedPatchSha256,
+      change.beforeSha256,
+      change.afterSha256,
     ]),
   ]);
   const referenced = new Set(
@@ -161,6 +164,8 @@ async function insertProjectionBodies({
       ...toUpserts(diff.codeChanges).flatMap((change) => [
         change.patchSha256,
         change.proposedPatchSha256,
+        change.beforeSha256,
+        change.afterSha256,
       ]),
     ].filter(
       (sha256): sha256 is string =>

@@ -227,6 +227,8 @@ describe("projectCaptureScope", () => {
         ...rows.codeChanges.flatMap((change) => [
           change.patchSha256,
           change.proposedPatchSha256,
+          change.beforeSha256,
+          change.afterSha256,
         ]),
       ].filter((sha256) => sha256 !== null),
     );

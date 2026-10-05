@@ -165,8 +165,8 @@ function joinPrompts({
       return promptId === undefined ? [] : [[promptId, turn.id] as const];
     }),
   );
-  // Whether the hook's prompt_id is the transcript's promptId is unconfirmed, so
-  // any match trusts the ids and none falls back to pairing by position.
+  // The hook's prompt_id is the transcript's promptId, so ids join; pairing by
+  // position is left for a transcript whose ids name no hooked turn.
   const isIdJoin = promptIds.some((promptId) => turnIdByPromptId.has(promptId));
   return new Map(
     promptIds.flatMap((promptId, index) => {
