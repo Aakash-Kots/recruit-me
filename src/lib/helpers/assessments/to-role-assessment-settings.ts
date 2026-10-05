@@ -7,7 +7,8 @@ import type { RoleAssessmentSettingsDraft } from "@/lib/types/assessments";
 // /////////////////////////////////////////////
 
 // An empty timed field reads as null so the save schema can name it, rather
-// than as zero, which it would refuse with a less useful message.
+// than as zero, which it would refuse with a less useful message. A switched-off
+// follow-up drops its blank questions, which nothing on screen could fix.
 /** The settings a draft would save as, normalised the way the service stores them. */
 export function toRoleAssessmentSettings(
   draft: RoleAssessmentSettingsDraft,
@@ -28,10 +29,14 @@ export function toRoleAssessmentSettings(
     followUp: {
       enabled: draft.followUpEnabled,
       windowHours: Number(draft.followUpWindowHours),
-      questions: draft.followUpQuestions.map((question) => ({
-        prompt: question.prompt.trim(),
-        suggestedMinutes: Number(question.suggestedMinutes),
-      })),
+      questions: draft.followUpQuestions
+        .map((question) => ({
+          prompt: question.prompt.trim(),
+          suggestedMinutes: Number(question.suggestedMinutes),
+        }))
+        .filter(
+          (question) => draft.followUpEnabled || question.prompt.length > 0,
+        ),
     },
   });
 }

@@ -78,4 +78,27 @@ describe("toRoleAssessmentSettings follow-up", () => {
       questions: [{ prompt: "Why Postgres?", suggestedMinutes: 4 }],
     });
   });
+
+  test("drops blank questions from a switched-off follow-up", () => {
+    expect(
+      toRoleAssessmentSettings({
+        ...TIMED_DRAFT,
+        followUpEnabled: false,
+        followUpQuestions: [
+          { key: "q1", prompt: "  ", suggestedMinutes: "3" },
+          { key: "q2", prompt: "Why Postgres?", suggestedMinutes: "4" },
+        ],
+      }).followUp.questions,
+    ).toEqual([{ prompt: "Why Postgres?", suggestedMinutes: 4 }]);
+  });
+
+  test("keeps blank questions on a switched-on follow-up so the schema asks for them", () => {
+    expect(
+      toRoleAssessmentSettings({
+        ...TIMED_DRAFT,
+        followUpEnabled: true,
+        followUpQuestions: [{ key: "q1", prompt: "", suggestedMinutes: "3" }],
+      }).followUp.questions,
+    ).toEqual([{ prompt: "", suggestedMinutes: 3 }]);
+  });
 });
