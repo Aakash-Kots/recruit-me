@@ -12,6 +12,7 @@ import { toCaptureRowId } from "@/lib/helpers/capture/to-capture-ids";
 import { buildWriterIntervals } from "@/lib/helpers/capture-projector/build-writer-intervals";
 import { isSamePathEitherWay } from "@/lib/helpers/capture-projector/is-same-path-either-way";
 import { toContentDiff } from "@/lib/helpers/capture-projector/to-content-diff";
+import { toToolCallSpanId } from "@/lib/helpers/capture-projector/to-tool-call-span-id";
 import { isIgnoredDiffPath } from "@/lib/helpers/diffs/is-ignored-diff-path";
 import { isSameEditPath } from "@/lib/helpers/harness/is-same-edit-path";
 import { subtractExplainedHunks } from "@/lib/helpers/harness/subtract-explained-hunks";
@@ -20,6 +21,7 @@ import type { SnapshotManifestFile } from "@/lib/schemas";
 import type {
   AgentSpanRow,
   CaptureFileContents,
+  HumanActionRow,
   ProjectedAgentSessions,
   ProjectedAgentTurnRow,
   ProjectedAgentTurns,
@@ -44,6 +46,8 @@ type ProjectSnapshotChangesInput = {
   sessions: ProjectedAgentSessions;
   turns: ProjectedAgentTurns;
   spans: readonly AgentSpanRow[];
+  /** The candidate's editor saves, empty without an extension stream. */
+  fileSaves: readonly HumanActionRow[];
   /** The scope's edit-hook changes, before any window has seen them. */
   editChanges: readonly ProjectedCodeChangeRow[];
 };
@@ -63,6 +67,8 @@ type ProjectChainInput = {
 // writers and turns.
 type WindowContext = {
   window: SnapshotWindow;
+  /** The span of the one shell command the window brackets, if it brackets one. */
+  bracketSpanId: string | null;
   agentEdits: readonly ProjectedCodeChangeRow[];
   writers: readonly WriterInterval[];
   turns: readonly ProjectedAgentTurnRow[];
@@ -137,6 +143,9 @@ type ToAttributionInput = {
   unsettledEdits: readonly ProjectedCodeChangeRow[];
   /** Whether no turn of the checkout's sessions ran at any point in the gap. */
   isIdle: boolean;
+  /** Whether the candidate saved the path in their editor during the gap. */
+  isSavedInEditor: boolean;
+  bracketSpanId: string | null;
 };
 
 // Who a residue is credited to, and on what basis.
@@ -193,14 +202,15 @@ function isInInterval(
   return at !== null && at <= endedAt && (startedAt === null || at > startedAt);
 }
 
-// Half-open too, so a writer or turn a Stop shows finished is not live after it.
+// Half-open too: a writer a Stop shows finished is not live after it, and one
+// whose Pre closes the window ran none of it.
 function overlapsInterval(
   startedAt: Date | null,
   endedAt: Date,
   interval: LiveInterval,
 ): boolean {
   return (
-    interval.startedAt <= endedAt &&
+    interval.startedAt < endedAt &&
     (interval.endedAt === null ||
       startedAt === null ||
       interval.endedAt > startedAt)
@@ -238,12 +248,15 @@ function readFileContent(
 }
 
 // Two sessions' writers stay ambiguous unless one ran a command naming the file.
-// No writer is the candidate's only when no turn ran: a lost hook isn't a human.
+// No writer is the candidate's only when no turn ran or they saved the file: a
+// lost hook isn't a human.
 function toAttribution({
   path,
   writers,
   unsettledEdits,
   isIdle,
+  isSavedInEditor,
+  bracketSpanId,
 }: ToAttributionInput): SnapshotAttribution {
   const candidateSpanIds = [
     ...new Set([
@@ -272,10 +285,15 @@ function toAttribution({
   }
   if (writers.length === 0) {
     return {
-      origin: isIdle ? CodeChangeOrigin.Human : CodeChangeOrigin.Untracked,
+      origin:
+        isIdle || isSavedInEditor
+          ? CodeChangeOrigin.Human
+          : CodeChangeOrigin.Untracked,
       attributionBasis: isIdle
         ? CodeChangeAttributionBasis.IdleWindow
-        : CodeChangeAttributionBasis.NoAgentWriter,
+        : isSavedInEditor
+          ? CodeChangeAttributionBasis.EditorSave
+          : CodeChangeAttributionBasis.NoAgentWriter,
       candidateSpanIds: null,
       spanId: null,
       sessionId: null,
@@ -304,9 +322,14 @@ function toAttribution({
   }
   if (sessionId !== null) {
     const isSoleWriter = candidateSpanIds.length === 1;
+    // A window from one command's Pre to its Post, with only that command live,
+    // pins the change to the command rather than to its turn.
+    const isBracketed = isSoleWriter && candidateSpanIds[0] === bracketSpanId;
     return {
       origin: CodeChangeOrigin.AgentShell,
-      attributionBasis: CodeChangeAttributionBasis.TurnWindow,
+      attributionBasis: isBracketed
+        ? CodeChangeAttributionBasis.CommandWindow
+        : CodeChangeAttributionBasis.TurnWindow,
       candidateSpanIds: isSoleWriter ? null : candidateSpanIds,
       spanId: isSoleWriter ? (candidateSpanIds[0] ?? null) : null,
       sessionId,
@@ -330,7 +353,7 @@ async function projectResidue({
   endedAt,
   change,
   unsettledEdits,
-  windowContext: { window, writers, turns, context },
+  windowContext: { window, bracketSpanId, writers, turns, context },
 }: ProjectResidueInput): Promise<ProjectedCodeChangeRow> {
   return {
     ...toAttribution({
@@ -347,6 +370,13 @@ async function projectResidue({
             turn.startedAt < endedAt &&
             (turn.endedAt === null || turn.endedAt > startedAt),
         ),
+      isSavedInEditor: context.fileSaves.some(
+        (save) =>
+          save.path !== null &&
+          isOnFilePath(file, save.path) &&
+          isInInterval(startedAt, endedAt, save.startedAt),
+      ),
+      bracketSpanId,
     }),
     ...change,
     id: await toCaptureRowId({
@@ -626,7 +656,21 @@ async function projectChain({
   return Promise.all(
     windows.map(async (window): Promise<ProjectedWindow> => {
       if (window.payload.headMoved) return NO_CHANGES;
-      const windowContext = { window, agentEdits, writers, turns, context };
+      const bracketSpanId =
+        window.bracketToolUseId === null
+          ? null
+          : await toToolCallSpanId({
+              streamId: window.hookStreamId,
+              toolUseId: window.bracketToolUseId,
+            });
+      const windowContext = {
+        window,
+        bracketSpanId,
+        agentEdits,
+        writers,
+        turns,
+        context,
+      };
       const projected = await Promise.all(
         window.payload.files.map((file) =>
           projectFile({ file, windowContext }),

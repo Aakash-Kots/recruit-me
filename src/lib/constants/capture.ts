@@ -1,3 +1,4 @@
+import { AssessmentDisclosureVersion } from "@/lib/enums/assessments";
 import { CodeChangeStatus, VerificationCategory } from "@/lib/enums/capture";
 
 // /////////////////////////////////////////////
@@ -32,7 +33,31 @@ export const CAPTURE_EVENT_NAMESPACE = "0e25a00a-7805-4586-adbb-462244cdb42e";
 export const CAPTURE_HOOK_PAYLOAD_VERSION = 3;
 
 /** The payload shape version every snapshot window capture event is written with. */
-export const CAPTURE_SNAPSHOT_PAYLOAD_VERSION = 3;
+export const CAPTURE_SNAPSHOT_PAYLOAD_VERSION = 4;
+
+/** The payload shape version every transcript capture event is written with. */
+export const CAPTURE_TRANSCRIPT_PAYLOAD_VERSION = 1;
+
+// Claude Code writes its own placeholder replies, such as a failed request's
+// error text, under this model name; no model wrote them.
+/** The model name on a transcript reply Claude Code wrote itself. */
+export const CAPTURE_TRANSCRIPT_SYNTHETIC_MODEL = "<synthetic>";
+
+/** The payload shape version every editor extension capture event is written with. */
+export const CAPTURE_EXTENSION_PAYLOAD_VERSION = 1;
+
+// Explicit sets, not a `>=`: V9 adds to V7 and V10 to V8, so no version line holds.
+/** The disclosure versions that disclose the Claude Code transcript. */
+export const CAPTURE_TRANSCRIPT_DISCLOSURE_VERSIONS: readonly AssessmentDisclosureVersion[] =
+  [AssessmentDisclosureVersion.V9, AssessmentDisclosureVersion.V10];
+
+/** The disclosure versions that disclose the editor extension's events. */
+export const CAPTURE_EXTENSION_DISCLOSURE_VERSIONS: readonly AssessmentDisclosureVersion[] =
+  [AssessmentDisclosureVersion.V9, AssessmentDisclosureVersion.V10];
+
+/** The disclosure versions that disclose a snapshot around each agent shell command. */
+export const CAPTURE_SHELL_DIFF_DISCLOSURE_VERSIONS: readonly AssessmentDisclosureVersion[] =
+  [AssessmentDisclosureVersion.V9, AssessmentDisclosureVersion.V10];
 
 /** What a hook capture event's seq ends with when the route refused the hook. */
 export const CAPTURE_BLOCKED_SEQ_SUFFIX = ":blocked";
@@ -48,7 +73,7 @@ export const CAPTURE_EVENT_CURSOR_PATTERN =
 // Any change to a projection rule, an L1 column or an id derivation bumps this,
 // and ships with a replay.
 /** The version of the L1 projector every row and watermark is stamped with. */
-export const CAPTURE_PROJECTOR_VERSION = 3;
+export const CAPTURE_PROJECTOR_VERSION = 4;
 
 // One namespace per L1 table, fixed so a row's id is the same in every run.
 /** The uuidv5 namespace for `agent_session` ids. */
@@ -73,6 +98,10 @@ export const CAPTURE_COMMIT_NAMESPACE = "2b3d5cb0-fff8-40e2-a33e-001bbcc46c52";
 /** The uuidv5 namespace for `media_coverage` ids. */
 export const CAPTURE_MEDIA_COVERAGE_NAMESPACE =
   "719a2a35-51af-41a2-ac87-41cb123a021d";
+
+/** The uuidv5 namespace for `human_action` ids. */
+export const CAPTURE_HUMAN_ACTION_NAMESPACE =
+  "0a5ee920-2750-4cc3-959b-f67032b25603";
 
 /** The uuidv5 namespace for live `capture_annotation` ids. */
 export const CAPTURE_ANNOTATION_NAMESPACE =

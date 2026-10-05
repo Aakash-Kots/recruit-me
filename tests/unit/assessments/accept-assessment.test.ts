@@ -215,7 +215,7 @@ describe("acceptAssessment", () => {
 
     expect(transitionAssessmentMock).toHaveBeenCalledWith(
       expect.objectContaining({
-        disclosureVersion: AssessmentDisclosureVersion.V8,
+        disclosureVersion: AssessmentDisclosureVersion.V10,
         recordingConsentVersion: ASSESSMENT_RECORDING_CONSENT_VERSION,
         milestoneAt: REQUESTED_AT,
       }),

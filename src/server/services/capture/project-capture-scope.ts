@@ -26,6 +26,7 @@ import {
   captureScope,
   captureStream,
   codeChange,
+  humanAction,
   mediaCoverage,
 } from "@/server/db/schema";
 import { loadScopeProjectionInput } from "@/server/services/capture/load-scope-projection-input";
@@ -58,6 +59,8 @@ type WriteScopeProjectionInput = {
   loaded: LoadedScopeProjection;
   diff: ScopeProjectionDiff;
   bodies: CaptureBodyContents;
+  /** How many of each transcript stream's events matched no turn. */
+  unmatchedCountByStreamId: Record<string, number>;
   transaction: DbOrTransaction;
 };
 
@@ -129,7 +132,8 @@ function toUpserts<Row>({ inserts, updates }: CaptureRowDiff<Row>): Row[] {
 }
 
 // A body a stored row already names is in the table, so a version bump that
-// rewrites every row sends only the hashes that are new.
+// rewrites every row sends only the hashes that are new. Before and after texts
+// go too: an absent file's empty text or an applied edit was never an L0 body.
 async function insertProjectionBodies({
   scopeId,
   loaded,
@@ -146,6 +150,8 @@ async function insertProjectionBodies({
     ...loaded.current.codeChanges.flatMap((change) => [
       change.patchSha256,
       change.proposedPatchSha256,
+      change.beforeSha256,
+      change.afterSha256,
     ]),
   ]);
   const referenced = new Set(
@@ -158,6 +164,8 @@ async function insertProjectionBodies({
       ...toUpserts(diff.codeChanges).flatMap((change) => [
         change.patchSha256,
         change.proposedPatchSha256,
+        change.beforeSha256,
+        change.afterSha256,
       ]),
     ].filter(
       (sha256): sha256 is string =>
@@ -183,6 +191,7 @@ async function writeScopeProjection({
   loaded,
   diff,
   bodies,
+  unmatchedCountByStreamId,
   transaction,
 }: WriteScopeProjectionInput): Promise<void> {
   await insertProjectionBodies({
@@ -228,6 +237,11 @@ async function writeScopeProjection({
   });
   await upsertCaptureRows({
     transaction,
+    table: humanAction,
+    rows: toUpserts(diff.humanActions),
+  });
+  await upsertCaptureRows({
+    transaction,
     table: captureAnnotation,
     rows: toUpserts(diff.annotations),
   });
@@ -236,6 +250,11 @@ async function writeScopeProjection({
     transaction,
     table: captureAnnotation,
     ids: diff.annotations.deleteIds,
+  });
+  await deleteCaptureRows({
+    transaction,
+    table: humanAction,
+    ids: diff.humanActions.deleteIds,
   });
   await deleteCaptureRows({
     transaction,
@@ -274,6 +293,7 @@ async function writeScopeProjection({
       .update(captureStream)
       .set({
         projectedEventCount: maxIngestOrdinal,
+        projectedUnmatchedCount: unmatchedCountByStreamId[streamId] ?? 0,
         projectedVersion: CAPTURE_PROJECTOR_VERSION,
         projectedAt,
       })
@@ -315,10 +335,12 @@ export async function projectCaptureScope({
   const loaded = await loadScopeProjectionInput({ scopeId, database });
   if (loaded === null) return NOTHING_PROJECTED;
 
-  const { rows, bodies } = await projectScope(loaded.input);
+  const { rows, bodies, scopeSpan, unmatchedCountByStreamId } =
+    await projectScope(loaded.input);
   const annotations = await computeCaptureFeatures({
     scopeId,
     rows,
+    scopeSpan,
     capabilities: [
       ...new Set(
         loaded.input.streams.flatMap(({ capabilities }) => capabilities),
@@ -343,6 +365,7 @@ export async function projectCaptureScope({
       loaded,
       diff,
       bodies,
+      unmatchedCountByStreamId,
       transaction,
     });
     return countDiff(diff);

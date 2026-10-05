@@ -35,7 +35,14 @@ const HOOK_CAPABILITIES: [AssessmentDisclosureVersion, CaptureCapability[]][] =
     [AssessmentDisclosureVersion.V6, EDIT_LEDGER],
     [AssessmentDisclosureVersion.V7, EDIT_LEDGER],
     [AssessmentDisclosureVersion.V8, EDIT_LEDGER],
+    [AssessmentDisclosureVersion.V9, EDIT_LEDGER],
+    [AssessmentDisclosureVersion.V10, EDIT_LEDGER],
   ];
+
+const WORKING_TREE_WITH_SHELL_DIFFS = [
+  CaptureCapability.WorkingTree,
+  CaptureCapability.ShellDiffs,
+];
 
 const SNAPSHOT_CAPABILITIES: [
   AssessmentDisclosureVersion,
@@ -49,6 +56,42 @@ const SNAPSHOT_CAPABILITIES: [
   [AssessmentDisclosureVersion.V6, []],
   [AssessmentDisclosureVersion.V7, [CaptureCapability.WorkingTree]],
   [AssessmentDisclosureVersion.V8, [CaptureCapability.WorkingTree]],
+  [AssessmentDisclosureVersion.V9, WORKING_TREE_WITH_SHELL_DIFFS],
+  [AssessmentDisclosureVersion.V10, WORKING_TREE_WITH_SHELL_DIFFS],
+];
+
+const TRANSCRIPT = [
+  CaptureCapability.TokenUsage,
+  CaptureCapability.IntermediateText,
+];
+
+const EDITOR_EXTENSION = [
+  CaptureCapability.Saves,
+  CaptureCapability.Terminal,
+  CaptureCapability.Idle,
+  CaptureCapability.DiffReview,
+];
+
+// The transcript and the extension are disclosed together, from V9 on.
+const TRANSCRIPT_AND_EXTENSION_CAPABILITIES: [
+  AssessmentDisclosureVersion,
+  CaptureSource,
+  CaptureCapability[],
+][] = [
+  [AssessmentDisclosureVersion.V8, CaptureSource.AgentTranscript, []],
+  [AssessmentDisclosureVersion.V9, CaptureSource.AgentTranscript, TRANSCRIPT],
+  [AssessmentDisclosureVersion.V10, CaptureSource.AgentTranscript, TRANSCRIPT],
+  [AssessmentDisclosureVersion.V8, CaptureSource.EditorExtension, []],
+  [
+    AssessmentDisclosureVersion.V9,
+    CaptureSource.EditorExtension,
+    EDITOR_EXTENSION,
+  ],
+  [
+    AssessmentDisclosureVersion.V10,
+    CaptureSource.EditorExtension,
+    EDITOR_EXTENSION,
+  ],
 ];
 
 // /////////////////////////////////////////////
@@ -76,6 +119,19 @@ describe("resolveStreamCapabilities", () => {
         resolveStreamCapabilities({
           scopeKind: CaptureScopeKind.Assessment,
           source: CaptureSource.WorkingTreeSnapshot,
+          disclosureVersion,
+        }),
+      ).toEqual(expected);
+    },
+  );
+
+  test.each(TRANSCRIPT_AND_EXTENSION_CAPABILITIES)(
+    "an assessment under V%i observes the disclosed set from %s",
+    (disclosureVersion, source, expected) => {
+      expect(
+        resolveStreamCapabilities({
+          scopeKind: CaptureScopeKind.Assessment,
+          source,
           disclosureVersion,
         }),
       ).toEqual(expected);

@@ -1130,15 +1130,6 @@ export type PartitionedSessionEvents = {
   rejectedCount: number;
 };
 
-/** One event's emitter-clock time and the server-clock facts that correct it. */
-export type CorrectEventOccurredAtInput = {
-  occurredAt: Date;
-  sentAt: Date;
-  receivedAt: Date;
-  /** Nothing in a session legitimately happened before the candidate accepted. */
-  acceptedAt: Date;
-};
-
 /** What decides whether an assessment still takes telemetry. */
 export type IsTelemetryIngestOpenInput = {
   status: AssessmentStatus;

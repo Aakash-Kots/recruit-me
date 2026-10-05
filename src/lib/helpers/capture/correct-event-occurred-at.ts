@@ -1,5 +1,5 @@
 import { WORKBENCH_TELEMETRY_SKEW_CORRECTION_MIN_MS } from "@/lib/constants/workbench";
-import type { CorrectEventOccurredAtInput } from "@/lib/types/workbench";
+import type { CorrectEventOccurredAtInput } from "@/lib/types/capture";
 
 // /////////////////////////////////////////////
 /* Helpers */

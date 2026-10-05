@@ -10,10 +10,10 @@ import {
 import {
   atOffset,
   type HookStep,
+  projectHooks,
   type SnapshotStep,
   TEST_SCOPE_ID,
   toCapturedSnapshots,
-  toProjectedHookEvents,
 } from "./_capture-fixtures";
 
 // /////////////////////////////////////////////
@@ -25,6 +25,11 @@ type WindowTiming = {
   startedAt: Date | null;
 };
 
+type BashHookInput = {
+  hookEventName: ClaudeHookEventName;
+  toolUseId: string;
+};
+
 // /////////////////////////////////////////////
 /* Constants */
 // /////////////////////////////////////////////
@@ -34,7 +39,15 @@ const TREE_B = "b".repeat(40);
 const TREE_C = "c".repeat(40);
 const TREE_D = "d".repeat(40);
 
+const SESSION_ID = userPromptSubmitFixture.session_id;
+const PROMPT_ID = "prompt_01H8XABCDEF";
 const OTHER_SESSION_ID = "0d4c1f8e-7b6a-4e3d-9c2b-1a0f9e8d7c6b";
+
+const FIRST_BASH_ID = "toolu_01BASHFIRST";
+const SECOND_BASH_ID = "toolu_01BASHSECOND";
+
+// Long enough that a command's span starts well before its Post.
+const BASH_DURATION_MS = 2_000;
 
 // The upload trails its hook, so a paired window takes the hook's time instead.
 const UPLOAD_LAG_MS = 2_000;
@@ -63,11 +76,35 @@ async function rebuild(
   steps: readonly SnapshotStep[],
 ): Promise<SnapshotWindow[]> {
   const { snapshots } = await toCapturedSnapshots(steps);
+  const { events, spans } = await projectHooks(hooks);
   return rebuildSnapshotChain({
     scopeId: TEST_SCOPE_ID,
     snapshots,
-    hookEvents: await toProjectedHookEvents(hooks),
+    hookEvents: events,
+    spans,
   });
+}
+
+function bashHook({
+  hookEventName,
+  toolUseId,
+}: BashHookInput): ClaudeHookEvent {
+  const call = {
+    session_id: SESSION_ID,
+    cwd: "/home/candidate/assessment-clone",
+    prompt_id: PROMPT_ID,
+    tool_name: "Bash",
+    tool_input: { command: "bun run build" },
+    tool_use_id: toolUseId,
+  };
+  return hookEventName === ClaudeHookEventName.PreToolUse
+    ? { ...call, hook_event_name: ClaudeHookEventName.PreToolUse }
+    : {
+        ...call,
+        hook_event_name: ClaudeHookEventName.PostToolUse,
+        tool_response: { stdout: "", stderr: "", interrupted: false },
+        duration_ms: BASH_DURATION_MS,
+      };
 }
 
 function toTimings(windows: readonly SnapshotWindow[]): WindowTiming[] {
@@ -95,7 +132,11 @@ describe("rebuildSnapshotChain", () => {
         {
           hook: stopFixture,
           boundary: SnapshotBoundary.Stop,
-          prevBoundary: SnapshotBoundary.Prompt,
+          openedBy: {
+            boundary: SnapshotBoundary.Prompt,
+            sessionId: SESSION_ID,
+            hookKey: PROMPT_ID,
+          },
           prevTree: TREE_A,
           tree: TREE_B,
           atMs: 10_000 + UPLOAD_LAG_MS,
@@ -254,5 +295,223 @@ describe("rebuildSnapshotChain", () => {
       ],
     );
     expect(windows.map(({ startedAt }) => startedAt)).toEqual([null, null]);
+  });
+
+  test("a command's window opens at the hook its opener names, past skipped observations", async () => {
+    const windows = await rebuild(
+      [
+        { event: userPromptSubmitFixture, atMs: 0 },
+        {
+          event: bashHook({
+            hookEventName: ClaudeHookEventName.PreToolUse,
+            toolUseId: FIRST_BASH_ID,
+          }),
+          atMs: 2_000,
+        },
+        {
+          event: bashHook({
+            hookEventName: ClaudeHookEventName.PostToolUse,
+            toolUseId: FIRST_BASH_ID,
+          }),
+          atMs: 4_000,
+        },
+        {
+          event: bashHook({
+            hookEventName: ClaudeHookEventName.PreToolUse,
+            toolUseId: SECOND_BASH_ID,
+          }),
+          atMs: 6_000,
+        },
+        {
+          event: bashHook({
+            hookEventName: ClaudeHookEventName.PostToolUse,
+            toolUseId: SECOND_BASH_ID,
+          }),
+          atMs: 8_000,
+        },
+      ],
+      [
+        {
+          hook: userPromptSubmitFixture,
+          boundary: SnapshotBoundary.Prompt,
+          tree: TREE_A,
+          atMs: UPLOAD_LAG_MS,
+        },
+        // Neither of the first command's edges, nor the second's Pre, changed the tree.
+        {
+          hook: bashHook({
+            hookEventName: ClaudeHookEventName.PostToolUse,
+            toolUseId: SECOND_BASH_ID,
+          }),
+          boundary: SnapshotBoundary.ToolPost,
+          openedBy: {
+            boundary: SnapshotBoundary.ToolPre,
+            sessionId: SESSION_ID,
+            hookKey: SECOND_BASH_ID,
+          },
+          prevTree: TREE_A,
+          tree: TREE_B,
+          atMs: 8_000 + UPLOAD_LAG_MS,
+        },
+      ],
+    );
+    expect(toTimings(windows)).toEqual([
+      { at: atOffset(0), startedAt: null },
+      { at: atOffset(8_000), startedAt: atOffset(6_000) },
+    ]);
+    expect(windows.map(({ bracketToolUseId }) => bracketToolUseId)).toEqual([
+      null,
+      SECOND_BASH_ID,
+    ]);
+  });
+
+  test("a window whose opener's hook never landed opens where the last one closed", async () => {
+    const windows = await rebuild(
+      [
+        { event: userPromptSubmitFixture, atMs: 0 },
+        { event: stopFixture, atMs: 10_000 },
+      ],
+      [
+        {
+          hook: userPromptSubmitFixture,
+          boundary: SnapshotBoundary.Prompt,
+          tree: TREE_A,
+          atMs: UPLOAD_LAG_MS,
+        },
+        {
+          hook: stopFixture,
+          boundary: SnapshotBoundary.Stop,
+          openedBy: {
+            boundary: SnapshotBoundary.ToolPost,
+            sessionId: SESSION_ID,
+            hookKey: FIRST_BASH_ID,
+          },
+          prevTree: TREE_A,
+          tree: TREE_B,
+          atMs: 10_000 + UPLOAD_LAG_MS,
+        },
+      ],
+    );
+    expect(toTimings(windows)).toEqual([
+      { at: atOffset(0), startedAt: null },
+      { at: atOffset(10_000), startedAt: atOffset(0) },
+    ]);
+  });
+
+  test("only a window from one command's Pre to its own Post brackets it", async () => {
+    const windows = await rebuild(
+      [
+        {
+          event: bashHook({
+            hookEventName: ClaudeHookEventName.PreToolUse,
+            toolUseId: FIRST_BASH_ID,
+          }),
+          atMs: 2_000,
+        },
+        {
+          event: bashHook({
+            hookEventName: ClaudeHookEventName.PostToolUse,
+            toolUseId: FIRST_BASH_ID,
+          }),
+          atMs: 4_000,
+        },
+        {
+          event: bashHook({
+            hookEventName: ClaudeHookEventName.PreToolUse,
+            toolUseId: SECOND_BASH_ID,
+          }),
+          atMs: 6_000,
+        },
+      ],
+      [
+        {
+          hook: bashHook({
+            hookEventName: ClaudeHookEventName.PostToolUse,
+            toolUseId: FIRST_BASH_ID,
+          }),
+          boundary: SnapshotBoundary.ToolPost,
+          openedBy: {
+            boundary: SnapshotBoundary.ToolPre,
+            sessionId: SESSION_ID,
+            hookKey: FIRST_BASH_ID,
+          },
+          tree: TREE_B,
+          atMs: 4_000 + UPLOAD_LAG_MS,
+        },
+        {
+          hook: bashHook({
+            hookEventName: ClaudeHookEventName.PreToolUse,
+            toolUseId: SECOND_BASH_ID,
+          }),
+          boundary: SnapshotBoundary.ToolPre,
+          openedBy: {
+            boundary: SnapshotBoundary.ToolPost,
+            sessionId: SESSION_ID,
+            hookKey: FIRST_BASH_ID,
+          },
+          prevTree: TREE_B,
+          tree: TREE_C,
+          atMs: 6_000 + UPLOAD_LAG_MS,
+        },
+      ],
+    );
+    expect(windows.map(({ bracketToolUseId }) => bracketToolUseId)).toEqual([
+      FIRST_BASH_ID,
+      null,
+    ]);
+    expect(toTimings(windows)).toEqual([
+      { at: atOffset(4_000), startedAt: atOffset(2_000) },
+      { at: atOffset(6_000), startedAt: atOffset(4_000) },
+    ]);
+  });
+
+  test("a command's edges snap to its span when the async Pre lands late", async () => {
+    const windows = await rebuild(
+      [
+        { event: userPromptSubmitFixture, atMs: 0 },
+        // Delivered a second after the command finished, which began 2s before its Post.
+        {
+          event: bashHook({
+            hookEventName: ClaudeHookEventName.PostToolUse,
+            toolUseId: FIRST_BASH_ID,
+          }),
+          atMs: 8_000,
+        },
+        {
+          event: bashHook({
+            hookEventName: ClaudeHookEventName.PreToolUse,
+            toolUseId: FIRST_BASH_ID,
+          }),
+          atMs: 9_000,
+        },
+      ],
+      [
+        {
+          hook: userPromptSubmitFixture,
+          boundary: SnapshotBoundary.Prompt,
+          tree: TREE_A,
+          atMs: UPLOAD_LAG_MS,
+        },
+        {
+          hook: bashHook({
+            hookEventName: ClaudeHookEventName.PreToolUse,
+            toolUseId: FIRST_BASH_ID,
+          }),
+          boundary: SnapshotBoundary.ToolPre,
+          openedBy: {
+            boundary: SnapshotBoundary.Prompt,
+            sessionId: SESSION_ID,
+            hookKey: PROMPT_ID,
+          },
+          prevTree: TREE_A,
+          tree: TREE_B,
+          atMs: 9_000 + UPLOAD_LAG_MS,
+        },
+      ],
+    );
+    expect(toTimings(windows)).toEqual([
+      { at: atOffset(0), startedAt: null },
+      { at: atOffset(6_000), startedAt: atOffset(0) },
+    ]);
   });
 });

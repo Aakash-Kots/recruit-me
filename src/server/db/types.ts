@@ -39,6 +39,7 @@ import type {
   githubRepository,
   githubRepositoryLanguage,
   invitation,
+  humanAction,
   mediaCoverage,
   roleCandidate,
   roleCandidateNote,
@@ -203,5 +204,7 @@ export type CodeChange = InferSelectModel<typeof codeChange>;
 export type CaptureCommit = InferSelectModel<typeof captureCommit>;
 
 export type MediaCoverage = InferSelectModel<typeof mediaCoverage>;
+
+export type HumanAction = InferSelectModel<typeof humanAction>;
 
 export type CaptureAnnotation = InferSelectModel<typeof captureAnnotation>;

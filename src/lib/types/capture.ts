@@ -19,6 +19,7 @@ import type {
   CodeChangeAttributionBasis,
   CodeChangeOrigin,
   CodeChangeStatus,
+  HumanActionKind,
   VerificationCategory,
 } from "@/lib/enums/capture";
 import type {
@@ -31,8 +32,10 @@ import type {
   AgentSpanDetail,
   CaptureBodyRefs,
   CaptureHookPayload,
+  ExtensionCapturePayload,
   SnapshotWindowPayload,
   SubagentTypeCounts,
+  TranscriptCapturePayload,
 } from "@/lib/schemas";
 import type {
   RecordingGapView,
@@ -54,7 +57,11 @@ export type CaptureBody = {
 };
 
 /** What any capture source's payload can be, by its event kind. */
-export type CaptureEventPayload = CaptureHookPayload | SnapshotWindowPayload;
+export type CaptureEventPayload =
+  | CaptureHookPayload
+  | SnapshotWindowPayload
+  | TranscriptCapturePayload
+  | ExtensionCapturePayload;
 
 /** One raw event ready to append to a capture stream, before its ids are derived. */
 export type CaptureEventInput = {
@@ -68,6 +75,15 @@ export type CaptureEventInput = {
   sentAt: Date | null;
   receivedAt: Date;
   occurredAt: Date;
+};
+
+/** One event's emitter-clock time and the server-clock facts that correct it. */
+export type CorrectEventOccurredAtInput = {
+  occurredAt: Date;
+  sentAt: Date;
+  receivedAt: Date;
+  /** Nothing in a session legitimately happened before the candidate accepted. */
+  acceptedAt: Date;
 };
 
 /** One file version a snapshot upload carried, its git sha already verified against its bytes. */
@@ -202,6 +218,10 @@ export type AgentSessionRow = {
   subagentType: string | null;
   startSource: ClaudeSessionStartSource | null;
   model: string | null;
+  inputTokens: number | null;
+  outputTokens: number | null;
+  cacheReadTokens: number | null;
+  cacheCreationTokens: number | null;
   startedAt: Date;
   endedAt: Date | null;
 };
@@ -226,6 +246,13 @@ export type AgentTurnRow = {
   finalReplyTruncated: boolean;
   planSha256: string | null;
   planTruncated: boolean;
+  model: string | null;
+  inputTokens: number | null;
+  outputTokens: number | null;
+  cacheReadTokens: number | null;
+  cacheCreationTokens: number | null;
+  thinkingBlockCount: number | null;
+  thinkingChars: number | null;
 };
 
 /** The texts an agent turn holds by sha256 once stored. */
@@ -333,6 +360,21 @@ export type MediaCoverageRow = {
   endedAt: Date;
 };
 
+/** One projected thing the candidate did in their editor. */
+export type HumanActionRow = {
+  id: string;
+  scopeId: string;
+  projectorVersion: number;
+  kind: HumanActionKind;
+  path: string | null;
+  command: string | null;
+  exitCode: number | null;
+  verificationCategory: VerificationCategory | null;
+  startedAt: Date;
+  endedAt: Date | null;
+  durationMs: number | null;
+};
+
 /** One live rule value; `created_at` is the database's, so a recompute never diffs on it. */
 export type CaptureAnnotationRow = {
   id: string;
@@ -364,6 +406,7 @@ export type CaptureRowSet = {
   codeChanges: CodeChangeRow[];
   commits: CaptureCommitRow[];
   mediaCoverage: MediaCoverageRow[];
+  humanActions: HumanActionRow[];
 };
 
 /** Capture body contents by sha256. */
@@ -376,6 +419,9 @@ export type CaptureFileContents = ReadonlyMap<string, string | null>;
 export type ProjectedScope = {
   rows: CaptureRowSet;
   bodies: CaptureBodyContents;
+  scopeSpan: CaptureScopeSpan;
+  /** How many of each transcript stream's events matched no turn. */
+  unmatchedCountByStreamId: Record<string, number>;
 };
 
 /** A scope's turns and code changes with their texts hashed into bodies. */
@@ -406,6 +452,9 @@ export type StoredScopeProjection = {
 export type ProjectedCaptureScope = {
   id: string;
   kind: CaptureScopeKind;
+  startedAt: Date;
+  /** Null while the scope still takes work. */
+  endedAt: Date | null;
 };
 
 /** The capture stream fields the projector reads. */
@@ -453,6 +502,17 @@ export type ProjectedAgentTurns = {
   rows: ProjectedAgentTurnRow[];
   /** Absent for a hook outside every turn, or one on no session. */
   turnIdByEventId: ReadonlyMap<string, string>;
+  /** The `prompt_id` each turn's prompt hook carried, for turns whose hook had one. */
+  promptIdByTurnId: ReadonlyMap<string, string>;
+};
+
+/** A scope's sessions, turns and spans once its transcripts are folded in. */
+export type ProjectedTranscript = {
+  sessions: AgentSessionRow[];
+  turns: ProjectedAgentTurnRow[];
+  spans: AgentSpanRow[];
+  /** How many of each transcript stream's events matched no turn. */
+  unmatchedCountByStreamId: Record<string, number>;
 };
 
 /** A `PermissionDenied` hook, waiting to pair with the request it answers. */
@@ -489,6 +549,23 @@ export type ProjectedSnapshotEvent = {
   bodyRefs: CaptureBodyRefs;
 };
 
+/** A projected capture event whose payload is a transcript line's. */
+export type ProjectedTranscriptEvent = {
+  id: string;
+  streamId: string;
+  seq: string;
+  payload: TranscriptCapturePayload;
+  bodyRefs: CaptureBodyRefs;
+  occurredAt: Date;
+};
+
+/** A projected capture event whose payload is an editor extension event's. */
+export type ProjectedExtensionEvent = {
+  id: string;
+  occurredAt: Date;
+  payload: ExtensionCapturePayload;
+};
+
 /** One snapshot window placed in its checkout's chain, timed by the hook that fired it. */
 export type SnapshotWindow = {
   eventId: string;
@@ -497,8 +574,10 @@ export type SnapshotWindow = {
   hookStreamId: string;
   /** The paired hook event's time, else the upload's own. */
   at: Date;
-  /** The previous window's time in the chain; null for the checkout's first window. */
+  /** The opener's hook time, else the previous window's; null for the checkout's first window. */
   startedAt: Date | null;
+  /** The one shell command the window brackets, from its Pre to its own Post. */
+  bracketToolUseId: string | null;
   payload: SnapshotWindowPayload;
   bodyRefs: CaptureBodyRefs;
 };
@@ -571,6 +650,7 @@ export type ScopeProjectionDiff = {
   codeChanges: CaptureRowDiff<CodeChangeRow>;
   commits: CaptureRowDiff<CaptureCommitRow>;
   mediaCoverage: CaptureRowDiff<MediaCoverageRow>;
+  humanActions: CaptureRowDiff<HumanActionRow>;
   annotations: CaptureRowDiff<CaptureAnnotationRow>;
 };
 
@@ -606,12 +686,21 @@ export type CaptureProjectionCounts = {
 /** What one rule feature computes: a number, a structured value, or null for an empty denominator. */
 export type CaptureFeatureValue = number | CaptureAnnotationValue | null;
 
-// It reads only rows, so the same function runs over live L1 and, later, over a
-// frozen session record.
+/** When a scope's work ran, closed at its end or, while open, at its latest event. */
+export type CaptureScopeSpan = {
+  startedAt: Date;
+  endedAt: Date;
+};
+
+// It reads only rows and the scope's span, so the same function runs over live
+// L1 and, later, over a frozen session record.
 /** One rule metric: the capability it needs to see anything, and how it reads a scope's rows. */
 export type CaptureFeature = {
   name: CaptureMetricName;
   version: number;
   requires: CaptureCapability;
-  compute: (rows: CaptureRowSet) => CaptureFeatureValue;
+  compute: (
+    rows: CaptureRowSet,
+    scopeSpan: CaptureScopeSpan,
+  ) => CaptureFeatureValue;
 };

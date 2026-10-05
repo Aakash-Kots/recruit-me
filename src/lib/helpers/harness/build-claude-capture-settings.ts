@@ -74,22 +74,24 @@ export function buildClaudeCaptureSettings({
   hookUrl,
   bearerToken,
 }: BuildClaudeCaptureSettingsInput): ClaudeCaptureSettings {
+  // Grouped, not keyed, so two registrations on one event (PreToolUse's edit and
+  // shell matchers) each keep their own matcher group.
   const hooks = Object.fromEntries(
-    registrations.map((registration) => [
-      registration.event,
-      [
-        {
-          ...(registration.matcher ? { matcher: registration.matcher } : {}),
-          hooks: [
-            buildClaudeHookHandler({
-              registration,
-              transport,
-              hookUrl,
-              bearerToken,
-            }),
-          ],
-        },
-      ],
+    Object.entries(
+      Object.groupBy(registrations, (registration) => registration.event),
+    ).map(([event, eventRegistrations = []]) => [
+      event,
+      eventRegistrations.map((registration) => ({
+        ...(registration.matcher ? { matcher: registration.matcher } : {}),
+        hooks: [
+          buildClaudeHookHandler({
+            registration,
+            transport,
+            hookUrl,
+            bearerToken,
+          }),
+        ],
+      })),
     ]),
   );
   return transport === HarnessHookTransport.Http

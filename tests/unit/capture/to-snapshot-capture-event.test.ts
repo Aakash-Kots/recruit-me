@@ -21,6 +21,7 @@ type UploadOverrides = {
   event?: Record<string, unknown>;
   files?: SnapshotManifestFile[];
   boundary?: SnapshotBoundary;
+  openedByBoundary?: SnapshotBoundary;
   prevTree?: string;
   tree?: string;
   headMoved?: boolean;
@@ -71,6 +72,7 @@ const RENAMED_FILE: SnapshotManifestFile = {
 function toUpload({
   event = PROMPT_EVENT,
   boundary = SnapshotBoundary.Prompt,
+  openedByBoundary = SnapshotBoundary.Prompt,
   prevTree = TREE_A,
   tree = TREE_B,
   headMoved = false,
@@ -79,7 +81,9 @@ function toUpload({
   return harnessSnapshotUploadSchema.parse({
     event: JSON.stringify(event),
     boundary,
-    prevBoundary: SnapshotBoundary.Prompt,
+    openedByBoundary,
+    openedBySessionId: "session-1",
+    openedByHookKey: "prompt-0",
     tree,
     prevTree,
     headMoved: headMoved ? "1" : "0",
@@ -178,6 +182,18 @@ describe("toSnapshotCaptureEvent", () => {
       cwd: "/home/candidate/repo",
     });
     expect(JSON.stringify(payload)).not.toContain("fix the bug");
+  });
+
+  test("names the observation the window opened at, or none on a checkout's first", () => {
+    expect(asSnapshotPayload(capture()).openedBy).toEqual({
+      boundary: SnapshotBoundary.Prompt,
+      sessionId: "session-1",
+      hookKey: "prompt-0",
+    });
+    expect(
+      asSnapshotPayload(capture({ openedByBoundary: SnapshotBoundary.None }))
+        .openedBy,
+    ).toBeNull();
   });
 
   test("names each changed file's versions and keeps no bodies", () => {

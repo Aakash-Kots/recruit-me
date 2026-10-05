@@ -75,6 +75,10 @@ export function diffScopeProjection({
       current: current.mediaCoverage,
       next: next.mediaCoverage,
     }),
+    humanActions: diffCaptureRows({
+      current: current.humanActions,
+      next: next.humanActions,
+    }),
     annotations: diffCaptureRows({
       current: current.annotations,
       next: next.annotations,

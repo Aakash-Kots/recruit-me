@@ -1,20 +1,25 @@
+import { HumanActionKind } from "@/lib/enums/capture";
 import { applyEditRetention } from "@/lib/helpers/capture-projector/apply-edit-retention";
 import { dedupKeylessHooks } from "@/lib/helpers/capture-projector/dedup-keyless-hooks";
 import { externalizeProjectionBodies } from "@/lib/helpers/capture-projector/externalize-projection-bodies";
 import { projectAgentSessions } from "@/lib/helpers/capture-projector/project-agent-sessions";
 import { projectCommits } from "@/lib/helpers/capture-projector/project-commits";
+import { projectHumanActions } from "@/lib/helpers/capture-projector/project-human-actions";
 import { projectEditChanges } from "@/lib/helpers/capture-projector/project-edit-changes";
 import { projectMediaCoverage } from "@/lib/helpers/capture-projector/project-media-coverage";
 import { projectSnapshotChanges } from "@/lib/helpers/capture-projector/project-snapshot-changes";
 import { projectSpans } from "@/lib/helpers/capture-projector/project-spans";
+import { projectTranscript } from "@/lib/helpers/capture-projector/project-transcript";
 import { projectTurns } from "@/lib/helpers/capture-projector/project-turns";
 import { rebuildSnapshotChain } from "@/lib/helpers/capture-projector/rebuild-snapshot-chain";
 import type {
   CaptureRowIdentity,
   ProjectedCaptureEvent,
+  ProjectedExtensionEvent,
   ProjectedHookEvent,
   ProjectedScope,
   ProjectedSnapshotEvent,
+  ProjectedTranscriptEvent,
   ProjectScopeInput,
 } from "@/lib/types/capture";
 
@@ -26,6 +31,8 @@ import type {
 type SplitCaptureEvents = {
   hookEvents: ProjectedHookEvent[];
   snapshots: ProjectedSnapshotEvent[];
+  transcriptEvents: ProjectedTranscriptEvent[];
+  extensionEvents: ProjectedExtensionEvent[];
 };
 
 // /////////////////////////////////////////////
@@ -46,9 +53,20 @@ function splitCaptureEvents(
     ),
     snapshots: ordered.flatMap(
       ({ id, streamId, occurredAt, payload, bodyRefs }) =>
-        "hook_event_name" in payload
-          ? []
-          : [{ id, streamId, occurredAt, payload, bodyRefs }],
+        "boundary" in payload
+          ? [{ id, streamId, occurredAt, payload, bodyRefs }]
+          : [],
+    ),
+    transcriptEvents: ordered.flatMap(
+      ({ id, streamId, seq, occurredAt, payload, bodyRefs }) =>
+        "parentUuid" in payload
+          ? [{ id, streamId, seq, occurredAt, payload, bodyRefs }]
+          : [],
+    ),
+    extensionEvents: ordered.flatMap(({ id, occurredAt, payload }) =>
+      "kind" in payload && !("parentUuid" in payload)
+        ? [{ id, occurredAt, payload }]
+        : [],
     ),
   };
 }
@@ -75,6 +93,10 @@ export async function projectScope({
 }: ProjectScopeInput): Promise<ProjectedScope> {
   const scopeId = scope.id;
   const split = splitCaptureEvents(events);
+  const humanActions = await projectHumanActions({
+    scopeId,
+    events: split.extensionEvents,
+  });
   const hookEvents = dedupKeylessHooks(split.hookEvents);
   const sessions = await projectAgentSessions({
     scopeId,
@@ -100,12 +122,16 @@ export async function projectScope({
       scopeId,
       snapshots: split.snapshots,
       hookEvents,
+      spans,
     }),
     fileContents,
     events: hookEvents,
     sessions,
     turns,
     spans,
+    fileSaves: humanActions.filter(
+      ({ kind }) => kind === HumanActionKind.FileSaved,
+    ),
     editChanges: await projectEditChanges({
       scopeId,
       streams,
@@ -116,8 +142,19 @@ export async function projectScope({
     }),
   });
 
+  // Last, so the transcript's spans and token counts never shift a change's attribution.
+  const transcript = await projectTranscript({
+    scopeId,
+    streams,
+    events: split.transcriptEvents,
+    bodies,
+    sessions,
+    turns,
+    spans,
+  });
+
   const externalized = await externalizeProjectionBodies({
-    turns: sortById(turns.rows),
+    turns: sortById(transcript.turns),
     // Retention runs over hand and agent changes together, so a later hand edit
     // charges the agent lines it rewrote.
     codeChanges: sortById(
@@ -130,15 +167,28 @@ export async function projectScope({
 
   return {
     rows: {
-      sessions: sortById(sessions.rows),
+      sessions: sortById(transcript.sessions),
       turns: externalized.turns,
-      spans: sortById(spans),
+      spans: sortById(transcript.spans),
       codeChanges: externalized.codeChanges,
       commits: sortById(await projectCommits({ scopeId, commits })),
       mediaCoverage: sortById(
         await projectMediaCoverage({ scopeId, recording }),
       ),
+      humanActions: sortById(humanActions),
     },
     bodies: externalized.bodies,
+    // An open scope's work runs as far as its latest event.
+    scopeSpan: {
+      startedAt: scope.startedAt,
+      endedAt:
+        scope.endedAt ??
+        events.reduce(
+          (latest, { occurredAt }) =>
+            occurredAt > latest ? occurredAt : latest,
+          scope.startedAt,
+        ),
+    },
+    unmatchedCountByStreamId: transcript.unmatchedCountByStreamId,
   };
 }

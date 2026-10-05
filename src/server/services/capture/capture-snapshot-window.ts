@@ -1,4 +1,6 @@
+import { CAPTURE_SHELL_DIFF_DISCLOSURE_VERSIONS } from "@/lib/constants/capture";
 import { CaptureScopeKind, CaptureSource } from "@/lib/enums/capture";
+import { SnapshotBoundary } from "@/lib/enums/harness";
 import type { AgentProviderKind } from "@/lib/enums/workbench";
 import { readSnapshotFileVersions } from "@/lib/helpers/capture/read-snapshot-file-versions";
 import { toSnapshotCaptureEvent } from "@/lib/helpers/capture/to-snapshot-capture-event";
@@ -20,6 +22,16 @@ type CaptureSnapshotWindowInput = {
 };
 
 // /////////////////////////////////////////////
+/* Constants */
+// /////////////////////////////////////////////
+
+// Only a candidate told their every shell command is diffed has these windows kept.
+const TOOL_BOUNDARIES: ReadonlySet<SnapshotBoundary> = new Set([
+  SnapshotBoundary.ToolPre,
+  SnapshotBoundary.ToolPost,
+]);
+
+// /////////////////////////////////////////////
 /* Service */
 // /////////////////////////////////////////////
 
@@ -32,6 +44,12 @@ export async function captureSnapshotWindow({
   provider,
   receivedAt,
 }: CaptureSnapshotWindowInput): Promise<void> {
+  if (
+    TOOL_BOUNDARIES.has(upload.boundary) &&
+    !CAPTURE_SHELL_DIFF_DISCLOSURE_VERSIONS.includes(harness.disclosureVersion)
+  ) {
+    return;
+  }
   const manifest = parseSnapshotManifest(
     upload.headMoved || upload.manifest === undefined
       ? ""

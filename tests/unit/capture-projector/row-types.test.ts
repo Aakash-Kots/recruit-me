@@ -8,6 +8,7 @@ import type {
   CaptureAnnotationRow,
   CaptureCommitRow,
   CodeChangeRow,
+  HumanActionRow,
   MediaCoverageRow,
   StoredCaptureRow,
 } from "@/lib/types/capture";
@@ -18,6 +19,7 @@ import type {
   CaptureAnnotation,
   CaptureCommit,
   CodeChange,
+  HumanAction,
   MediaCoverage,
 } from "@/server/db/types";
 
@@ -39,6 +41,9 @@ describe("L1 row types", () => {
     expectTypeOf<
       StoredCaptureRow<MediaCoverageRow>
     >().toEqualTypeOf<MediaCoverage>();
+    expectTypeOf<
+      StoredCaptureRow<HumanActionRow>
+    >().toEqualTypeOf<HumanAction>();
   });
 
   test("an annotation row is its table's select without the database's created_at", () => {

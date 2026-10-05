@@ -140,15 +140,15 @@ function toWriterInterval({
       }),
     };
   }
-  // Without a duration the call's start is unknown, so it may have run since
-  // its turn opened.
+  // Without a Pre or a duration the call's start is unknown, so it may have run
+  // since its turn opened.
   return {
     ...writer,
     command,
     startedAt:
-      span.detail.durationMs === null
-        ? (turn?.startedAt ?? span.startedAt)
-        : span.startedAt,
+      span.detail.hasPreHook || span.detail.durationMs !== null
+        ? span.startedAt
+        : (turn?.startedAt ?? span.startedAt),
     endedAt: span.endedAt ?? turn?.endedAt ?? topSession?.endedAt ?? null,
   };
 }

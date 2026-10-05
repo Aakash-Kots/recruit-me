@@ -34,7 +34,7 @@ describe("resolveEnvironmentDisclosureVersion", () => {
         environment: AssessmentEnvironment.OwnHarness,
         screenRecordingRequired: false,
       }),
-    ).toBe(AssessmentDisclosureVersion.V7);
+    ).toBe(AssessmentDisclosureVersion.V9);
   });
 
   test("a recorded own-harness assessment is accepted under the disclosure that shares the screen", () => {
@@ -43,6 +43,6 @@ describe("resolveEnvironmentDisclosureVersion", () => {
         environment: AssessmentEnvironment.OwnHarness,
         screenRecordingRequired: true,
       }),
-    ).toBe(AssessmentDisclosureVersion.V8);
+    ).toBe(AssessmentDisclosureVersion.V10);
   });
 });

@@ -32,6 +32,7 @@ type StoredBody = {
 // /////////////////////////////////////////////
 
 const SCOPE_ID = "2b0c4f5e-8d7a-4a1b-9c3e-5f6a7b8c9d0e";
+const SCOPE_STARTED_AT = new Date("2026-10-04T10:00:00.000Z");
 
 const PROMPT_SHA256 = "a".repeat(64);
 
@@ -56,7 +57,14 @@ function loadWithBodies(
     if (query.operation !== RecordedOperation.Select) return [];
     switch (query.table) {
       case "capture_scope":
-        return [{ assessmentId: "assessment-1", followUpId: null }];
+        return [
+          {
+            assessmentId: "assessment-1",
+            followUpId: null,
+            startedAt: SCOPE_STARTED_AT,
+            endedAt: null,
+          },
+        ];
       case "capture_event":
         return [PROMPT_EVENT];
       case "capture_body":
@@ -84,6 +92,8 @@ describe("loadScopeProjectionInput", () => {
     expect(loaded?.input.scope).toEqual({
       id: SCOPE_ID,
       kind: CaptureScopeKind.Assessment,
+      startedAt: SCOPE_STARTED_AT,
+      endedAt: null,
     });
     expect(loaded?.input.bodies).toEqual(
       new Map([[PROMPT_SHA256, "add a rate limit"]]),

@@ -41,9 +41,32 @@ const SNAPSHOT_UPLOAD = harnessSnapshotUploadSchema.parse({
   }),
   patch: "",
   boundary: SnapshotBoundary.Stop,
-  prevBoundary: SnapshotBoundary.Prompt,
+  openedByBoundary: SnapshotBoundary.Prompt,
+  openedBySessionId: "session-1",
+  openedByHookKey: "prompt-1",
   tree: "b".repeat(40),
   prevTree: "a".repeat(40),
+  headMoved: "0",
+  patchTruncated: "0",
+  worktreeKey: WORKTREE_KEY,
+  worktreeRootName: "repo",
+});
+
+const COMMAND_UPLOAD = harnessSnapshotUploadSchema.parse({
+  event: JSON.stringify({
+    hook_event_name: ClaudeHookEventName.PostToolUse,
+    session_id: "session-1",
+    tool_use_id: "toolu_01BASH",
+    tool_name: "Bash",
+    tool_input: { command: "bun run codegen" },
+  }),
+  patch: "",
+  boundary: SnapshotBoundary.ToolPost,
+  openedByBoundary: SnapshotBoundary.ToolPre,
+  openedBySessionId: "session-1",
+  openedByHookKey: "toolu_01BASH",
+  tree: "c".repeat(40),
+  prevTree: "b".repeat(40),
   headMoved: "0",
   patchTruncated: "0",
   worktreeKey: WORKTREE_KEY,
@@ -128,5 +151,28 @@ describe("captureSnapshotWindow", () => {
         ],
       }),
     );
+  });
+
+  test("a command's window is dropped for a candidate not told their commands are diffed", async () => {
+    await captureSnapshotWindow({
+      harness: HARNESS,
+      upload: COMMAND_UPLOAD,
+      provider: AgentProviderKind.ClaudeCode,
+      receivedAt: RECEIVED_AT,
+    });
+    expect(appendCaptureEventsMock).not.toHaveBeenCalled();
+  });
+
+  test("a command's window is kept for a candidate told their commands are diffed", async () => {
+    await captureSnapshotWindow({
+      harness: {
+        ...HARNESS,
+        disclosureVersion: AssessmentDisclosureVersion.V9,
+      },
+      upload: COMMAND_UPLOAD,
+      provider: AgentProviderKind.ClaudeCode,
+      receivedAt: RECEIVED_AT,
+    });
+    expect(appendCaptureEventsMock).toHaveBeenCalledOnce();
   });
 });

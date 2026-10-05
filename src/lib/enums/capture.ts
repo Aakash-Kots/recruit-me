@@ -14,6 +14,10 @@ export enum CaptureScopeKind {
 export enum CaptureSource {
   AgentHooks = "agent_hooks",
   WorkingTreeSnapshot = "working_tree_snapshot",
+  /** The Claude Code transcript, uploaded in byte ranges by the committed script. */
+  AgentTranscript = "agent_transcript",
+  /** The Telos editor extension: saves, terminal commands, idle spells and diff views. */
+  EditorExtension = "editor_extension",
 }
 
 // Mirrors the `capture_capability` pgEnum in schema.ts.
@@ -26,6 +30,15 @@ export enum CaptureCapability {
   Subagents = "subagents",
   Edits = "edits",
   WorkingTree = "working_tree",
+  TokenUsage = "token_usage",
+  /** The agent's replies between tool calls, not only its final one. */
+  IntermediateText = "intermediate_text",
+  Saves = "saves",
+  Terminal = "terminal",
+  Idle = "idle",
+  DiffReview = "diff_review",
+  /** A snapshot before and after every agent shell command. */
+  ShellDiffs = "shell_diffs",
 }
 
 // Mirrors the `capture_event_kind` pgEnum in schema.ts.
@@ -55,6 +68,18 @@ export enum CaptureEventKind {
   HookTaskCompleted = "hook_task_completed",
   HookSessionEnd = "hook_session_end",
   SnapshotWindow = "snapshot_window",
+  TranscriptUserPrompt = "transcript_user_prompt",
+  TranscriptToolResults = "transcript_tool_results",
+  TranscriptAssistant = "transcript_assistant",
+  TranscriptApiError = "transcript_api_error",
+  TranscriptCompaction = "transcript_compaction",
+  TranscriptQueuedCommand = "transcript_queued_command",
+  EditorFileSaved = "editor_file_saved",
+  EditorTerminalCommand = "editor_terminal_command",
+  EditorIdleStarted = "editor_idle_started",
+  EditorIdleEnded = "editor_idle_ended",
+  EditorDiffFileViewed = "editor_diff_file_viewed",
+  EditorDiffPanelDwell = "editor_diff_panel_dwell",
 }
 
 // TS-only: a key of `capture_event.body_refs`, never a column.
@@ -105,6 +130,9 @@ export enum AgentSpanKind {
   InstructionsLoaded = "instructions_loaded",
   Notification = "notification",
   ModelSwitch = "model_switch",
+  /** A reply the agent wrote between tool calls, from the transcript. */
+  AssistantMessage = "assistant_message",
+  ApiError = "api_error",
 }
 
 // Mirrors the `agent_span_outcome` pgEnum in schema.ts.
@@ -163,6 +191,17 @@ export enum CodeChangeAttributionBasis {
   Inferred = "inferred",
   /** No agent turn was running at any point in the window. */
   IdleWindow = "idle_window",
+  /** No agent writer overlapped the window, and the candidate saved the path in it. */
+  EditorSave = "editor_save",
+}
+
+// Mirrors the `human_action_kind` pgEnum in schema.ts.
+/** What one thing the candidate did in their editor is. */
+export enum HumanActionKind {
+  FileSaved = "file_saved",
+  TerminalCommand = "terminal_command",
+  DiffViewed = "diff_viewed",
+  Idle = "idle",
 }
 
 // Mirrors the `capture_annotation_kind` pgEnum in schema.ts.
@@ -197,6 +236,13 @@ export enum CaptureMetricName {
   ModifiedEditCount = "modified_edit_count",
   ManualLinesChanged = "manual_lines_changed",
   AttributedLineCoverage = "attributed_line_coverage",
+  ManualSaveCount = "manual_save_count",
+  TerminalCommandCount = "terminal_command_count",
+  ActiveMs = "active_ms",
+  IdleMs = "idle_ms",
+  DiffReviewMs = "diff_review_ms",
+  DiffReviewCount = "diff_review_count",
+  ReviewAfterTurnRate = "review_after_turn_rate",
 }
 
 // TS-only: the events page's keyset direction, never stored.

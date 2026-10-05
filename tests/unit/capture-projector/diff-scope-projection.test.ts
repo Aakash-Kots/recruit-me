@@ -78,6 +78,7 @@ describe("diffScopeProjection", () => {
       codeChanges: EMPTY_TABLE_DIFF,
       commits: EMPTY_TABLE_DIFF,
       mediaCoverage: EMPTY_TABLE_DIFF,
+      humanActions: EMPTY_TABLE_DIFF,
       annotations: EMPTY_TABLE_DIFF,
     });
   });

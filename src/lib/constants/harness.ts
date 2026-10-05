@@ -72,6 +72,9 @@ const NOTIFICATION_MATCHER = Object.values(ClaudeNotificationType).join("|");
 
 const EDIT_TOOL_MATCHER = Object.values(ClaudeEditToolName).join("|");
 
+/** The Claude tools whose every call the committed hooks bracket with a snapshot. */
+export const HARNESS_SNAPSHOT_TOOL_MATCHER = HARNESS_CLAUDE_BASH_TOOL_NAME;
+
 // SessionStart has no http transport in Claude Code, so it is always a command
 // hook; the rest follow the writer's transport. Each row names the first
 // disclosure version covering it, so a committed file never registers an event
@@ -222,6 +225,15 @@ export const HARNESS_CLAUDE_HOOK_EVENTS: readonly ClaudeHookRegistration[] = [
     sinceDisclosureVersion: AssessmentDisclosureVersion.V6,
     matcher: EDIT_TOOL_MATCHER,
   },
+  // Gives a shell command's span its true start, so a snapshot window bracketing
+  // the command can be matched to it.
+  {
+    event: ClaudeHookEventName.PreToolUse,
+    timeoutSeconds: HARNESS_HOOK_TURN_TIMEOUT_SECONDS,
+    commandOnly: true,
+    sinceDisclosureVersion: AssessmentDisclosureVersion.V9,
+    matcher: HARNESS_SNAPSHOT_TOOL_MATCHER,
+  },
 ];
 
 // Cursor sets CURSOR_VERSION in hook environments and replays Claude's settings
@@ -243,7 +255,7 @@ export const HARNESS_COMMITTED_SETTINGS_MARKER =
 // Bumped by every PR that changes what the committed file registers, so a later
 // reader can tell which repositories carry which hook set.
 /** The version of the capture settings provisioning commits today. */
-export const HARNESS_COMMITTED_SETTINGS_VERSION = 5;
+export const HARNESS_COMMITTED_SETTINGS_VERSION = 6;
 
 /** Where provisioning commits the shared Claude Code settings file. */
 export const HARNESS_COMMITTED_SETTINGS_PATH = ".claude/settings.json";
@@ -340,6 +352,11 @@ export const HARNESS_SNAPSHOT_SCRIPT_PATH = ".claude/hooks/telos-snapshot.sh";
 /** How long Claude Code waits on the snapshot hook before killing it, in seconds. */
 export const HARNESS_SNAPSHOT_HOOK_TIMEOUT_SECONDS = 10;
 
+// A per-command snapshot fires on every Bash call, so a held lock is waited out
+// in short steps; past them the snapshot is skipped and the next one catches up.
+/** How many 50 ms steps the snapshot script waits on another run's lock before giving up. */
+export const HARNESS_SNAPSHOT_LOCK_WAIT_STEPS = 20;
+
 // The script cuts its manifest at this many bytes, so a vendored or generated
 // rewrite arrives with its file list truncated rather than rejected.
 /** The largest raw `git diff-tree` manifest the snapshot script uploads, in bytes. */
@@ -361,6 +378,19 @@ export const HARNESS_SNAPSHOT_BODY_LIMIT_BYTES = 6 * 1024 * 1024;
 
 /** Largest missing-versions request the endpoint accepts: the capped manifest plus overhead. */
 export const HARNESS_SNAPSHOT_MISSING_BODY_LIMIT_BYTES = 1024 * 1024;
+
+// A range past this is cut and its torn last line left for the next run, so one
+// upload stays bounded however long the agent ran between hooks.
+/** The most transcript bytes one upload carries. */
+export const HARNESS_TRANSCRIPT_RANGE_MAX_BYTES = 5 * 1024 * 1024;
+
+// Async, so this never delays the candidate; it only bounds a slow upload.
+/** How long Claude Code lets the transcript hook run before killing it, in seconds. */
+export const HARNESS_TRANSCRIPT_HOOK_TIMEOUT_SECONDS = 30;
+
+/** Largest transcript upload the endpoint accepts: the capped range plus overhead. */
+export const HARNESS_TRANSCRIPT_BODY_LIMIT_BYTES =
+  HARNESS_TRANSCRIPT_RANGE_MAX_BYTES + 1024 * 1024;
 
 // /////////////////////////////////////////////
 /* Editor extension */

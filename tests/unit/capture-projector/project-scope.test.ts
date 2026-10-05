@@ -12,6 +12,12 @@ import type {
   ProjectedRecording,
   ProjectedRepositoryCommit,
 } from "@/lib/types/capture";
+import { transcriptTurnLines } from "../capture/transcript-fixtures";
+import {
+  extensionDiffPanelDwellFixture,
+  extensionFileSavedFixture,
+  extensionTerminalCommandFixture,
+} from "../capture/extension-fixtures";
 import {
   postToolUseAgentFixture,
   postToolUseEditAppliedFixture,
@@ -23,6 +29,7 @@ import {
 } from "../harness/claude-hook-fixtures";
 import {
   atOffset,
+  type ExtensionStep,
   type HookStep,
   type ScopeScenario,
   type SnapshotFileStep,
@@ -76,12 +83,23 @@ const PROMPT_WINDOW: SnapshotStep = {
 const STOP_WINDOW: SnapshotStep = {
   hook: stopFixture,
   boundary: SnapshotBoundary.Stop,
-  prevBoundary: SnapshotBoundary.Prompt,
+  openedBy: {
+    boundary: SnapshotBoundary.Prompt,
+    sessionId: userPromptSubmitFixture.session_id,
+    hookKey: userPromptSubmitFixture.prompt_id ?? null,
+  },
   prevTree: TREE_A,
   tree: TREE_B,
   files: [QUEUE_FILE],
   atMs: 10_500,
 };
+
+// After the turn, so no save lands in the stop window's gap.
+const EXTENSION_STEPS: readonly ExtensionStep[] = [
+  { event: extensionTerminalCommandFixture, atMs: 11_000 },
+  { event: extensionFileSavedFixture, atMs: 11_500 },
+  { event: extensionDiffPanelDwellFixture, atMs: 12_000 },
+];
 
 const RECORDING: ProjectedRecording = {
   takes: [
@@ -121,6 +139,8 @@ const CANDIDATE_COMMIT: ProjectedRepositoryCommit = {
 const SCENARIO: ScopeScenario = {
   hooks: TURN_HOOKS,
   snapshots: [PROMPT_WINDOW, STOP_WINDOW],
+  extension: EXTENSION_STEPS,
+  transcript: transcriptTurnLines,
   recording: RECORDING,
   commits: [CANDIDATE_COMMIT],
 };
@@ -144,6 +164,7 @@ function toRowIds(rows: CaptureRowSet): CaptureRowIds {
     codeChanges: rows.codeChanges.map(({ id }) => id),
     commits: rows.commits.map(({ id }) => id),
     mediaCoverage: rows.mediaCoverage.map(({ id }) => id),
+    humanActions: rows.humanActions.map(({ id }) => id),
   };
 }
 
@@ -162,6 +183,7 @@ describe("projectScope", () => {
     ]);
     expect(rows.commits).toHaveLength(1);
     expect(rows.mediaCoverage).toHaveLength(1);
+    expect(rows.humanActions).toHaveLength(3);
     for (const ids of Object.values(toRowIds(rows))) {
       expect(ids).toEqual(ids.toSorted());
     }
@@ -186,6 +208,25 @@ describe("projectScope", () => {
       snapshots: [PROMPT_WINDOW, { ...STOP_WINDOW, atMs: 9_000 }],
     });
     expect(early).toEqual(await projectScenario(SCENARIO));
+  });
+
+  test("an open scope's span runs to its latest event", async () => {
+    const input = await toProjectScopeInput(SCENARIO);
+    const latestMs = Math.max(
+      ...input.events.map(({ occurredAt }) => occurredAt.getTime()),
+    );
+    const { scopeSpan } = await projectScope(input);
+    expect(scopeSpan).toEqual({
+      startedAt: atOffset(0),
+      endedAt: new Date(latestMs),
+    });
+  });
+
+  test("a closed scope's span runs to its close", async () => {
+    const { scopeSpan } = await projectScope(
+      await toProjectScopeInput({ ...SCENARIO, endedAtMs: 30_000 }),
+    );
+    expect(scopeSpan.endedAt).toEqual(atOffset(30_000));
   });
 
   test("ids are the same on every run", async () => {

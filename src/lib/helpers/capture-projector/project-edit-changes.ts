@@ -159,7 +159,6 @@ export async function projectEditChanges(
         spanId: await toToolCallSpanId({
           streamId: firstEvent.streamId,
           toolUseId,
-          eventId: firstEvent.id,
         }),
         sessionId,
         keptLines: null,

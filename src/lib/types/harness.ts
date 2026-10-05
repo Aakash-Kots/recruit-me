@@ -5,7 +5,13 @@ import type {
 } from "@/lib/enums/assessments";
 import type { GitTreeFileMode } from "@/lib/enums/github";
 import type {
+  ClaudeCompactTrigger,
   ClaudeHookEventName,
+  ClaudeQueuedCommandMode,
+  ClaudeTranscriptAttachmentType,
+  ClaudeTranscriptBlockType,
+  ClaudeTranscriptLineType,
+  ClaudeTranscriptSystemSubtype,
   CodeEditOrigin,
   CodeEditStatus,
   HarnessHookTransport,
@@ -275,3 +281,115 @@ export type ExplainingCodeEdit = {
   path: string;
   patch: string;
 };
+
+/** The complete JSONL lines of a Claude Code transcript, already read off disk. */
+export type ReadClaudeTranscriptLinesInput = {
+  lines: readonly string[];
+};
+
+/** The token counts one assistant transcript line reports. */
+export type ClaudeTranscriptUsage = {
+  inputTokens: number;
+  outputTokens: number;
+  cacheReadInputTokens: number;
+  cacheCreationInputTokens: number;
+};
+
+// Read defensively from a format Claude Code changes between versions, so any
+// field it omits is null rather than a parse failure.
+/** The fields any transcript line may carry about where and when it was written. */
+export type ClaudeTranscriptLineContext = {
+  version: string | null;
+  timestamp: string | null;
+  uuid: string | null;
+  parentUuid: string | null;
+  /** The prompt a user line belongs to; Claude Code writes none on assistant lines. */
+  promptId: string | null;
+  isSidechain: boolean;
+  /** The sub-agent id on a sub-agent transcript's lines. */
+  agentId: string | null;
+};
+
+/** One content block of a transcript message, reduced to what a reader can use. */
+export type ClaudeTranscriptBlock =
+  | { blockType: ClaudeTranscriptBlockType.Text; text: string }
+  | { blockType: ClaudeTranscriptBlockType.Image }
+  | { blockType: ClaudeTranscriptBlockType.Thinking; thinkingChars: number }
+  | {
+      blockType: ClaudeTranscriptBlockType.ToolUse;
+      toolUseId: string;
+      toolName: string;
+    }
+  | {
+      blockType: ClaudeTranscriptBlockType.ToolResult;
+      toolUseId: string;
+      isError: boolean;
+      /** UTF-8 size of the tool's output; the output itself is never kept. */
+      outputBytes: number;
+    };
+
+/** A `user` line: a prompt, injected context, or the results of tool calls. */
+export type ClaudeTranscriptUserEntry = ClaudeTranscriptLineContext & {
+  lineType: ClaudeTranscriptLineType.User;
+  /** A plain-string message arrives as a single text block. */
+  blocks: ClaudeTranscriptBlock[];
+  isMeta: boolean;
+  isCompactSummary: boolean;
+  /** False when Claude Code injected the line, such as a task notification. */
+  isHumanOrigin: boolean;
+  /** Whether the human interrupted the tool call this line reports. */
+  isToolInterrupted: boolean;
+};
+
+// Claude Code writes one line per content block and repeats the message's id
+// and usage on each, so a reader counting usage dedupes by `messageId`.
+/** An `assistant` line: one or more content blocks of one model message. */
+export type ClaudeTranscriptAssistantEntry = ClaudeTranscriptLineContext & {
+  lineType: ClaudeTranscriptLineType.Assistant;
+  blocks: ClaudeTranscriptBlock[];
+  messageId: string | null;
+  requestId: string | null;
+  model: string | null;
+  usage: ClaudeTranscriptUsage | null;
+  /** Claude Code's synthetic message after a request finally failed. */
+  isApiErrorMessage: boolean;
+  /** The failure kind on an API error message, such as `rate_limit`. */
+  errorType: string | null;
+  /** The HTTP status of the request that finally failed, when one answered. */
+  apiErrorStatus: number | null;
+};
+
+/** A `system` line marking that the conversation was compacted. */
+export type ClaudeTranscriptCompactionEntry = ClaudeTranscriptLineContext & {
+  lineType: ClaudeTranscriptLineType.System;
+  subtype: ClaudeTranscriptSystemSubtype.CompactBoundary;
+  trigger: ClaudeCompactTrigger | null;
+  preCompactTokens: number | null;
+};
+
+/** A `system` line recording a failed API request Claude Code is retrying. */
+export type ClaudeTranscriptApiErrorEntry = ClaudeTranscriptLineContext & {
+  lineType: ClaudeTranscriptLineType.System;
+  subtype: ClaudeTranscriptSystemSubtype.ApiError;
+  httpStatus: number | null;
+  /** The network error code, such as `ECONNRESET`, when no response arrived. */
+  connectionCode: string | null;
+  retryAttempt: number | null;
+  maxRetries: number | null;
+};
+
+/** A command queued while the agent was mid-turn, such as a prompt typed ahead. */
+export type ClaudeTranscriptQueuedCommandEntry = ClaudeTranscriptLineContext & {
+  lineType: ClaudeTranscriptLineType.Attachment;
+  attachmentType: ClaudeTranscriptAttachmentType.QueuedCommand;
+  commandMode: ClaudeQueuedCommandMode | null;
+  blocks: ClaudeTranscriptBlock[];
+};
+
+/** One transcript line the parser recognised, discriminated by its line type. */
+export type ClaudeTranscriptEntry =
+  | ClaudeTranscriptUserEntry
+  | ClaudeTranscriptAssistantEntry
+  | ClaudeTranscriptCompactionEntry
+  | ClaudeTranscriptApiErrorEntry
+  | ClaudeTranscriptQueuedCommandEntry;

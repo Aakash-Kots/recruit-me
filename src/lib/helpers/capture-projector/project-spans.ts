@@ -202,11 +202,19 @@ async function projectToolCallSpans({
           ? AgentSpanOutcome.Interrupted
           : AgentSpanOutcome.Failed
         : AgentSpanOutcome.Open;
+    // The async Pre can land after its own Post, so the earlier of the two
+    // starts the span.
+    const resultStartMs =
+      result === undefined
+        ? null
+        : result.occurredAt.getTime() - Math.round(durationMs ?? 0);
+    const startMs = [pre?.occurredAt.getTime(), resultStartMs].filter(
+      (time) => time !== undefined && time !== null,
+    );
     const startedAt =
-      pre?.occurredAt ??
-      (result && durationMs !== null
-        ? new Date(result.occurredAt.getTime() - Math.round(durationMs))
-        : opening.occurredAt);
+      startMs.length === 0
+        ? opening.occurredAt
+        : new Date(Math.min(...startMs));
     return [
       {
         ...owner,
@@ -229,6 +237,7 @@ async function projectToolCallSpans({
               ? resultPayload.tool_input
               : openingPayload.tool_input,
           durationMs,
+          hasPreHook: pre !== undefined,
           backgroundTaskId:
             isSuccess || isFailure
               ? (resultPayload.background_task_id ?? null)
@@ -371,6 +380,7 @@ async function projectCompactionSpans({
             after.payload.hook_event_name === ClaudeHookEventName.PostCompact
               ? (after.payload.compact_summary_char_count ?? null)
               : null,
+          preTokens: null,
         },
       };
       return span;

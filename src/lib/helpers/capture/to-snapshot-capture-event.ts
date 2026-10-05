@@ -1,5 +1,6 @@
 import { CAPTURE_SNAPSHOT_PAYLOAD_VERSION } from "@/lib/constants/capture";
 import { CaptureEventKind } from "@/lib/enums/capture";
+import { SnapshotBoundary } from "@/lib/enums/harness";
 import type { AgentProviderKind } from "@/lib/enums/workbench";
 import { readStringField } from "@/lib/helpers/common/read-string-field";
 import type {
@@ -65,7 +66,9 @@ export function toSnapshotCaptureEvent({
     manifest: _manifest,
     blob: _blobs,
     boundary,
-    prevBoundary,
+    openedByBoundary,
+    openedBySessionId,
+    openedByHookKey,
     tree,
     prevTree,
     headMoved,
@@ -77,7 +80,14 @@ export function toSnapshotCaptureEvent({
   const payload: SnapshotWindowPayload = {
     ...gitContext,
     boundary,
-    prevBoundary,
+    openedBy:
+      openedByBoundary === SnapshotBoundary.None
+        ? null
+        : {
+            boundary: openedByBoundary,
+            sessionId: openedBySessionId ?? null,
+            hookKey: openedByHookKey ?? null,
+          },
     tree,
     prevTree,
     headMoved,

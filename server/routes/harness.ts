@@ -8,6 +8,7 @@ import {
   HARNESS_SNAPSHOT_MISSING_BODY_LIMIT_BYTES,
   HARNESS_SNAPSHOT_SINCE_DISCLOSURE_VERSION,
   HARNESS_TELEMETRY_RATE_LIMIT_PER_MINUTE,
+  HARNESS_TRANSCRIPT_BODY_LIMIT_BYTES,
   HOOK_BODY_LIMIT_BYTES,
   UNRECORDED_PROMPT_BLOCK_REASON,
 } from "@/lib/constants/harness";
@@ -29,6 +30,7 @@ import {
   harnessSnapshotMissingSchema,
   harnessSnapshotUploadSchema,
   harnessTelemetryBatchSchema,
+  harnessTranscriptUploadSchema,
   type HarnessIdentity,
 } from "@/lib/schemas";
 import type { HarnessPushGrant } from "@/lib/types/harness";
@@ -37,7 +39,9 @@ import { env } from "@/env";
 import { isWorkSessionRecordingLive } from "@/server/cache/work-session-recording-live";
 import { exchangeHarnessSetupToken } from "@/server/services/harness/exchange-harness-setup-token";
 import { captureClaudeHookEvent } from "@/server/services/capture/capture-claude-hook-event";
+import { captureExtensionBatch } from "@/server/services/capture/capture-extension-batch";
 import { captureSnapshotWindow } from "@/server/services/capture/capture-snapshot-window";
+import { captureTranscriptRange } from "@/server/services/capture/capture-transcript-range";
 import { findMissingFileVersions } from "@/server/services/capture/find-missing-file-versions";
 import { ingestClaudeHookEvent } from "@/server/services/harness/ingest-claude-hook-event";
 import { loadHarnessIdentity } from "@/server/services/harness/load-harness-identity";
@@ -56,7 +60,7 @@ import {
 // /////////////////////////////////////////////
 
 // The same ceiling the daemon uses: two hundred events of the largest stored
-// payload, so an extension batch still parses before it is acknowledged.
+// payload, so a full extension batch always parses.
 const TELEMETRY_BODY_LIMIT_BYTES = 2 * 1024 * 1024;
 
 // One second short of a minute so the window is a rolling per-minute rate; a
@@ -106,18 +110,20 @@ export const harnessRoutes = new Hono<HarnessAuthEnv>()
       message: "Too many telemetry batches.",
     }),
     zValidator("json", harnessTelemetryBatchSchema),
-    (c) => {
-      const batch = c.req.valid("json");
-      // Acknowledged so the extension drains its queue, never stored: its events
-      // have no capture source yet, and an empty answer is all it reads.
+    async (c) => {
+      const receivedAt = new Date();
+      const outcomes = await Promise.allSettled([
+        captureExtensionBatch({
+          harness: c.get("harness"),
+          batch: c.req.valid("json"),
+          receivedAt,
+        }),
+      ]);
+      logRejectedIngests(outcomes);
+      const [outcome] = outcomes;
+      if (outcome?.status !== "fulfilled") return c.json({}, 500);
       return c.json<{ data: SessionEventIngestResult }>(
-        {
-          data: {
-            acceptedCount: 0,
-            duplicateCount: 0,
-            rejectedCount: batch.events.length,
-          },
-        },
+        { data: outcome.value },
         200,
       );
     },
@@ -310,6 +316,41 @@ export const harnessRoutes = new Hono<HarnessAuthEnv>()
       const [outcome] = outcomes;
       const missing = outcome?.status === "fulfilled" ? outcome.value : [];
       return c.text(missing.map((sha) => `${sha}\n`).join(""), 200);
+    },
+  )
+  .post(
+    `/hooks/${HarnessRouteSegment.ClaudeCode}/transcript`,
+    harnessAuthMiddleware,
+    bodyLimit({ maxSize: HARNESS_TRANSCRIPT_BODY_LIMIT_BYTES }),
+    rateLimitByAssessment({
+      limiter: harnessHookRateLimiter,
+      message: "Too many hook deliveries.",
+    }),
+    // The script advances its offset only on a 2xx, by the bytes the answer
+    // names, so any refusal or fault re-sends the same range on the next hook.
+    zValidator("form", harnessTranscriptUploadSchema, (result, c) => {
+      if (!result.success) return c.json({}, 400);
+    }),
+    async (c) => {
+      const receivedAt = new Date();
+      const harness = c.get("harness");
+      const upload = c.req.valid("form");
+
+      // A range nothing will store is consumed whole, so the client stops sending it.
+      if (
+        c.req.header(HARNESS_HOST_HEADER) === HarnessHookHost.Cursor ||
+        harness.purpose !== HarnessTokenPurpose.Repo
+      ) {
+        return c.json({ data: { consumedBytes: upload.range.size } }, 200);
+      }
+
+      const outcomes = await Promise.allSettled([
+        captureTranscriptRange({ harness, upload, receivedAt }),
+      ]);
+      logRejectedIngests(outcomes);
+      const [outcome] = outcomes;
+      if (outcome?.status !== "fulfilled") return c.json({}, 500);
+      return c.json({ data: { consumedBytes: outcome.value } }, 200);
     },
   )
   .get(
