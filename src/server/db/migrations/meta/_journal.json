@@ -701,6 +701,13 @@
       "when": 1791224451508,
       "tag": "0099_demonic_junta",
       "breakpoints": true
+    },
+    {
+      "idx": 100,
+      "version": "7",
+      "when": 1791234068123,
+      "tag": "0100_huge_grandmaster",
+      "breakpoints": true
     }
   ]
 }
