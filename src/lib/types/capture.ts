@@ -375,10 +375,12 @@ export type HumanActionRow = {
   durationMs: number | null;
 };
 
-/** One live rule value; `created_at` is the database's, so a recompute never diffs on it. */
+/** One rule value, live or frozen; `created_at` is the database's, so a recompute never diffs on it. */
 export type CaptureAnnotationRow = {
   id: string;
   scopeId: string;
+  /** The session record a frozen value belongs to; null for a live one. */
+  sessionRecordId: string | null;
   subjectKey: string | null;
   kind: CaptureAnnotationKind;
   producer: CaptureAnnotationProducer;
@@ -398,7 +400,7 @@ export type StoredCaptureRow<Row> = {
   [Field in keyof Row]: StoredEnumValue<Row[Field]>;
 };
 
-/** Every L1 row of one scope, one array per table, each sorted by id. */
+/** Every L1 row of one scope, one array per table. */
 export type CaptureRowSet = {
   sessions: AgentSessionRow[];
   turns: AgentTurnRow[];
@@ -704,3 +706,6 @@ export type CaptureFeature = {
     scopeSpan: CaptureScopeSpan,
   ) => CaptureFeatureValue;
 };
+
+/** One rule metric only a scope that records can see, whatever its streams' capabilities. */
+export type RecordingCaptureFeature = Omit<CaptureFeature, "requires">;

@@ -74,6 +74,10 @@ import type { ClaimEvidenceBundle } from "@/lib/types/claims";
 import type { GithubGrantedPermissions } from "@/lib/types/github-app";
 import type { ResumeTextDiagnostics } from "@/lib/types/resume";
 import type { ResumeRevisionAnalysis } from "@/lib/types/resume-revision";
+import type {
+  SessionRecordPartCounts,
+  StoredSessionRecord,
+} from "@/lib/types/session-record";
 import type { WebhookDeliveryPayload } from "@/lib/types/webhooks";
 
 // /////////////////////////////////////////////
@@ -3853,6 +3857,19 @@ export const captureMetricNameEnum = pgEnum("capture_metric_name", [
   "diff_review_ms",
   "diff_review_count",
   "review_after_turn_rate",
+  "agent_lines_kept",
+  "agent_lines_rewritten",
+  "agent_lines_reverted",
+  "agent_lines_unknown",
+  "recording_coverage_ratio",
+  "unrecorded_prompt_count",
+  "unrecorded_edit_count",
+]);
+
+export const sessionRecordStatusEnum = pgEnum("session_record_status", [
+  "building",
+  "ready",
+  "failed",
 ]);
 
 // One window of candidate work that capture streams belong to: an assessment
@@ -4327,7 +4344,44 @@ export const humanAction = pgTable(
   ],
 );
 
-// One live rule value over a scope's L1 rows, recomputed after every projection.
+// One attempt's L1 rows frozen once ingest closed, per submitted head. Built
+// once and never rewritten; a projector bump builds a new record beside it.
+export const sessionRecord = pgTable(
+  "session_record",
+  {
+    id: text("id")
+      .primaryKey()
+      .$defaultFn(() => crypto.randomUUID()),
+    scopeId: text("scope_id")
+      .notNull()
+      .references(() => captureScope.id, { onDelete: "cascade" }),
+    headSha: text("head_sha").notNull(),
+    // The record's shape, and the projector version of the rows it froze.
+    version: integer("version").notNull(),
+    projectorVersion: integer("projector_version").notNull(),
+    status: sessionRecordStatusEnum("status").notNull(),
+    // When ingest closed for the scope; the build waits for it.
+    cutoffAt: timestamp("cutoff_at").notNull(),
+    // Set once ready.
+    record: jsonb("record").$type<StoredSessionRecord>(),
+    // Item counts per part, readable without loading the record.
+    partCounts: jsonb("part_counts").$type<SessionRecordPartCounts>(),
+    byteSize: integer("byte_size"),
+    builtAt: timestamp("built_at"),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+  },
+  (table) => [
+    unique("session_record_scope_head_version_unique").on(
+      table.scopeId,
+      table.headSha,
+      table.version,
+      table.projectorVersion,
+    ),
+  ],
+);
+
+// One rule value over a scope's L1 rows: live, recomputed after every
+// projection, or frozen beside a session record and never touched again.
 export const captureAnnotation = pgTable(
   "capture_annotation",
   {
@@ -4336,6 +4390,11 @@ export const captureAnnotation = pgTable(
     scopeId: text("scope_id")
       .notNull()
       .references(() => captureScope.id, { onDelete: "cascade" }),
+    // The record a frozen row belongs to; null for a live row.
+    sessionRecordId: text("session_record_id").references(
+      () => sessionRecord.id,
+      { onDelete: "cascade" },
+    ),
     // An L1 evidence key; null for a scope-level value.
     subjectKey: text("subject_key"),
     kind: captureAnnotationKindEnum("kind").notNull(),
@@ -4351,6 +4410,7 @@ export const captureAnnotation = pgTable(
     unique("capture_annotation_rule_unique")
       .on(
         table.scopeId,
+        table.sessionRecordId,
         table.kind,
         table.metricName,
         table.version,

@@ -105,6 +105,7 @@ async function computeLiveMetrics(): Promise<ComparedMetrics> {
   );
   const annotations = await computeCaptureFeatures({
     scopeId: TEST_SCOPE_ID,
+    sessionRecordId: null,
     rows,
     scopeSpan,
     capabilities: Object.values(CaptureCapability),

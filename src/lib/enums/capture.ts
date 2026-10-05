@@ -217,7 +217,7 @@ export enum CaptureAnnotationProducer {
 }
 
 // Mirrors the `capture_metric_name` pgEnum in schema.ts.
-/** One live rule metric computed over a scope's L1 rows. */
+/** One rule metric computed over a scope's L1 rows, live or frozen in a session record. */
 export enum CaptureMetricName {
   PromptCount = "prompt_count",
   MedianPromptGapMs = "median_prompt_gap_ms",
@@ -243,6 +243,13 @@ export enum CaptureMetricName {
   DiffReviewMs = "diff_review_ms",
   DiffReviewCount = "diff_review_count",
   ReviewAfterTurnRate = "review_after_turn_rate",
+  AgentLinesKept = "agent_lines_kept",
+  AgentLinesRewritten = "agent_lines_rewritten",
+  AgentLinesReverted = "agent_lines_reverted",
+  AgentLinesUnknown = "agent_lines_unknown",
+  RecordingCoverageRatio = "recording_coverage_ratio",
+  UnrecordedPromptCount = "unrecorded_prompt_count",
+  UnrecordedEditCount = "unrecorded_edit_count",
 }
 
 // TS-only: the events page's keyset direction, never stored.

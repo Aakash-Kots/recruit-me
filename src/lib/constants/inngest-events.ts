@@ -66,7 +66,7 @@ export const INNGEST_EVENT_ASSESSMENT_ACTIVITY_RECONCILE =
 export const INNGEST_EVENT_ACTIVITY_METRICS_ROLLUP =
   "assessment/activity-metrics.rollup";
 
-/** Fired once per collected submission, to create one run per pinned eval. */
+/** Fired once per collected submission, to create one run per pinned eval and freeze its session record. */
 export const INNGEST_EVENT_ASSESSMENT_EVALS_REQUESTED =
   "assessment/evals.requested";
 

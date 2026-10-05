@@ -115,6 +115,7 @@ async function toProjection(
   const { rows, scopeSpan } = await projectScope(input);
   const annotations = await computeCaptureFeatures({
     scopeId: TEST_SCOPE_ID,
+    sessionRecordId: null,
     rows,
     scopeSpan,
     capabilities: Object.values(CaptureCapability),

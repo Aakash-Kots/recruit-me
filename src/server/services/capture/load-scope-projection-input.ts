@@ -1,4 +1,4 @@
-import { and, asc, eq, getTableColumns, inArray } from "drizzle-orm";
+import { and, asc, eq, getTableColumns, inArray, isNull } from "drizzle-orm";
 import { CAPTURE_BODY_LOAD_BATCH_SIZE } from "@/lib/constants/capture";
 import { AssessmentRecordingKind } from "@/lib/enums/assessment-recordings";
 import { CaptureScopeKind } from "@/lib/enums/capture";
@@ -21,28 +21,22 @@ import type {
 } from "@/lib/types/capture";
 import { db, type DbOrTransaction } from "@/server/db/client";
 import {
-  agentSession,
-  agentSpan,
-  agentTurn,
   assessmentCommit,
   assessmentFollowUp,
   assessmentRepository,
   captureAnnotation,
   captureBody,
-  captureCommit,
   captureEvent,
   captureFileVersion,
   captureScope,
   captureStream,
-  codeChange,
-  humanAction,
-  mediaCoverage,
 } from "@/server/db/schema";
 import {
   findRecordingCoverageStamp,
   loadRecordingRows,
   toRecordingPlaybackTake,
 } from "@/server/services/assessment-recordings/helpers";
+import { loadScopeL1Rows } from "@/server/services/capture/load-scope-l1-rows";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -87,51 +81,25 @@ const { createdAt: _annotationCreatedAt, ...ANNOTATION_COLUMNS } =
 /* Helpers */
 // /////////////////////////////////////////////
 
+// Frozen and model rows belong to a session record, never to the projection,
+// so the diff must not see them or it would delete them.
 async function loadCurrentRows({
   scopeId,
   database,
 }: ScopedLoadInput): Promise<StoredScopeProjection> {
-  const [
-    sessions,
-    turns,
-    spans,
-    codeChanges,
-    commits,
-    coverage,
-    humanActions,
-    annotations,
-  ] = await Promise.all([
-    database
-      .select()
-      .from(agentSession)
-      .where(eq(agentSession.scopeId, scopeId)),
-    database.select().from(agentTurn).where(eq(agentTurn.scopeId, scopeId)),
-    database.select().from(agentSpan).where(eq(agentSpan.scopeId, scopeId)),
-    database.select().from(codeChange).where(eq(codeChange.scopeId, scopeId)),
-    database
-      .select()
-      .from(captureCommit)
-      .where(eq(captureCommit.scopeId, scopeId)),
-    database
-      .select()
-      .from(mediaCoverage)
-      .where(eq(mediaCoverage.scopeId, scopeId)),
-    database.select().from(humanAction).where(eq(humanAction.scopeId, scopeId)),
+  const [rows, annotations] = await Promise.all([
+    loadScopeL1Rows({ scopeId, database }),
     database
       .select(ANNOTATION_COLUMNS)
       .from(captureAnnotation)
-      .where(eq(captureAnnotation.scopeId, scopeId)),
+      .where(
+        and(
+          eq(captureAnnotation.scopeId, scopeId),
+          isNull(captureAnnotation.sessionRecordId),
+        ),
+      ),
   ]);
-  return {
-    sessions,
-    turns,
-    spans,
-    codeChanges,
-    commits,
-    mediaCoverage: coverage,
-    humanActions,
-    annotations,
-  };
+  return { ...rows, annotations };
 }
 
 // A follow-up has one take of its own kind on its attempt, so both kinds read

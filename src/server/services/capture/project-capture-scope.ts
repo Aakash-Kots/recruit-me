@@ -339,6 +339,7 @@ export async function projectCaptureScope({
     await projectScope(loaded.input);
   const annotations = await computeCaptureFeatures({
     scopeId,
+    sessionRecordId: null,
     rows,
     scopeSpan,
     capabilities: [

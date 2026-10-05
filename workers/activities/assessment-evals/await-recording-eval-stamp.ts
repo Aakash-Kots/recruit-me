@@ -12,6 +12,8 @@ import { executeReadRecordingEvalStampActivity } from "./read-recording-eval-sta
 type AwaitRecordingEvalStampInput = {
   step: GetStepTools<typeof inngest>;
   assessmentId: string;
+  /** Whether a recording never finalized fails the run, or returns its unstamped stamp. */
+  isTimeoutFatal: boolean;
 };
 
 // /////////////////////////////////////////////
@@ -24,6 +26,7 @@ type AwaitRecordingEvalStampInput = {
 export async function awaitRecordingEvalStamp({
   step,
   assessmentId,
+  isTimeoutFatal,
 }: AwaitRecordingEvalStampInput): Promise<RecordingEvalStamp> {
   const firstStamp = await step.run("read-recording-stamp", () =>
     executeReadRecordingEvalStampActivity({ assessmentId }),
@@ -38,7 +41,7 @@ export async function awaitRecordingEvalStamp({
   const stamp = await step.run("reread-recording-stamp", () =>
     executeReadRecordingEvalStampActivity({ assessmentId }),
   );
-  if (!stamp.isStamped) {
+  if (!stamp.isStamped && isTimeoutFatal) {
     throw new NonRetriableError("The screen recording was never finalized");
   }
   return stamp;
