@@ -122,7 +122,7 @@ The record is built after **ingest closes** for the scope: `scope.ended_at + CAP
   3. **`await-recording`.** If the scope records, wait for the coverage stamp (3a's `awaitRecordingEvalStamp`). On timeout, carry on: the record says the recording isn't finalized.
   4. **`project`.** `step.invoke` `project-capture-scope` with `{ scopeId }`. It queues behind any running projection, then projects everything committed, at the current projector version.
   5. **`build`.** [Freeze](#freezing), store, then write the frozen rule features ([05](05-annotations.md#how-they-run)) in the same transaction.
-  6. **`announce`.** Send `capture/session-record.ready` with the record id, which starts the eager model labels ([05](05-annotations.md#how-a-labelling-run-works)): `prompt_intent`, and from PR 4b `recording_observation` ([11](11-recording-observations.md#trigger)). The build doesn't wait for them.
+  6. **`announce`.** Send one `capture/annotation.requested` `{ sessionRecordId, kind }` per eager kind, which starts the eager model labels ([05](05-annotations.md#how-a-labelling-run-works)): `prompt_intent`, and from PR 4b `recording_observation` ([11](11-recording-observations.md#trigger)). The build doesn't wait for them.
 - **Failure:** `onFailure` sets `failed`. Consumers settle as `failed` with "Couldn't assemble the session". A re-run re-invokes the build, which reopens the row (3a).
 
 ### Freezing
