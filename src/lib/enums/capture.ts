@@ -210,6 +210,8 @@ export enum CaptureAnnotationKind {
   Metric = "metric",
   /** What one prompt asked the agent to do. */
   PromptIntent = "prompt_intent",
+  /** What the screen recording showed over a stretch of the session. */
+  RecordingObservation = "recording_observation",
 }
 
 // Mirrors the `capture_annotation_producer` pgEnum in schema.ts.
@@ -239,6 +241,17 @@ export enum PromptIntent {
   Redirect = "redirect",
   Other = "other",
   Unclear = "unclear",
+}
+
+// TS-only: stored inside `capture_annotation.value`.
+/** Which part of a watched recording window one `recording_observation` row is. */
+export enum RecordingObservationItem {
+  /** The window itself: watched, unreadable, or failed. */
+  Window = "window",
+  Step = "step",
+  /** AI use on screen that telemetry didn't capture. */
+  UnhookedAgent = "unhooked_agent",
+  SaidAloud = "said_aloud",
 }
 
 // TS-only: stored inside `capture_annotation.value`.

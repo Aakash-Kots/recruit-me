@@ -22,6 +22,7 @@ import type {
   HumanActionKind,
   PromptIntent,
   PromptScope,
+  RecordingObservationItem,
   VerificationCategory,
 } from "@/lib/enums/capture";
 import type {
@@ -29,6 +30,12 @@ import type {
   ClaudeSessionStartSource,
   ClaudeStopFailureKind,
 } from "@/lib/enums/harness";
+import type {
+  ObservationVisibility,
+  ObservedActivity,
+  ObservedApp,
+  RecordingObservationWindowOutcome,
+} from "@/lib/enums/recording-observations";
 import type { AgentProviderKind } from "@/lib/enums/workbench";
 import type {
   AgentSpanDetail,
@@ -209,8 +216,47 @@ export type PromptIntentLabel = {
   scope: PromptScope;
 };
 
+/** One watched recording window; a stretch it covers with no step rows was seen and quiet. */
+export type RecordingObservationWindowValue = {
+  item: RecordingObservationItem.Window;
+  outcome: RecordingObservationWindowOutcome;
+  /** Null for a failed window, which the model never answered. */
+  visibility: ObservationVisibility | null;
+  segmentCount: number;
+};
+
+/** One stretch of on-screen work inside a watched window. */
+export type RecordingObservationStepValue = {
+  item: RecordingObservationItem.Step;
+  app: ObservedApp;
+  activity: ObservedActivity;
+  description: string;
+};
+
+/** AI use on screen that the window's telemetry doesn't show. */
+export type RecordingObservationUnhookedAgentValue = {
+  item: RecordingObservationItem.UnhookedAgent;
+  tool: string;
+  description: string;
+};
+
+/** Speech about the work; the words are the row's `quote`. */
+export type RecordingObservationSaidAloudValue = {
+  item: RecordingObservationItem.SaidAloud;
+};
+
+/** The value of one `recording_observation` row. */
+export type RecordingObservationValue =
+  | RecordingObservationWindowValue
+  | RecordingObservationStepValue
+  | RecordingObservationUnhookedAgentValue
+  | RecordingObservationSaidAloudValue;
+
 /** The jsonb value of an annotation whose answer isn't one number. */
-export type CaptureAnnotationValue = SubagentTypeCounts | PromptIntentLabel;
+export type CaptureAnnotationValue =
+  | SubagentTypeCounts
+  | PromptIntentLabel
+  | RecordingObservationValue;
 
 // The L1 rows as the projector builds them. They mirror the tables' selects
 // (a type test pins them) so `src/lib/` never imports the schema.
@@ -400,6 +446,11 @@ export type CaptureAnnotationRow = {
   value: CaptureAnnotationValue | null;
   /** The span a model label rests on; null for a rule row or an unclear label. */
   quote: string | null;
+  /** The stretch a recording observation covers; null on every other kind. */
+  rangeStart: Date | null;
+  rangeEnd: Date | null;
+  /** A recording observation's key within its run, such as `W3.2`; null on every other kind. */
+  itemKey: string | null;
 };
 
 /** A string enum read back from Postgres: its literal values, not the enum. */

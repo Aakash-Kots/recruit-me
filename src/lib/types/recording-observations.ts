@@ -75,6 +75,11 @@ export type VideoCompletionResult<TResult> = {
   usage: OpenRouterUsage;
 };
 
+/** One uploaded screen segment with the take it belongs to, as windows are cut from it. */
+export type RecordingObservationSegment = ObservableRecordingSegment & {
+  recordingId: string;
+};
+
 /** One segment as a window presents it: `Clip <index>`, counted from 1. */
 export type RecordingObservationClip = {
   index: number;
@@ -87,7 +92,7 @@ export type RecordingObservationClip = {
 
 /** Consecutive screen segments inside one take, sent together in one observation call. */
 export type RecordingObservationWindow = {
-  /** The first segment's id, stable across re-runs. */
+  /** `W<n>`, numbered in time order; the same record always cuts the same keys. */
   key: string;
   ordinal: number;
   startedAt: Date;

@@ -36,6 +36,9 @@ const PROMPT_COUNT: CaptureAnnotationRow = {
   valueNumeric: 1,
   value: null,
   quote: null,
+  rangeStart: null,
+  rangeEnd: null,
+  itemKey: null,
 };
 
 const EMPTY_TABLE_DIFF = { inserts: [], updates: [], deleteIds: [] };

@@ -194,3 +194,9 @@ export const CAPTURE_PROMPT_INTENT_VERSION = 2;
 /** The model kinds every ready session record is labelled with unasked. */
 export const CAPTURE_EAGER_ANNOTATION_KINDS: readonly CaptureAnnotationKind.PromptIntent[] =
   [CaptureAnnotationKind.PromptIntent];
+
+/** Most characters of a prompt, reply or plan one rendered capture row previews. */
+export const CAPTURE_QUERY_PREVIEW_CHARS = 300;
+
+/** Most rows one rendered capture window prints before it reports truncation. */
+export const CAPTURE_QUERY_WINDOW_MAX_ROWS = 60;
