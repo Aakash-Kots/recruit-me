@@ -45,11 +45,7 @@ export const sessionRecordBuildFunction = inngest.createFunction(
     const { sessionRecordId, scopeId } = claim;
     if (!claim.isReady) {
       await step.sleepUntil("await-ingest-close", new Date(claim.cutoffAt));
-      await awaitRecordingEvalStamp({
-        step,
-        assessmentId,
-        isTimeoutFatal: false,
-      });
+      await awaitRecordingEvalStamp({ step, assessmentId });
 
       await step.run("project", () =>
         executeProjectCaptureScopeActivity({ scopeId }),
