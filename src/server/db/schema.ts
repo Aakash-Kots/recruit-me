@@ -3646,6 +3646,8 @@ export const captureScopeKindEnum = pgEnum("capture_scope_kind", [
 export const captureSourceEnum = pgEnum("capture_source", [
   "agent_hooks",
   "working_tree_snapshot",
+  "agent_transcript",
+  "editor_extension",
 ]);
 
 export const captureCapabilityEnum = pgEnum("capture_capability", [
@@ -3656,6 +3658,13 @@ export const captureCapabilityEnum = pgEnum("capture_capability", [
   "subagents",
   "edits",
   "working_tree",
+  "token_usage",
+  "intermediate_text",
+  "saves",
+  "terminal",
+  "idle",
+  "diff_review",
+  "shell_diffs",
 ]);
 
 export const captureEventKindEnum = pgEnum("capture_event_kind", [
@@ -3683,6 +3692,18 @@ export const captureEventKindEnum = pgEnum("capture_event_kind", [
   "hook_task_completed",
   "hook_session_end",
   "snapshot_window",
+  "transcript_user_prompt",
+  "transcript_tool_results",
+  "transcript_assistant",
+  "transcript_api_error",
+  "transcript_compaction",
+  "transcript_queued_command",
+  "editor_file_saved",
+  "editor_terminal_command",
+  "editor_idle_started",
+  "editor_idle_ended",
+  "editor_diff_file_viewed",
+  "editor_diff_panel_dwell",
 ]);
 
 export const agentTurnOutcomeEnum = pgEnum("agent_turn_outcome", [
@@ -3703,6 +3724,8 @@ export const agentSpanKindEnum = pgEnum("agent_span_kind", [
   "instructions_loaded",
   "notification",
   "model_switch",
+  "assistant_message",
+  "api_error",
 ]);
 
 export const agentSpanOutcomeEnum = pgEnum("agent_span_outcome", [
@@ -3746,8 +3769,16 @@ export const codeChangeAttributionBasisEnum = pgEnum(
     "no_agent_writer",
     "inferred",
     "idle_window",
+    "editor_save",
   ],
 );
+
+export const humanActionKindEnum = pgEnum("human_action_kind", [
+  "file_saved",
+  "terminal_command",
+  "diff_viewed",
+  "idle",
+]);
 
 export const captureFileContentKindEnum = pgEnum("capture_file_content_kind", [
   "text",
@@ -3814,6 +3845,13 @@ export const captureMetricNameEnum = pgEnum("capture_metric_name", [
   "modified_edit_count",
   "manual_lines_changed",
   "attributed_line_coverage",
+  "manual_save_count",
+  "terminal_command_count",
+  "active_ms",
+  "idle_ms",
+  "diff_review_ms",
+  "diff_review_count",
+  "review_after_turn_rate",
 ]);
 
 // One window of candidate work that capture streams belong to: an assessment
@@ -3897,6 +3935,11 @@ export const captureStream = pgTable(
     // The highest ingest ordinal the last L1 run read, so exactly ordinals 1..n;
     // caught up once it equals event_count at the current projector version.
     projectedEventCount: integer("projected_event_count").notNull().default(0),
+    // Of the events that run read, how many it could place nowhere, like a
+    // transcript line that matched no turn.
+    projectedUnmatchedCount: integer("projected_unmatched_count")
+      .notNull()
+      .default(0),
     projectedVersion: integer("projected_version"),
     projectedAt: timestamp("projected_at"),
     createdAt: timestamp("created_at").notNull().defaultNow(),
@@ -4028,6 +4071,11 @@ export const agentSession = pgTable(
     subagentType: text("subagent_type"),
     startSource: claudeSessionStartSourceEnum("start_source"),
     model: text("model"),
+    // Transcript totals over the session's own messages; null with no transcript.
+    inputTokens: integer("input_tokens"),
+    outputTokens: integer("output_tokens"),
+    cacheReadTokens: integer("cache_read_tokens"),
+    cacheCreationTokens: integer("cache_creation_tokens"),
     startedAt: timestamp("started_at").notNull(),
     endedAt: timestamp("ended_at"),
   },
@@ -4066,6 +4114,14 @@ export const agentTurn = pgTable(
     finalReplyTruncated: boolean("final_reply_truncated").notNull(),
     planSha256: text("plan_sha256"),
     planTruncated: boolean("plan_truncated").notNull(),
+    // From the transcript, so null when the scope has none.
+    model: text("model"),
+    inputTokens: integer("input_tokens"),
+    outputTokens: integer("output_tokens"),
+    cacheReadTokens: integer("cache_read_tokens"),
+    cacheCreationTokens: integer("cache_creation_tokens"),
+    thinkingBlockCount: integer("thinking_block_count"),
+    thinkingChars: integer("thinking_chars"),
   },
   (table) => [
     index("agent_turn_scope_started_idx").on(table.scopeId, table.startedAt),
@@ -4241,6 +4297,32 @@ export const mediaCoverage = pgTable(
       table.scopeId,
       table.startedAt,
     ),
+  ],
+);
+
+// One thing the candidate did in their editor, from the extension's events.
+export const humanAction = pgTable(
+  "human_action",
+  {
+    // UUIDv5 of the event that opened the action.
+    id: text("id").primaryKey(),
+    scopeId: text("scope_id")
+      .notNull()
+      .references(() => captureScope.id, { onDelete: "cascade" }),
+    projectorVersion: integer("projector_version").notNull(),
+    kind: humanActionKindEnum("kind").notNull(),
+    // A saved or viewed file; null for a whole-panel diff dwell.
+    path: text("path"),
+    command: text("command"),
+    exitCode: integer("exit_code"),
+    verificationCategory: verificationCategoryEnum("verification_category"),
+    startedAt: timestamp("started_at").notNull(),
+    // Null for an idle spell that never ended.
+    endedAt: timestamp("ended_at"),
+    durationMs: integer("duration_ms"),
+  },
+  (table) => [
+    index("human_action_scope_started_idx").on(table.scopeId, table.startedAt),
   ],
 );
 
