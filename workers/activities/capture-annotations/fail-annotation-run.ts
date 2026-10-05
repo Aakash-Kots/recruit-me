@@ -1,6 +1,6 @@
 import type { CaptureAnnotationRequestedEvent } from "@/lib/schemas";
 import { failAnnotationRun } from "@/server/services/capture-annotations/fail-annotation-run";
-import { toInngestError } from "../session-record/to-inngest-error";
+import { toInngestError } from "./to-inngest-error";
 
 // /////////////////////////////////////////////
 /* Activity */

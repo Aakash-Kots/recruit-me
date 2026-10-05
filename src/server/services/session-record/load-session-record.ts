@@ -38,9 +38,5 @@ export async function loadSessionRecord({
     )
     .limit(1);
   if (!row?.record) throw new SessionRecordNotFoundError();
-  return {
-    id: sessionRecordId,
-    scopeId: row.scopeId,
-    record: toSessionRecord(row.record),
-  };
+  return { scopeId: row.scopeId, record: toSessionRecord(row.record) };
 }

@@ -480,6 +480,15 @@ export type ProjectedCaptureStream = {
   capabilities: CaptureCapability[];
 };
 
+/** A capture stream row as a select reads it, before its enums are narrowed. */
+export type StoredCaptureStream = {
+  id: string;
+  source: string;
+  provider: string | null;
+  sourceKey: string | null;
+  capabilities: string[];
+};
+
 /** The capture event fields the projector reads. */
 export type ProjectedCaptureEvent = {
   id: string;

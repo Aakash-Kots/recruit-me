@@ -8,9 +8,7 @@ import {
 import { listAssessmentEvalMilestones } from "@/lib/helpers/assessment-evals/list-assessment-eval-milestones";
 import { toAssessmentFormat } from "@/lib/helpers/assessments/to-assessment-format";
 import { toAssessmentKindFields } from "@/lib/helpers/assessments/to-assessment-kind-fields";
-import { toCaptureCapability } from "@/lib/helpers/capture/to-capture-capability";
-import { toCaptureSource } from "@/lib/helpers/capture/to-capture-source";
-import { toAgentProviderKind } from "@/lib/helpers/workbench/to-agent-provider-kind";
+import { toProjectedCaptureStream } from "@/lib/helpers/capture/to-projected-capture-stream";
 import type { SnapshotManifestFile } from "@/lib/schemas";
 import type {
   SessionRecordDigestEvent,
@@ -75,22 +73,14 @@ async function loadStreams({
     })
     .from(captureStream)
     .where(eq(captureStream.scopeId, scopeId));
-  return rows.flatMap((row): SessionRecordStreamRow[] => {
-    const source = toCaptureSource(row.source);
-    if (source === null) return [];
-    return [
-      {
-        ...row,
-        source,
-        provider:
-          row.provider === null ? null : toAgentProviderKind(row.provider),
-        capabilities: row.capabilities.flatMap((capability) => {
-          const known = toCaptureCapability(capability);
-          return known === null ? [] : [known];
-        }),
-      },
-    ];
-  });
+  return rows.flatMap(
+    ({ eventCount, projectedEventCount, ...row }): SessionRecordStreamRow[] => {
+      const stream = toProjectedCaptureStream(row);
+      return stream === null
+        ? []
+        : [{ ...stream, eventCount, projectedEventCount }];
+    },
+  );
 }
 
 // Ids and hashes only: a snapshot's manifest is read out of its payload in

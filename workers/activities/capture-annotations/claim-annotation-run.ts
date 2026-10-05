@@ -1,7 +1,7 @@
 import type { CaptureAnnotationRequestedEvent } from "@/lib/schemas";
 import type { CaptureAnnotationRunClaim } from "@/lib/types/capture-annotations";
 import { claimAnnotationRun } from "@/server/services/capture-annotations/claim-annotation-run";
-import { toInngestError } from "../session-record/to-inngest-error";
+import { toInngestError } from "./to-inngest-error";
 
 // /////////////////////////////////////////////
 /* Activity */

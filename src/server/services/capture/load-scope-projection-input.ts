@@ -2,10 +2,8 @@ import { and, asc, eq, getTableColumns, isNull } from "drizzle-orm";
 import { AssessmentRecordingKind } from "@/lib/enums/assessment-recordings";
 import { CaptureScopeKind } from "@/lib/enums/capture";
 import { toAssessmentRecordingStream } from "@/lib/helpers/assessment-recordings/to-assessment-recording-enums";
-import { toCaptureCapability } from "@/lib/helpers/capture/to-capture-capability";
 import { toCaptureEventKind } from "@/lib/helpers/capture/to-capture-event-kind";
-import { toCaptureSource } from "@/lib/helpers/capture/to-capture-source";
-import { toAgentProviderKind } from "@/lib/helpers/workbench/to-agent-provider-kind";
+import { toProjectedCaptureStream } from "@/lib/helpers/capture/to-projected-capture-stream";
 import type {
   CaptureFileContents,
   LoadedScopeProjection,
@@ -169,22 +167,9 @@ async function loadScopeStreams({
     .from(captureStream)
     .where(eq(captureStream.scopeId, scopeId))
     .orderBy(asc(captureStream.id));
-  return rows.flatMap((row): ProjectedCaptureStream[] => {
-    const source = toCaptureSource(row.source);
-    if (source === null) return [];
-    return [
-      {
-        id: row.id,
-        source,
-        provider:
-          row.provider === null ? null : toAgentProviderKind(row.provider),
-        sourceKey: row.sourceKey,
-        capabilities: row.capabilities.flatMap((capability) => {
-          const known = toCaptureCapability(capability);
-          return known === null ? [] : [known];
-        }),
-      },
-    ];
+  return rows.flatMap((row) => {
+    const stream = toProjectedCaptureStream(row);
+    return stream === null ? [] : [stream];
   });
 }
 

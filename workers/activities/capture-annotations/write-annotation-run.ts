@@ -1,6 +1,6 @@
 import type { VerifiedPromptIntentLabel } from "@/lib/types/capture-annotations";
 import { writeAnnotationRun } from "@/server/services/capture-annotations/write-annotation-run";
-import { toInngestError } from "../session-record/to-inngest-error";
+import { toInngestError } from "./to-inngest-error";
 
 // /////////////////////////////////////////////
 /* Types */

@@ -1,6 +1,6 @@
 import type { PromptIntentBatchResult } from "@/lib/types/capture-annotations";
 import { labelPromptIntentBatch } from "@/server/services/capture-annotations/label-prompt-intent-batch";
-import { toInngestError } from "../session-record/to-inngest-error";
+import { toInngestError } from "./to-inngest-error";
 
 // /////////////////////////////////////////////
 /* Types */
