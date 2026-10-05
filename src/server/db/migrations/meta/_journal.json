@@ -708,6 +708,13 @@
       "when": 1791234370842,
       "tag": "0100_luxuriant_serpent_society",
       "breakpoints": true
+    },
+    {
+      "idx": 101,
+      "version": "7",
+      "when": 1791241165187,
+      "tag": "0101_slippery_pete_wisdom",
+      "breakpoints": true
     }
   ]
 }

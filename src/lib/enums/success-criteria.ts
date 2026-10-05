@@ -18,3 +18,12 @@ export enum CriterionVerdict {
   /** Ours, never the reviewer's: a met claim with no valid citation, or a skipped criterion. */
   Unverified = "unverified",
 }
+
+// The local lint can only say Vague or QualityStatement; the model can say all four.
+/** Why a success criterion reads as weak to the lint. */
+export enum SuccessCriterionLintKind {
+  Vague = "vague",
+  QualityStatement = "quality_statement",
+  NotCheckableFromCode = "not_checkable_from_code",
+  NotInBrief = "not_in_brief",
+}

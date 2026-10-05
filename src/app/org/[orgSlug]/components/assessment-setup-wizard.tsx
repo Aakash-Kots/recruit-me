@@ -799,6 +799,9 @@ export function AssessmentSetupWizard(props: AssessmentSetupWizardProps) {
                 mode={props.mode}
                 error={findStepError(step)}
                 organizationId={props.organizationId}
+                roleId={
+                  isCreate ? props.roleId : props.saved.roleAssessment.roleId
+                }
                 workspaceName={props.workspaceName}
                 draft={draft}
                 settings={settings}

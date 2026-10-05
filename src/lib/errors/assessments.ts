@@ -2,6 +2,7 @@ import {
   ASSESSMENT_INVITATION_MAX_EXPIRY_DAYS,
   ASSESSMENT_INVITATION_MIN_EXPIRY_DAYS,
 } from "@/lib/constants/assessments";
+import { SUCCESS_CRITERIA_SUGGESTION_RATE_LIMITED_CODE } from "@/lib/constants/success-criteria";
 import { AppError } from "@/lib/errors/common";
 
 // /////////////////////////////////////////////
@@ -163,5 +164,14 @@ export class AssessmentCollaboratorPendingError extends AppError {
 export class AssessmentDeadlineJobEarlyError extends AppError {
   constructor(message = "The deadline job woke before its deadline") {
     super("ASSESSMENT_DEADLINE_JOB_EARLY", message);
+  }
+}
+
+/** A user has spent their window's budget of success criteria suggestions. */
+export class SuccessCriteriaSuggestionRateLimitError extends AppError {
+  constructor(
+    message = "You've suggested criteria a lot in the last hour. Try again later.",
+  ) {
+    super(SUCCESS_CRITERIA_SUGGESTION_RATE_LIMITED_CODE, message);
   }
 }

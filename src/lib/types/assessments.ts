@@ -33,6 +33,7 @@ import type { AssessmentEval } from "@/lib/enums/assessment-evals";
 import type { AssessmentRecordingStream } from "@/lib/enums/assessment-recordings";
 import type {
   CriterionVerdict,
+  SuccessCriterionLintKind,
   SuccessCriterionPriority,
 } from "@/lib/enums/success-criteria";
 import type {
@@ -52,12 +53,15 @@ import type {
   RetryAssessmentProvisioningInput,
   SimulationExercise,
   StartAssessmentInput,
+  RoleAssessmentSuccessCriterion,
   SubmitAssessmentInput,
+  SuccessCriteriaSuggestionOutput,
   SuccessCriterionSnapshot,
 } from "@/lib/schemas";
 import type { AssessmentAiSpend, CandidateAiKey } from "@/lib/types/ai-keys";
 import type { ActionResult } from "@/lib/types/api";
 import type { AssessmentRecordingConsent } from "@/lib/types/assessment-recordings";
+import type { CompanyContextHit } from "@/lib/types/company-context";
 import type {
   AssessmentFollowUpSummary,
   PinnedFollowUpSummary,
@@ -1173,6 +1177,62 @@ export type SuccessCriterionDraft = {
   key: string;
   text: string;
   priority: SuccessCriterionPriority;
+};
+
+/** One weak existing criterion the model flagged, by its 0-based place in the list that was sent. */
+export type SuccessCriterionLintFlag = {
+  index: number;
+  kind: SuccessCriterionLintKind;
+  message: string;
+  /** A replacement that passes the lint, or null when none was offered. */
+  rewrite: string | null;
+};
+
+/** What a Suggest returns: new criteria to offer and flags on the existing ones. */
+export type SuccessCriteriaSuggestions = {
+  suggestions: RoleAssessmentSuccessCriterion[];
+  flags: SuccessCriterionLintFlag[];
+};
+
+/** The one hint a criterion row shows under its text. */
+export type CriterionLintHint = {
+  kind: SuccessCriterionLintKind;
+  message: string;
+  rewrite: string | null;
+};
+
+// Held with the text the row had when sent: once the author edits the row, the
+// flag describes text that is gone and stops showing.
+/** A model flag as a criterion row keeps it between Suggests. */
+export type StoredCriterionLintFlag = {
+  flag: SuccessCriterionLintFlag;
+  sentText: string;
+};
+
+/** A criterion row's current text and the model flag it was given, if any. */
+export type PickCriterionLintHintInput = {
+  text: string;
+  modelFlag: StoredCriterionLintFlag | null;
+};
+
+/** The role, brief, company context and criteria a Suggest prompt is built from. */
+export type SuccessCriteriaSuggestionPromptInput = {
+  roleName: string;
+  roleDescription: string | null;
+  title: string;
+  body: string;
+  stackTags: readonly string[];
+  contextHits: readonly CompanyContextHit[];
+  criteria: readonly RoleAssessmentSuccessCriterion[];
+  /** How many suggestions to ask for; 0 asks for flags only. */
+  count: number;
+};
+
+/** The model's answer, checked against the criteria that were sent. */
+export type ResolveSuccessCriteriaSuggestionsInput = {
+  output: SuccessCriteriaSuggestionOutput;
+  criteria: readonly RoleAssessmentSuccessCriterion[];
+  count: number;
 };
 
 // The two are null together: an attempt with no follow-up pins neither.
