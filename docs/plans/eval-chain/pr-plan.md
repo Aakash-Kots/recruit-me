@@ -10,7 +10,7 @@ The area docs hold the detail: file lists, schemas and rules. This doc says what
 |---|---|---|---|---|
 | 1 | Eval catalog cleanup | [01](01-eval-catalog-changes.md), and the deletions in [06](06-targeted-recording-check.md) and [08](08-incident-report-ui.md) | **Hand-fixed** | — |
 | 2 | Mandatory recording for timed | [02](02-mandatory-recording.md) | Generated | — |
-| 3a | Session record | Folded into [agentic-data PR 4](../agentic-data/pr4-session-record.md) ([below](#pr-3a--session-record)) | — | — |
+| 3a | Session record | Folded into [agentic-data PR 4](../agentic-data/pr4-session-record.md) ([below](#pr-3a--session-record)), merged 2026-10-05 | — | — |
 | 3 | Chain + incidents | [03](03-chain-orchestration.md), [05](05-incidents.md), and the read side of [04](04-code-eval-output-contract.md) | Generated | 1, 3a |
 | 4 | Recording check + judge, flagged | [06](06-targeted-recording-check.md), [07](07-ai-collaboration-judge.md) | Generated | 2, 3 |
 | 5 | Incident report UI | [08](08-incident-report-ui.md) | None | 4 |
@@ -156,7 +156,7 @@ Generated: one column drop, and two integer columns on the coverage table.
 
 ## PR 3a — Session record
 
-**Folded into the agentic-data series** (2026-10-05). The record is built on L1 by [agentic-data PR 4](../agentic-data/pr4-session-record.md), following [agentic-data 04](../agentic-data/04-session-record.md) and [05](../agentic-data/05-annotations.md): `session_record` keyed by scope, frozen rule metrics, and `prompt_intent` labels in `capture_annotation`. PR 3 onward read that record. The scope below is the original plan, kept for history; where it differs from agentic-data 04, 04 wins.
+**Folded into the agentic-data series** (2026-10-05), and **merged** with agentic-data PR 4 the same day. The record is built on L1 by [agentic-data PR 4](../agentic-data/pr4-session-record.md), following [agentic-data 04](../agentic-data/04-session-record.md) and [05](../agentic-data/05-annotations.md): `session_record` keyed by scope, frozen rule metrics, and `prompt_intent` labels in `capture_annotation`. PR 3 onward read that record. The scope below is the original plan, kept for history; where it differs from agentic-data 04, 04 wins.
 
 `feat(evals): build a frozen session record per submission`
 

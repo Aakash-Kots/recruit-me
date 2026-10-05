@@ -185,7 +185,7 @@ The first model kind. One label per user prompt, with `subject_key` = the turn's
 - `prompt_text`, the text that's labelled;
 - the previous turn's `final_reply` in the same session, clipped to its last `CAPTURE_ANNOTATION_REPLY_CONTEXT_CHARS` (1,000) characters. It's null for a session's first turn.
 
-The reply is there because short prompts ("yes", "no, the other one", "continue") carry their intent in what they answer: "yes" after a proposed plan is `implement`. Without it, those prompts would come back `unclear`. The quote check runs against `prompt_text` only, so a label can't rest on the agent's words.
+The reply is there because short prompts ("yes", "no, the other one", "continue") carry their intent in what they answer. An approval takes the intent and scope of what it approves: "yes" after a plan for the whole task is `implement`, `whole_task`; "ok" after "I can fix the 4 bugs" is `fix`, `one_part`, quoting "ok". Without it, those prompts would come back `unclear`. The quote check runs against `prompt_text` only, so a label can't rest on the agent's words.
 
 The schema is [eval-chain 10's](../eval-chain/10-session-record.md#prompt_intent), unchanged:
 

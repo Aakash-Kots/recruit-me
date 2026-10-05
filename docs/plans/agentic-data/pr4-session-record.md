@@ -6,6 +6,8 @@ Part of [pr-plan](pr-plan.md). Builds [04](04-session-record.md), and from [05](
 
 After this PR, every submitted attempt gets one frozen `session_record` built from its L1 rows once ingest closes. A frozen copy of every rule metric is stored beside it, and every prompt in it gets an intent label. As in PRs 2 and 3, **nothing reads L2 or the labels yet**: evals, pages and the copilot are unchanged ([dual-write](pr-plan.md#before-you-start)). The first readers are PR 4b (recording observations), PR 5 (query API) and eval-chain 11 (Approach).
 
+**Status: merged 2026-10-05.** Migration `0100_luxuriant_serpent_society`. Checked end to end on the dev stack ([Verified](#verified)).
+
 ## Decisions
 
 | Decision | Detail |
@@ -51,6 +53,9 @@ Further differences found while building this PR. The code follows these.
 - **The record's `recording` holds the stamp** (`RecordingEvalStamp`: `isStamped`, `settleReason`), not separate `stamped` and settle-reason fields.
 - **`sources` is `{ streams, recordingSegments, commits }`**, and the meta versions are read from the claimed row, so a record states the versions it was claimed at.
 - **Input digests include `previousPath`.** Otherwise a rename and an add of the same blob at the same path would digest alike.
+- **Coverage is measured from Start, not accept.** A timed scope opens at accept, but the stamp measures from the clock's start. Live projection reads `assessment.started_at` (or the follow-up's) as the scope's `workStartedAt`; the frozen build reads the `started` milestone. Measured from accept, the dead time before Start counted as uncovered: 0.978 instead of the stamp's 0.998.
+- **union-alpha is retired.** OpenRouter 404s it, so `createStructuredCompletion` no longer tries a shared primary first: every stage calls its own `MODEL_*` directly.
+- **Approvals take the intent of what they approve** (prompt version 2). Version 1 told the model "yes after a plan is implement", so "ok" after "I can fix the 4 bugs" came back `implement`, `whole_task`. Approach names phases from intents, so that unit would read `build`, not `debug`. Version 2: an approval or a permission reply takes the intent and scope of what the reply offered, and its quote is the approval itself.
 - **Revival is per part.** `toSessionRecord` revives each part with its own function and looks each enum value up, throwing `SessionRecordUnreadableError` on an unknown one, rather than a generic list of date keys.
 
 ## Scope
@@ -152,7 +157,7 @@ As [05, `prompt_intent`](05-annotations.md#prompt_intent):
 - **Output:** `promptIntentBatchSchema` in `src/lib/schemas.ts`: `{ labels: { item: number, intent: PromptIntent, scope: PromptScope, quote: string }[] }`. `PromptIntent` and `PromptScope` are TS-only enums in `src/lib/enums/capture.ts`; their values are 05's.
 - **Verify:** after collapsing whitespace, the quote must be a non-empty substring of `prompt_text`. Otherwise the row is written with `intent` and `scope` set to `unclear` and `quote` null. An item the model skipped gets the same treatment, so `item_count` always equals the number of items. If the model labels the same item twice, the first label wins.
 - **Model:** `createStructuredCompletion` on `MODEL_CAPTURE_ANNOTATION = "z-ai/glm-5.3-flash"` (**new** in `models.ts`, `MODEL_COMMIT_SUMMARY`'s tier), stage `LlmCallStage.CaptureAnnotation`, low reasoning effort. The call carries `OPENROUTER_PROVIDER_PREFERENCES` (ZDR), as every stage's does. union-alpha, once every stage's primary, was retired by OpenRouter and is gone. Never a `:free` model.
-- `CAPTURE_PROMPT_INTENT_VERSION = 1`; `CAPTURE_EAGER_ANNOTATION_KINDS = [PromptIntent]`.
+- `CAPTURE_PROMPT_INTENT_VERSION = 2` (approvals, [above](#found-while-building)); `CAPTURE_EAGER_ANNOTATION_KINDS = [PromptIntent]`.
 
 ## Schema and enums
 
@@ -216,6 +221,18 @@ Updated:
   - gives a `completed` `prompt_intent` run whose `item_count` is the number of non-blocked turns, with every non-`unclear` quote found in its prompt;
   - builds no second record and no second run when `assessment/evals.requested` is re-sent;
   - builds a second record and leaves the first when `CAPTURE_PROJECTOR_VERSION` is bumped and the build re-invoked.
+
+## Verified
+
+On the dev stack, 2026-10-05, a seeded own-harness timed attempt (Evalio, 14 Claude Code prompts, one sub-agent, recording on):
+
+- One `ready` record about 15 minutes after submit, built once the finalize stamp landed.
+- 24 frozen metric rows, equal in value to the 24 live ones, with their own ids.
+- A `completed` `prompt_intent` run (version 1): 14 items, 0 unclear, every quote found in its prompt. Hand-checked against each prompt's purpose: 13 right, and "ok" labelled `implement` where `fix` fits, which prompt version 2 addresses.
+- A second `assessment/evals.requested` built nothing and labelled nothing.
+- Live `recording_coverage_ratio` equals the stamp (0.998) after the coverage fix. The test record's frozen row (0.978) predates it.
+
+Not exercised by hand: the projector-version bump building a second record. Two issues showed up that predate this PR and are left open: a 36-line `human` change on a file the candidate never edited, and prompts blocked in the first minute while recording was live.
 
 ## Docs updated with this PR
 
