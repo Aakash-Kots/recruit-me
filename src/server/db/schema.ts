@@ -3827,6 +3827,7 @@ export const recordingGapReasonEnum = pgEnum("recording_gap_reason", [
 export const captureAnnotationKindEnum = pgEnum("capture_annotation_kind", [
   "metric",
   "prompt_intent",
+  "recording_observation",
 ]);
 
 export const captureAnnotationProducerEnum = pgEnum(
@@ -4422,7 +4423,9 @@ export const captureAnnotationRun = pgTable(
 );
 
 // A live rule value recomputed after every projection, a rule value frozen
-// beside a session record, or a model label from one run over that record.
+// beside a session record, a model label from one run over that record, or a
+// time-ranged fact a model saw in the recording (`recording_observation`): one
+// row per watched window and one per step, unhooked AI moment or quote in it.
 export const captureAnnotation = pgTable(
   "capture_annotation",
   {
@@ -4451,6 +4454,13 @@ export const captureAnnotation = pgTable(
     value: jsonb("value").$type<CaptureAnnotationValue>(),
     // The span of the item a model label rests on; null when it is unclear.
     quote: text("quote"),
+    // Server clock. Set on every `recording_observation` row and no other; a
+    // point item has an equal start and end.
+    rangeStart: timestamp("range_start"),
+    rangeEnd: timestamp("range_end"),
+    // Identity within a run for an item that isn't an L1 row: `W3` for a
+    // window, `W3.2` for its second item. Null for every other kind.
+    itemKey: text("item_key"),
     createdAt: timestamp("created_at").notNull().defaultNow(),
   },
   (table) => [
@@ -4462,10 +4472,22 @@ export const captureAnnotation = pgTable(
         table.metricName,
         table.version,
         table.subjectKey,
+        table.itemKey,
       )
       .nullsNotDistinct(),
-    // Nulls stay distinct: every rule row has a null run, so they'd all collide.
-    unique("capture_annotation_model_unique").on(table.runId, table.subjectKey),
+    // Partial, not nulls-not-distinct: every rule row has a null run and every
+    // `prompt_intent` row a null item, so either would collide or go unchecked.
+    uniqueIndex("capture_annotation_item_unique")
+      .on(table.runId, table.itemKey)
+      .where(sql`item_key is not null`),
+    uniqueIndex("capture_annotation_subject_unique")
+      .on(table.runId, table.subjectKey)
+      .where(sql`run_id is not null and item_key is null`),
+    // Names no kind: a value can't be used in the migration that adds it.
+    check(
+      "capture_annotation_range_check",
+      sql`(${table.rangeStart} is null) = (${table.rangeEnd} is null) and (${table.rangeStart} is null or ${table.rangeStart} <= ${table.rangeEnd})`,
+    ),
     check(
       "capture_annotation_metric_name_check",
       sql`(${table.metricName} is not null) = (${table.kind} = 'metric')`,
