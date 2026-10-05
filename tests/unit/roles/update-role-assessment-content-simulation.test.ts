@@ -1,7 +1,11 @@
 import { beforeEach, describe, expect, test, vi } from "vitest";
+import { SuccessCriterionPriority } from "@/lib/enums/success-criteria";
 import { AssessmentKindMismatchError } from "@/lib/errors/assessments";
 import { buildBlankVoiceCallExercise } from "@/lib/helpers/simulations/build-blank-voice-call-exercise";
-import type { SimulationExercise } from "@/lib/schemas";
+import type {
+  RoleAssessmentSuccessCriterion,
+  SimulationExercise,
+} from "@/lib/schemas";
 import type { DbOrTransaction } from "@/server/db/client";
 import type { RoleAssessment } from "@/server/db/types";
 import {
@@ -47,6 +51,8 @@ type SaveInput = {
   exercises?: SimulationExercise[];
   /** The title on screen; defaults to the saved one. */
   title?: string;
+  /** The criteria on screen; undefined keeps the saved ones. */
+  successCriteria?: RoleAssessmentSuccessCriterion[];
 };
 
 // /////////////////////////////////////////////
@@ -54,6 +60,11 @@ type SaveInput = {
 // /////////////////////////////////////////////
 
 const ISSUED_AT = new Date("2026-08-20T00:00:00Z");
+
+const SUCCESS_CRITERION: RoleAssessmentSuccessCriterion = {
+  text: "Refunds the duplicate charge.",
+  priority: SuccessCriterionPriority.Must,
+};
 
 const EDITED_EXERCISE: SimulationExercise = {
   ...COMPLETE_VOICE_CALL_EXERCISE,
@@ -81,7 +92,13 @@ function recordRoleAssessmentTable(row: RoleAssessment) {
 }
 
 // Everything but the scenario (and, when given, the title) is saved as stored.
-function save({ database, row, exercises, title = row.title }: SaveInput) {
+function save({
+  database,
+  row,
+  exercises,
+  title = row.title,
+  successCriteria,
+}: SaveInput) {
   return updateRoleAssessmentContent({
     organizationId: row.organizationId,
     actorUserId: "usr_manager",
@@ -91,6 +108,7 @@ function save({ database, row, exercises, title = row.title }: SaveInput) {
     stackTags: row.stackTags,
     templateRepositoryFullName: row.templateRepositoryFullName,
     exercises,
+    successCriteria,
     database,
   });
 }
@@ -116,6 +134,48 @@ describe("updateRoleAssessmentContent for a job simulation", () => {
     await expect(
       save({ database, row, exercises: [COMPLETE_VOICE_CALL_EXERCISE] }),
     ).rejects.toBeInstanceOf(AssessmentKindMismatchError);
+    expect(writeOf(queries())).toBeUndefined();
+  });
+
+  test("refuses success criteria on a simulation, writing nothing", async () => {
+    const row = buildSimulationRoleAssessmentRow();
+    const { database, queries } = recordRoleAssessmentTable(row);
+
+    await expect(
+      save({ database, row, successCriteria: [SUCCESS_CRITERION] }),
+    ).rejects.toBeInstanceOf(AssessmentKindMismatchError);
+    expect(writeOf(queries())).toBeUndefined();
+  });
+
+  test("bumps an issued coding task's version when its criteria change", async () => {
+    const row = buildRoleAssessmentRow({
+      version: 2,
+      firstIssuedAt: ISSUED_AT,
+    });
+    const { database, queries } = recordRoleAssessmentTable(row);
+
+    const saved = await save({
+      database,
+      row,
+      successCriteria: [SUCCESS_CRITERION],
+    });
+
+    expect(writeOf(queries())?.set).toMatchObject({
+      successCriteria: [SUCCESS_CRITERION],
+      version: 3,
+    });
+    expect(saved.roleAssessment.version).toBe(3);
+  });
+
+  test("writes nothing when the criteria on screen equal the saved ones", async () => {
+    const row = buildRoleAssessmentRow({
+      firstIssuedAt: ISSUED_AT,
+      successCriteria: [SUCCESS_CRITERION],
+    });
+    const { database, queries } = recordRoleAssessmentTable(row);
+
+    await save({ database, row, successCriteria: [{ ...SUCCESS_CRITERION }] });
+
     expect(writeOf(queries())).toBeUndefined();
   });
 

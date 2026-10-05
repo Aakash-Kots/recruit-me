@@ -5,9 +5,13 @@ import {
   RoleAssessmentCreateIntent,
   RoleAssessmentStatus,
 } from "@/lib/enums/assessments";
+import { SuccessCriterionPriority } from "@/lib/enums/success-criteria";
 import { RoleAssessmentNotActiveError } from "@/lib/errors/assessments";
 import { RoleNotFoundError } from "@/lib/errors/roles";
-import type { RoleAssessmentSettings } from "@/lib/schemas";
+import type {
+  RoleAssessmentSettings,
+  RoleAssessmentSuccessCriterion,
+} from "@/lib/schemas";
 import type { DbOrTransaction } from "@/server/db/client";
 import {
   createRecordingDatabase,
@@ -49,6 +53,7 @@ type AddContent = {
   settings?: RoleAssessmentSettings;
   body?: string;
   templateRepositoryFullName?: string | null;
+  successCriteria?: RoleAssessmentSuccessCriterion[];
   intent?: RoleAssessmentCreateIntent;
 };
 
@@ -112,6 +117,7 @@ function addTo(
     settings = ROLE_ASSESSMENT_DEFAULT_SETTINGS,
     body = BODY,
     templateRepositoryFullName = null,
+    successCriteria = [],
     intent = RoleAssessmentCreateIntent.SaveDraft,
   }: AddContent = {},
 ) {
@@ -122,6 +128,7 @@ function addTo(
     title: TITLE,
     settings,
     exercises: null,
+    successCriteria,
     body,
     stackTags: STACK_TAGS,
     templateRepositoryFullName,
@@ -179,11 +186,31 @@ describe("addRoleAssessment", () => {
         templateRepositoryFullName: null,
         status: RoleAssessmentStatus.Draft,
         exercises: null,
+        successCriteria: [],
         position: 3,
         createdByUserId: "usr_manager",
       },
     ]);
     expect(validateTemplateRepositoryMock).not.toHaveBeenCalled();
+  });
+
+  test("stores the success criteria it is added with", async () => {
+    const { database, queries } = recordRoleAssessmentTable({
+      roleRows: [{ id: ROLE_ID }],
+      lastPosition: null,
+    });
+    const successCriteria = [
+      {
+        text: "Checkout totals include tax.",
+        priority: SuccessCriterionPriority.Must,
+      },
+    ];
+
+    await addTo(database, { successCriteria });
+
+    expect(writesOf(queries())[0]?.values[0]).toMatchObject({
+      successCriteria,
+    });
   });
 
   test("publishes a written brief as it is added", async () => {

@@ -36,6 +36,7 @@ import type {
   CopilotServerFrame,
   CopilotThreadCursor,
   RoleAssessmentSettings,
+  RoleAssessmentSuccessCriterion,
 } from "@/lib/schemas";
 import type {
   AssessmentMetrics,
@@ -707,6 +708,8 @@ export type CopilotRoleAssessmentDetail = {
   bodyTruncated: boolean;
   /** A simulation's scenario as the candidate sees it; the caller and the scoring stay out. Null for code. */
   exercises: CandidateSimulationExercise[] | null;
+  /** A code assessment's judged outcomes, in order; empty for a simulation or none set. */
+  successCriteria: RoleAssessmentSuccessCriterion[];
 };
 
 /** A brief body and the find-and-replace edits to apply to it in order. */

@@ -114,6 +114,15 @@ import {
 } from "@/lib/constants/workbench";
 import { CLAIM_VERDICTS_REQUIRING_CITATION } from "@/lib/constants/verification";
 import {
+  CRITERION_ANSWER_CITATIONS_MAX,
+  SUCCESS_CRITERIA_MAX,
+  SUCCESS_CRITERION_TEXT_MAX_CHARS,
+} from "@/lib/constants/success-criteria";
+import {
+  CriterionVerdict,
+  SuccessCriterionPriority,
+} from "@/lib/enums/success-criteria";
+import {
   RoleAssessmentCreateIntent,
   RoleAssessmentStatus,
   AssessmentEnvironment,
@@ -1450,6 +1459,45 @@ export type FollowUpQuestionSnapshot = z.infer<
   typeof followUpQuestionSnapshotSchema
 >;
 
+/** One outcome a company says a good submission delivers, judged by the code reviewer. */
+export const roleAssessmentSuccessCriterionSchema = z.object({
+  text: z
+    .string()
+    .trim()
+    .min(1, "Write the criterion")
+    .max(
+      SUCCESS_CRITERION_TEXT_MAX_CHARS,
+      `A criterion can be at most ${SUCCESS_CRITERION_TEXT_MAX_CHARS} characters`,
+    ),
+  priority: z.enum(SuccessCriterionPriority),
+});
+export type RoleAssessmentSuccessCriterion = z.infer<
+  typeof roleAssessmentSuccessCriterionSchema
+>;
+
+/** The ordered success criteria a role assessment sets. */
+export const roleAssessmentSuccessCriteriaSchema = z
+  .array(roleAssessmentSuccessCriterionSchema)
+  .max(
+    SUCCESS_CRITERIA_MAX,
+    `Set at most ${SUCCESS_CRITERIA_MAX} success criteria`,
+  );
+
+// Ids are short (`C1`, `C2`) rather than UUIDs because they travel through the
+// review prompt and the agent's answer, where short ids are cheaper and safer.
+/** The success criteria pinned onto an attempt when it is issued. */
+export const successCriterionSnapshotSchema = z
+  .array(
+    roleAssessmentSuccessCriterionSchema.extend({
+      id: z.string().min(1),
+    }),
+  )
+  .min(1)
+  .max(SUCCESS_CRITERIA_MAX);
+export type SuccessCriterionSnapshot = z.infer<
+  typeof successCriterionSnapshotSchema
+>;
+
 /** One line a voice call's caller knows but only says when asked the right way. */
 export const simulationHiddenFactSchema = z.object({
   id: z.string().min(1),
@@ -1755,6 +1803,8 @@ export const addRoleAssessmentSchema = z
     body: roleAssessmentBodySchema,
     stackTags: roleAssessmentStackTagsSchema,
     templateRepositoryFullName: roleAssessmentTemplateRepositorySchema,
+    /** What a good submission delivers; a code assessment's only. */
+    successCriteria: roleAssessmentSuccessCriteriaSchema.default([]),
     intent: z.enum(RoleAssessmentCreateIntent),
   })
   .refine(
@@ -1762,6 +1812,15 @@ export const addRoleAssessmentSchema = z
       (input.settings.kind === AssessmentKind.Simulation) ===
       (input.exercises !== null),
     { path: ["exercises"], error: "Pick a scenario for the job simulation" },
+  )
+  .refine(
+    (input) =>
+      input.settings.kind !== AssessmentKind.Simulation ||
+      input.successCriteria.length === 0,
+    {
+      path: ["successCriteria"],
+      error: "A job simulation has no success criteria",
+    },
   );
 export type AddRoleAssessmentInput = z.infer<typeof addRoleAssessmentSchema>;
 
@@ -1985,6 +2044,8 @@ export const updateRoleAssessmentContentSchema = z.object({
   templateRepositoryFullName: roleAssessmentTemplateRepositorySchema,
   /** A simulation's scenario; left out by a code assessment, and to keep the saved one. */
   exercises: simulationExercisesSchema.optional(),
+  /** A code assessment's success criteria; left out to keep the saved ones. */
+  successCriteria: roleAssessmentSuccessCriteriaSchema.optional(),
 });
 export type UpdateRoleAssessmentContentInput = z.infer<
   typeof updateRoleAssessmentContentSchema
@@ -1993,12 +2054,21 @@ export type UpdateRoleAssessmentContentInput = z.infer<
 // Content and settings travel together so one save bumps an issued
 // assessment's version at most once.
 /** Everything the setup flow edits on a saved role assessment, kept as it is or published. */
-export const saveRoleAssessmentSchema =
-  updateRoleAssessmentContentSchema.extend({
+export const saveRoleAssessmentSchema = updateRoleAssessmentContentSchema
+  .extend({
     settings: roleAssessmentSettingsSchema,
     /** Makes a draft active once saved; an active one is re-checked either way. */
     publish: z.boolean(),
-  });
+  })
+  .refine(
+    (input) =>
+      input.settings.kind !== AssessmentKind.Simulation ||
+      (input.successCriteria ?? []).length === 0,
+    {
+      path: ["successCriteria"],
+      error: "A job simulation has no success criteria",
+    },
+  );
 export type SaveRoleAssessmentInput = z.infer<typeof saveRoleAssessmentSchema>;
 
 /** Publishing, un-publishing, or archiving one role assessment. */
@@ -2501,6 +2571,49 @@ export const codeEvalAgentOutputSchema = buildEvalJudgeOutputSchema({
 });
 export type CodeEvalAgentOutput = z.infer<typeof codeEvalAgentOutputSchema>;
 
+// No minimum on citations: missed and not applicable cite nothing, and "met
+// needs a citation" is a verifier result, so one bad criterion never fails a parse.
+/** The code reviewer's verdict on one success criterion, by its pinned id. */
+export const codeCriterionAnswerSchema = z.object({
+  id: z.string().min(1).describe("The criterion's id, exactly as given."),
+  verdict: z.enum([
+    CriterionVerdict.Met,
+    CriterionVerdict.PartlyMet,
+    CriterionVerdict.Missed,
+    CriterionVerdict.NotApplicable,
+  ]),
+  rationale: z.string().min(1).max(CODE_REVIEW_OUTPUT_LIMITS.rationaleMaxChars),
+  citations: z
+    .array(codeLineCitationSchema)
+    .max(CRITERION_ANSWER_CITATIONS_MAX)
+    .describe(
+      "The changed code that meets it; empty for missed and not_applicable.",
+    ),
+});
+export type CodeCriterionAnswer = z.infer<typeof codeCriterionAnswerSchema>;
+
+// Only the prompt's JSON schema uses this: answers are parsed against the base
+// schema and their criteria item by item, so a bad criterion never fails the run.
+/** The code reviewer's answer when the attempt carries success criteria. */
+export const codeEvalAgentOutputWithCriteriaSchema =
+  codeEvalAgentOutputSchema.safeExtend({
+    criteria: z
+      .array(codeCriterionAnswerSchema)
+      .max(SUCCESS_CRITERIA_MAX)
+      .describe("Exactly one entry per success criterion."),
+  });
+
+/** One success criterion's verdict on a completed Code run, as stored in `criteria` jsonb. */
+export const storedCriterionVerdictSchema = z.object({
+  id: z.string().min(1),
+  verdict: z.enum(CriterionVerdict),
+  rationale: z.string(),
+  citations: z.array(codeLineCitationSchema),
+});
+export type StoredCriterionVerdict = z.infer<
+  typeof storedCriterionVerdictSchema
+>;
+
 // The system prompt travels as system.md, pulled in by OpenCode's `{file:}`, since
 // inline config text gets `{env:}` expansion and the brief must never trigger it.
 /** The job the server writes into a slot, which the reviewer runner reads first. */
@@ -2514,6 +2627,8 @@ export const codeReviewJobSchema = z.object({
   model: z.string().min(1),
   maxSteps: z.number().int().min(1),
   deadlineAt: z.iso.datetime(),
+  /** The attempt's pinned success criterion ids, which the runner demands an answer for. */
+  criterionIds: z.array(z.string()).max(SUCCESS_CRITERIA_MAX).default([]),
 });
 export type CodeReviewJob = z.infer<typeof codeReviewJobSchema>;
 
@@ -6062,6 +6177,11 @@ export const addRoleAssessmentInputSchema = z
       .describe(
         "Hours after submitting to record the follow-up; null for the default.",
       ),
+    successCriteria: roleAssessmentSuccessCriteriaSchema
+      .nullable()
+      .describe(
+        'What a good submission must do, in order; the code reviewer judges each and the candidate sees the text. Write each as an outcome ("Adds rate limiting to the login route"), not a quality ("Code is clean"). Code assessments only; null or empty for none.',
+      ),
     activate: z
       .boolean()
       .describe(
@@ -6170,6 +6290,11 @@ export const updateRoleAssessmentInputSchema = copilotRoleAssessmentInputSchema
       .nullable()
       .describe(
         "The full new ordered list of follow-up questions; null keeps them. A change makes a new version once it has been sent.",
+      ),
+    successCriteria: roleAssessmentSuccessCriteriaSchema
+      .nullable()
+      .describe(
+        'The full new list. Null keeps the current criteria. A change makes a new version once the assessment has been sent. Write each as an outcome ("Adds rate limiting to the login route"), not a quality ("Code is clean"). Code assessments only.',
       ),
   })
   .superRefine((input, context) => {
@@ -6293,6 +6418,8 @@ export const copilotActionInputSchema = z.discriminatedUnion("kind", [
     body: z.string(),
     stackTags: z.array(z.string()),
     settings: roleAssessmentSettingsSchema,
+    /** Absent on rows proposed before criteria existed. */
+    successCriteria: roleAssessmentSuccessCriteriaSchema.default([]),
     activate: z.boolean(),
   }),
   z.object({
@@ -6310,6 +6437,7 @@ export const copilotActionInputSchema = z.discriminatedUnion("kind", [
     /** Null starts candidates from a blank repository. */
     templateRepositoryFullName: z.string().nullable().optional(),
     settings: roleAssessmentSettingsSchema.optional(),
+    successCriteria: roleAssessmentSuccessCriteriaSchema.optional(),
   }),
   z.object({
     kind: z.literal(CopilotActionKind.SetRoleAssessmentStatus),
@@ -6416,6 +6544,8 @@ export const copilotActionPreviewSchema = z.discriminatedUnion("kind", [
     body: z.string(),
     stackTags: z.array(z.string()),
     settings: roleAssessmentSettingsSchema,
+    /** Absent on rows proposed before criteria existed. */
+    successCriteria: roleAssessmentSuccessCriteriaSchema.default([]),
     activate: z.boolean(),
   }),
   z.object({
@@ -6447,6 +6577,14 @@ export const copilotActionPreviewSchema = z.discriminatedUnion("kind", [
         to: roleAssessmentSettingsSchema,
       })
       .nullable(),
+    /** Absent on rows proposed before criteria existed. */
+    successCriteria: z
+      .object({
+        from: roleAssessmentSuccessCriteriaSchema,
+        to: roleAssessmentSuccessCriteriaSchema,
+      })
+      .nullable()
+      .default(null),
   }),
   // The from side is checked on confirm, so a status changed meanwhile goes stale.
   z.object({

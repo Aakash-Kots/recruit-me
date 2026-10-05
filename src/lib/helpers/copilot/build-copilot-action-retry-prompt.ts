@@ -1,6 +1,7 @@
 import { ROLE_ASSESSMENT_STATUS_LABELS } from "@/lib/constants/assessments";
 import { ROLE_CANDIDATE_STATUS_LABELS } from "@/lib/constants/role-candidates";
 import { ROLE_CATEGORY_LABELS } from "@/lib/constants/roles";
+import { SUCCESS_CRITERION_PRIORITY_LABELS } from "@/lib/constants/success-criteria";
 import { RoleAssessmentStatus } from "@/lib/enums/assessments";
 import { CopilotActionKind } from "@/lib/enums/copilot";
 import { RoleCandidateStatus } from "@/lib/enums/role-candidates";
@@ -65,6 +66,16 @@ function describeRoleAssessmentEdit(
       : preview.templateRepository.to === null
         ? "start candidates from a blank repository"
         : `start candidates from ${preview.templateRepository.to}`,
+    preview.successCriteria === null
+      ? null
+      : preview.successCriteria.to.length === 0
+        ? "clear its success criteria"
+        : `set its success criteria to ${preview.successCriteria.to
+            .map(
+              (criterion) =>
+                `"${criterion.text}" (${SUCCESS_CRITERION_PRIORITY_LABELS[criterion.priority].toLowerCase()})`,
+            )
+            .join("; ")}`,
     ...(preview.settings === null
       ? []
       : describeRoleAssessmentChanges(preview.settings)),

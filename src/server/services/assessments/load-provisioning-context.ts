@@ -11,6 +11,7 @@ import { buildAssessmentRepositoryName } from "@/lib/helpers/assessments/build-r
 import { resolveDisclosureVersion } from "@/lib/helpers/assessments/resolve-disclosure-version";
 import { requireCodeAssessment } from "@/lib/helpers/assessments/require-code-assessment";
 import { toAssessmentFormat } from "@/lib/helpers/assessments/to-assessment-format";
+import { toCandidateSuccessCriteria } from "@/lib/helpers/assessments/to-candidate-success-criteria";
 import { toGithubAccountType } from "@/lib/helpers/github-app/to-account-type";
 import type { AssessmentProvisioningContext } from "@/lib/types/assessments";
 import { db, type DbOrTransaction } from "@/server/db/client";
@@ -102,6 +103,7 @@ export async function loadAssessmentProvisioningContext({
     templateRepositoryFullName: brief.templateRepositoryFullName,
     briefTitle: brief.title,
     briefBody: brief.body,
+    successCriteria: toCandidateSuccessCriteria(row.successCriteria),
     environment: requireCodeAssessment(row).environment,
     format: toAssessmentFormat(row.format),
     dueAt: row.dueAt?.toISOString() ?? null,

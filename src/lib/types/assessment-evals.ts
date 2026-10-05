@@ -26,14 +26,18 @@ import type {
   EvidenceKeyRejection,
 } from "@/lib/enums/assessment-evals";
 import type { CodeEditOrigin, CodeEditStatus } from "@/lib/enums/harness";
+import type { CriterionVerdict } from "@/lib/enums/success-criteria";
 import type { AssessmentSessionEventKind } from "@/lib/enums/workbench";
 import type {
   AiCollaborationDigest,
   CodeCitation,
+  CodeCriterionAnswer,
   CodeLineCitation,
   CodeEvalAgentOutput,
   EvidenceKeyCitation,
   ReasoningEvidenceRef,
+  StoredCriterionVerdict,
+  SuccessCriterionSnapshot,
 } from "@/lib/schemas";
 import type { CompletionMessage } from "@/lib/types/ai";
 import type { AssessmentSummary } from "@/lib/types/assessments";
@@ -203,6 +207,8 @@ export type CompletedEvalJudgement = {
   dimensions: StoredEvalDimension[];
   strengths: StoredEvalFinding[];
   concerns: StoredEvalFinding[];
+  /** A Code run's verdict per pinned criterion; absent or null when it judged none. */
+  criteria?: StoredCriterionVerdict[] | null;
   promptVersion: number;
   modelId: string;
   providerSlug: string | null;
@@ -257,6 +263,8 @@ export type ReviewScopeFile = {
 /** One agent answer, and the head files and scope its citations must point into. */
 export type VerifyCodeLineCitationsInput = {
   output: CodeEvalAgentOutput;
+  /** The answers for the attempt's pinned criteria, read apart from the output. */
+  criteria: readonly CodeCriterionAnswer[];
   /** Every cited path that exists at head. */
   files: ReadonlyMap<string, ReviewScopeFile>;
   /** Every reviewable changed path. */
@@ -277,6 +285,24 @@ export type CodeLineCitationVerification = {
   rejected: RejectedCodeLineCitation[];
   /** Dimensions left with no valid citation; the run passes only when empty. */
   uncitedDimensions: CodeDimension[];
+  /** The criteria answers with bad citations dropped. */
+  criteria: CodeCriterionAnswer[];
+  /** Criteria answered met or partly met whose citations all failed; never fails the run. */
+  uncitedCriteria: string[];
+};
+
+/** A raw agent answer and the pinned criterion ids its criteria are read against. */
+export type ReadCodeCriterionAnswersInput = {
+  answer: unknown;
+  criterionIds: readonly string[];
+};
+
+/** The well-formed answers for pinned criteria, what was dropped, and which ids went unanswered. */
+export type CodeCriterionAnswerRead = {
+  answers: CodeCriterionAnswer[];
+  /** Malformed, unknown and duplicate entries, worded for the retry turn. */
+  issues: string[];
+  missingIds: string[];
 };
 
 // The agent's structured output is parsed by us, not by an SDK that retries on
@@ -285,6 +311,8 @@ export type CodeLineCitationVerification = {
 export type CodeReviewRetryFeedback = {
   rejected: RejectedCodeLineCitation[];
   uncitedDimensions: CodeDimension[];
+  uncitedCriteria: string[];
+  missingCriteria: string[];
   schemaIssues: string[];
 };
 
@@ -312,6 +340,8 @@ export type BuildCodeReviewAgentPromptInput = {
   baselineSha: string;
   headSha: string;
   assessment: CodeReviewAssessmentContext;
+  /** The attempt's pinned criteria, or null when none were set. */
+  successCriteria: SuccessCriterionSnapshot | null;
 };
 
 /** The agent reviewer's system prompt and its trusted opening user turn. */
@@ -991,6 +1021,14 @@ export type AssessmentEvalDimensionView = {
   citations: AssessmentEvalCitationView[];
 };
 
+/** One success criterion's verdict on a completed Code run, with its resolved citations. */
+export type CriterionVerdictView = {
+  id: string;
+  verdict: CriterionVerdict;
+  rationale: string;
+  citations: AssessmentEvalCitationView[];
+};
+
 /** One strength or concern of a completed run, with its resolved citations. */
 export type AssessmentEvalClaimView = {
   text: string;
@@ -1044,6 +1082,8 @@ export type CompletedEvalRunView = AssessmentEvalRunMeta & {
   dimensions: AssessmentEvalDimensionView[];
   strengths: AssessmentEvalClaimView[];
   concerns: AssessmentEvalClaimView[];
+  /** Code eval only: one verdict per pinned success criterion, null when none were pinned. */
+  criteria: CriterionVerdictView[] | null;
   /** Whether the run was judged under an older contract than the eval runs today. */
   isPromptStale: boolean;
 };
@@ -1196,6 +1236,7 @@ export type StoredEvalRunRecord = {
   dimensions: StoredEvalDimension[] | null;
   strengths: StoredEvalFinding[] | null;
   concerns: StoredEvalFinding[] | null;
+  criteria: StoredCriterionVerdict[] | null;
   baseSha: string | null;
   wasTruncated: boolean;
   unreviewedPaths: string[];

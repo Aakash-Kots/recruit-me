@@ -77,7 +77,7 @@ type CodeInvitationTerms = {
   environment: AssessmentEnvironment;
   /** The providers the workspace pays for model calls on; empty when it pays for none. */
   aiKeyProviders: AiKeyProvider[];
-  /** The brief prose, rendered on the server so the parser stays off the client. */
+  /** The brief prose and what will be checked, rendered on the server so the parser stays off the client. */
   briefBody: ReactNode;
   /** What the workspace will and will not see of the work. */
   disclosure: AssessmentVisibilityDisclosure;

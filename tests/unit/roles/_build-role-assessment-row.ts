@@ -43,6 +43,7 @@ export function buildRoleAssessmentRow(
     ...toRoleAssessmentColumns(ROLE_ASSESSMENT_DEFAULT_SETTINGS),
     exercises: null,
     exercisesLastTestedHash: null,
+    successCriteria: [],
     createdByUserId: "usr_manager",
     createdAt: new Date("2026-09-01T00:00:00Z"),
     updatedAt: new Date("2026-09-01T00:00:00Z"),

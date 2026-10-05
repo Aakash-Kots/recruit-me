@@ -122,6 +122,7 @@ export async function startCodeReviewSlot({
       kind: assessment.kind,
       environment: assessment.environment,
       aiKeyProviders: assessment.aiKeyProviders,
+      successCriteria: assessment.successCriteria,
     })
     .from(assessment)
     .innerJoin(
@@ -201,6 +202,7 @@ export async function startCodeReviewSlot({
   const prompt = buildCodeReviewAgentPrompt({
     briefTitle: reviewed.title,
     briefBody: reviewed.body,
+    successCriteria: reviewed.successCriteria,
     baselineSha,
     headSha: run.headSha,
     assessment: {
@@ -224,6 +226,8 @@ export async function startCodeReviewSlot({
     userPrompt: prompt.user,
     model: MODEL_CODE_REVIEW,
     maxSteps: CODE_REVIEW_AGENT_MAX_STEPS,
+    criterionIds:
+      reviewed.successCriteria?.map((criterion) => criterion.id) ?? [],
     deadlineAt: new Date(
       Date.now() + CODE_REVIEW_SLOT_TIMEOUT_MS,
     ).toISOString(),

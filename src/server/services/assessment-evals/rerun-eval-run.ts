@@ -67,6 +67,7 @@ export async function rerunEvalRun({
       dimensions: null,
       strengths: null,
       concerns: null,
+      criteria: null,
       modelId: null,
       providerSlug: null,
       error: null,
@@ -84,7 +85,9 @@ export async function rerunEvalRun({
     .where(
       and(
         eq(assessmentEvalRun.id, runId),
-        inArray(assessmentEvalRun.status, [...ASSESSMENT_EVAL_RERUNNABLE_STATUSES]),
+        inArray(assessmentEvalRun.status, [
+          ...ASSESSMENT_EVAL_RERUNNABLE_STATUSES,
+        ]),
         eq(assessmentEvalRun.attempt, row.attempt),
       ),
     )

@@ -9,12 +9,17 @@ import {
   CodeReviewSlotOutcome,
   CodeReviewSlotVerdictKind,
 } from "@/lib/enums/code-review";
+import {
+  CriterionVerdict,
+  SuccessCriterionPriority,
+} from "@/lib/enums/success-criteria";
 import { toCodeReviewVerdict } from "@/lib/helpers/code-review/to-code-review-verdict";
 import type {
   CodeLineCitation,
   CodeEvalAgentOutput,
   CodeReviewCitedFiles,
   CodeReviewSlotReport,
+  SuccessCriterionSnapshot,
 } from "@/lib/schemas";
 import type { CodeReviewSlotResult } from "@/lib/types/code-review";
 
@@ -52,7 +57,21 @@ const INVENTED: CodeLineCitation = {
   quote: "this line is not in the file at all",
 };
 
-const PROVENANCE = { modelId: "served-model", providerSlug: "served-provider" };
+const PROVENANCE = {
+  modelId: "served-model",
+  providerSlug: "served-provider",
+  successCriteria: null,
+};
+
+const CRITERIA: SuccessCriterionSnapshot = [
+  {
+    id: "C1",
+    text: "The queue is bounded.",
+    priority: SuccessCriterionPriority.Must,
+  },
+  { id: "C2", text: "Jobs retry.", priority: SuccessCriterionPriority.Should },
+  { id: "C3", text: "Jobs persist.", priority: SuccessCriterionPriority.Nice },
+];
 
 function buildOutput(citation: CodeLineCitation): CodeEvalAgentOutput {
   return {
@@ -210,4 +229,137 @@ describe("toCodeReviewVerdict", () => {
       expect(verdict.error).toContain("boom");
     },
   );
+});
+
+describe("toCodeReviewVerdict with success criteria", () => {
+  function judgedCriteria(criteria: unknown[]) {
+    const verdict = toCodeReviewVerdict({
+      result: completedResult({ output: { ...buildOutput(GOOD), criteria } }),
+      ...PROVENANCE,
+      successCriteria: CRITERIA,
+    });
+    if (
+      verdict.kind !== CodeReviewSlotVerdictKind.Judged ||
+      verdict.judgement.status !== AssessmentEvalRunStatus.Completed
+    ) {
+      throw new Error("not completed");
+    }
+    return verdict.judgement.criteria ?? [];
+  }
+
+  test("stores one verdict per pinned criterion, in pinned order", () => {
+    expect(
+      judgedCriteria([
+        {
+          id: "C3",
+          verdict: CriterionVerdict.Missed,
+          rationale: "Memory only.",
+          citations: [],
+        },
+        {
+          id: "C1",
+          verdict: CriterionVerdict.Met,
+          rationale: "Throws when full.",
+          citations: [GOOD],
+        },
+        {
+          id: "C2",
+          verdict: CriterionVerdict.NotApplicable,
+          rationale: "No retries asked.",
+          citations: [],
+        },
+      ]),
+    ).toEqual([
+      {
+        id: "C1",
+        verdict: CriterionVerdict.Met,
+        rationale: "Throws when full.",
+        citations: [GOOD],
+      },
+      {
+        id: "C2",
+        verdict: CriterionVerdict.NotApplicable,
+        rationale: "No retries asked.",
+        citations: [],
+      },
+      {
+        id: "C3",
+        verdict: CriterionVerdict.Missed,
+        rationale: "Memory only.",
+        citations: [],
+      },
+    ]);
+  });
+
+  test("a criterion the reviewer skipped is unverified, not missed", () => {
+    expect(
+      judgedCriteria([
+        {
+          id: "C1",
+          verdict: CriterionVerdict.Met,
+          rationale: "Throws when full.",
+          citations: [GOOD],
+        },
+      ]).map((entry) => [entry.id, entry.verdict, entry.rationale]),
+    ).toEqual([
+      ["C1", CriterionVerdict.Met, "Throws when full."],
+      ["C2", CriterionVerdict.Unverified, ""],
+      ["C3", CriterionVerdict.Unverified, ""],
+    ]);
+  });
+
+  test("a met claim with no citation that checks out is unverified and keeps its rationale", () => {
+    const [first] = judgedCriteria([
+      {
+        id: "C1",
+        verdict: CriterionVerdict.Met,
+        rationale: "Throws when full.",
+        citations: [INVENTED],
+      },
+    ]);
+    expect(first).toEqual({
+      id: "C1",
+      verdict: CriterionVerdict.Unverified,
+      rationale: "Throws when full.",
+      citations: [],
+    });
+  });
+
+  test("a malformed criterion is dropped without failing the run", () => {
+    expect(
+      judgedCriteria([{ id: "C1", verdict: "nailed_it" }]).map(
+        (entry) => entry.verdict,
+      ),
+    ).toEqual([
+      CriterionVerdict.Unverified,
+      CriterionVerdict.Unverified,
+      CriterionVerdict.Unverified,
+    ]);
+  });
+
+  test("stores no criteria when the attempt pinned none, whatever the answer says", () => {
+    const verdict = toCodeReviewVerdict({
+      result: completedResult({
+        output: {
+          ...buildOutput(GOOD),
+          criteria: [
+            {
+              id: "C1",
+              verdict: CriterionVerdict.Met,
+              rationale: "Yes.",
+              citations: [GOOD],
+            },
+          ],
+        },
+      }),
+      ...PROVENANCE,
+    });
+    if (
+      verdict.kind !== CodeReviewSlotVerdictKind.Judged ||
+      verdict.judgement.status !== AssessmentEvalRunStatus.Completed
+    ) {
+      throw new Error("not completed");
+    }
+    expect(verdict.judgement.criteria).toBeNull();
+  });
 });

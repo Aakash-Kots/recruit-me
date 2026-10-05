@@ -25,7 +25,9 @@ function renderRejection(entry: RejectedCodeLineCitation): string {
 // Sent in the same session, so the agent keeps what it has read and only
 // re-opens files to correct line numbers.
 /** The follow-up turn naming what failed in the agent's answer. */
-export function buildCodeReviewRetryPrompt(feedback: CodeReviewRetryFeedback): string {
+export function buildCodeReviewRetryPrompt(
+  feedback: CodeReviewRetryFeedback,
+): string {
   const rejected =
     feedback.rejected.length === 0
       ? []
@@ -41,6 +43,13 @@ export function buildCodeReviewRetryPrompt(feedback: CodeReviewRetryFeedback): s
       : [
           `Dimensions left with no valid citation: ${feedback.uncitedDimensions.join(", ")}.`,
         ];
+  const uncitedCriteria = feedback.uncitedCriteria.map(
+    (id) => `Cite the code for ${id} or mark it missed.`,
+  );
+  const missingCriteria =
+    feedback.missingCriteria.length === 0
+      ? []
+      : [`Answer ${feedback.missingCriteria.join(", ")}.`];
   const schemaIssues =
     feedback.schemaIssues.length === 0
       ? []
@@ -52,6 +61,8 @@ export function buildCodeReviewRetryPrompt(feedback: CodeReviewRetryFeedback): s
   return [
     ...rejected,
     ...uncited,
+    ...uncitedCriteria,
+    ...missingCriteria,
     ...schemaIssues,
     "Answer again. You may re-read files to fix line numbers.",
   ].join("\n");

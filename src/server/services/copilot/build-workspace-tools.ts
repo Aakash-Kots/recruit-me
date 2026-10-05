@@ -218,21 +218,29 @@ function toCopilotResume(
       links.kept.length < resume.links.length ||
       resume.experiences.some(
         (entry) =>
-          (entry.description?.length ?? 0) > COPILOT_RESUME_DESCRIPTION_MAX_CHARS,
+          (entry.description?.length ?? 0) >
+          COPILOT_RESUME_DESCRIPTION_MAX_CHARS,
       ) ||
       resume.projects.some(
         (entry) =>
-          (entry.description?.length ?? 0) > COPILOT_RESUME_DESCRIPTION_MAX_CHARS,
+          (entry.description?.length ?? 0) >
+          COPILOT_RESUME_DESCRIPTION_MAX_CHARS,
       ),
   };
 }
 
 /** One role-candidate-history entry as a line of text. */
-function toTimelineRow(entry: RoleCandidateTimelineEntry): CopilotRoleCandidateTimelineRow {
+function toTimelineRow(
+  entry: RoleCandidateTimelineEntry,
+): CopilotRoleCandidateTimelineRow {
   const occurredAt = entry.occurredAt.toISOString();
   switch (entry.kind) {
     case RoleCandidateTimelineEntryKind.Created:
-      return { occurredAt, actorName: entry.actorName, text: "Added to the role" };
+      return {
+        occurredAt,
+        actorName: entry.actorName,
+        text: "Added to the role",
+      };
     case RoleCandidateTimelineEntryKind.Assessment:
       return {
         occurredAt,
@@ -270,7 +278,9 @@ export function buildWorkspaceTools({
       execute: async (input): Promise<CopilotRoleRow[]> => {
         const roles = (
           await listRoles({ organizationId, actorUserId, database })
-        ).filter((entry) => input.status === null || entry.status === input.status);
+        ).filter(
+          (entry) => input.status === null || entry.status === input.status,
+        );
         const hosted = await listRoleAssessments({
           organizationId,
           actorUserId,
@@ -318,7 +328,9 @@ export function buildWorkspaceTools({
             settings: entry.settings,
           })),
           candidates: candidates
-            .filter((entry) => input.status === null || entry.status === input.status)
+            .filter(
+              (entry) => input.status === null || entry.status === input.status,
+            )
             .map((entry) => ({
               roleCandidateId: entry.roleCandidateId,
               candidateProfileId: entry.candidate.candidateProfileId,
@@ -366,10 +378,15 @@ export function buildWorkspaceTools({
           notes: detail.notes.map((note) => ({
             authorName: note.authorName,
             createdAt: note.createdAt.toISOString(),
-            body: note.body.slice(0, COPILOT_ROLE_CANDIDATE_NOTE_SNIPPET_MAX_CHARS),
+            body: note.body.slice(
+              0,
+              COPILOT_ROLE_CANDIDATE_NOTE_SNIPPET_MAX_CHARS,
+            ),
           })),
           openAssessments: assessments
-            .filter((entry) => !ASSESSMENT_TERMINAL_STATUSES.includes(entry.status))
+            .filter(
+              (entry) => !ASSESSMENT_TERMINAL_STATUSES.includes(entry.status),
+            )
             .map((entry) => ({
               assessmentId: entry.id,
               title: entry.briefTitle,
@@ -396,7 +413,9 @@ export function buildWorkspaceTools({
           database,
         });
         return rows
-          .filter((entry) => input.status === null || entry.status === input.status)
+          .filter(
+            (entry) => input.status === null || entry.status === input.status,
+          )
           .map((entry) => ({
             roleAssessmentId: entry.id,
             roleId: entry.roleId,
@@ -412,7 +431,7 @@ export function buildWorkspaceTools({
     defineTool({
       name: CopilotToolName.GetRoleAssessment,
       description:
-        "Read one role assessment: its role, status, stack, template repository, how the role sends it (format, time budget, days to submit, environment, evals, and the recorded follow-up with its window and ordered questions), whether it has been sent (so a content or follow-up question edit makes a new version), and its brief body or, for a job simulation, the case notes the candidate reads.",
+        "Read one role assessment: its role, status, stack, template repository, how the role sends it (format, time budget, days to submit, environment, evals, and the recorded follow-up with its window and ordered questions), whether it has been sent (so a content or follow-up question edit makes a new version), its brief body or, for a job simulation, the case notes the candidate reads, and for a code assessment its success criteria (each an outcome with a priority, in judging order).",
       inputSchema: copilotRoleAssessmentInputSchema,
       execute: async (input): Promise<CopilotRoleAssessmentDetail> => {
         const detail = await loadRoleAssessment({
@@ -436,7 +455,10 @@ export function buildWorkspaceTools({
           body: detail.body.slice(0, COPILOT_BRIEF_BODY_MAX_CHARS),
           bodyTruncated: detail.body.length > COPILOT_BRIEF_BODY_MAX_CHARS,
           exercises:
-            detail.roleAssessment.exercises?.map(toCandidateSimulationExercise) ?? null,
+            detail.roleAssessment.exercises?.map(
+              toCandidateSimulationExercise,
+            ) ?? null,
+          successCriteria: detail.roleAssessment.successCriteria,
         };
       },
     }),
@@ -460,9 +482,14 @@ export function buildWorkspaceTools({
                 `${entry.candidate.name} ${entry.candidate.headline ?? ""}`,
               ).includes(query)) &&
             (input.roleId === null ||
-              entry.roleCandidates.some((roleCandidate) => roleCandidate.roleId === input.roleId)) &&
+              entry.roleCandidates.some(
+                (roleCandidate) => roleCandidate.roleId === input.roleId,
+              )) &&
             (input.roleCandidateStatus === null ||
-              entry.roleCandidates.some((roleCandidate) => roleCandidate.status === input.roleCandidateStatus)),
+              entry.roleCandidates.some(
+                (roleCandidate) =>
+                  roleCandidate.status === input.roleCandidateStatus,
+              )),
         );
         const limit = input.limit ?? COPILOT_LIST_LIMIT_DEFAULT;
         const offset =

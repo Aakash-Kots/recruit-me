@@ -1,7 +1,16 @@
 import { beforeEach, describe, expect, test, vi } from "vitest";
-import { CodeReviewSlotOutcome, CodeReviewSlotVerdictKind } from "@/lib/enums/code-review";
-import { ReviewSandboxError, ReviewSandboxGoneError } from "@/lib/errors/code-review";
-import type { ReviewSandbox, StartedCodeReviewSlot } from "@/lib/types/code-review";
+import {
+  CodeReviewSlotOutcome,
+  CodeReviewSlotVerdictKind,
+} from "@/lib/enums/code-review";
+import {
+  ReviewSandboxError,
+  ReviewSandboxGoneError,
+} from "@/lib/errors/code-review";
+import type {
+  ReviewSandbox,
+  StartedCodeReviewSlot,
+} from "@/lib/types/code-review";
 import type { DbOrTransaction } from "@/server/db/client";
 
 const connectReviewSandbox = vi.fn();
@@ -38,7 +47,10 @@ const SLOTS: StartedCodeReviewSlot[] = [
 
 const kill = vi.fn();
 
-const SANDBOX = { providerSandboxId: "sbx_1", kill } as unknown as ReviewSandbox;
+const SANDBOX = {
+  providerSandboxId: "sbx_1",
+  kill,
+} as unknown as ReviewSandbox;
 
 // /////////////////////////////////////////////
 /* Tests */
@@ -49,9 +61,11 @@ beforeEach(() => {
   killReviewSandbox.mockReset();
   kill.mockReset();
   readCodeReviewSlot.mockReset();
-  readEvalRunProvenance
-    .mockReset()
-    .mockResolvedValue({ modelId: "model_1", providerSlug: null });
+  readEvalRunProvenance.mockReset().mockResolvedValue({
+    modelId: "model_1",
+    providerSlug: null,
+    successCriteria: null,
+  });
 });
 
 describe("collectCodeReviewBatch", () => {
@@ -97,17 +111,23 @@ describe("collectCodeReviewBatch", () => {
       database: DATABASE,
     });
 
-    expect(verdicts.map(({ runId, verdict }) => [runId, verdict.kind])).toEqual([
-      ["run_1", CodeReviewSlotVerdictKind.Failed],
-      ["run_2", CodeReviewSlotVerdictKind.Failed],
-    ]);
+    expect(verdicts.map(({ runId, verdict }) => [runId, verdict.kind])).toEqual(
+      [
+        ["run_1", CodeReviewSlotVerdictKind.Failed],
+        ["run_2", CodeReviewSlotVerdictKind.Failed],
+      ],
+    );
   });
 
   test("a transient failure throws for a retry and leaves the VM alive", async () => {
     readCodeReviewSlot.mockRejectedValue(new ReviewSandboxError("blip"));
 
     await expect(
-      collectCodeReviewBatch({ providerSandboxId: "sbx_1", slots: SLOTS, database: DATABASE }),
+      collectCodeReviewBatch({
+        providerSandboxId: "sbx_1",
+        slots: SLOTS,
+        database: DATABASE,
+      }),
     ).rejects.toThrow("blip");
     expect(kill).not.toHaveBeenCalled();
     expect(killReviewSandbox).not.toHaveBeenCalled();

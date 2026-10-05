@@ -3,6 +3,7 @@ import {
   CodeLineCitationRejection,
   CodeDimension,
 } from "@/lib/enums/assessment-evals";
+import { CriterionVerdict } from "@/lib/enums/success-criteria";
 import { verifyCodeLineCitations } from "@/lib/helpers/assessment-evals/verify-code-line-citations";
 import type { CodeLineCitation, CodeEvalAgentOutput } from "@/lib/schemas";
 import type { ReviewScopeFile } from "@/lib/types/assessment-evals";
@@ -85,6 +86,7 @@ function rejectionOf(
 ): CodeLineCitationRejection | undefined {
   return verifyCodeLineCitations({
     output: buildOutput(citation),
+    criteria: [],
     files: FILES,
     scopePaths: SCOPE_PATHS,
   }).rejected[0]?.reason;
@@ -98,6 +100,7 @@ describe("verifyCodeLineCitations", () => {
   test("passes a quote from inside a range that partly overlaps the changed lines", () => {
     const verification = verifyCodeLineCitations({
       output: buildOutput(GOOD),
+      criteria: [],
       files: FILES,
       scopePaths: SCOPE_PATHS,
     });
@@ -178,6 +181,7 @@ describe("verifyCodeLineCitations", () => {
     const bad = { ...GOOD, path: "src/missing.ts" };
     const verification = verifyCodeLineCitations({
       output: buildOutput(bad),
+      criteria: [],
       files: FILES,
       scopePaths: SCOPE_PATHS,
     });
@@ -196,5 +200,40 @@ describe("verifyCodeLineCitations", () => {
       endLine: 7,
       reason: CodeLineCitationRejection.UnknownPath,
     });
+  });
+
+  test("keeps a criterion's good citations and flags met claims left with none", () => {
+    const bad = { ...GOOD, path: "src/missing.ts" };
+    const verification = verifyCodeLineCitations({
+      output: buildOutput(GOOD),
+      criteria: [
+        {
+          id: "C1",
+          verdict: CriterionVerdict.Met,
+          rationale: "Bounded.",
+          citations: [GOOD, bad],
+        },
+        {
+          id: "C2",
+          verdict: CriterionVerdict.PartlyMet,
+          rationale: "Some.",
+          citations: [bad],
+        },
+        {
+          id: "C3",
+          verdict: CriterionVerdict.Missed,
+          rationale: "Absent.",
+          citations: [],
+        },
+      ],
+      files: FILES,
+      scopePaths: SCOPE_PATHS,
+    });
+    expect(
+      verification.criteria.map((criterion) => criterion.citations),
+    ).toEqual([[GOOD], [], []]);
+    expect(verification.uncitedCriteria).toEqual(["C2"]);
+    expect(verification.uncitedDimensions).toEqual([]);
+    expect(verification.rejected).toHaveLength(2);
   });
 });

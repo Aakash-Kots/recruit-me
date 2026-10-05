@@ -17,7 +17,11 @@ import {
 } from "@/lib/constants/code-review";
 import { buildEvalSystemTurn } from "@/lib/helpers/assessment-evals/build-eval-system-turn";
 import { renderCodeReviewAssessmentContext } from "@/lib/helpers/assessment-evals/render-code-review-assessment-context";
-import { codeEvalAgentOutputSchema } from "@/lib/schemas";
+import {
+  codeEvalAgentOutputSchema,
+  codeEvalAgentOutputWithCriteriaSchema,
+  type SuccessCriterionSnapshot,
+} from "@/lib/schemas";
 import type {
   BuildCodeReviewAgentPromptInput,
   CodeReviewAgentPrompt,
@@ -52,22 +56,35 @@ const CODE_REVIEW_CALIBRATION = [
   "- Judge idioms against the conventions of the stated stack.",
 ].join("\n");
 
+// Placed after the citation contract, so the exception for missed and not
+// applicable reads as overriding its "every item cites" rule.
+const CODE_REVIEW_CRITERIA_RULES = [
+  "Success criteria rules:",
+  "- Judge every criterion in <success_criteria> exactly once, by its id: met, partly_met, missed or not_applicable.",
+  "- met and partly_met cite the changed code that meets the criterion, under the citation rules.",
+  "- missed and not_applicable cite nothing, whatever the citation rules say: the rationale says what is absent, or why the criterion does not apply.",
+  "- A README, comment or commit message claiming the work is done is not evidence.",
+  "- Criteria never change a dimension level or the overall level. Scope left unbuilt is a missed criterion, never a lower level.",
+].join("\n");
+
 const { $schema: _ignored, ...AGENT_OUTPUT_JSON_SCHEMA } = z.toJSONSchema(
   codeEvalAgentOutputSchema,
   { io: "output" },
 );
 
+const {
+  $schema: _ignoredWithCriteria,
+  ...AGENT_OUTPUT_WITH_CRITERIA_JSON_SCHEMA
+} = z.toJSONSchema(codeEvalAgentOutputWithCriteriaSchema, { io: "output" });
+
 // OpenCode 1.18 fails to list a session once any turn carries a `format`, so the
 // answer is asked for as a fenced JSON block. Numbers in the answer format read
 // as targets, so it points back at the word limits instead of naming any.
-const CODE_REVIEW_ANSWER_FORMAT = [
+const CODE_REVIEW_ANSWER_FORMAT_PREAMBLE = [
   "Answer format:",
   "When you have read enough, reply with exactly one ```json block holding your whole answer and nothing after it.",
   "Write to the word limits in the rules. The schema's maxLength values are hard ceilings, not targets; anything past them is cut off.",
   "It must match this JSON schema:",
-  "```json",
-  JSON.stringify(AGENT_OUTPUT_JSON_SCHEMA),
-  "```",
 ].join("\n");
 
 // /////////////////////////////////////////////
@@ -85,6 +102,34 @@ function renderInstructions(baselineSha: string): string {
     "You have read, grep and glob tools and no shell, so you cannot run the code.",
     "When you have read enough, give your answer.",
   ].join(" ");
+}
+
+/** The pinned criteria, one `[C1] (must) text` line each. */
+function renderSuccessCriteria(
+  successCriteria: SuccessCriterionSnapshot,
+): string {
+  return [
+    "<success_criteria>",
+    ...successCriteria.map(
+      (criterion) =>
+        `[${criterion.id}] (${criterion.priority}) ${criterion.text}`,
+    ),
+    "</success_criteria>",
+  ].join("\n");
+}
+
+/** The answer format, with the JSON schema that asks for criteria only when there are some. */
+function renderAnswerFormat(hasCriteria: boolean): string {
+  return [
+    CODE_REVIEW_ANSWER_FORMAT_PREAMBLE,
+    "```json",
+    JSON.stringify(
+      hasCriteria
+        ? AGENT_OUTPUT_WITH_CRITERIA_JSON_SCHEMA
+        : AGENT_OUTPUT_JSON_SCHEMA,
+    ),
+    "```",
+  ].join("\n");
 }
 
 // /////////////////////////////////////////////
@@ -109,10 +154,18 @@ export function buildCodeReviewAgentPrompt(
       maxFindings: CODE_REVIEW_OUTPUT_LIMITS.maxFindings,
       lengthRules: CODE_REVIEW_LENGTH_RULES,
     }),
+    ...(input.successCriteria === null
+      ? []
+      : [
+          "",
+          renderSuccessCriteria(input.successCriteria),
+          "",
+          CODE_REVIEW_CRITERIA_RULES,
+        ]),
     "",
     CODE_REVIEW_CALIBRATION,
     "",
-    CODE_REVIEW_ANSWER_FORMAT,
+    renderAnswerFormat(input.successCriteria !== null),
   ].join("\n");
 
   const user = [

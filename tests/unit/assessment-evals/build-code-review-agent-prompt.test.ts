@@ -10,6 +10,7 @@ import {
   AssessmentEnvironment,
   AssessmentFormat,
 } from "@/lib/enums/assessments";
+import { SuccessCriterionPriority } from "@/lib/enums/success-criteria";
 import { buildCodeReviewAgentPrompt } from "@/lib/helpers/assessment-evals/build-code-review-agent-prompt";
 import type { BuildCodeReviewAgentPromptInput } from "@/lib/types/assessment-evals";
 
@@ -20,6 +21,7 @@ import type { BuildCodeReviewAgentPromptInput } from "@/lib/types/assessment-eva
 const INPUT: BuildCodeReviewAgentPromptInput = {
   briefTitle: "Rate-limited job queue",
   briefBody: "Build a queue that refuses work over its limit.",
+  successCriteria: null,
   baselineSha: "b".repeat(40),
   headSha: "f".repeat(40),
   assessment: {
@@ -76,5 +78,38 @@ describe("buildCodeReviewAgentPrompt", () => {
     expect(user.startsWith("<assessment>")).toBe(true);
     expect(user).toContain("Format: Timed, 90-minute limit.");
     expect(user).toContain("Collected automatically when time ran out");
+  });
+
+  test("leaves criteria out entirely when none are pinned", () => {
+    const { system } = buildCodeReviewAgentPrompt(INPUT);
+    expect(system).not.toContain("<success_criteria>");
+    expect(system).not.toContain("Success criteria rules:");
+    expect(system).not.toContain('"criteria"');
+  });
+
+  test("lists pinned criteria with their rules and asks for them in the answer", () => {
+    const { system, user } = buildCodeReviewAgentPrompt({
+      ...INPUT,
+      successCriteria: [
+        {
+          id: "C1",
+          text: "Refuses work over the limit.",
+          priority: SuccessCriterionPriority.Must,
+        },
+        {
+          id: "C2",
+          text: "Jobs retry.",
+          priority: SuccessCriterionPriority.Nice,
+        },
+      ],
+    });
+    expect(system).toContain("[C1] (must) Refuses work over the limit.");
+    expect(system).toContain("[C2] (nice) Jobs retry.");
+    expect(system).toContain("missed and not_applicable cite nothing");
+    expect(system).toContain('"criteria"');
+    expect(system.indexOf("Success criteria rules:")).toBeGreaterThan(
+      system.indexOf("Every dimension, strength and concern cites"),
+    );
+    expect(user).not.toContain("Refuses work over the limit.");
   });
 });

@@ -2,7 +2,11 @@ import type {
   CodeReviewSlotOutcome,
   CodeReviewSlotVerdictKind,
 } from "@/lib/enums/code-review";
-import type { CodeReviewCitedFiles, CodeReviewSlotReport } from "@/lib/schemas";
+import type {
+  CodeReviewCitedFiles,
+  CodeReviewSlotReport,
+  SuccessCriterionSnapshot,
+} from "@/lib/schemas";
 import type {
   EvalJudgement,
   SettledEvalEligibility,
@@ -93,12 +97,15 @@ export type ToCodeReviewVerdictInput = {
   result: CodeReviewSlotResult;
   modelId: string;
   providerSlug: string | null;
+  /** The attempt's pinned criteria, which every stored verdict list follows. */
+  successCriteria: SuccessCriterionSnapshot | null;
 };
 
-/** The model and upstream provider a run's review actually used. */
+/** The model and upstream provider a run's review actually used, and the criteria it judged. */
 export type EvalRunProvenance = {
   modelId: string;
   providerSlug: string | null;
+  successCriteria: SuccessCriterionSnapshot | null;
 };
 
 // /////////////////////////////////////////////

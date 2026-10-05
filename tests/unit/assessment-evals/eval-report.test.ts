@@ -106,6 +106,7 @@ const COMPLETED_RUN = {
   dimensions: DIMENSIONS,
   strengths: STRENGTHS,
   concerns: CONCERNS,
+  criteria: null,
   isPromptStale: false,
 } satisfies CompletedEvalRunView;
 

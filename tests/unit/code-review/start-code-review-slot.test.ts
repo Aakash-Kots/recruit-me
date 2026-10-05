@@ -1,11 +1,13 @@
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import { AssessmentEval } from "@/lib/enums/assessment-evals";
+import { SuccessCriterionPriority } from "@/lib/enums/success-criteria";
 import {
   CodeReviewBaselineMissingError,
   CodeReviewCloneUnavailableError,
   ReviewSandboxError,
 } from "@/lib/errors/code-review";
 import { buildCodeReviewSlotPaths } from "@/lib/helpers/code-review/build-code-review-slot-paths";
+import type { SuccessCriterionSnapshot } from "@/lib/schemas";
 import type { ClaimedEvalRun } from "@/lib/types/assessment-evals";
 import type {
   ReviewSandbox,
@@ -93,11 +95,14 @@ function recordingSandbox(
   return { sandbox, runs, launches, writes };
 }
 
-function briefDatabase() {
+function briefDatabase(
+  successCriteria: SuccessCriterionSnapshot | null = null,
+) {
   return createRecordingDatabase((query) =>
     query.operation === RecordedOperation.Select
       ? [
           {
+            successCriteria,
             title: "Build a queue",
             body: "Bound it.",
             stackTags: ["TypeScript"],
@@ -193,6 +198,57 @@ describe("startCodeReviewSlot", () => {
       "userPrompt",
       expect.stringContaining("The company gave them AI model keys."),
     );
+  });
+
+  test("the job names the pinned criterion ids and the prompt lists them", async () => {
+    const recording = recordingSandbox();
+
+    await startCodeReviewSlot({
+      sandbox: recording.sandbox,
+      run: RUN,
+      slotIndex: 0,
+      database: briefDatabase([
+        {
+          id: "C1",
+          text: "Refuses work over the limit.",
+          priority: SuccessCriterionPriority.Must,
+        },
+        {
+          id: "C2",
+          text: "Jobs retry.",
+          priority: SuccessCriterionPriority.Should,
+        },
+      ]).database,
+    });
+
+    const paths = buildCodeReviewSlotPaths(0);
+    const job: unknown = JSON.parse(
+      recording.writes.find((write) => write.path === paths.jobFile)?.content ??
+        "{}",
+    );
+    const system = recording.writes.find(
+      (write) => write.path === paths.systemFile,
+    )?.content;
+    expect(job).toHaveProperty("criterionIds", ["C1", "C2"]);
+    expect(system).toContain("[C1] (must) Refuses work over the limit.");
+  });
+
+  test("the job names no criteria when none were pinned", async () => {
+    const recording = recordingSandbox();
+
+    await startCodeReviewSlot({
+      sandbox: recording.sandbox,
+      run: RUN,
+      slotIndex: 0,
+      database: briefDatabase().database,
+    });
+
+    const paths = buildCodeReviewSlotPaths(0);
+    const job: unknown = JSON.parse(
+      recording.writes.find((write) => write.path === paths.jobFile)?.content ??
+        "{}",
+    );
+    expect(job).toHaveProperty("criterionIds", []);
   });
 
   test("the GitHub token rides only the clone's env", async () => {

@@ -23,6 +23,7 @@ export function buildRoleAssessment(
     settings: ROLE_ASSESSMENT_DEFAULT_SETTINGS,
     exercises: null,
     exercisesLastTestedHash: null,
+    successCriteria: [],
     hasBrief: true,
     updatedAt: new Date("2026-09-01T00:00:00Z"),
     ...overrides,

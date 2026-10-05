@@ -32,6 +32,7 @@ import { resolveInvitationDeadlines } from "@/lib/helpers/assessments/resolve-in
 import { toAssessmentFormat } from "@/lib/helpers/assessments/to-assessment-format";
 import { toAssessmentKindFields } from "@/lib/helpers/assessments/to-assessment-kind-fields";
 import { toPinnedFollowUp } from "@/lib/helpers/assessments/to-pinned-follow-up";
+import { toPinnedSuccessCriteria } from "@/lib/helpers/assessments/to-pinned-success-criteria";
 import { assertSimulationExercisesIssuable } from "@/lib/helpers/simulations/assert-simulation-exercises-issuable";
 import type { AssessmentSummary } from "@/lib/types/assessments";
 import { db, type DbOrTransaction } from "@/server/db/client";
@@ -91,6 +92,7 @@ type PinnedAttemptColumns = Pick<
   | "exercises"
   | "followUpQuestions"
   | "followUpWindowHours"
+  | "successCriteria"
 >;
 
 // /////////////////////////////////////////////
@@ -123,6 +125,7 @@ function pinAttemptColumns({
         aiBudgetUsd: hosted.aiBudgetUsd,
         exercises: null,
         ...toPinnedFollowUp(toRoleAssessmentFollowUp(hosted)),
+        successCriteria: toPinnedSuccessCriteria(hosted.successCriteria),
       };
     }
     case AssessmentKind.Simulation: {
@@ -153,6 +156,7 @@ function pinAttemptColumns({
         })),
         followUpQuestions: null,
         followUpWindowHours: null,
+        successCriteria: null,
       };
     }
   }

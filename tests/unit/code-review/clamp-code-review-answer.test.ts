@@ -3,6 +3,7 @@ import { ASSESSMENT_EVAL_QUOTE_MAX_CHARS } from "@/lib/constants/assessment-eval
 import { CODE_REVIEW_OUTPUT_LIMITS } from "@/lib/constants/code-review";
 import { CodeDimension } from "@/lib/enums/assessment-evals";
 import { clampCodeReviewAnswer } from "@/lib/helpers/code-review/clamp-code-review-answer";
+import { SUCCESS_CRITERIA_MAX } from "@/lib/constants/success-criteria";
 import { codeEvalAgentOutputSchema } from "@/lib/schemas";
 
 // /////////////////////////////////////////////
@@ -125,5 +126,35 @@ describe("clampCodeReviewAnswer", () => {
     });
     expect(clampCodeReviewAnswer("not an answer")).toBe("not an answer");
     expect(clampCodeReviewAnswer(null)).toBeNull();
+  });
+
+  test("criteria are cut to the most there can be, with rationales and quotes clamped", () => {
+    const criterion = {
+      id: "C1",
+      verdict: "met",
+      rationale: LONG_PROSE,
+      citations: [citation],
+    };
+    const clamped = clampCodeReviewAnswer({
+      ...OVERLONG_ANSWER,
+      criteria: Array.from(
+        { length: SUCCESS_CRITERIA_MAX + 2 },
+        () => criterion,
+      ),
+    });
+    const criteria = (clamped as { criteria: (typeof criterion)[] }).criteria;
+    expect(criteria).toHaveLength(SUCCESS_CRITERIA_MAX);
+    expect(criteria[0]?.rationale.length).toBeLessThanOrEqual(
+      CODE_REVIEW_OUTPUT_LIMITS.rationaleMaxChars,
+    );
+    expect(criteria[0]?.citations[0]?.quote.length).toBeLessThanOrEqual(
+      ASSESSMENT_EVAL_QUOTE_MAX_CHARS,
+    );
+  });
+
+  test("an answer without criteria gains none", () => {
+    expect(clampCodeReviewAnswer(OVERLONG_ANSWER)).not.toHaveProperty(
+      "criteria",
+    );
   });
 });

@@ -8,6 +8,7 @@ import {
   AssessmentKind,
 } from "@/lib/enums/assessments";
 import { RoleStatus } from "@/lib/enums/roles";
+import { SuccessCriterionPriority } from "@/lib/enums/success-criteria";
 import {
   AssessmentTimedDueAtNotAllowedError,
   RoleAssessmentNotActiveError,
@@ -84,6 +85,7 @@ const HOSTED_TIMED = {
   followUpEnabled: false,
   followUpWindowHours: 72,
   followUpQuestions: [],
+  successCriteria: [],
 };
 
 const FOLLOW_UP_QUESTIONS = [
@@ -192,6 +194,7 @@ describe("issueAssessment", () => {
         evals: [AssessmentEval.Code],
         followUpQuestions: null,
         followUpWindowHours: null,
+        successCriteria: null,
         dueAt: null,
       }),
     ]);
@@ -249,6 +252,36 @@ describe("issueAssessment", () => {
     await result;
     expect(insertsOf(queries())[0]?.values[0]).toMatchObject({
       screenRecordingRequired: false,
+    });
+  });
+
+  test("pins the success criteria with ids in authored order", async () => {
+    lockRoleAssessmentForOrganizationMock.mockResolvedValue({
+      ...HOSTED_TIMED,
+      successCriteria: [
+        {
+          text: "Charges are idempotent.",
+          priority: SuccessCriterionPriority.Must,
+        },
+        { text: "Lists paginate.", priority: SuccessCriterionPriority.Nice },
+      ],
+    });
+    const { result, queries } = issue({ dueAt: null });
+
+    await result;
+    expect(insertsOf(queries())[0]?.values[0]).toMatchObject({
+      successCriteria: [
+        {
+          id: "C1",
+          text: "Charges are idempotent.",
+          priority: SuccessCriterionPriority.Must,
+        },
+        {
+          id: "C2",
+          text: "Lists paginate.",
+          priority: SuccessCriterionPriority.Nice,
+        },
+      ],
     });
   });
 

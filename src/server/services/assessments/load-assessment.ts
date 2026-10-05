@@ -18,6 +18,7 @@ import { resolveEnvironmentDisclosureVersion } from "@/lib/helpers/assessments/r
 import { resolveVisibilityDisclosure } from "@/lib/helpers/assessments/resolve-visibility-disclosure";
 import { toAssessmentKindFields } from "@/lib/helpers/assessments/to-assessment-kind-fields";
 import { toAssessmentFormat } from "@/lib/helpers/assessments/to-assessment-format";
+import { toCandidateSuccessCriteria } from "@/lib/helpers/assessments/to-candidate-success-criteria";
 import { resolveSimulationCallRecordingConsent } from "@/lib/helpers/simulations/resolve-simulation-call-recording-consent";
 import { resolveSimulationDisclosure } from "@/lib/helpers/simulations/resolve-simulation-disclosure";
 import { toCandidateSimulationExercise } from "@/lib/helpers/simulations/to-candidate-simulation-exercise";
@@ -101,6 +102,7 @@ function toCandidateKindFields(
         recordingConsent: row.screenRecordingRequired
           ? resolveRecordingConsent(row.recordingConsentVersion)
           : null,
+        successCriteria: toCandidateSuccessCriteria(row.successCriteria),
       };
     case AssessmentKind.Simulation: {
       const [exercise] = row.exercises ?? [];
@@ -240,6 +242,7 @@ export async function loadBusinessAssessment({
             budgetUsd: row.aiBudgetUsd,
             spentUsd: row.aiSpentNanoUsd / NANO_USD_PER_USD,
           },
+    successCriteria: row.successCriteria,
   };
 }
 

@@ -7,6 +7,16 @@ import { listAssessmentDetailSections } from "@/lib/helpers/assessments/list-ass
 // /////////////////////////////////////////////
 
 describe("listAssessmentDetailSections", () => {
+  test("always leads with Outcomes", () => {
+    expect(
+      listAssessmentDetailSections({
+        workbench: null,
+        isRecordingRequired: false,
+        hasFollowUp: true,
+      })[0],
+    ).toBe(AssessmentDetailSection.Outcomes);
+  });
+
   test("shows Recording after Delivered when the attempt records", () => {
     expect(
       listAssessmentDetailSections({
@@ -15,6 +25,7 @@ describe("listAssessmentDetailSections", () => {
         hasFollowUp: false,
       }),
     ).toEqual([
+      AssessmentDetailSection.Outcomes,
       AssessmentDetailSection.Delivered,
       AssessmentDetailSection.Recording,
     ]);
@@ -27,7 +38,10 @@ describe("listAssessmentDetailSections", () => {
         isRecordingRequired: false,
         hasFollowUp: false,
       }),
-    ).toEqual([AssessmentDetailSection.Delivered]);
+    ).toEqual([
+      AssessmentDetailSection.Outcomes,
+      AssessmentDetailSection.Delivered,
+    ]);
   });
 
   test("shows Follow-up last when the attempt has one", () => {
@@ -38,6 +52,7 @@ describe("listAssessmentDetailSections", () => {
         hasFollowUp: true,
       }),
     ).toEqual([
+      AssessmentDetailSection.Outcomes,
       AssessmentDetailSection.Delivered,
       AssessmentDetailSection.Recording,
       AssessmentDetailSection.FollowUp,

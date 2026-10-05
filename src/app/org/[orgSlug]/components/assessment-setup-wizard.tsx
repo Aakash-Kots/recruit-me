@@ -33,18 +33,22 @@ import { findRoleAssessmentContentPublishBlocker } from "@/lib/helpers/assessmen
 import { listAssessmentSetupChapters } from "@/lib/helpers/assessments/list-assessment-setup-chapters";
 import { toRoleAssessmentSettings } from "@/lib/helpers/assessments/to-role-assessment-settings";
 import { toRoleAssessmentSettingsDraft } from "@/lib/helpers/assessments/to-role-assessment-settings-draft";
+import { createSuccessCriterionDraft } from "@/lib/helpers/assessments/create-success-criterion-draft";
+import { toRoleAssessmentSuccessCriteria } from "@/lib/helpers/assessments/to-role-assessment-success-criteria";
 import { cn } from "@/lib/helpers/common/cn";
 import { buildOrgRoleAssessmentRoute } from "@/lib/helpers/routes/build-org-route";
 import { listSimulationExerciseGaps } from "@/lib/helpers/simulations/list-simulation-exercise-gaps";
 import {
   type RoleAssessmentSettings,
   roleAssessmentSettingsSchema,
+  roleAssessmentSuccessCriteriaSchema,
   roleAssessmentTitleSchema,
   type VoiceCallExercise,
 } from "@/lib/schemas";
 import type {
   AssessmentSetupBriefDraft,
   RoleAssessmentSettingsDraft,
+  SuccessCriterionDraft,
 } from "@/lib/types/assessments";
 import type { SavedRoleAssessmentContent } from "@/lib/types/roles";
 import {
@@ -96,6 +100,7 @@ type SetupFormValues = {
   title: string;
   exercise: VoiceCallExercise | null;
   brief: AssessmentSetupBriefDraft;
+  criteria: readonly SuccessCriterionDraft[];
   draft: RoleAssessmentSettingsDraft;
 };
 
@@ -194,6 +199,9 @@ function toSetupFormValues({
       templateRepositoryFullName:
         roleAssessment.templateRepositoryFullName ?? "",
     },
+    criteria: roleAssessment.successCriteria.map((criterion) =>
+      createSuccessCriterionDraft(criterion),
+    ),
     draft: toRoleAssessmentSettingsDraft(roleAssessment.settings),
   };
 }
@@ -203,12 +211,14 @@ function fingerprintSetupForm({
   title,
   exercise,
   brief,
+  criteria,
   draft,
 }: SetupFormValues): string {
   return JSON.stringify({
     title: title.trim(),
     exercise,
     brief: { ...brief, body: brief.body.trim() },
+    successCriteria: toRoleAssessmentSuccessCriteria(criteria),
     settings: toRoleAssessmentSettings(draft),
   });
 }
@@ -466,6 +476,7 @@ export function AssessmentSetupWizard(props: AssessmentSetupWizardProps) {
           title: "",
           exercise: null,
           brief: EMPTY_BRIEF,
+          criteria: [],
           draft: toRoleAssessmentSettingsDraft(
             ROLE_ASSESSMENT_DEFAULT_SETTINGS,
           ),
@@ -476,6 +487,7 @@ export function AssessmentSetupWizard(props: AssessmentSetupWizardProps) {
   const [title, setTitle] = useState(baseline.title);
   const [exercise, setExercise] = useState(baseline.exercise);
   const [brief, setBrief] = useState(baseline.brief);
+  const [criteria, setCriteria] = useState(baseline.criteria);
   const chapters = listAssessmentSetupChapters({
     kind: draft.kind,
     mode: props.mode,
@@ -507,6 +519,12 @@ export function AssessmentSetupWizard(props: AssessmentSetupWizardProps) {
   const titleError = parsedTitle.success
     ? null
     : (parsedTitle.error.issues[0]?.message ?? "Check the name above.");
+  const successCriteria = toRoleAssessmentSuccessCriteria(criteria);
+  const parsedCriteria =
+    roleAssessmentSuccessCriteriaSchema.safeParse(successCriteria);
+  const criteriaError = parsedCriteria.success
+    ? null
+    : (parsedCriteria.error.issues[0]?.message ?? "Check the criteria above.");
 
   // Only what a page edits holds it back, so going back past a later page that
   // is still half-done never strands the earlier ones.
@@ -515,6 +533,7 @@ export function AssessmentSetupWizard(props: AssessmentSetupWizardProps) {
     if (step === AssessmentSetupStep.Scenario && exercise === null) {
       return "Pick a template or start blank.";
     }
+    if (step === AssessmentSetupStep.Criteria) return criteriaError;
     if (step === AssessmentSetupStep.Review || parsedDraft.success)
       return draftError;
     return findAssessmentSetupStepError({
@@ -536,7 +555,7 @@ export function AssessmentSetupWizard(props: AssessmentSetupWizardProps) {
           timeLimitMinutes: settings.timeLimitMinutes,
         });
   const isDirty =
-    fingerprintSetupForm({ title, exercise, brief, draft }) !==
+    fingerprintSetupForm({ title, exercise, brief, criteria, draft }) !==
     fingerprintSetupForm(baseline);
 
   // Syncs with the browser's own unload prompt, which React can't reach.
@@ -553,6 +572,7 @@ export function AssessmentSetupWizard(props: AssessmentSetupWizardProps) {
     setTitle(values.title);
     setExercise(values.exercise);
     setBrief(values.brief);
+    setCriteria(values.criteria);
     setDraft(values.draft);
     setErrorMessage(null);
   }
@@ -584,6 +604,7 @@ export function AssessmentSetupWizard(props: AssessmentSetupWizardProps) {
       );
       setExercise(null);
       setBrief(EMPTY_BRIEF);
+      setCriteria([]);
       setReachedIndex(nextIndex);
     } else {
       setReachedIndex((previous) => Math.max(previous, nextIndex));
@@ -614,6 +635,7 @@ export function AssessmentSetupWizard(props: AssessmentSetupWizardProps) {
         title: title.trim(),
         settings: validSettings,
         exercises: exercise === null ? null : [exercise],
+        successCriteria,
         body: brief.body,
         stackTags: [...brief.stackTags],
         templateRepositoryFullName:
@@ -661,6 +683,7 @@ export function AssessmentSetupWizard(props: AssessmentSetupWizardProps) {
             ? null
             : brief.templateRepositoryFullName,
         exercises: exercise === null ? undefined : [exercise],
+        successCriteria,
         settings: validSettings,
         publish: intent === RoleAssessmentCreateIntent.Publish,
       });
@@ -782,6 +805,8 @@ export function AssessmentSetupWizard(props: AssessmentSetupWizardProps) {
                 title={title}
                 exercise={exercise}
                 brief={brief}
+                criteria={criteria}
+                successCriteria={successCriteria}
                 savedFormat={
                   isCreate ? null : props.saved.roleAssessment.settings.format
                 }
@@ -798,6 +823,7 @@ export function AssessmentSetupWizard(props: AssessmentSetupWizardProps) {
                 onBriefChange={(update) =>
                   setBrief((previous) => ({ ...previous, ...update }))
                 }
+                onCriteriaChange={setCriteria}
                 onEditChapter={(chapter) =>
                   goTo(
                     chapters.findIndex((layout) => layout.chapter === chapter),

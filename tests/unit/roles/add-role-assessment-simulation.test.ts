@@ -118,6 +118,7 @@ function add({
     title: TITLE,
     settings,
     exercises,
+    successCriteria: [],
     body: "",
     stackTags: [],
     templateRepositoryFullName: null,

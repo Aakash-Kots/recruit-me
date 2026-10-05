@@ -73,6 +73,7 @@ const STORED_ROW: RoleAssessment = {
   ...toRoleAssessmentColumns(ROLE_ASSESSMENT_DEFAULT_SETTINGS),
   exercises: null,
   exercisesLastTestedHash: null,
+  successCriteria: [],
   createdByUserId: "usr_manager",
   createdAt: UPDATED_AT,
   updatedAt: UPDATED_AT,
@@ -157,6 +158,7 @@ describe("updateRoleAssessment", () => {
       firstIssuedAt: null,
       exercises: null,
       exercisesLastTestedHash: null,
+      successCriteria: [],
       settings: {
         ...ROLE_ASSESSMENT_DEFAULT_SETTINGS,
         format: AssessmentFormat.Timed,

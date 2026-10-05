@@ -296,6 +296,7 @@ export function buildTimedAssessmentDemoFixture(
       recordingConsent: scenario.isRecorded
         ? resolveRecordingConsent(null)
         : null,
+      successCriteria: [],
       hasLinkedGithub:
         scenario.stage !== TimedAssessmentDemoStage.InvitedWithoutGithub,
       hasProvisioningFailed:

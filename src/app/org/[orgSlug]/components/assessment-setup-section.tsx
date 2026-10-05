@@ -3,6 +3,7 @@
 import { type ReactNode, useState } from "react";
 import { AssessmentAiKeyFields } from "@/app/org/[orgSlug]/components/assessment-ai-key-fields";
 import { AssessmentBriefStep } from "@/app/org/[orgSlug]/components/assessment-brief-step";
+import { AssessmentCriteriaStep } from "@/app/org/[orgSlug]/components/assessment-criteria-step";
 import { AssessmentEnvironmentFields } from "@/app/org/[orgSlug]/components/assessment-environment-fields";
 import { AssessmentEvalFields } from "@/app/org/[orgSlug]/components/assessment-eval-fields";
 import { AssessmentFollowUpFields } from "@/app/org/[orgSlug]/components/assessment-follow-up-fields";
@@ -22,11 +23,16 @@ import {
   AssessmentSetupStep,
 } from "@/lib/enums/assessments";
 import { describeAssessmentSetupStep } from "@/lib/helpers/assessments/describe-assessment-setup-step";
-import type { RoleAssessmentSettings, VoiceCallExercise } from "@/lib/schemas";
+import type {
+  RoleAssessmentSettings,
+  RoleAssessmentSuccessCriterion,
+  VoiceCallExercise,
+} from "@/lib/schemas";
 import type {
   AssessmentSetupBriefDraft,
   AssessmentSetupChapterLayout,
   RoleAssessmentSettingsDraft,
+  SuccessCriterionDraft,
 } from "@/lib/types/assessments";
 import { Button } from "@/shadcn-components/button";
 import {
@@ -53,6 +59,10 @@ type AssessmentSetupSectionProps = {
   /** A simulation's exercise as picked so far; null for a coding task or before a pick. */
   exercise: VoiceCallExercise | null;
   brief: AssessmentSetupBriefDraft;
+  /** A code assessment's success criteria as written so far; empty for a simulation. */
+  criteria: readonly SuccessCriterionDraft[];
+  /** The criteria as they would save, with blank rows dropped. */
+  successCriteria: RoleAssessmentSuccessCriterion[];
   savedFormat: AssessmentFormat | null;
   heldAiKeyProviders: readonly AiKeyProvider[];
   aiKeySettingsHref: string;
@@ -65,6 +75,7 @@ type AssessmentSetupSectionProps = {
   onKindPick: (kind: AssessmentKind) => void;
   onExerciseChange: (next: VoiceCallExercise | null) => void;
   onBriefChange: (update: Partial<AssessmentSetupBriefDraft>) => void;
+  onCriteriaChange: (next: SuccessCriterionDraft[]) => void;
   onEditChapter: (chapter: AssessmentSetupChapter) => void;
 };
 
@@ -125,6 +136,12 @@ const AI_KEYS_SECTION_COPY: SectionCopy = {
     "Candidates get one key that spends on the workspace's provider keys. It stops at the deadline, on submission, or when the budget runs out.",
 };
 
+const CRITERIA_SECTION_COPY: SectionCopy = {
+  title: "Success criteria",
+  description:
+    "Outcomes a good submission must show. The reviewer judges each one, and the candidate sees them.",
+};
+
 const FOLLOW_UP_SECTION_COPY: SectionCopy = {
   title: "Recorded follow-up",
   description:
@@ -170,6 +187,8 @@ function describeSectionCopy({
       return AI_KEYS_SECTION_COPY;
     case AssessmentSetupStep.FollowUp:
       return FOLLOW_UP_SECTION_COPY;
+    case AssessmentSetupStep.Criteria:
+      return CRITERIA_SECTION_COPY;
     case AssessmentSetupStep.Type:
     case AssessmentSetupStep.Brief:
     case AssessmentSetupStep.Scenario:
@@ -253,6 +272,8 @@ export function AssessmentSetupSection({
   title,
   exercise,
   brief,
+  criteria,
+  successCriteria,
   savedFormat,
   heldAiKeyProviders,
   aiKeySettingsHref,
@@ -263,6 +284,7 @@ export function AssessmentSetupSection({
   onKindPick,
   onExerciseChange,
   onBriefChange,
+  onCriteriaChange,
   onEditChapter,
 }: AssessmentSetupSectionProps) {
   const fieldProps = { value: draft, onChange: onDraftChange };
@@ -282,6 +304,14 @@ export function AssessmentSetupSection({
           title={title}
           value={brief}
           onChange={onBriefChange}
+        />
+      );
+      break;
+    case AssessmentSetupStep.Criteria:
+      fields = (
+        <AssessmentCriteriaStep
+          criteria={criteria}
+          onChange={onCriteriaChange}
         />
       );
       break;
@@ -336,6 +366,7 @@ export function AssessmentSetupSection({
             title={title}
             exercise={exercise}
             brief={brief}
+            successCriteria={successCriteria}
             publishBlocker={publishBlocker}
             onEdit={onEditChapter}
           />
@@ -359,7 +390,13 @@ export function AssessmentSetupSection({
           summary={
             settings === null
               ? null
-              : describeAssessmentSetupStep({ step, settings, title, exercise })
+              : describeAssessmentSetupStep({
+                  step,
+                  settings,
+                  title,
+                  exercise,
+                  successCriteria,
+                })
           }
           error={error}
         >
