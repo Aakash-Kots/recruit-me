@@ -52,11 +52,14 @@ import type {
   ParsedResume,
   ResumeRevisionDraft,
   RoleAssessmentFollowUpQuestion,
+  RoleAssessmentSuccessCriterion,
   SessionEventPayload,
   SimulationConversationEvent,
   SimulationExercise,
   SourceSyncCursor,
+  StoredCriterionVerdict,
   SubagentTypeCounts,
+  SuccessCriterionSnapshot,
 } from "@/lib/schemas";
 import type {
   StoredEvalDimension,
@@ -1278,6 +1281,12 @@ export const roleAssessment = pgTable(
       .$type<RoleAssessmentFollowUpQuestion[]>()
       .notNull()
       .default([]),
+    // Ordered outcomes a good submission delivers; a code assessment's only.
+    // Content: an edit after the first issue bumps the version.
+    successCriteria: jsonb("success_criteria")
+      .$type<RoleAssessmentSuccessCriterion[]>()
+      .notNull()
+      .default([]),
     // SHA-256 of the exercise a recruiter last Test-called, so the readiness
     // checklist can tell whether the scenario changed since anyone heard it.
     exercisesLastTestedHash: text("exercises_last_tested_hash"),
@@ -1589,6 +1598,10 @@ export const assessment = pgTable(
       "follow_up_questions",
     ).$type<FollowUpQuestionSnapshot>(),
     followUpWindowHours: integer("follow_up_window_hours"),
+    // Pinned at issue with ids `C1…Cn`, so a later edit never changes what an
+    // in-flight attempt is graded on. Null means none were set, or a simulation.
+    successCriteria:
+      jsonb("success_criteria").$type<SuccessCriterionSnapshot>(),
     // Pinned from the role assessment at issue. Spend accrues per proxied
     // request in nano-USD and is checked against the budget before each one.
     aiKeyProviders: aiKeyProviderEnum("ai_key_providers")
@@ -2217,6 +2230,8 @@ export const assessmentEvalRun = pgTable(
     dimensions: jsonb("dimensions").$type<StoredEvalDimension[]>(),
     strengths: jsonb("strengths").$type<StoredEvalFinding[]>(),
     concerns: jsonb("concerns").$type<StoredEvalFinding[]>(),
+    // One verdict per pinned success criterion, in pinned order; a Code run's only.
+    criteria: jsonb("criteria").$type<StoredCriterionVerdict[]>(),
     wasTruncated: boolean("was_truncated").notNull().default(false),
     unreviewedPaths: text("unreviewed_paths").array().notNull().default([]),
     error: text("error"),
