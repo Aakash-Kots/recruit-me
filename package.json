@@ -41,7 +41,8 @@
     "eval:diff": "bun scripts/eval/diff-eval-runs.ts",
     "eval:bakeoff": "bun scripts/eval/run-model-bakeoff.ts",
     "eval:triage": "bun scripts/eval/run-triage-bakeoff.ts",
-    "eval:fixtures": "bun scripts/eval/export-adjudication-fixtures.ts"
+    "eval:fixtures": "bun scripts/eval/export-adjudication-fixtures.ts",
+    "eval:recording": "bun scripts/eval/run-recording-observation-calibration.ts"
   },
   "dependencies": {
     "@better-auth/oauth-provider": "1.4.22",

@@ -1,4 +1,7 @@
-import { CaptureViewSourceKind, CaptureWindowRangeKind } from "@/lib/enums/capture-query";
+import {
+  CaptureViewSourceKind,
+  CaptureWindowRangeKind,
+} from "@/lib/enums/capture-query";
 import { RecordingObservationWindowNotFoundError } from "@/lib/errors/capture";
 import { getWindow } from "@/lib/helpers/capture-query/get-window";
 import { listCaptureWindowBodyHashes } from "@/lib/helpers/capture-query/list-capture-window-body-hashes";
@@ -21,7 +24,7 @@ import { observeRecordingWindow } from "@/server/services/recording-observations
 type ObserveRecordingObservationWindowInput = {
   sessionRecordId: string;
   windowKey: string;
-  /** Production's window cut, frame rate and resolution unless calibration overrides them. */
+  /** Production's model, frame rate and resolution unless calibration overrides them. */
   tuning?: RecordingObservationTuning;
   database?: DbOrTransaction;
 };

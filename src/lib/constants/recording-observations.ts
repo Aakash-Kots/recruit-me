@@ -76,6 +76,24 @@ export const OBSERVED_ACTIVITY_LABELS: Record<ObservedActivity, string> = {
 /** How far a labelled moment's time may sit from an observed one's and still match. */
 export const RECORDING_CALIBRATION_MATCH_MS = 30_000;
 
+/** Where calibration reads its hand-labelled fixture files; gitignored. */
+export const RECORDING_CALIBRATION_FIXTURES_DIR = ".context/recording-fixtures";
+
+/** The session length calibration normalises cost to. */
+export const RECORDING_CALIBRATION_REFERENCE_SESSION_MS = 90 * 60_000;
+
+/** Pooled active-vs-idle agreement observations must reach before Approach reads them. */
+export const RECORDING_CALIBRATION_ACTIVE_TARGET = 0.9;
+
+/** Pooled per-minute activity agreement observations must reach before Approach reads them. */
+export const RECORDING_CALIBRATION_ACTIVITY_TARGET = 0.7;
+
+/** Pooled unhooked-AI recall observations must reach before Approach reads them. */
+export const RECORDING_CALIBRATION_UNHOOKED_RECALL_TARGET = 0.8;
+
+/** The most unhooked-AI false positives one fixture may show. */
+export const RECORDING_CALIBRATION_MAX_UNHOOKED_FALSE_POSITIVES = 1;
+
 // Each window is its own step with its own clip uploads; four keeps a long
 // session's wall time down without tripping Gemini's per-minute quota.
 /** How many windows of one record are observed at once. */

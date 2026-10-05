@@ -10,7 +10,9 @@ const { generateContent, recordLlmUsage } = vi.hoisted(() => ({
   recordLlmUsage: vi.fn(),
 }));
 
-vi.mock("@/server/ai/gemini", () => ({ gemini: { models: { generateContent } } }));
+vi.mock("@/server/ai/gemini", () => ({
+  gemini: { models: { generateContent } },
+}));
 vi.mock("@/server/observability/record-llm-usage", () => ({ recordLlmUsage }));
 
 const { createVideoCompletion } = await import("@/server/ai/video-completion");
@@ -88,7 +90,10 @@ describe("createVideoCompletion", () => {
   });
 
   test("the request carries the model, the system prompt, and a schema without $schema", async () => {
-    generateContent.mockResolvedValue({ text: '{"activity":"x"}', usageMetadata: USAGE_METADATA });
+    generateContent.mockResolvedValue({
+      text: '{"activity":"x"}',
+      usageMetadata: USAGE_METADATA,
+    });
 
     await complete();
 
@@ -105,14 +110,20 @@ describe("createVideoCompletion", () => {
   });
 
   test("an answer that fails its schema throws, after the billed call is ledgered", async () => {
-    generateContent.mockResolvedValue({ text: '{"activity":7}', usageMetadata: USAGE_METADATA });
+    generateContent.mockResolvedValue({
+      text: '{"activity":7}',
+      usageMetadata: USAGE_METADATA,
+    });
 
     await expect(complete()).rejects.toBeInstanceOf(GeminiCompletionError);
     expect(recordLlmUsage).toHaveBeenCalledOnce();
   });
 
   test("an answer that is not JSON throws a typed error", async () => {
-    generateContent.mockResolvedValue({ text: "I watched the clip.", usageMetadata: USAGE_METADATA });
+    generateContent.mockResolvedValue({
+      text: "I watched the clip.",
+      usageMetadata: USAGE_METADATA,
+    });
 
     await expect(complete()).rejects.toBeInstanceOf(GeminiCompletionError);
   });
@@ -138,9 +149,9 @@ describe("createVideoCompletion", () => {
   });
 
   test("more clips than Gemini accepts in one request are refused before any call", async () => {
-    await expect(complete(Array.from({ length: 11 }, () => CLIP))).rejects.toBeInstanceOf(
-      GeminiCompletionError,
-    );
+    await expect(
+      complete(Array.from({ length: 11 }, () => CLIP)),
+    ).rejects.toBeInstanceOf(GeminiCompletionError);
     expect(generateContent).not.toHaveBeenCalled();
   });
 });

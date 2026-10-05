@@ -30,7 +30,7 @@ import { withUploadedWindowClips } from "@/server/services/recording-observation
 type ObserveRecordingWindowInput = RecordingObservationWindowContext & {
   assessmentId: string;
   window: RecordingObservationWindow;
-  /** Window size, frame rate and resolution; `DEFAULT_RECORDING_OBSERVATION_TUNING` when omitted. */
+  /** Model, frame rate and resolution; `DEFAULT_RECORDING_OBSERVATION_TUNING` when omitted. */
   tuning?: RecordingObservationTuning;
 };
 

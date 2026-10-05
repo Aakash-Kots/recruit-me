@@ -134,7 +134,7 @@ const SECOND_USAGE: OpenRouterUsage = {
 };
 
 const TUNING: RecordingObservationTuning = {
-  windowSegments: 3,
+  modelId: "gemini-test",
   fps: 2,
   mediaResolution: MediaResolution.MEDIA_RESOLUTION_LOW,
 };

@@ -10,6 +10,7 @@ import type {
   ObservedActivity,
   RecordingObservationWindowOutcome,
 } from "@/lib/enums/recording-observations";
+import type { RecordingCalibrationFixture } from "@/lib/schemas";
 import type { OpenRouterUsage } from "@/lib/types/ai";
 import type {
   RecordingObservationSaidAloudValue,
@@ -46,10 +47,10 @@ export type UploadWindowClipsInput = {
   segments: ObservableRecordingSegment[];
 };
 
-/** The window cut, frame rate and resolution one observation run uses. */
+/** The model, frame rate and resolution one observation run uses. */
 export type RecordingObservationTuning = {
-  /** Consecutive screen segments per window. */
-  windowSegments: number;
+  /** The Gemini model slug, priced from `GEMINI_MODEL_PRICES`. */
+  modelId: string;
   /** Frames per second Gemini samples from each clip. */
   fps: number;
   mediaResolution: MediaResolution;
@@ -63,7 +64,7 @@ export type VideoCompletionInput<TResult> = {
   contextText: string;
   clips: UploadedWindowClip[];
   schema: z.ZodType<TResult>;
-  /** Production's frame rate and resolution unless calibration overrides them. */
+  /** Production's model, frame rate and resolution unless calibration overrides them. */
   tuning?: RecordingObservationTuning;
 };
 
@@ -164,7 +165,9 @@ export type RecordingCalibrationActivityScore = {
   activeAgreement: number | null;
   activityAgreement: number | null;
   /** Labelled minutes by labelled activity, then by the observed dominant activity. */
-  confusion: Partial<Record<ObservedActivity, Partial<Record<ObservedActivity, number>>>>;
+  confusion: Partial<
+    Record<ObservedActivity, Partial<Record<ObservedActivity, number>>>
+  >;
   scoredMinutes: number;
 };
 
@@ -181,4 +184,10 @@ export type RecordingCalibrationMomentScore = {
 export type RecordingCalibrationScore = RecordingCalibrationActivityScore & {
   unhookedAgent: RecordingCalibrationMomentScore;
   saidAloud: RecordingCalibrationMomentScore;
+};
+
+/** One labelled fixture as read from disk, named by its file. */
+export type RecordingCalibrationFixtureFile = {
+  name: string;
+  fixture: RecordingCalibrationFixture;
 };

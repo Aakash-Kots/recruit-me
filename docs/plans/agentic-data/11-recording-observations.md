@@ -56,7 +56,7 @@ The run watches **every covered minute** of the screen stream, cut into windows:
 - The window key is `W<ordinal>`, numbered from 1 in time order. That's deterministic for the record, so a retried run rebuilds the same windows.
 - Camera segments are never sent; `withUploadedWindowClips` already refuses them.
 
-**Steps.** `read-or-claim`, then `list-windows` (keys only), then `observe-<windowKey>` steps, up to `RECORDING_OBSERVATION_PARALLEL_WINDOWS` (4) at a time, then `complete`. Each observe step downloads its clips, uploads them, calls the model, verifies, and writes that window's rows in one transaction (delete the window's rows, then insert). A retried step therefore replaces its own rows and nothing else.
+**Steps.** `check-footage`, `read-or-claim`, then `list-windows` (keys only), then `observe-<windowKey>` steps, up to `RECORDING_OBSERVATION_PARALLEL_WINDOWS` (4) at a time, then `write`. Each observe step loads its window's context and clips, uploads them, calls the model, normalises, and returns the window's rows. `write` inserts every row and completes the run in one transaction, so a run is either complete or has no rows ([pr4b](pr4b-recording-observations.md#corrections-to-11-07-and-the-pr-plan)). A retried step re-observes its own window and nothing else.
 
 Recording-analysis ran windows strictly in turn because of the free tier's request quota. A paid key ([Model](#model-and-cost)) lifts that limit. The parallel cap keeps one run from starving the others.
 
@@ -96,7 +96,7 @@ Video has no text to quote-check, so [05](05-annotations.md#rules-every-model-ki
 - A `turnKey` must be an `E:` turn key present in the window's context. Otherwise it's set to null and the step is kept.
 - An `unreadable` window writes no item rows, only its window row (below).
 
-**Trust comes from calibration.** `score-recording-calibration.ts` and `bun run eval:recording` already score activity agreement per minute against hand-labelled fixtures (`recordingCalibrationFixtureSchema`'s `activities[]`). They're retargeted at this schema. They add an "unhooked AI seen" check per fixture and drop the decision scoring, which moves to [eval-chain 06](../eval-chain/06-targeted-recording-check.md#done-when)'s calibration. Approach can read the kind from day one because it only describes ([05](05-annotations.md#rules-every-model-kind-follows)).
+**Trust comes from calibration.** #181 deleted the old runner, so PR 4b rebuilds it: `bun run eval:recording` observes each hand-labelled fixture's windows in memory and `score-recording-calibration.ts` scores them against `recordingCalibrationFixtureSchema`. It measures active-vs-idle and per-activity agreement per minute (with a confusion matrix), unhooked-AI recall and false positives, said-aloud recall, cost per 90 minutes and wall time ([pr4b, Checkpoint 3](pr4b-recording-observations.md#checkpoint-3--calibration)). The decision scoring moves to [eval-chain 06](../eval-chain/06-targeted-recording-check.md#done-when)'s calibration. Approach doesn't read the kind until the [targets](pr4b-recording-observations.md#targets) are met.
 
 ## Storage
 
@@ -107,7 +107,7 @@ Rows in `capture_annotation` with `kind = recording_observation`, `producer = mo
 | `range_start`, `range_end` | timestamp, nullable | Server clock. Set on every `recording_observation` row and no other (the writer; the check only pairs them, [05](05-annotations.md#capture_annotation)). Point items (a quote, an unhooked moment) have `range_start = range_end` |
 | `item_key` | text, nullable | Identity within a run for items that aren't L1 rows: `W3` for a window row, `W3.2` for its second item. Null for every other kind |
 
-`model` rows become unique on `(run_id, subject_key, item_key)`, `NULLS NOT DISTINCT`. `prompt_intent` rows have a null `item_key`, so its key is unchanged.
+`model` rows lose their `(run_id, subject_key)` unique for two partial unique indexes: `(run_id, item_key) where item_key is not null` for observation rows, and `(run_id, subject_key) where run_id is not null and item_key is null`, which keeps `prompt_intent`'s key as it is. A single `NULLS NOT DISTINCT` key over all three columns would collide every rule row ([pr4b](pr4b-recording-observations.md#corrections-to-11-07-and-the-pr-plan)).
 
 One row per item:
 
@@ -178,11 +178,11 @@ Two optional reuses, not required for either to ship:
 | `src/lib/helpers/recording-observations/build-observation-windows.ts` | **new**, pure |
 | `src/lib/helpers/recording-observations/build-window-observation-request.ts`, `normalize-window-observation.ts` | New schema; no decision points; `turnKey` check |
 | `src/lib/helpers/recording-observations/render-window-context.ts` | Deleted; `renderCaptureRows` replaces it |
-| `src/lib/helpers/recording-observations/list-recording-observation-moments.ts` | Reads annotation rows; keys become `O:<id>` |
-| `src/lib/helpers/recording-observations/score-recording-calibration.ts` | Activity and unhooked-AI agreement only |
+| `src/lib/helpers/recording-observations/list-recording-observation-moments.ts` | Deleted; PR 5's `resolveEvidence` labels `O:` rows itself |
+| `src/lib/helpers/recording-observations/score-recording-calibration.ts` | Activity agreement, unhooked-AI and said-aloud matching; no decisions |
 | `src/server/services/recording-observations/observe-recording-window.ts` | Takes a window and rendered context; no decision points |
-| `src/server/services/capture-annotations/label-recording-observations.ts` | **new**: the kind's labeller (list windows, observe one, write its rows) |
-| `workers/workflows/capture/annotation-label.ts` | The `recording_observation` branch: eligibility, window steps, parallel cap |
+| `src/server/services/capture-annotations/list-observation-windows.ts`, `observe-recording-observation-window.ts` | **new**: list a record's windows; build one window's context and observe it |
+| `workers/workflows/capture-annotations/label.ts` | The `recording_observation` branch: eligibility, window steps, parallel cap |
 | `src/server/services/capture-query/resolve-evidence.ts` | Annotation `O:` keys ([07](07-query-api.md#resolveevidence)) |
 | `tests/unit/recording-observations/*` | Windows, normalisation, keys |
 
@@ -191,7 +191,7 @@ Two optional reuses, not required for either to ship:
 - A timed attempt with footage gets a completed run right after its record is built, with one `window` row per window and every row inside a window's range.
 - A take-home, a pre-V2 consent and a purged recording get no run, and invoking the kind returns `unavailable` with the right reason.
 - An `unreadable` window has a window row and no item rows; a `failed` window has a window row with outcome `failed`, and the run still completes.
-- Retrying one window's step replaces that window's rows and leaves the others untouched.
+- Retrying one window's step re-observes that window only; the run's rows are written once, at completion.
 - A step that cites an `E:` key not in its context keeps the step with a null `turnKey`.
 - An `O:<id>` key resolves to its range and label, and its Watch link lands inside the range in the Recording sheet.
 - On the calibration fixtures, per-minute activity agreement meets the target set in the calibration run, and the measured cost per 90 minutes is written into [Model and cost](#model-and-cost).

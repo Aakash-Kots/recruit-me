@@ -1,7 +1,6 @@
 import { z } from "zod/v4";
 import { GEMINI_MODEL_PRICES } from "@/lib/constants/ai-key-prices";
 import { EMPTY_AI_RESPONSE_USAGE } from "@/lib/constants/ai-keys";
-import { MODEL_RECORDING_OBSERVATION } from "@/lib/constants/models";
 import { DEFAULT_RECORDING_OBSERVATION_TUNING } from "@/lib/constants/recording-observation-media";
 import {
   GEMINI_MAX_VIDEOS_PER_REQUEST,
@@ -69,7 +68,7 @@ export async function createVideoCompletion<TResult>(
 
   const response = await client.models
     .generateContent({
-      model: MODEL_RECORDING_OBSERVATION,
+      model: tuning.modelId,
       contents: [
         {
           role: MessageRole.User,
@@ -101,7 +100,7 @@ export async function createVideoCompletion<TResult>(
   });
   const price = findAiModelPrice({
     prices: GEMINI_MODEL_PRICES,
-    model: MODEL_RECORDING_OBSERVATION,
+    model: tuning.modelId,
   });
   const usage: OpenRouterUsage = {
     promptTokens: tokens.inputTokens + tokens.cacheReadTokens,
@@ -115,7 +114,7 @@ export async function createVideoCompletion<TResult>(
   };
 
   // Recorded before the answer is checked: an unusable answer was still billed.
-  const modelId = response.modelVersion ?? MODEL_RECORDING_OBSERVATION;
+  const modelId = response.modelVersion ?? tuning.modelId;
   await recordLlmUsage({
     stage: input.stage,
     modelId,

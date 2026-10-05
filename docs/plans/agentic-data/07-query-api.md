@@ -61,9 +61,9 @@ Each item: the turn key, session key, start and end, outcome, the intent label i
 
 `getWindow({ view, range, include })`. Every L1 row in a range, in time order, with the annotations on those rows.
 
-- `range` is `{ kind: "turns", fromTurnKey, toTurnKey }` or `{ kind: "time", from, to }`. A turn range is what the model usually has; a time range is what an incident or a recording gap has.
+- `range` is `{ kind: "turns", fromTurnKey, toTurnKey }` or `{ kind: "time", from, to }`. A turn range is what the model usually has; a time range is what an incident or a recording gap has. PR 4b ships time ranges over L1 rows only; turn ranges, the observation lane and `include` come with PR 5.
 - Rows: turns with their full prompt, final reply and plan (already capped at ingest and projection, with their `*_truncated` flags, [03](03-canonical-model.md#agent_turn)); spans with tool, targets, outcome and, for a check, its category and output tail; changes with path, origin, status, lines and retention; human actions; commits; media coverage that overlaps.
-- **Recording observations that overlap the range** ([11](11-recording-observations.md#storage)): steps (app, activity, description), AI used outside the harness, and quotes, each keyed `O:<id>` and placed by time between the L1 rows. Window rows aren't rendered as lines; a stretch the range covers with no `observed` window renders one "not watched" line, so silence isn't read as idleness. A stretch with no prompts is answered from these alone.
+- **Recording observations that overlap the range** ([11](11-recording-observations.md#storage)), from PR 5: steps (app, activity, description), AI used outside the harness, and quotes, each keyed `O:<id>` and placed by time between the L1 rows. Window rows aren't rendered as lines; a stretch the range covers with no `observed` window renders one "not watched" line, so silence isn't read as idleness. A stretch with no prompts is answered from these alone.
 - `include.patches` adds each change's patch. Off by default: patches are most of a window's size, and most questions are answered by path and line counts.
 - The window spans sessions. A sub-agent's turns appear inside the parent turn that launched them, by time, carrying their own session key.
 
@@ -94,7 +94,7 @@ It replaces `resolve-assessment-evidence.ts`. The eval report, the detail page s
 
 ## Rendering and budgets
 
-The functions return typed rows. LLM callers render them with `renderCaptureRows({ rows, budgetChars })` in `src/lib/helpers/capture-query/`: one compact line per row, keyed, indented under its turn, the way the transcript window renders today.
+The functions return typed rows. LLM callers render them with `renderCaptureRows({ rows, bodies, budgetChars, toTimeLabel })` in `src/lib/helpers/capture-query/`: one compact line per row, keyed, indented under its turn, the way the transcript window renders today. L1 rows carry body hashes, not text, so the caller loads the bodies its rows name with `loadCaptureBodies` and passes them in. `toTimeLabel` lets the recording labeller print clip-relative times where the copilot prints the wall clock.
 
 Budgets:
 
