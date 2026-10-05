@@ -77,6 +77,11 @@ export const SIMULATION_VOICE_PRICE: SimulationVoicePrice = {
 /** Suggestion quality is the product of the revise upsell; one call per click. */
 export const MODEL_RESUME_ANALYSIS = "moonshotai/kimi-k3";
 
+// Kimi K3 was rate-limited upstream while someone waited on the button; DeepSeek routes wider.
+/** Drafts and lints a code assessment's success criteria from its brief. */
+export const MODEL_SUCCESS_CRITERIA_SUGGESTION =
+  "deepseek/deepseek-v4-pro-0813";
+
 // Judging a diff against a rubric with verbatim citations is the adjudicator's
 // work again, so it starts on the same tier until the eval bake-off says otherwise.
 /** Fallback for every assessment eval judge; verify the slug against OpenRouter's catalogue. */

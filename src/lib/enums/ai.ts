@@ -81,6 +81,8 @@ export enum LlmCallStage {
   RecordingObservation = "recording_observation",
   /** One provider session of a live simulation voice call, priced by modality. */
   SimulationCall = "simulation_call",
+  /** Drafting and linting a code assessment's success criteria from its brief. */
+  SuccessCriteriaSuggestion = "success_criteria_suggestion",
   /** A model labelling the items of one frozen session record. */
   CaptureAnnotation = "capture_annotation",
 }
