@@ -20,6 +20,8 @@ import type {
   CodeChangeOrigin,
   CodeChangeStatus,
   HumanActionKind,
+  PromptIntent,
+  PromptScope,
   VerificationCategory,
 } from "@/lib/enums/capture";
 import type {
@@ -201,8 +203,14 @@ export type CaptureEventPayloadEntry = {
   value: string;
 };
 
-/** The jsonb value of a live annotation whose answer isn't one number. */
-export type CaptureAnnotationValue = SubagentTypeCounts;
+/** One prompt's intent label, as a `prompt_intent` annotation stores it. */
+export type PromptIntentLabel = {
+  intent: PromptIntent;
+  scope: PromptScope;
+};
+
+/** The jsonb value of an annotation whose answer isn't one number. */
+export type CaptureAnnotationValue = SubagentTypeCounts | PromptIntentLabel;
 
 // The L1 rows as the projector builds them. They mirror the tables' selects
 // (a type test pins them) so `src/lib/` never imports the schema.
@@ -375,12 +383,14 @@ export type HumanActionRow = {
   durationMs: number | null;
 };
 
-/** One rule value, live or frozen; `created_at` is the database's, so a recompute never diffs on it. */
+/** One rule value, live or frozen, or one model label; `created_at` is the database's, so a recompute never diffs on it. */
 export type CaptureAnnotationRow = {
   id: string;
   scopeId: string;
-  /** The session record a frozen value belongs to; null for a live one. */
+  /** The session record a frozen value or a label belongs to; null for a live one. */
   sessionRecordId: string | null;
+  /** The labelling run a model row came from; null for a rule row. */
+  runId: string | null;
   subjectKey: string | null;
   kind: CaptureAnnotationKind;
   producer: CaptureAnnotationProducer;
@@ -388,6 +398,8 @@ export type CaptureAnnotationRow = {
   metricName: CaptureMetricName | null;
   valueNumeric: number | null;
   value: CaptureAnnotationValue | null;
+  /** The span a model label rests on; null for a rule row or an unclear label. */
+  quote: string | null;
 };
 
 /** A string enum read back from Postgres: its literal values, not the enum. */

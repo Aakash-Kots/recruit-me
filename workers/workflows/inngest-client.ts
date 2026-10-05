@@ -12,6 +12,7 @@ import {
   INNGEST_EVENT_ASSESSMENT_RECORDING_FINALIZED,
   INNGEST_EVENT_ASSESSMENT_START_WINDOW_OPENED,
   INNGEST_EVENT_ASSESSMENT_STARTED,
+  INNGEST_EVENT_CAPTURE_ANNOTATION_REQUESTED,
   INNGEST_EVENT_CAPTURE_PROJECTION_REPLAY_REQUESTED,
   INNGEST_EVENT_CAPTURE_SCOPE_APPENDED,
   INNGEST_EVENT_CHUNKS_EMBED,
@@ -38,6 +39,7 @@ import type {
   AssessmentRecordingFinalizedEvent,
   AssessmentStartedEvent,
   AssessmentStartWindowOpenedEvent,
+  CaptureAnnotationRequestedEvent,
   CaptureProjectionReplayRequestedEvent,
   CaptureScopeAppendedEvent,
   ChunksEmbedEvent,
@@ -112,6 +114,9 @@ type InngestEvents = {
   };
   [INNGEST_EVENT_CAPTURE_PROJECTION_REPLAY_REQUESTED]: {
     data: CaptureProjectionReplayRequestedEvent;
+  };
+  [INNGEST_EVENT_CAPTURE_ANNOTATION_REQUESTED]: {
+    data: CaptureAnnotationRequestedEvent;
   };
 };
 

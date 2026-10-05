@@ -1,16 +1,12 @@
-import { and, asc, eq, getTableColumns, inArray, isNull } from "drizzle-orm";
-import { CAPTURE_BODY_LOAD_BATCH_SIZE } from "@/lib/constants/capture";
+import { and, asc, eq, getTableColumns, isNull } from "drizzle-orm";
 import { AssessmentRecordingKind } from "@/lib/enums/assessment-recordings";
 import { CaptureScopeKind } from "@/lib/enums/capture";
-import { CaptureBodyMissingError } from "@/lib/errors/capture";
 import { toAssessmentRecordingStream } from "@/lib/helpers/assessment-recordings/to-assessment-recording-enums";
 import { toCaptureCapability } from "@/lib/helpers/capture/to-capture-capability";
 import { toCaptureEventKind } from "@/lib/helpers/capture/to-capture-event-kind";
 import { toCaptureSource } from "@/lib/helpers/capture/to-capture-source";
-import { splitIntoBatches } from "@/lib/helpers/common/split-into-batches";
 import { toAgentProviderKind } from "@/lib/helpers/workbench/to-agent-provider-kind";
 import type {
-  CaptureBodyContents,
   CaptureFileContents,
   LoadedScopeProjection,
   ProjectedCaptureEvent,
@@ -36,6 +32,7 @@ import {
   loadRecordingRows,
   toRecordingPlaybackTake,
 } from "@/server/services/assessment-recordings/helpers";
+import { loadCaptureBodies } from "@/server/services/capture/load-capture-bodies";
 import { loadScopeL1Rows } from "@/server/services/capture/load-scope-l1-rows";
 
 // /////////////////////////////////////////////
@@ -55,12 +52,6 @@ type ScopedLoadInput = {
 type LoadScopeRecordingInput = {
   assessmentId: string;
   kind: AssessmentRecordingKind;
-  database: DbOrTransaction;
-};
-
-type LoadEventBodiesInput = {
-  scopeId: string;
-  events: readonly ProjectedCaptureEvent[];
   database: DbOrTransaction;
 };
 
@@ -215,35 +206,6 @@ function loadScopeEvents({ scopeId, database }: ScopedLoadInput) {
     .orderBy(asc(captureEvent.occurredAt), asc(captureEvent.id));
 }
 
-// Only the bodies events name: a derived L1 body is the projector's output, not its input.
-async function loadEventBodies({
-  scopeId,
-  events,
-  database,
-}: LoadEventBodiesInput): Promise<CaptureBodyContents> {
-  const refs = [
-    ...new Set(events.flatMap(({ bodyRefs }) => Object.values(bodyRefs))),
-  ];
-  const batches = await Promise.all(
-    splitIntoBatches(refs, CAPTURE_BODY_LOAD_BATCH_SIZE).map((batch) =>
-      database
-        .select({ sha256: captureBody.sha256, content: captureBody.content })
-        .from(captureBody)
-        .where(
-          and(
-            eq(captureBody.scopeId, scopeId),
-            inArray(captureBody.sha256, batch),
-          ),
-        ),
-    ),
-  );
-  const bodies = new Map(
-    batches.flat().map(({ sha256, content }) => [sha256, content]),
-  );
-  if (bodies.size !== refs.length) throw new CaptureBodyMissingError();
-  return bodies;
-}
-
 // A binary version has no body, so its text reads as null.
 async function loadFileContents({
   scopeId,
@@ -330,9 +292,10 @@ export async function loadScopeProjectionInput({
           return eventKind === null ? [] : [{ ...row, kind: eventKind }];
         },
       );
-      const bodies = await loadEventBodies({
+      // Only the bodies events name: a derived L1 body is the projector's output.
+      const bodies = await loadCaptureBodies({
         scopeId,
-        events,
+        sha256s: events.flatMap(({ bodyRefs }) => Object.values(bodyRefs)),
         database: transaction,
       });
       // The highest ordinal, not the row count: a count can't tell which rows

@@ -1,5 +1,9 @@
+import { CAPTURE_EAGER_ANNOTATION_KINDS } from "@/lib/constants/capture";
+import {
+  INNGEST_EVENT_ASSESSMENT_EVALS_REQUESTED,
+  INNGEST_EVENT_CAPTURE_ANNOTATION_REQUESTED,
+} from "@/lib/constants/inngest-events";
 import { SESSION_RECORD_BUILD_RETRIES } from "@/lib/constants/session-record";
-import { INNGEST_EVENT_ASSESSMENT_EVALS_REQUESTED } from "@/lib/constants/inngest-events";
 import { awaitRecordingEvalStamp } from "../../activities/assessment-evals/await-recording-eval-stamp";
 import { executeProjectCaptureScopeActivity } from "../../activities/capture/project-capture-scope";
 import { executeBuildSessionRecordActivity } from "../../activities/session-record/build-session-record";
@@ -12,7 +16,7 @@ import { inngest } from "../inngest-client";
 // /////////////////////////////////////////////
 
 // Sleeps out the ingest grace, then projects once more so the freeze reads
-// every late event. A resend after the record is ready claims nothing.
+// every late event. A resend after the record is ready builds nothing.
 /** Freeze an attempt's L1 rows and rule metrics into its session record once ingest closes. */
 export const sessionRecordBuildFunction = inngest.createFunction(
   {
@@ -39,20 +43,30 @@ export const sessionRecordBuildFunction = inngest.createFunction(
       return null;
     }
     const { sessionRecordId, scopeId } = claim;
-    if (claim.isReady) return { sessionRecordId };
+    if (!claim.isReady) {
+      await step.sleepUntil("await-ingest-close", new Date(claim.cutoffAt));
+      await awaitRecordingEvalStamp({
+        step,
+        assessmentId,
+        isTimeoutFatal: false,
+      });
 
-    await step.sleepUntil("await-ingest-close", new Date(claim.cutoffAt));
-    await awaitRecordingEvalStamp({
-      step,
-      assessmentId,
-      isTimeoutFatal: false,
-    });
+      await step.run("project", () =>
+        executeProjectCaptureScopeActivity({ scopeId }),
+      );
+      await step.run("build", () =>
+        executeBuildSessionRecordActivity({ sessionRecordId }),
+      );
+    }
 
-    await step.run("project", () =>
-      executeProjectCaptureScopeActivity({ scopeId }),
-    );
-    await step.run("build", () =>
-      executeBuildSessionRecordActivity({ sessionRecordId }),
+    // A ready record announces too, so a resend restarts labelling a lost
+    // announce never began. No event id: the labeller skips a completed run.
+    await step.sendEvent(
+      "announce",
+      CAPTURE_EAGER_ANNOTATION_KINDS.map((kind) => ({
+        name: INNGEST_EVENT_CAPTURE_ANNOTATION_REQUESTED,
+        data: { sessionRecordId, kind },
+      })),
     );
 
     return { sessionRecordId };

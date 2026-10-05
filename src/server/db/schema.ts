@@ -242,6 +242,7 @@ export const llmCallStageEnum = pgEnum("llm_call_stage", [
   "recording_observation",
   "simulation_call",
   "success_criteria_suggestion",
+  "capture_annotation",
 ]);
 
 export const copilotMessageRoleEnum = pgEnum("copilot_message_role", [
@@ -3825,11 +3826,17 @@ export const recordingGapReasonEnum = pgEnum("recording_gap_reason", [
 
 export const captureAnnotationKindEnum = pgEnum("capture_annotation_kind", [
   "metric",
+  "prompt_intent",
 ]);
 
 export const captureAnnotationProducerEnum = pgEnum(
   "capture_annotation_producer",
-  ["rule"],
+  ["rule", "model"],
+);
+
+export const captureAnnotationRunStatusEnum = pgEnum(
+  "capture_annotation_run_status",
+  ["running", "completed", "failed"],
 );
 
 export const captureMetricNameEnum = pgEnum("capture_metric_name", [
@@ -4380,8 +4387,42 @@ export const sessionRecord = pgTable(
   ],
 );
 
-// One rule value over a scope's L1 rows: live, recomputed after every
-// projection, or frozen beside a session record and never touched again.
+// One model labelling one kind over one frozen record. A failed run is
+// reclaimed in place, so a record is labelled once per kind and version.
+export const captureAnnotationRun = pgTable(
+  "capture_annotation_run",
+  {
+    id: text("id")
+      .primaryKey()
+      .$defaultFn(() => crypto.randomUUID()),
+    scopeId: text("scope_id")
+      .notNull()
+      .references(() => captureScope.id, { onDelete: "cascade" }),
+    sessionRecordId: text("session_record_id")
+      .notNull()
+      .references(() => sessionRecord.id, { onDelete: "cascade" }),
+    kind: captureAnnotationKindEnum("kind").notNull(),
+    // The kind's prompt version.
+    version: integer("version").notNull(),
+    status: captureAnnotationRunStatusEnum("status").notNull(),
+    // The model that served the run, not the one requested; set on completion.
+    modelId: text("model_id"),
+    itemCount: integer("item_count").notNull().default(0),
+    unclearCount: integer("unclear_count").notNull().default(0),
+    startedAt: timestamp("started_at").notNull().defaultNow(),
+    completedAt: timestamp("completed_at"),
+  },
+  (table) => [
+    unique("capture_annotation_run_record_kind_version_unique").on(
+      table.sessionRecordId,
+      table.kind,
+      table.version,
+    ),
+  ],
+);
+
+// A live rule value recomputed after every projection, a rule value frozen
+// beside a session record, or a model label from one run over that record.
 export const captureAnnotation = pgTable(
   "capture_annotation",
   {
@@ -4390,11 +4431,15 @@ export const captureAnnotation = pgTable(
     scopeId: text("scope_id")
       .notNull()
       .references(() => captureScope.id, { onDelete: "cascade" }),
-    // The record a frozen row belongs to; null for a live row.
+    // The record a frozen or model row belongs to; null for a live row.
     sessionRecordId: text("session_record_id").references(
       () => sessionRecord.id,
       { onDelete: "cascade" },
     ),
+    // The run a model row came from; null for a rule row.
+    runId: text("run_id").references(() => captureAnnotationRun.id, {
+      onDelete: "cascade",
+    }),
     // An L1 evidence key; null for a scope-level value.
     subjectKey: text("subject_key"),
     kind: captureAnnotationKindEnum("kind").notNull(),
@@ -4404,6 +4449,8 @@ export const captureAnnotation = pgTable(
     // Null when the scope could observe the metric but had nothing to divide by.
     valueNumeric: numeric("value_numeric", { mode: "number" }),
     value: jsonb("value").$type<CaptureAnnotationValue>(),
+    // The span of the item a model label rests on; null when it is unclear.
+    quote: text("quote"),
     createdAt: timestamp("created_at").notNull().defaultNow(),
   },
   (table) => [
@@ -4417,9 +4464,21 @@ export const captureAnnotation = pgTable(
         table.subjectKey,
       )
       .nullsNotDistinct(),
+    unique("capture_annotation_model_unique")
+      .on(table.runId, table.subjectKey)
+      .nullsNotDistinct(),
     check(
       "capture_annotation_metric_name_check",
       sql`(${table.metricName} is not null) = (${table.kind} = 'metric')`,
+    ),
+    // Names only `rule`: a value can't be used in the migration that adds it.
+    check(
+      "capture_annotation_run_id_check",
+      sql`(${table.runId} is not null) = (${table.producer} <> 'rule')`,
+    ),
+    check(
+      "capture_annotation_run_record_check",
+      sql`${table.runId} is null or ${table.sessionRecordId} is not null`,
     ),
   ],
 );

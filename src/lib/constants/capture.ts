@@ -1,5 +1,9 @@
 import { AssessmentDisclosureVersion } from "@/lib/enums/assessments";
-import { CodeChangeStatus, VerificationCategory } from "@/lib/enums/capture";
+import {
+  CaptureAnnotationKind,
+  CodeChangeStatus,
+  VerificationCategory,
+} from "@/lib/enums/capture";
 
 // /////////////////////////////////////////////
 /* Constants */
@@ -173,3 +177,20 @@ export const CAPTURE_BODY_LOAD_BATCH_SIZE = 1_000;
 
 /** How many stale scopes one replay page lists. */
 export const CAPTURE_REPLAY_PAGE_SIZE = 500;
+
+/** How many items one labelling call sends the model. */
+export const CAPTURE_ANNOTATION_BATCH_SIZE = 40;
+
+// Short prompts ("yes", "the other one") carry their intent in what they answer.
+/** How much of the previous reply a labelled prompt carries, from the end. */
+export const CAPTURE_ANNOTATION_REPLY_CONTEXT_CHARS = 1_000;
+
+/** Retries for one labelling run before it is marked failed. */
+export const CAPTURE_ANNOTATION_LABEL_RETRIES = 3;
+
+/** The `prompt_intent` prompt's version; a bump labels every record again. */
+export const CAPTURE_PROMPT_INTENT_VERSION = 1;
+
+/** The model kinds every ready session record is labelled with unasked. */
+export const CAPTURE_EAGER_ANNOTATION_KINDS: readonly CaptureAnnotationKind.PromptIntent[] =
+  [CaptureAnnotationKind.PromptIntent];

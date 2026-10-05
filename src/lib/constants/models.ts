@@ -35,6 +35,9 @@ export const MODEL_CLAIM_ADJUDICATION_ESCALATION = "moonshotai/kimi-k3";
 /** High volume, but summary quality feeds the embedding. */
 export const MODEL_COMMIT_SUMMARY = "z-ai/glm-5.3-flash";
 
+/** Picking a label from a fixed list is easy work, so it sits on the flash tier. */
+export const MODEL_CAPTURE_ANNOTATION = "z-ai/glm-5.3-flash";
+
 /** Natively multimodal, so it also handles scanned PDFs. */
 export const MODEL_RESUME_PARSE = "z-ai/glm-5.3-flash";
 

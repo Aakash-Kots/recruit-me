@@ -86,6 +86,7 @@ export async function computeCaptureFeatures({
           }),
           scopeId,
           sessionRecordId,
+          runId: null,
           subjectKey: null,
           kind: CaptureAnnotationKind.Metric,
           producer: CaptureAnnotationProducer.Rule,
@@ -93,6 +94,7 @@ export async function computeCaptureFeatures({
           metricName: name,
           valueNumeric: typeof value === "number" ? value : null,
           value: typeof value === "object" ? value : null,
+          quote: null,
         };
       },
     ),

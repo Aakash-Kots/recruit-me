@@ -81,6 +81,8 @@ export enum LlmCallStage {
   RecordingObservation = "recording_observation",
   /** One provider session of a live simulation voice call, priced by modality. */
   SimulationCall = "simulation_call",
+  /** A model labelling the items of one frozen session record. */
+  CaptureAnnotation = "capture_annotation",
 }
 
 // TS-only: never persisted. The serving provider is on `llm_usage.providerSlug`.

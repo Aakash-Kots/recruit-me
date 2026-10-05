@@ -91,3 +91,7 @@ export const INNGEST_EVENT_CAPTURE_SCOPE_APPENDED = "capture/scope.appended";
 /** Fired after a projector version bump, to re-project every stale scope. */
 export const INNGEST_EVENT_CAPTURE_PROJECTION_REPLAY_REQUESTED =
   "capture/projection.replay-requested";
+
+/** Fired once a session record is ready, per eager kind, to label its items with a model. */
+export const INNGEST_EVENT_CAPTURE_ANNOTATION_REQUESTED =
+  "capture/annotation.requested";

@@ -154,3 +154,10 @@ export type SessionRecordClaim = {
   /** ISO, since the claim crosses a step. */
   cutoffAt: string;
 };
+
+/** A ready session record with the scope it froze. */
+export type LoadedSessionRecord = {
+  id: string;
+  scopeId: string;
+  record: SessionRecord;
+};
