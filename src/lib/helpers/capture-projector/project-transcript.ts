@@ -228,8 +228,7 @@ async function placeStreamEvents({
             : [];
       const spanIds = await Promise.all(
         toolUseIds.map((toolUseId) =>
-          // A known tool-use id keys the span alone, so no event id is needed.
-          toToolCallSpanId({ streamId: hookStreamId, toolUseId, eventId: "" }),
+          toToolCallSpanId({ streamId: hookStreamId, toolUseId }),
         ),
       );
       return (

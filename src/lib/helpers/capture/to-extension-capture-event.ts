@@ -1,5 +1,6 @@
 import { CAPTURE_EXTENSION_PAYLOAD_VERSION } from "@/lib/constants/capture";
 import { WORKBENCH_TERMINAL_COMMAND_MAX_CHARS } from "@/lib/constants/workbench";
+import { CaptureEventKind } from "@/lib/enums/capture";
 import { AssessmentSessionEventKind } from "@/lib/enums/workbench";
 import { correctEventOccurredAt } from "@/lib/helpers/capture/correct-event-occurred-at";
 import { toCappedText } from "@/lib/helpers/harness/to-capped-text";
@@ -8,7 +9,6 @@ import type {
   HarnessExtensionEvent,
 } from "@/lib/schemas";
 import type { CaptureEventInput } from "@/lib/types/capture";
-import { CaptureEventKind } from "@/lib/enums/capture";
 
 // /////////////////////////////////////////////
 /* Types */

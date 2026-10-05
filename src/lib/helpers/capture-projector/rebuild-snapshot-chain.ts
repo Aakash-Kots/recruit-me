@@ -28,7 +28,6 @@ type RebuildSnapshotChainInput = {
 
 // The lookups every window's two edges are resolved against.
 type ChainLookups = {
-  scopeId: string;
   hookTimeById: ReadonlyMap<string, Date>;
   spanById: ReadonlyMap<string, AgentSpanRow>;
 };
@@ -37,6 +36,7 @@ type ChainLookups = {
 type HookEdge = {
   boundary: SnapshotBoundary;
   sessionId: string;
+  hookStreamId: string;
   /** The firing hook's events, tried in order; the first stored one wins. */
   hookEventNames: readonly ClaudeHookEventName[];
   discriminator: string | null;
@@ -101,22 +101,13 @@ function toSnapshotHookDiscriminator(hook: CaptureSnapshotHook): string | null {
   }
 }
 
-function toHookStreamId(scopeId: string, sessionId: string): Promise<string> {
-  return toCaptureStreamId({
-    scopeId,
-    source: CaptureSource.AgentHooks,
-    sourceKey: sessionId,
-  });
-}
-
 // The allowed delivery is tried before a refused one, which keeps its own seq.
 async function toPairedHookTime({
   edge,
   lookups,
 }: ToEdgeTimeInput): Promise<Date | null> {
-  const { sessionId, hookEventNames, discriminator } = edge;
+  const { sessionId, hookStreamId, hookEventNames, discriminator } = edge;
   if (discriminator === null) return null;
-  const hookStreamId = await toHookStreamId(lookups.scopeId, sessionId);
   const candidateIds = await Promise.all(
     hookEventNames.map(async (hookEventName) => {
       const seq = await toHarnessClientEventId({
@@ -145,7 +136,7 @@ async function toEdgeTime({
   edge,
   lookups,
 }: ToEdgeTimeInput): Promise<Date | null> {
-  const { boundary, sessionId, discriminator } = edge;
+  const { boundary, hookStreamId, discriminator } = edge;
   if (
     discriminator !== null &&
     (boundary === SnapshotBoundary.ToolPre ||
@@ -153,9 +144,8 @@ async function toEdgeTime({
   ) {
     const span = lookups.spanById.get(
       await toToolCallSpanId({
-        streamId: await toHookStreamId(lookups.scopeId, sessionId),
+        streamId: hookStreamId,
         toolUseId: discriminator,
-        eventId: "",
       }),
     );
     const spanTime =
@@ -165,21 +155,37 @@ async function toEdgeTime({
   return toPairedHookTime({ edge, lookups });
 }
 
-function toWindowEdge(snapshot: ProjectedSnapshotEvent): HookEdge {
+async function toWindowEdge(
+  scopeId: string,
+  snapshot: ProjectedSnapshotEvent,
+): Promise<HookEdge> {
   const { boundary, hook } = snapshot.payload;
   return {
     boundary,
     sessionId: hook.session_id,
+    hookStreamId: await toCaptureStreamId({
+      scopeId,
+      source: CaptureSource.AgentHooks,
+      sourceKey: hook.session_id,
+    }),
     hookEventNames: [hook.hook_event_name],
     discriminator: toSnapshotHookDiscriminator(hook),
   };
 }
 
-function toOpenerEdge(opener: SnapshotOpener | null): HookEdge | null {
+async function toOpenerEdge(
+  scopeId: string,
+  opener: SnapshotOpener | null,
+): Promise<HookEdge | null> {
   if (opener === null || opener.sessionId === null) return null;
   return {
     boundary: opener.boundary,
     sessionId: opener.sessionId,
+    hookStreamId: await toCaptureStreamId({
+      scopeId,
+      source: CaptureSource.AgentHooks,
+      sourceKey: opener.sessionId,
+    }),
     hookEventNames: BOUNDARY_HOOK_EVENT_NAMES[opener.boundary],
     discriminator: opener.hookKey,
   };
@@ -212,7 +218,6 @@ export async function rebuildSnapshotChain({
   spans,
 }: RebuildSnapshotChainInput): Promise<SnapshotWindow[]> {
   const lookups: ChainLookups = {
-    scopeId,
     hookTimeById: new Map(
       hookEvents.map(({ id, occurredAt }) => [id, occurredAt]),
     ),
@@ -220,11 +225,11 @@ export async function rebuildSnapshotChain({
   };
   const paired = await Promise.all(
     snapshots.map(async (snapshot): Promise<PairedSnapshot> => {
-      const windowEdge = toWindowEdge(snapshot);
-      const openerEdge = toOpenerEdge(snapshot.payload.openedBy);
+      const windowEdge = await toWindowEdge(scopeId, snapshot);
+      const openerEdge = await toOpenerEdge(scopeId, snapshot.payload.openedBy);
       return {
         snapshot,
-        hookStreamId: await toHookStreamId(scopeId, windowEdge.sessionId),
+        hookStreamId: windowEdge.hookStreamId,
         at:
           (await toEdgeTime({ edge: windowEdge, lookups })) ??
           snapshot.occurredAt,

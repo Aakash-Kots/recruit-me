@@ -5219,75 +5219,69 @@ const transcriptTokenUsageSchema = z.object({
 
 // The text itself stays with the hooks, which already store the prompt.
 /** A prompt the human typed, as its transcript line keeps it. */
-export const transcriptUserPromptPayloadSchema =
-  transcriptPayloadBaseSchema.extend({
-    kind: z.literal(CaptureEventKind.TranscriptUserPrompt),
-    promptId: z.string().nullable(),
-    chars: z.number().int().nonnegative(),
-  });
+const transcriptUserPromptPayloadSchema = transcriptPayloadBaseSchema.extend({
+  kind: z.literal(CaptureEventKind.TranscriptUserPrompt),
+  promptId: z.string().nullable(),
+  chars: z.number().int().nonnegative(),
+});
 
 /** One tool result, as a size and outcome: the output itself is never kept. */
-export const transcriptToolResultSchema = z.object({
+const transcriptToolResultSchema = z.object({
   toolUseId: z.string(),
   isError: z.boolean(),
   outputBytes: z.number().int().nonnegative(),
 });
 
 /** A transcript line of tool results. */
-export const transcriptToolResultsPayloadSchema =
-  transcriptPayloadBaseSchema.extend({
-    kind: z.literal(CaptureEventKind.TranscriptToolResults),
-    promptId: z.string().nullable(),
-    isToolInterrupted: z.boolean(),
-    results: z.array(transcriptToolResultSchema),
-  });
+const transcriptToolResultsPayloadSchema = transcriptPayloadBaseSchema.extend({
+  kind: z.literal(CaptureEventKind.TranscriptToolResults),
+  promptId: z.string().nullable(),
+  isToolInterrupted: z.boolean(),
+  results: z.array(transcriptToolResultSchema),
+});
 
 // Text goes to the `assistant_message` body; thinking is a count and a length,
 // and a tool use its id and name, since the hooks keep its redacted input.
 /** One assistant transcript line. */
-export const transcriptAssistantPayloadSchema =
-  transcriptPayloadBaseSchema.extend({
-    kind: z.literal(CaptureEventKind.TranscriptAssistant),
-    messageId: z.string().nullable(),
-    requestId: z.string().nullable(),
-    model: z.string().nullable(),
-    usage: transcriptTokenUsageSchema.nullable(),
-    toolUses: z.array(
-      z.object({ toolUseId: z.string(), toolName: z.string() }),
-    ),
-    thinkingBlockCount: z.number().int().nonnegative(),
-    thinkingChars: z.number().int().nonnegative(),
-  });
+const transcriptAssistantPayloadSchema = transcriptPayloadBaseSchema.extend({
+  kind: z.literal(CaptureEventKind.TranscriptAssistant),
+  messageId: z.string().nullable(),
+  requestId: z.string().nullable(),
+  model: z.string().nullable(),
+  usage: transcriptTokenUsageSchema.nullable(),
+  toolUses: z.array(z.object({ toolUseId: z.string(), toolName: z.string() })),
+  thinkingBlockCount: z.number().int().nonnegative(),
+  thinkingChars: z.number().int().nonnegative(),
+});
 
 // A retry line says a request failed and will be retried; the final reply Claude
 // Code writes once it gives up is the one marked final.
 /** A failed model request, from a retry line or the final error reply. */
-export const transcriptApiErrorPayloadSchema =
-  transcriptPayloadBaseSchema.extend({
-    kind: z.literal(CaptureEventKind.TranscriptApiError),
-    status: z.number().int().nullable(),
-    connectionCode: z.string().nullable(),
-    retryAttempt: z.number().int().nullable(),
-    maxRetries: z.number().int().nullable(),
-    errorType: z.string().nullable(),
-    isFinal: z.boolean(),
-  });
+const transcriptApiErrorPayloadSchema = transcriptPayloadBaseSchema.extend({
+  kind: z.literal(CaptureEventKind.TranscriptApiError),
+  status: z.number().int().nullable(),
+  connectionCode: z.string().nullable(),
+  retryAttempt: z.number().int().nullable(),
+  maxRetries: z.number().int().nullable(),
+  errorType: z.string().nullable(),
+  isFinal: z.boolean(),
+});
 
 /** A compaction boundary, with what the context held before it. */
-export const transcriptCompactionPayloadSchema =
-  transcriptPayloadBaseSchema.extend({
-    kind: z.literal(CaptureEventKind.TranscriptCompaction),
-    trigger: z.enum(ClaudeCompactTrigger).nullable(),
-    preTokens: z.number().int().nonnegative().nullable(),
-  });
+const transcriptCompactionPayloadSchema = transcriptPayloadBaseSchema.extend({
+  kind: z.literal(CaptureEventKind.TranscriptCompaction),
+  trigger: z.enum(ClaudeCompactTrigger).nullable(),
+  preTokens: z.number().int().nonnegative().nullable(),
+});
 
 /** A prompt the human typed while the agent was busy, as a mode and a length. */
-export const transcriptQueuedCommandPayloadSchema =
-  transcriptPayloadBaseSchema.extend({
+const transcriptQueuedCommandPayloadSchema = transcriptPayloadBaseSchema.extend(
+  {
     kind: z.literal(CaptureEventKind.TranscriptQueuedCommand),
     commandMode: z.enum(ClaudeQueuedCommandMode).nullable(),
     chars: z.number().int().nonnegative(),
-  });
+  },
+);
 
 /** The payload of any raw `agent_transcript` capture event, by its kind. */
 export const transcriptCapturePayloadSchema = z.discriminatedUnion("kind", [

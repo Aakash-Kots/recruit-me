@@ -202,7 +202,7 @@ function toMappedTranscriptLine(
 
 // A line's uuid is its seq, so a range the client re-sends after a lost answer
 // lands on the same events and appends nothing.
-/** Turn parsed Claude Code transcript lines into raw capture events, keeping only what doc 10 allows. */
+/** Turn parsed Claude Code transcript lines into raw capture events, keeping sizes and ids but never prompt or tool output text. */
 export function toTranscriptCaptureEvents({
   entries,
   sentAt,

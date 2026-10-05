@@ -662,7 +662,6 @@ async function projectChain({
           : await toToolCallSpanId({
               streamId: window.hookStreamId,
               toolUseId: window.bracketToolUseId,
-              eventId: window.eventId,
             });
       const windowContext = {
         window,
