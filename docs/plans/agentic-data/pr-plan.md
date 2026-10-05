@@ -10,7 +10,7 @@ The area docs hold the detail: file lists, schemas, rules. This doc says what ea
 |---|---|---|---|---|
 | 1 | Scope + raw capture (L0) | [01](01-scope-and-streams.md); [02](02-raw-capture.md) for hooks and snapshots; CLI deletion. Build doc: [pr1](pr1-scope-and-raw-capture.md) | Generated, additive | — |
 | 2 | Canonical model + live metrics | [03](03-canonical-model.md) for hooks, snapshots and the external inputs; [05](05-annotations.md)'s rule features, live; `capture/scope.appended` and the projector. Build doc: [pr2](pr2-canonical-model.md) | Generated, additive | 1 |
-| 3 | Transcript + editor extension | [10](10-claude-code-transcript.md); the extension's L0 mapping and its L1 projection; snapshots around each Bash call; V9/V10 disclose all three | Generated, `ADD VALUE` on PR 1's enums | 2 |
+| 3 | Transcript + editor extension | [10](10-claude-code-transcript.md); the extension's L0 mapping and its L1 projection; snapshots around each Bash call; V9/V10 disclose all three. Build doc: [pr3](pr3-transcript-and-extension.md) | Generated, `ADD VALUE` on PR 1's enums | 2 |
 | 4 | Session record + frozen metrics + `prompt_intent` | [04](04-session-record.md); [05](05-annotations.md)'s model labels | Generated | 3 |
 | 4b | Recording observations | [11](11-recording-observations.md); 07's `CaptureView` record source, `getWindow` and `renderCaptureRows` | Generated, `ADD VALUE` + column adds | 4 |
 | 5 | Query API + copilot tools | [07](07-query-api.md), the rest | None expected | 4b |
@@ -121,6 +121,8 @@ Generated, additive.
 ## PR 3 — Transcript + editor extension
 
 `feat(capture): transcript sync, extension, per-command snapshots, V9/V10`
+
+Build doc: [pr3-transcript-and-extension.md](pr3-transcript-and-extension.md).
 
 ### Scope
 
