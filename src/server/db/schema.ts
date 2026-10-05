@@ -4464,9 +4464,8 @@ export const captureAnnotation = pgTable(
         table.subjectKey,
       )
       .nullsNotDistinct(),
-    unique("capture_annotation_model_unique")
-      .on(table.runId, table.subjectKey)
-      .nullsNotDistinct(),
+    // Nulls stay distinct: every rule row has a null run, so they'd all collide.
+    unique("capture_annotation_model_unique").on(table.runId, table.subjectKey),
     check(
       "capture_annotation_metric_name_check",
       sql`(${table.metricName} is not null) = (${table.kind} = 'metric')`,

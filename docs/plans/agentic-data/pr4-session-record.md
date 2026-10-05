@@ -171,7 +171,7 @@ All in `src/server/db/schema.ts`, each with its matching TS enum, edited togethe
 |---|---|
 | `session_record` | **New** ([1.1](#11-session_record)) |
 | `capture_annotation_run` | **New** ([2.1](#21-capture_annotation_run-and-the-annotation-columns)) |
-| `capture_annotation` | + `session_record_id`, `run_id`, `quote`. `capture_annotation_rule_unique` gains `session_record_id`. New `capture_annotation_model_unique` on `(run_id, subject_key)`, `NULLS NOT DISTINCT`. New checks: `(run_id is not null) = (producer <> 'rule')`, and `run_id is null or session_record_id is not null` |
+| `capture_annotation` | + `session_record_id`, `run_id`, `quote`. `capture_annotation_rule_unique` gains `session_record_id`. New `capture_annotation_model_unique` on `(run_id, subject_key)`, nulls distinct (rule rows all have a null `run_id`). New checks: `(run_id is not null) = (producer <> 'rule')`, and `run_id is null or session_record_id is not null` |
 
 `CaptureAnnotationRow` gains `sessionRecordId`, `runId` and `quote`. Live rows carry `null` for all three. `CaptureAnnotationValue` gains the `{ intent, scope }` arm.
 
