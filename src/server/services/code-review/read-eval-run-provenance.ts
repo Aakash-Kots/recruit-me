@@ -2,7 +2,7 @@ import { eq } from "drizzle-orm";
 import { MODEL_CODE_REVIEW } from "@/lib/constants/models";
 import type { EvalRunProvenance } from "@/lib/types/code-review";
 import { db, type DbOrTransaction } from "@/server/db/client";
-import { assessmentEvalRun } from "@/server/db/schema";
+import { assessment, assessmentEvalRun } from "@/server/db/schema";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -19,7 +19,7 @@ type ReadEvalRunProvenanceInput = {
 
 // The model proxy stamps what served each call onto the running row; a review
 // that never reached the model falls back to the model it asked for.
-/** The model and upstream provider a run's agent review actually used. */
+/** The model and upstream provider a run's agent review actually used, and the attempt's pinned criteria. */
 export async function readEvalRunProvenance({
   runId,
   database = db,
@@ -28,13 +28,16 @@ export async function readEvalRunProvenance({
     .select({
       modelId: assessmentEvalRun.modelId,
       providerSlug: assessmentEvalRun.providerSlug,
+      successCriteria: assessment.successCriteria,
     })
     .from(assessmentEvalRun)
+    .innerJoin(assessment, eq(assessment.id, assessmentEvalRun.assessmentId))
     .where(eq(assessmentEvalRun.id, runId))
     .limit(1);
 
   return {
     modelId: row?.modelId ?? MODEL_CODE_REVIEW,
     providerSlug: row?.providerSlug ?? null,
+    successCriteria: row?.successCriteria ?? null,
   };
 }

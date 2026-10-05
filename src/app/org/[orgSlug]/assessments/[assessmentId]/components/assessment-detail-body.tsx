@@ -7,6 +7,8 @@ import {
 } from "@/app/org/[orgSlug]/assessments/[assessmentId]/components/assessment-delivered-section";
 import { AssessmentFollowUpDetail } from "@/app/org/[orgSlug]/assessments/[assessmentId]/components/assessment-follow-up-detail";
 import { AssessmentFollowUpCard } from "@/app/org/[orgSlug]/assessments/[assessmentId]/components/assessment-follow-up-section";
+import { AssessmentOutcomesCard } from "@/app/org/[orgSlug]/assessments/[assessmentId]/components/assessment-outcomes-section";
+import { AssessmentOutcomesSheet } from "@/app/org/[orgSlug]/assessments/[assessmentId]/components/assessment-outcomes-sheet";
 import { AssessmentRecordingDetail } from "@/app/org/[orgSlug]/assessments/[assessmentId]/components/assessment-recording-detail";
 import { AssessmentRecordingCard } from "@/app/org/[orgSlug]/assessments/[assessmentId]/components/assessment-recording-section";
 import { AssessmentSectionSheet } from "@/app/org/[orgSlug]/assessments/[assessmentId]/components/assessment-section-sheet";
@@ -26,10 +28,12 @@ import { buildRecordingMarkers } from "@/lib/helpers/assessment-recordings/build
 import { readWorkSessionRecording } from "@/lib/helpers/assessment-recordings/read-work-session-recording";
 import { buildAssessmentTimeWindow } from "@/lib/helpers/assessments/build-assessment-time-window";
 import { describeDelivery } from "@/lib/helpers/assessments/describe-delivery";
+import { describeOutcomes } from "@/lib/helpers/assessments/describe-outcomes";
 import { isInstrumentedEnvironment } from "@/lib/helpers/assessments/is-instrumented-environment";
 import { listAssessmentDetailSections } from "@/lib/helpers/assessments/list-assessment-detail-sections";
 import { pickAvailableWorkbench } from "@/lib/helpers/assessments/pick-available-workbench";
 import { clipActivitySnippet } from "@/lib/helpers/workbench/clip-activity-snippet";
+import type { AssessmentEvalRunView } from "@/lib/types/assessment-evals";
 import type { FollowUpReview } from "@/lib/types/assessment-follow-ups";
 import type {
   AssessmentRecordingPlayback,
@@ -50,6 +54,8 @@ import type { AvailableWorkbenchDisclosure } from "@/lib/types/workbench";
 type AssessmentDetailBodyProps = {
   organizationId: string;
   detail: AssessmentBusinessDetail;
+  /** The Code eval's run, whose criteria verdicts fill the Outcomes card; null when none was queued. */
+  codeRun: AssessmentEvalRunView | null;
   dashboardPromise: Promise<AssessmentDashboard>;
   pullRequestsPromise: Promise<AssessmentPullRequestView[]>;
   recordingPromise: Promise<AssessmentRecordingPlayback | null>;
@@ -65,6 +71,12 @@ type RecordingEntryInput = {
   countedCommits: readonly RecordingCommitView[];
   workbench: AvailableWorkbenchDisclosure | null;
   now: Date;
+};
+
+type OutcomesEntryInput = {
+  detail: AssessmentBusinessDetail;
+  codeRun: AssessmentEvalRunView | null;
+  isStillWorking: boolean;
 };
 
 type FollowUpEntryInput = {
@@ -136,6 +148,30 @@ function buildRecordingEntry({
   };
 }
 
+// Only a graded review opens a sheet: every other state is one line, which the
+// card already says in full.
+function buildOutcomesEntry({
+  detail,
+  codeRun,
+  isStillWorking,
+}: OutcomesEntryInput): AnswerBoardEntry {
+  const reading = describeOutcomes({
+    successCriteria: detail.successCriteria,
+    codeRun,
+    isStillWorking,
+  });
+
+  return {
+    section: AssessmentDetailSection.Outcomes,
+    isPending: reading.variant === AssessmentAnswerCardVariant.Pending,
+    card: <AssessmentOutcomesCard reading={reading} />,
+    detail:
+      reading.variant === AssessmentAnswerCardVariant.Pending ? null : (
+        <AssessmentOutcomesSheet rows={reading.rows} />
+      ),
+  };
+}
+
 // A follow-up opens a sheet only once its take has begun: before then there is
 // nothing to replay, and the card alone says what it waits on.
 function buildFollowUpEntry({
@@ -187,10 +223,11 @@ function buildFollowUpEntry({
 
 // Every read resolves before anything renders, so the cards and their sheets
 // answer from the same snapshot.
-/** The answer board below the eval tiles: what was delivered, how, and on camera, each opening a sheet. */
+/** The answer board below the eval tiles: what it met, what was delivered, how, and on camera, each opening a sheet. */
 export async function AssessmentDetailBody({
   organizationId,
   detail,
+  codeRun,
   dashboardPromise,
   pullRequestsPromise,
   recordingPromise,
@@ -256,6 +293,7 @@ export async function AssessmentDetailBody({
   const showsProcess =
     agentWorkbench !== null || isInstrumentedEnvironment(detail.environment);
   const entries: AnswerBoardEntry[] = [
+    buildOutcomesEntry({ detail, codeRun, isStillWorking }),
     {
       section: AssessmentDetailSection.Delivered,
       isPending: false,

@@ -15,6 +15,7 @@ import type {
   AssessmentEvalDimensionView,
   AssessmentEvalRunMeta,
   AssessmentEvalRunView,
+  CriterionVerdictView,
   EvalCitation,
   StoredEvalFinding,
   ToAssessmentEvalRunViewInput,
@@ -88,6 +89,21 @@ function toClaimViews(
   return (findings ?? []).map((finding) => ({
     text: finding.text,
     citations: finding.citations.map((citation) =>
+      toCitationView(citation, input),
+    ),
+  }));
+}
+
+/** Resolve every citation of each stored criterion verdict, keeping pinned order. */
+function toCriterionViews(
+  input: ToAssessmentEvalRunViewInput,
+): CriterionVerdictView[] | null {
+  if (input.run.criteria === null) return null;
+  return input.run.criteria.map((criterion) => ({
+    id: criterion.id,
+    verdict: criterion.verdict,
+    rationale: criterion.rationale,
+    citations: criterion.citations.map((citation) =>
       toCitationView(citation, input),
     ),
   }));
@@ -181,6 +197,7 @@ export function toAssessmentEvalRunView(
         dimensions: toDimensionViews(input),
         strengths: toClaimViews(run.strengths, input),
         concerns: toClaimViews(run.concerns, input),
+        criteria: toCriterionViews(input),
         isPromptStale: isEvalPromptStale({
           eval: run.eval,
           promptVersion: run.promptVersion,

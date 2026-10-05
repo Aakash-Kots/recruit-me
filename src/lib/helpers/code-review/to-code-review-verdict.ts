@@ -8,16 +8,35 @@ import {
   CodeReviewSlotOutcome,
   CodeReviewSlotVerdictKind,
 } from "@/lib/enums/code-review";
+import { CriterionVerdict } from "@/lib/enums/success-criteria";
 import { verifyCodeLineCitations } from "@/lib/helpers/assessment-evals/verify-code-line-citations";
 import { clampCodeReviewAnswer } from "@/lib/helpers/code-review/clamp-code-review-answer";
+import { readCodeCriterionAnswers } from "@/lib/helpers/code-review/read-code-criterion-answers";
 import { toReviewScopeFiles } from "@/lib/helpers/code-review/to-review-scope-files";
-import { codeEvalAgentOutputSchema } from "@/lib/schemas";
+import {
+  type CodeCriterionAnswer,
+  codeEvalAgentOutputSchema,
+  type StoredCriterionVerdict,
+  type SuccessCriterionSnapshot,
+} from "@/lib/schemas";
 import type {
   CodeReviewScope,
   CodeReviewSlotVerdict,
   EndedCodeReviewSlotResult,
   ToCodeReviewVerdictInput,
 } from "@/lib/types/code-review";
+
+// /////////////////////////////////////////////
+/* Types */
+// /////////////////////////////////////////////
+
+type ToStoredCriterionVerdictsInput = {
+  successCriteria: SuccessCriterionSnapshot;
+  /** The answers after verification, with failed citations dropped. */
+  verified: readonly CodeCriterionAnswer[];
+  /** Ids answered met or partly met whose citations all failed. */
+  uncitedIds: readonly string[];
+};
 
 // /////////////////////////////////////////////
 /* Constants */
@@ -39,6 +58,39 @@ const FAILED_SLOT_SENTENCES: Record<
 };
 
 // /////////////////////////////////////////////
+/* Helpers */
+// /////////////////////////////////////////////
+
+// Unverified is ours: a claim of met with nothing that checks out, or a
+// criterion the reviewer never answered. Either way it is not a missed.
+/** One stored verdict per pinned criterion, in pinned order. */
+function toStoredCriterionVerdicts({
+  successCriteria,
+  verified,
+  uncitedIds,
+}: ToStoredCriterionVerdictsInput): StoredCriterionVerdict[] {
+  return successCriteria.map((criterion) => {
+    const answer = verified.find((entry) => entry.id === criterion.id);
+    if (answer === undefined) {
+      return {
+        id: criterion.id,
+        verdict: CriterionVerdict.Unverified,
+        rationale: "",
+        citations: [],
+      };
+    }
+    return {
+      id: criterion.id,
+      verdict: uncitedIds.includes(criterion.id)
+        ? CriterionVerdict.Unverified
+        : answer.verdict,
+      rationale: answer.rationale,
+      citations: answer.citations,
+    };
+  });
+}
+
+// /////////////////////////////////////////////
 /* Helper */
 // /////////////////////////////////////////////
 
@@ -50,6 +102,7 @@ export function toCodeReviewVerdict({
   result,
   modelId,
   providerSlug,
+  successCriteria,
 }: ToCodeReviewVerdictInput): CodeReviewSlotVerdict {
   if (result.outcome === CodeReviewSlotOutcome.NotReviewable) {
     return {
@@ -81,9 +134,8 @@ export function toCodeReviewVerdict({
     providerSlug,
   };
 
-  const parsed = codeEvalAgentOutputSchema.safeParse(
-    clampCodeReviewAnswer(report.output),
-  );
+  const answer = clampCodeReviewAnswer(report.output);
+  const parsed = codeEvalAgentOutputSchema.safeParse(answer);
   if (!parsed.success) {
     const issues = parsed.error.issues
       .map((issue) => `${issue.path.join(".") || "answer"}: ${issue.message}`)
@@ -103,11 +155,18 @@ export function toCodeReviewVerdict({
     };
   }
 
-  const { output, uncitedDimensions } = verifyCodeLineCitations({
-    output: parsed.data,
-    files: toReviewScopeFiles(citedFiles),
-    scopePaths: new Set(report.scopePaths),
+  // Criteria are read apart and never fail the run; only dimensions can.
+  const { answers } = readCodeCriterionAnswers({
+    answer,
+    criterionIds: successCriteria?.map((criterion) => criterion.id) ?? [],
   });
+  const { output, uncitedDimensions, criteria, uncitedCriteria } =
+    verifyCodeLineCitations({
+      output: parsed.data,
+      criteria: answers,
+      files: toReviewScopeFiles(citedFiles),
+      scopePaths: new Set(report.scopePaths),
+    });
   if (uncitedDimensions.length > 0) {
     return {
       kind: CodeReviewSlotVerdictKind.Judged,
@@ -131,6 +190,14 @@ export function toCodeReviewVerdict({
       dimensions: output.dimensions,
       strengths: output.strengths,
       concerns: output.concerns,
+      criteria:
+        successCriteria === null
+          ? null
+          : toStoredCriterionVerdicts({
+              successCriteria,
+              verified: criteria,
+              uncitedIds: uncitedCriteria,
+            }),
     },
   };
 }

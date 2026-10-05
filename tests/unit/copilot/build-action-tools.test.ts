@@ -26,6 +26,7 @@ import {
 import { RoleCandidateStatus } from "@/lib/enums/role-candidates";
 import { OrganizationRole } from "@/lib/enums/organizations";
 import { RoleCategory, RoleStatus } from "@/lib/enums/roles";
+import { SuccessCriterionPriority } from "@/lib/enums/success-criteria";
 import {
   AssessmentAlreadyOpenError,
   AssessmentDueBeforeInvitationExpiryError,
@@ -241,6 +242,7 @@ const HOSTED_ROLE_ASSESSMENT: RoleAssessment = {
   ...toRoleAssessmentColumns(HOSTED_SETTINGS),
   exercises: null,
   exercisesLastTestedHash: null,
+  successCriteria: [],
   createdByUserId: ACTOR_ID,
   createdAt: NOW,
   updatedAt: NOW,
@@ -276,8 +278,20 @@ const ADD_ROLE_ASSESSMENT_INPUT = {
   deadlineDays: null,
   followUpQuestions: null,
   followUpWindowHours: null,
+  successCriteria: null,
   activate: false,
 };
+
+const SUCCESS_CRITERIA = [
+  {
+    text: "Refuses requests over the limit.",
+    priority: SuccessCriterionPriority.Must,
+  },
+  {
+    text: "Limits reset each window.",
+    priority: SuccessCriterionPriority.Should,
+  },
+];
 
 const FOLLOW_UP_QUESTIONS = [
   { prompt: "Walk us through your ledger.", suggestedMinutes: 5 },
@@ -301,6 +315,7 @@ const ROLE_ASSESSMENT_EDIT_INPUT: UpdateRoleAssessmentToolInput = {
   followUpEnabled: null,
   followUpWindowHours: null,
   followUpQuestions: null,
+  successCriteria: null,
 };
 
 const ROLE_SUMMARY: RoleSummary = {
@@ -1240,6 +1255,7 @@ describe("buildActionTools", () => {
           expectedHours: 6,
           deadlineDays: 7,
         },
+        successCriteria: [],
         activate: false,
       };
       const values = expectOnePendingAction(fake);
@@ -1252,6 +1268,24 @@ describe("buildActionTools", () => {
         kind: CopilotActionKind.AddRoleAssessment,
         roleName: "Backend Engineer",
         ...content,
+      });
+    });
+
+    test("carries its success criteria into the draft and names them on the card", async () => {
+      const { fake, result } = runTool({}, CopilotToolName.AddRoleAssessment, {
+        ...ADD_ROLE_ASSESSMENT_INPUT,
+        successCriteria: SUCCESS_CRITERIA,
+      });
+
+      await expect(result).resolves.toEqual(
+        proposalResult(
+          "Add the draft Rate limiter on Backend Engineer as ~4h, 7 days, with 2 success criteria",
+        ),
+      );
+      const values = expectOnePendingAction(fake);
+      expect(values.input).toMatchObject({ successCriteria: SUCCESS_CRITERIA });
+      expect(values.preview).toMatchObject({
+        successCriteria: SUCCESS_CRITERIA,
       });
     });
 
@@ -1394,7 +1428,48 @@ describe("buildActionTools", () => {
         stackTags: null,
         templateRepository: null,
         settings: { from: HOSTED_SETTINGS, to: next },
+        successCriteria: null,
       });
+    });
+
+    test("stores a criteria-only edit as content, with the whole before and after", async () => {
+      const { fake, result } = runTool(
+        {},
+        CopilotToolName.UpdateRoleAssessment,
+        { ...ROLE_ASSESSMENT_EDIT_INPUT, successCriteria: SUCCESS_CRITERIA },
+      );
+
+      await expect(result).resolves.toEqual(
+        proposalResult(
+          "On Backend Engineer's Payments service assessment: rewrite its success criteria",
+        ),
+      );
+      const values = expectOnePendingAction(fake);
+      expect(values.input).toEqual({
+        kind: CopilotActionKind.UpdateRoleAssessment,
+        roleAssessmentId: ROLE_ASSESSMENT_ID,
+        successCriteria: SUCCESS_CRITERIA,
+      });
+      expect(values.preview).toMatchObject({
+        bumpsVersion: true,
+        settings: null,
+        successCriteria: { from: [], to: SUCCESS_CRITERIA },
+      });
+    });
+
+    test("refuses criteria that already read that way", async () => {
+      await expectRefusal(
+        runTool(
+          {
+            roleAssessmentTargets: hostedWith({
+              successCriteria: SUCCESS_CRITERIA,
+            }),
+          },
+          CopilotToolName.UpdateRoleAssessment,
+          { ...ROLE_ASSESSMENT_EDIT_INPUT, successCriteria: SUCCESS_CRITERIA },
+        ),
+        CopilotActionNoChangeError,
+      );
     });
 
     test("stores a body edit with the whole before and after", async () => {

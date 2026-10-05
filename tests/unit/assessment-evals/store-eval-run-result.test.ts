@@ -1,0 +1,76 @@
+import { describe, expect, test, vi } from "vitest";
+import { AssessmentEvalRunStatus } from "@/lib/enums/assessment-evals";
+import { CriterionVerdict } from "@/lib/enums/success-criteria";
+import type { CompletedEvalJudgement } from "@/lib/types/assessment-evals";
+import {
+  createRecordingDatabase,
+  RecordedOperation,
+} from "../_recording-database";
+
+vi.mock("@/server/db/client", () => ({ db: {}, dbRead: {} }));
+
+const { storeEvalRunResult } = await import(
+  "@/server/services/assessment-evals/store-eval-run-result"
+);
+
+// /////////////////////////////////////////////
+/* Constants */
+// /////////////////////////////////////////////
+
+const COMPLETED: CompletedEvalJudgement = {
+  status: AssessmentEvalRunStatus.Completed,
+  level: 3,
+  summary: "Solid.",
+  dimensions: [],
+  strengths: [],
+  concerns: [],
+  promptVersion: 5,
+  modelId: "model_1",
+  providerSlug: null,
+};
+
+// /////////////////////////////////////////////
+/* Helpers */
+// /////////////////////////////////////////////
+
+/** The `set` of the one update a judgement writes. */
+async function storedSet(
+  judgement: CompletedEvalJudgement,
+): Promise<Record<string, unknown> | null> {
+  const recording = createRecordingDatabase(() => []);
+  await storeEvalRunResult({
+    runId: "run_1",
+    attempt: 1,
+    judgement,
+    database: recording.database,
+  });
+  const update = recording
+    .queries()
+    .find((query) => query.operation === RecordedOperation.Update);
+  return update?.set ?? null;
+}
+
+// /////////////////////////////////////////////
+/* Tests */
+// /////////////////////////////////////////////
+
+describe("storeEvalRunResult", () => {
+  test("writes a completed run's criteria verdicts", async () => {
+    const criteria = [
+      {
+        id: "C1",
+        verdict: CriterionVerdict.Missed,
+        rationale: "No cap.",
+        citations: [],
+      },
+    ];
+
+    expect(await storedSet({ ...COMPLETED, criteria })).toMatchObject({
+      criteria,
+    });
+  });
+
+  test("clears criteria on a judgement without them, so a reclaimed run keeps none", async () => {
+    expect(await storedSet(COMPLETED)).toMatchObject({ criteria: null });
+  });
+});

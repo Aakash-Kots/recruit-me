@@ -27,6 +27,8 @@ describe("buildCodeReviewRetryPrompt", () => {
         },
       ],
       uncitedDimensions: [CodeDimension.Testing],
+      uncitedCriteria: [],
+      missingCriteria: [],
       schemaIssues: ["Each dimension must be judged exactly once."],
     });
     expect(prompt).toContain(
@@ -35,5 +37,30 @@ describe("buildCodeReviewRetryPrompt", () => {
     expect(prompt).toContain("- src/b.ts L4 · no such file at HEAD");
     expect(prompt).toContain(CodeDimension.Testing);
     expect(prompt).toContain("- Each dimension must be judged exactly once.");
+  });
+
+  test("asks for a citation or a missed on uncited criteria, and an answer for missing ones", () => {
+    const prompt = buildCodeReviewRetryPrompt({
+      rejected: [],
+      uncitedDimensions: [],
+      uncitedCriteria: ["C1", "C3"],
+      missingCriteria: ["C2", "C4"],
+      schemaIssues: [],
+    });
+    expect(prompt).toContain("Cite the code for C1 or mark it missed.");
+    expect(prompt).toContain("Cite the code for C3 or mark it missed.");
+    expect(prompt).toContain("Answer C2, C4.");
+  });
+
+  test("says nothing about criteria when none went wrong", () => {
+    const prompt = buildCodeReviewRetryPrompt({
+      rejected: [],
+      uncitedDimensions: [CodeDimension.Testing],
+      uncitedCriteria: [],
+      missingCriteria: [],
+      schemaIssues: [],
+    });
+    expect(prompt).not.toContain("Cite the code for");
+    expect(prompt).not.toContain("Answer C");
   });
 });

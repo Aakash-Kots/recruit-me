@@ -21,6 +21,7 @@ import type {
 import type { HarnessActivity } from "@/lib/types/harness";
 import { FullScreenFrame } from "@/shared-components/full-screen-frame";
 import { MarkdownContent } from "@/shared-components/markdown-content";
+import { SuccessCriteriaChecklist } from "@/shared-components/success-criteria-checklist";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -92,6 +93,7 @@ function CodeAssessmentScreen({
   serverNow,
 }: CodeAssessmentScreenProps) {
   if (detail.status === AssessmentStatus.Invited) {
+    const hasBrief = detail.briefBody.trim() !== "";
     return (
       <CandidateAssessmentFrame>
         <AssessmentAcceptance
@@ -117,8 +119,13 @@ function CodeAssessmentScreen({
             environment: detail.environment,
             aiKeyProviders: detail.aiKeyProviders,
             briefBody:
-              detail.briefBody.trim() === "" ? null : (
-                <MarkdownContent content={detail.briefBody} />
+              !hasBrief && detail.successCriteria.length === 0 ? null : (
+                <div className="flex flex-col gap-6">
+                  {!hasBrief ? null : (
+                    <MarkdownContent content={detail.briefBody} />
+                  )}
+                  <SuccessCriteriaChecklist criteria={detail.successCriteria} />
+                </div>
               ),
             disclosure: detail.disclosure,
             recordingConsent: detail.recordingConsent,

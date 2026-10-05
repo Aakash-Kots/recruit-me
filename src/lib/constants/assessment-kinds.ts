@@ -39,6 +39,7 @@ export const ASSESSMENT_KIND_POLICIES: Record<
       AssessmentSetupStep.Format,
       AssessmentSetupStep.Timing,
       AssessmentSetupStep.Brief,
+      AssessmentSetupStep.Criteria,
       AssessmentSetupStep.Environment,
       AssessmentSetupStep.Evals,
       AssessmentSetupStep.AiKeys,
@@ -46,6 +47,7 @@ export const ASSESSMENT_KIND_POLICIES: Record<
       AssessmentSetupStep.Review,
     ],
     detailSections: [
+      AssessmentDetailSection.Outcomes,
       AssessmentDetailSection.Delivered,
       AssessmentDetailSection.WorkingWithAi,
       AssessmentDetailSection.Recording,

@@ -1,4 +1,5 @@
 import type {
+  AssessmentAnswerCardVariant,
   AssessmentClockState,
   AssessmentCollectionReason,
   AssessmentDeadlineJob,
@@ -31,6 +32,12 @@ import type { AiKeyProvider } from "@/lib/enums/ai-keys";
 import type { AssessmentEval } from "@/lib/enums/assessment-evals";
 import type { AssessmentRecordingStream } from "@/lib/enums/assessment-recordings";
 import type {
+  CriterionVerdict,
+  SuccessCriterionPriority,
+} from "@/lib/enums/success-criteria";
+import type {
+  AssessmentEvalCitationView,
+  AssessmentEvalRunView,
   BriefCohortRow,
   BriefCohortSort,
   BriefEvalDistributions,
@@ -46,6 +53,7 @@ import type {
   SimulationExercise,
   StartAssessmentInput,
   SubmitAssessmentInput,
+  SuccessCriterionSnapshot,
 } from "@/lib/schemas";
 import type { AssessmentAiSpend, CandidateAiKey } from "@/lib/types/ai-keys";
 import type { ActionResult } from "@/lib/types/api";
@@ -246,6 +254,8 @@ export type AssessmentBusinessDetail = AssessmentKindFields & {
   isRecordingRequired: boolean;
   /** What the candidate's AI key has spent; null when the attempt gives out none. */
   aiSpend: AssessmentAiSpend | null;
+  /** The success criteria pinned at issue; null when none were set. */
+  successCriteria: SuccessCriterionSnapshot | null;
 };
 
 /** Input to lay an assessment's current deadline out as a time bar. */
@@ -277,6 +287,45 @@ export type AssessmentTimeWindow = {
   /** The day of the window the marker falls on, counting from 1. */
   dayNumber: number;
   dayCount: number;
+};
+
+/** One pinned success criterion with the code review's verdict on it. */
+export type OutcomeCriterionRow = {
+  id: string;
+  text: string;
+  priority: SuccessCriterionPriority;
+  verdict: CriterionVerdict;
+  /** Empty when the reviewer never answered it. */
+  rationale: string;
+  citations: AssessmentEvalCitationView[];
+};
+
+/** The Outcomes card: one line saying why it is empty, or the graded tallies and every criterion. */
+export type OutcomesReading =
+  | {
+      variant: AssessmentAnswerCardVariant.Pending;
+      pill: AssessmentSectionPill;
+      note: string;
+    }
+  | {
+      variant: AssessmentAnswerCardVariant.Content;
+      pill: AssessmentSectionPill;
+      answer: string;
+      /** One per priority that has criteria, such as "Must 4/5 · 1 partly". */
+      tallies: AssessmentSectionPill[];
+      /** How many could not be verified; null when every one was. */
+      footnote: string | null;
+      /** In pinned order. */
+      rows: OutcomeCriterionRow[];
+    };
+
+/** What describing a code attempt's success criteria outcomes reads. */
+export type DescribeOutcomesInput = {
+  successCriteria: SuccessCriterionSnapshot | null;
+  /** The Code eval's run; null when none was queued. */
+  codeRun: AssessmentEvalRunView | null;
+  /** Whether the attempt is still with the candidate, so a missing run is still to come. */
+  isStillWorking: boolean;
 };
 
 /** What decides which sections of the assessment detail page render. */
@@ -415,12 +464,22 @@ export type AssessmentCandidateSummary = {
   invitedAt: Date;
 };
 
+// Priority stays on the server: a candidate who knows which criteria are
+// nice to have skips them.
+/** One pinned success criterion as a candidate reads it. */
+export type CandidateSuccessCriterion = {
+  id: string;
+  text: string;
+};
+
 /** What a coding task's candidate page reads that a simulation's does not. */
 export type CodeCandidateAssessmentFields = CodeAssessmentKindFields & {
   /** The disclosure the candidate is shown before accepting. */
   disclosure: AssessmentVisibilityDisclosure;
   /** What the candidate agrees to when the attempt records its screen; null when it does not. */
   recordingConsent: AssessmentRecordingConsent | null;
+  /** What the reviewer checks, in the author's order; empty when the attempt pinned none. */
+  successCriteria: CandidateSuccessCriterion[];
 };
 
 // The persona, hidden facts, resolution and must-dos stay on the server: the
@@ -555,6 +614,8 @@ export type AssessmentProvisioningContext = {
   templateRepositoryFullName: string | null;
   briefTitle: string;
   briefBody: string;
+  /** The criteria pinned at issue, without their priorities, for a blank repository's README. */
+  successCriteria: CandidateSuccessCriterion[];
   environment: AssessmentEnvironment;
   /** Take-home or timed, which decides the invite permission and the final status. */
   format: AssessmentFormat;
@@ -566,6 +627,13 @@ export type AssessmentProvisioningContext = {
   timeLimitMinutes: number | null;
   /** The disclosure the candidate accepted, which bounds what committed capture registers. */
   disclosureVersion: AssessmentDisclosureVersion;
+};
+
+/** What a blank repository's README is written from. */
+export type BuildBriefReadmeInput = {
+  briefTitle: string;
+  briefBody: string;
+  successCriteria: CandidateSuccessCriterion[];
 };
 
 /** The capture settings commit provisioning wrote, and which hook set it carries. */
@@ -1097,6 +1165,14 @@ export type FollowUpQuestionDraft = {
   key: string;
   prompt: string;
   suggestedMinutes: string;
+};
+
+// `key` only keeps a row's React identity through reorders; it is never saved.
+/** One success criterion as the criteria list holds it before saving. */
+export type SuccessCriterionDraft = {
+  key: string;
+  text: string;
+  priority: SuccessCriterionPriority;
 };
 
 // The two are null together: an attempt with no follow-up pins neither.

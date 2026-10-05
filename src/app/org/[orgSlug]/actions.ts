@@ -365,6 +365,7 @@ export const addWorkspaceRoleAssessment = createAuthenticatedAction({
       body: input.body,
       stackTags: input.stackTags,
       templateRepositoryFullName: input.templateRepositoryFullName,
+      successCriteria: input.successCriteria,
       intent: input.intent,
     }),
 });
@@ -383,6 +384,7 @@ export const saveWorkspaceRoleAssessment = createAuthenticatedAction({
       stackTags: input.stackTags,
       templateRepositoryFullName: input.templateRepositoryFullName,
       exercises: input.exercises,
+      successCriteria: input.successCriteria,
       settings: input.settings,
       publish: input.publish,
     }),

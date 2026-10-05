@@ -35,6 +35,16 @@ import {
 } from "@/lib/enums/role-candidates";
 import { OrganizationRole } from "@/lib/enums/organizations";
 import { RoleCategory, RoleStatus } from "@/lib/enums/roles";
+import {
+  CriterionVerdict,
+  SuccessCriterionPriority,
+} from "@/lib/enums/success-criteria";
+import { toPinnedSuccessCriteria } from "@/lib/helpers/assessments/to-pinned-success-criteria";
+import type {
+  RoleAssessmentSuccessCriterion,
+  StoredCriterionVerdict,
+  SuccessCriterionSnapshot,
+} from "@/lib/schemas";
 import type {
   StoredEvalDimension,
   StoredEvalFinding,
@@ -95,6 +105,7 @@ type SeedBrief = {
   expectedHours: number;
   version: number;
   stackTags: string[];
+  successCriteria: RoleAssessmentSuccessCriterion[];
   outcomes: SeedOutcome[];
 };
 
@@ -131,6 +142,8 @@ type BuildEvalRunsInput = {
   assessmentId: string;
   headSha: string;
   format: AssessmentFormat;
+  /** The criteria the attempt pinned, which a completed Code run gives a verdict on. */
+  successCriteria: SuccessCriterionSnapshot | null;
   outcomes: SeedEvalOutcomes;
   completedAt: Date;
 };
@@ -266,6 +279,24 @@ const TAKE_HOME_BRIEF: SeedBrief = {
   expectedHours: 4,
   version: 2,
   stackTags: ["TypeScript", "Postgres"],
+  successCriteria: [
+    {
+      text: "Creating a charge twice with the same idempotency key returns the first charge.",
+      priority: SuccessCriterionPriority.Must,
+    },
+    {
+      text: "A refund can never exceed what is left of the charge.",
+      priority: SuccessCriterionPriority.Must,
+    },
+    {
+      text: "Invalid input is rejected with a 4xx and a readable error.",
+      priority: SuccessCriterionPriority.Should,
+    },
+    {
+      text: "Listing a customer's charges is paginated.",
+      priority: SuccessCriterionPriority.Nice,
+    },
+  ],
   outcomes: [
     {
       status: AssessmentStatus.Completed,
@@ -368,6 +399,20 @@ const TIMED_BRIEF: SeedBrief = {
   expectedHours: 2,
   version: 1,
   stackTags: ["TypeScript", "WebSockets"],
+  successCriteria: [
+    {
+      text: "Other users see someone join and leave a room within a second.",
+      priority: SuccessCriterionPriority.Must,
+    },
+    {
+      text: "The typing indicator clears when the user stops typing or sends.",
+      priority: SuccessCriterionPriority.Should,
+    },
+    {
+      text: "Presence survives a dropped connection that reconnects.",
+      priority: SuccessCriterionPriority.Nice,
+    },
+  ],
   outcomes: [
     {
       status: AssessmentStatus.Completed,
@@ -463,6 +508,18 @@ const UNSCORED_SUMMARIES: Record<AssessmentEvalRunStatus, string | null> = {
     "No agent sessions were captured for this submission.",
 };
 
+// Cycled per criterion, offset per run, so the seeded runs between them show
+// every verdict the Outcomes sheet can render.
+const SEED_CRITERION_VERDICTS: readonly CriterionVerdict[] = [
+  CriterionVerdict.Met,
+  CriterionVerdict.PartlyMet,
+  CriterionVerdict.Met,
+  CriterionVerdict.Missed,
+  CriterionVerdict.Met,
+  CriterionVerdict.Unverified,
+  CriterionVerdict.NotApplicable,
+];
+
 const CITATION_PATH: Record<SeedEvalName, string> = {
   [AssessmentEval.Code]: "src/charges/create-charge.ts",
   [AssessmentEval.AiCollaboration]: "src/charges/refund-charge.ts",
@@ -554,11 +611,44 @@ function buildFindings(
   ];
 }
 
+/** A completed Code run's verdict on each pinned criterion, citing code only when met. */
+function buildCriterionVerdicts(
+  successCriteria: SuccessCriterionSnapshot,
+  offsetSeed: number,
+): StoredCriterionVerdict[] {
+  return successCriteria.map((criterion, index) => {
+    const verdict =
+      SEED_CRITERION_VERDICTS[
+        (offsetSeed + index) % SEED_CRITERION_VERDICTS.length
+      ] ?? CriterionVerdict.Met;
+    const isCited =
+      verdict === CriterionVerdict.Met ||
+      verdict === CriterionVerdict.PartlyMet;
+    return {
+      id: criterion.id,
+      verdict,
+      rationale: `Seeded ${verdict.replace("_", " ")} verdict for ${criterion.id}.`,
+      citations: isCited
+        ? [
+            {
+              path: CITATION_PATH[AssessmentEval.Code],
+              startLine: 1,
+              endLine: 1,
+              quote:
+                "export async function createCharge(input: CreateChargeInput) {",
+            },
+          ]
+        : [],
+    };
+  });
+}
+
 /** One run per visible eval on the submitted head, as the pipeline would have stored them. */
 function buildEvalRuns({
   assessmentId,
   headSha,
   format,
+  successCriteria,
   outcomes,
   completedAt,
 }: BuildEvalRunsInput): (typeof assessmentEvalRun.$inferInsert)[] {
@@ -592,6 +682,10 @@ function buildEvalRuns({
         }),
         strengths: buildFindings(evalName, "strength"),
         concerns: buildFindings(evalName, "concern"),
+        criteria:
+          evalName === AssessmentEval.Code && successCriteria !== null
+            ? buildCriterionVerdicts(successCriteria, outcome)
+            : null,
         completedAt,
       };
     }
@@ -694,6 +788,7 @@ async function seedBrief({
       title: brief.title,
       body: brief.body,
       stackTags: brief.stackTags,
+      successCriteria: brief.successCriteria,
       status: RoleAssessmentStatus.Active,
       version: brief.version,
       firstIssuedAt: new Date(context.now.getTime() - 30 * DAY_MS),
@@ -802,6 +897,7 @@ async function seedBrief({
           ? createHash("sha1").update(id).digest("hex")
           : null,
         collectionReason: outcome.collectionReason,
+        successCriteria: toPinnedSuccessCriteria(brief.successCriteria),
         issuedByUserId: context.ownerUserId,
         createdAt: invitedAt,
       } satisfies typeof assessment.$inferInsert,
@@ -831,6 +927,7 @@ async function seedBrief({
           assessmentId: row.id,
           headSha: row.insert.submissionHeadSha,
           format: brief.format,
+          successCriteria: row.insert.successCriteria,
           outcomes: row.outcome.evals,
           completedAt: new Date(row.submittedAt.getTime() + 20 * 60 * 1000),
         }),

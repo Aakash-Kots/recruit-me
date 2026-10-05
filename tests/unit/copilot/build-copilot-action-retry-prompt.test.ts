@@ -152,6 +152,7 @@ describe("buildCopilotActionRetryPrompt", () => {
         body: null,
         stackTags: null,
         templateRepository: null,
+        successCriteria: null,
         settings: {
           from: ROLE_ASSESSMENT_DEFAULT_SETTINGS,
           to: {
@@ -179,6 +180,7 @@ describe("buildCopilotActionRetryPrompt", () => {
         body: { from: "Old body", to: "New body" },
         stackTags: { from: ["Go"], to: ["TypeScript", "Redis"] },
         templateRepository: { from: "acme/starter", to: null },
+        successCriteria: null,
         settings: null,
       }),
     ).toBe(
@@ -194,6 +196,7 @@ describe("buildCopilotActionRetryPrompt", () => {
         title: "Rate limiter",
         body: "Build a rate limiter.",
         stackTags: [],
+        successCriteria: [],
         settings: {
           ...ROLE_ASSESSMENT_DEFAULT_SETTINGS,
           expectedHours: 3,

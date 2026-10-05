@@ -20,6 +20,7 @@ import {
 } from "@/lib/enums/role-candidates";
 import { OrganizationRole } from "@/lib/enums/organizations";
 import { RoleCategory, RoleStatus } from "@/lib/enums/roles";
+import { SuccessCriterionPriority } from "@/lib/enums/success-criteria";
 import {
   CopilotActionNotFoundError,
   CopilotActionStaleError,
@@ -296,6 +297,7 @@ const HOSTED_ROLE_ASSESSMENT: RoleAssessment = {
   ...toRoleAssessmentColumns(HOSTED_SETTINGS),
   exercises: null,
   exercisesLastTestedHash: null,
+  successCriteria: [],
   createdByUserId: ACTOR_ID,
   createdAt: PROPOSED_AT,
   updatedAt: PROPOSED_AT,
@@ -314,6 +316,7 @@ const ADD_ROLE_ASSESSMENT_INPUT: CopilotActionInput = {
   body: "Build a rate limiter.",
   stackTags: ["Go"],
   settings: ADD_SETTINGS,
+  successCriteria: [],
   activate: false,
 };
 
@@ -324,6 +327,7 @@ const ADD_ROLE_ASSESSMENT_PREVIEW: CopilotActionPreview = {
   body: "Build a rate limiter.",
   stackTags: ["Go"],
   settings: ADD_SETTINGS,
+  successCriteria: [],
   activate: false,
 };
 
@@ -343,6 +347,7 @@ const EDIT_BODY_PREVIEW: CopilotActionPreview = {
   body: { from: "Build a ledger.", to: "Build a ledger with refunds." },
   stackTags: null,
   templateRepository: null,
+  successCriteria: null,
   settings: null,
 };
 
@@ -362,6 +367,7 @@ const UPDATE_SETTINGS_PREVIEW: CopilotActionPreview = {
   body: null,
   stackTags: null,
   templateRepository: null,
+  successCriteria: null,
   settings: { from: HOSTED_SETTINGS, to: NEXT_SETTINGS },
 };
 
@@ -1351,6 +1357,7 @@ describe("decideCopilotAction", () => {
         body: "Build a rate limiter.",
         stackTags: ["Go"],
         templateRepositoryFullName: null,
+        successCriteria: [],
         intent: RoleAssessmentCreateIntent.SaveDraft,
         database: staged.fake.database,
       });
@@ -1439,6 +1446,81 @@ describe("decideCopilotAction", () => {
           templateRepositoryFullName: null,
         }),
       );
+    });
+
+    test("a criteria-only edit saves through the content service", async () => {
+      const successCriteria = [
+        {
+          text: "Refunds never exceed the charge.",
+          priority: SuccessCriterionPriority.Must,
+        },
+      ];
+      const staged = confirmOn(
+        {
+          kind: CopilotActionKind.UpdateRoleAssessment,
+          roleAssessmentId: ROLE_ASSESSMENT_ID,
+          successCriteria,
+        },
+        {
+          ...EDIT_BODY_PREVIEW,
+          body: null,
+          successCriteria: { from: [], to: successCriteria },
+        },
+      );
+
+      await decide({ staged, decision: CopilotActionDecision.Confirm });
+
+      expect(updateRoleAssessmentContentMock).toHaveBeenCalledWith(
+        expect.objectContaining({ body: "Build a ledger.", successCriteria }),
+      );
+      expect(updateRoleAssessmentMock).not.toHaveBeenCalled();
+    });
+
+    test("a criteria edit whose criteria changed since the proposal fails as stale", async () => {
+      const successCriteria = [
+        {
+          text: "Refunds never exceed the charge.",
+          priority: SuccessCriterionPriority.Must,
+        },
+      ];
+      const staged = stageDecision({
+        roleAssessments: [
+          {
+            ...HOSTED_ROLE_ASSESSMENT,
+            successCriteria: [
+              {
+                text: "Logs every refund.",
+                priority: SuccessCriterionPriority.Nice,
+              },
+            ],
+          },
+        ],
+        updateResults: [
+          [
+            claimedRow({
+              kind: CopilotActionKind.UpdateRoleAssessment,
+              input: {
+                kind: CopilotActionKind.UpdateRoleAssessment,
+                roleAssessmentId: ROLE_ASSESSMENT_ID,
+                successCriteria,
+              },
+              preview: {
+                ...EDIT_BODY_PREVIEW,
+                body: null,
+                successCriteria: { from: [], to: successCriteria },
+              },
+            }),
+          ],
+        ],
+      });
+
+      await decide({ staged, decision: CopilotActionDecision.Confirm });
+
+      expect(updateRoleAssessmentContentMock).not.toHaveBeenCalled();
+      expect(staged.fake.updates[1]?.set).toMatchObject({
+        status: CopilotActionStatus.Failed,
+        errorCode: new CopilotActionStaleError("").code,
+      });
     });
 
     test("updates the settings alone through the settings service", async () => {

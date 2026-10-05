@@ -27,6 +27,7 @@ import { CopilotBriefBodyDiff } from "@/app/org/[orgSlug]/copilot/components/cop
 import { useLocalTimeZone } from "@/hooks/use-local-time-zone";
 import { useNow } from "@/hooks/use-now";
 import { ASSESSMENT_EVAL_CATALOG } from "@/lib/constants/assessment-evals";
+import { SUCCESS_CRITERION_PRIORITY_LABELS } from "@/lib/constants/success-criteria";
 import {
   ROLE_ASSESSMENT_STATUS_LABELS,
   ASSESSMENT_STATUS_LABELS,
@@ -51,7 +52,10 @@ import {
   CopilotActionKind,
   CopilotThreadAccess,
 } from "@/lib/enums/copilot";
-import { RoleCandidateSource, RoleCandidateStatus } from "@/lib/enums/role-candidates";
+import {
+  RoleCandidateSource,
+  RoleCandidateStatus,
+} from "@/lib/enums/role-candidates";
 import { areFollowUpQuestionsEqual } from "@/lib/helpers/assessments/are-follow-up-questions-equal";
 import { describeAssessmentSettings } from "@/lib/helpers/assessments/describe-assessment-settings";
 import { cn } from "@/lib/helpers/common/cn";
@@ -70,6 +74,7 @@ import type {
   CopilotActionPreview,
   CopilotActionView,
   RoleAssessmentFollowUpQuestion,
+  RoleAssessmentSuccessCriterion,
 } from "@/lib/schemas";
 import type { CopilotActionViewer } from "@/lib/types/copilot";
 import { Button } from "@/shadcn-components/button";
@@ -111,6 +116,10 @@ type DraftedBodyProps = {
 
 type FollowUpQuestionsRowProps = {
   questions: RoleAssessmentFollowUpQuestion[];
+};
+
+type SuccessCriteriaRowProps = {
+  successCriteria: RoleAssessmentSuccessCriterion[];
 };
 
 type ActionFieldsProps = {
@@ -197,7 +206,10 @@ const CONFIRM_LABELS: Record<
   >,
   ConfirmLabel
 > = {
-  [CopilotActionKind.AddRoleCandidateNote]: { idle: "Add note", busy: "Adding…" },
+  [CopilotActionKind.AddRoleCandidateNote]: {
+    idle: "Add note",
+    busy: "Adding…",
+  },
   [CopilotActionKind.CreateRole]: { idle: "Create", busy: "Creating…" },
   [CopilotActionKind.ShortlistCandidate]: {
     idle: "Shortlist",
@@ -235,7 +247,10 @@ const ROLE_ASSESSMENT_STATUS_CONFIRM_LABELS: Record<
   [RoleAssessmentStatus.Archived]: { idle: "Archive", busy: "Archiving…" },
 };
 
-const ROLE_CANDIDATE_STATUS_CONFIRM_LABELS: Record<RoleCandidateStatus, ConfirmLabel> = {
+const ROLE_CANDIDATE_STATUS_CONFIRM_LABELS: Record<
+  RoleCandidateStatus,
+  ConfirmLabel
+> = {
   [RoleCandidateStatus.Active]: { idle: "Reopen", busy: "Reopening…" },
   [RoleCandidateStatus.Hired]: { idle: "Hire", busy: "Hiring…" },
   [RoleCandidateStatus.Rejected]: { idle: "Reject", busy: "Rejecting…" },
@@ -329,7 +344,10 @@ function toOutcomeLink(
     case CopilotActionKind.AddRoleCandidateNote:
     case CopilotActionKind.ShortlistCandidate:
       return {
-        href: buildOrgRoleCandidateRoute({ slug: orgSlug, roleCandidateId: outcome.roleCandidateId }),
+        href: buildOrgRoleCandidateRoute({
+          slug: orgSlug,
+          roleCandidateId: outcome.roleCandidateId,
+        }),
         label: "Open candidate",
       };
   }
@@ -437,12 +455,35 @@ function FollowUpQuestionsRow({ questions }: FollowUpQuestionsRowProps) {
   );
 }
 
+/** The success criteria a card sets, numbered in the order they are judged, each with its priority. */
+function SuccessCriteriaRow({ successCriteria }: SuccessCriteriaRowProps) {
+  return (
+    <ActionFieldRow label="Criteria">
+      {successCriteria.length === 0 ? (
+        <span className="text-muted-foreground">None</span>
+      ) : (
+        <ol className="flex list-decimal flex-col gap-1 pl-4">
+          {successCriteria.map((criterion, index) => (
+            <li key={index}>
+              {criterion.text}
+              <span className="text-muted-foreground">
+                {" "}
+                · {SUCCESS_CRITERION_PRIORITY_LABELS[criterion.priority]}
+              </span>
+            </li>
+          ))}
+        </ol>
+      )}
+    </ActionFieldRow>
+  );
+}
+
 /** The warning a hiring decision carries above its destructive button. */
 function HiringDecisionWarning({ candidateName }: HiringDecisionWarningProps) {
   return (
     <p className="flex items-center gap-1.5 text-xs text-destructive">
-      <Warning weight="fill" className="shrink-0" />
-      A hiring decision. {candidateName} is no longer active in this role.
+      <Warning weight="fill" className="shrink-0" />A hiring decision.{" "}
+      {candidateName} is no longer active in this role.
     </p>
   );
 }
@@ -450,9 +491,13 @@ function HiringDecisionWarning({ candidateName }: HiringDecisionWarningProps) {
 /** The before → after rows of a role assessment edit, content and settings alike. */
 function RoleAssessmentEditFields({ preview }: RoleAssessmentEditFieldsProps) {
   const fromEvals =
-    preview.settings === null ? "" : toEvalsLine(preview.settings.from.enabledEvals);
+    preview.settings === null
+      ? ""
+      : toEvalsLine(preview.settings.from.enabledEvals);
   const toEvals =
-    preview.settings === null ? "" : toEvalsLine(preview.settings.to.enabledEvals);
+    preview.settings === null
+      ? ""
+      : toEvalsLine(preview.settings.to.enabledEvals);
   const changesFollowUpQuestions =
     preview.settings !== null &&
     !areFollowUpQuestionsEqual(
@@ -505,13 +550,18 @@ function RoleAssessmentEditFields({ preview }: RoleAssessmentEditFieldsProps) {
         </ActionFieldRow>
       )}
       {preview.settings !== null && changesFollowUpQuestions && (
-        <FollowUpQuestionsRow questions={preview.settings.to.followUp.questions} />
+        <FollowUpQuestionsRow
+          questions={preview.settings.to.followUp.questions}
+        />
+      )}
+      {preview.successCriteria !== null && (
+        <SuccessCriteriaRow successCriteria={preview.successCriteria.to} />
       )}
       {preview.bumpsVersion && (
         <ActionFieldRow label="Version">
           v{preview.version}
-          <ArrowRight className="mx-1.5 inline text-muted-foreground" />
-          v{preview.version + 1}
+          <ArrowRight className="mx-1.5 inline text-muted-foreground" />v
+          {preview.version + 1}
           <span className="text-muted-foreground">
             {" "}
             · sent assessments keep v{preview.version}
@@ -561,7 +611,10 @@ function ActionFields({ action, viewer, timeZone }: ActionFieldsProps) {
           <ActionFieldRow label="Category">
             {ROLE_CATEGORY_LABELS[preview.category]}
             {preview.categoryGuessed && (
-              <span className="text-muted-foreground"> (guessed from the name)</span>
+              <span className="text-muted-foreground">
+                {" "}
+                (guessed from the name)
+              </span>
             )}
           </ActionFieldRow>
           {preview.description !== null && (
@@ -582,7 +635,8 @@ function ActionFields({ action, viewer, timeZone }: ActionFieldsProps) {
               <ul className="flex flex-col">
                 {preview.otherRoleCandidates.map((other) => (
                   <li key={other.roleName}>
-                    {other.roleName} · {ROLE_CANDIDATE_STATUS_LABELS[other.status]}
+                    {other.roleName} ·{" "}
+                    {ROLE_CANDIDATE_STATUS_LABELS[other.status]}
                   </li>
                 ))}
               </ul>
@@ -601,7 +655,10 @@ function ActionFields({ action, viewer, timeZone }: ActionFieldsProps) {
         <>
           <ActionFieldRow label="Assessment">
             {preview.assessmentTitle}
-            <span className="text-muted-foreground"> · ~{preview.expectedHours}h</span>
+            <span className="text-muted-foreground">
+              {" "}
+              · ~{preview.expectedHours}h
+            </span>
           </ActionFieldRow>
           <ActionFieldRow label="Invitation">
             {issued === null
@@ -622,7 +679,10 @@ function ActionFields({ action, viewer, timeZone }: ActionFieldsProps) {
             ) : preview.dueInDays === null ? (
               <>
                 {pluralize(preview.deadlineDays, "day")} after they accept
-                <span className="text-muted-foreground"> (assessment default)</span>
+                <span className="text-muted-foreground">
+                  {" "}
+                  (assessment default)
+                </span>
               </>
             ) : (
               `${pluralize(preview.dueInDays, "day")} ${confirmWhen}`
@@ -678,7 +738,9 @@ function ActionFields({ action, viewer, timeZone }: ActionFieldsProps) {
     case CopilotActionKind.CancelAssessment:
       return (
         <>
-          <ActionFieldRow label="Assessment">{preview.assessmentTitle}</ActionFieldRow>
+          <ActionFieldRow label="Assessment">
+            {preview.assessmentTitle}
+          </ActionFieldRow>
           <ActionFieldRow label="Status">
             <span className="inline-flex flex-wrap items-center gap-1.5">
               {ASSESSMENT_STATUS_LABELS[preview.fromStatus]}
@@ -698,7 +760,9 @@ function ActionFields({ action, viewer, timeZone }: ActionFieldsProps) {
     case CopilotActionKind.CompleteAssessment:
       return (
         <>
-          <ActionFieldRow label="Assessment">{preview.assessmentTitle}</ActionFieldRow>
+          <ActionFieldRow label="Assessment">
+            {preview.assessmentTitle}
+          </ActionFieldRow>
           <ActionFieldRow label="Status">
             <span className="inline-flex flex-wrap items-center gap-1.5">
               {ASSESSMENT_STATUS_LABELS[AssessmentStatus.Submitted]}
@@ -718,10 +782,17 @@ function ActionFields({ action, viewer, timeZone }: ActionFieldsProps) {
             {toEvalsLine(preview.settings.enabledEvals)}
           </ActionFieldRow>
           {preview.settings.followUp.enabled && (
-            <FollowUpQuestionsRow questions={preview.settings.followUp.questions} />
+            <FollowUpQuestionsRow
+              questions={preview.settings.followUp.questions}
+            />
+          )}
+          {preview.successCriteria.length > 0 && (
+            <SuccessCriteriaRow successCriteria={preview.successCriteria} />
           )}
           {preview.stackTags.length > 0 && (
-            <ActionFieldRow label="Stack">{preview.stackTags.join(", ")}</ActionFieldRow>
+            <ActionFieldRow label="Stack">
+              {preview.stackTags.join(", ")}
+            </ActionFieldRow>
           )}
           <ActionFieldRow label="Status">
             {preview.activate
@@ -753,7 +824,9 @@ function ActionFields({ action, viewer, timeZone }: ActionFieldsProps) {
     case CopilotActionKind.RemoveRoleAssessment:
       return (
         <>
-          <ActionFieldRow label="Assessment">{preview.assessmentTitle}</ActionFieldRow>
+          <ActionFieldRow label="Assessment">
+            {preview.assessmentTitle}
+          </ActionFieldRow>
           <ActionFieldRow label="Role">{preview.roleName}</ActionFieldRow>
           <ActionFieldRow label="Sent">
             {preview.sentCount === 0
@@ -774,7 +847,8 @@ function PendingControls({
   const decision = viewer.actionDecisions[action.id];
   const isDeciding = decision !== undefined;
   const confirmLabel = toConfirmLabel(action.preview);
-  const confirm = () => viewer.onDecide(action.id, CopilotActionDecision.Confirm);
+  const confirm = () =>
+    viewer.onDecide(action.id, CopilotActionDecision.Confirm);
   const confirmContent = (
     <>
       {decision === CopilotActionDecision.Confirm && (
@@ -793,7 +867,9 @@ function PendingControls({
         size="sm"
         className="cursor-pointer"
         disabled={isDeciding}
-        onClick={() => viewer.onDecide(action.id, CopilotActionDecision.Dismiss)}
+        onClick={() =>
+          viewer.onDecide(action.id, CopilotActionDecision.Dismiss)
+        }
       >
         {decision === CopilotActionDecision.Dismiss && (
           <CircleNotch className="motion-safe:animate-spin" />

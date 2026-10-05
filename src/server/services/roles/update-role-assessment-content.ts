@@ -8,6 +8,7 @@ import { areFollowUpQuestionsEqual } from "@/lib/helpers/assessments/are-follow-
 import { toAssessmentKindFields } from "@/lib/helpers/assessments/to-assessment-kind-fields";
 import type {
   RoleAssessmentFollowUpQuestion,
+  RoleAssessmentSuccessCriterion,
   SimulationExercise,
 } from "@/lib/schemas";
 import type { SavedRoleAssessmentContent } from "@/lib/types/roles";
@@ -38,6 +39,8 @@ type UpdateRoleAssessmentContentServiceInput = {
   followUpQuestions?: RoleAssessmentFollowUpQuestion[];
   /** Replaces a simulation's scenario in the same version bump; undefined keeps it. */
   exercises?: SimulationExercise[];
+  /** Replaces a code assessment's success criteria in the same version bump; undefined keeps them. */
+  successCriteria?: RoleAssessmentSuccessCriterion[];
   database?: DbOrTransaction;
 };
 
@@ -58,6 +61,7 @@ export async function updateRoleAssessmentContent({
   templateRepositoryFullName,
   followUpQuestions,
   exercises,
+  successCriteria,
   database = db,
 }: UpdateRoleAssessmentContentServiceInput): Promise<SavedRoleAssessmentContent> {
   await assertOrganizationRole({
@@ -108,23 +112,42 @@ export async function updateRoleAssessmentContent({
       exercises !== undefined &&
       toAssessmentKindFields(locked).kind !== AssessmentKind.Simulation
     ) {
-      throw new AssessmentKindMismatchError("Only a job simulation has a scenario");
+      throw new AssessmentKindMismatchError(
+        "Only a job simulation has a scenario",
+      );
+    }
+    if (
+      successCriteria !== undefined &&
+      successCriteria.length > 0 &&
+      toAssessmentKindFields(locked).kind !== AssessmentKind.Code
+    ) {
+      throw new AssessmentKindMismatchError(
+        "Only a code assessment has success criteria",
+      );
     }
 
     // Autosave and publish both save whatever is on screen; an unchanged save
     // must not write, or an issued one would gain a version for nothing.
     const nextFollowUpQuestions = followUpQuestions ?? locked.followUpQuestions;
     const nextExercises = exercises ?? locked.exercises;
+    const nextSuccessCriteria = successCriteria ?? locked.successCriteria;
     const isUnchanged =
       locked.title === title &&
       locked.body === body &&
       locked.templateRepositoryFullName === nextTemplateRepositoryFullName &&
       locked.stackTags.length === stackTags.length &&
       locked.stackTags.every((tag, index) => tag === stackTags[index]) &&
-      areFollowUpQuestionsEqual(locked.followUpQuestions, nextFollowUpQuestions) &&
-      dequal(locked.exercises, nextExercises);
+      areFollowUpQuestionsEqual(
+        locked.followUpQuestions,
+        nextFollowUpQuestions,
+      ) &&
+      dequal(locked.exercises, nextExercises) &&
+      dequal(locked.successCriteria, nextSuccessCriteria);
     if (isUnchanged) {
-      return { roleAssessment: toRoleAssessmentSummary(locked), body: locked.body };
+      return {
+        roleAssessment: toRoleAssessmentSummary(locked),
+        body: locked.body,
+      };
     }
 
     const nextVersion =
@@ -139,12 +162,16 @@ export async function updateRoleAssessmentContent({
         templateRepositoryFullName: nextTemplateRepositoryFullName,
         followUpQuestions: nextFollowUpQuestions,
         exercises: nextExercises,
+        successCriteria: nextSuccessCriteria,
         version: nextVersion,
       })
       .where(eq(roleAssessment.id, roleAssessmentId))
       .returning();
     if (!updated) throw new RoleAssessmentNotFoundError();
 
-    return { roleAssessment: toRoleAssessmentSummary(updated), body: updated.body };
+    return {
+      roleAssessment: toRoleAssessmentSummary(updated),
+      body: updated.body,
+    };
   });
 }

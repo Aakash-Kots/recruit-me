@@ -3,6 +3,7 @@ import {
   ASSESSMENT_EVAL_QUOTE_MIN_CHARS,
 } from "@/lib/constants/assessment-evals";
 import { CODE_REVIEW_OUTPUT_LIMITS } from "@/lib/constants/code-review";
+import { SUCCESS_CRITERIA_MAX } from "@/lib/constants/success-criteria";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -99,6 +100,23 @@ function clampFindings(value: unknown): unknown {
   return mapRecords(findings, clampFinding);
 }
 
+/** A criteria list cut to the most there can be, each rationale and quote clamped. */
+function clampCriteria(value: unknown): unknown {
+  const criteria = Array.isArray(value)
+    ? value.slice(0, SUCCESS_CRITERIA_MAX)
+    : value;
+  return mapRecords(criteria, (criterion) =>
+    clampCitations(
+      clampStringField({
+        record: criterion,
+        key: "rationale",
+        clamp: (text) =>
+          clampProse(text, CODE_REVIEW_OUTPUT_LIMITS.rationaleMaxChars),
+      }),
+    ),
+  );
+}
+
 // /////////////////////////////////////////////
 /* Helper */
 // /////////////////////////////////////////////
@@ -128,5 +146,8 @@ export function clampCodeReviewAnswer(answer: unknown): unknown {
     ),
     strengths: clampFindings(answer.strengths),
     concerns: clampFindings(answer.concerns),
+    ...("criteria" in answer
+      ? { criteria: clampCriteria(answer.criteria) }
+      : {}),
   };
 }

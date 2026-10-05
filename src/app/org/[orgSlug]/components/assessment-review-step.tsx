@@ -7,8 +7,9 @@ import {
   ASSESSMENT_SETUP_CHAPTER_LABELS,
   ASSESSMENT_SETUP_STEP_LABELS,
 } from "@/lib/constants/assessments";
+import { SUCCESS_CRITERION_PRIORITY_LABELS } from "@/lib/constants/success-criteria";
 import {
-  type AssessmentSetupChapter,
+  AssessmentSetupChapter,
   AssessmentSetupStep,
 } from "@/lib/enums/assessments";
 import { ListBoxHeaderVariant } from "@/lib/enums/list-box";
@@ -16,7 +17,11 @@ import { StatusTone } from "@/lib/enums/status";
 import { toAssessmentEvals } from "@/lib/helpers/assessment-evals/to-assessment-eval";
 import { assessBriefReadiness } from "@/lib/helpers/assessments/assess-brief-readiness";
 import { describeAssessmentSetupStep } from "@/lib/helpers/assessments/describe-assessment-setup-step";
-import type { RoleAssessmentSettings, VoiceCallExercise } from "@/lib/schemas";
+import type {
+  RoleAssessmentSettings,
+  RoleAssessmentSuccessCriterion,
+  VoiceCallExercise,
+} from "@/lib/schemas";
 import type {
   AssessmentSetupBriefDraft,
   AssessmentSetupChapterLayout,
@@ -41,6 +46,8 @@ type AssessmentReviewStepProps = {
   title: string;
   exercise: VoiceCallExercise | null;
   brief: AssessmentSetupBriefDraft;
+  /** A code assessment's criteria as they would save; empty for a simulation. */
+  successCriteria: readonly RoleAssessmentSuccessCriterion[];
   /** Why it can't be published yet; null when it can. */
   publishBlocker: string | null;
   onEdit: (chapter: AssessmentSetupChapter) => void;
@@ -59,20 +66,69 @@ type ReviewRowValueProps = {
   title: string;
   exercise: VoiceCallExercise | null;
   brief: AssessmentSetupBriefDraft;
+  successCriteria: readonly RoleAssessmentSuccessCriterion[];
+  onEdit: (chapter: AssessmentSetupChapter) => void;
+};
+
+type ReviewCriteriaValueProps = {
+  successCriteria: readonly RoleAssessmentSuccessCriterion[];
+  onEdit: (chapter: AssessmentSetupChapter) => void;
 };
 
 // /////////////////////////////////////////////
 /* Sub-components */
 // /////////////////////////////////////////////
 
-// Evals, the follow-up and the brief are spelt out in full here, where the
-// stepper has no room to say anything at all.
+// None is allowed, but the Outcomes card has nothing to report without them,
+// so the review says so and offers the way back.
+function ReviewCriteriaValue({
+  successCriteria,
+  onEdit,
+}: ReviewCriteriaValueProps) {
+  if (successCriteria.length === 0) {
+    return (
+      <div className="flex flex-col items-start gap-1">
+        <span className="text-muted-foreground text-pretty">
+          No success criteria: the Outcomes card will be empty
+        </span>
+        <Button
+          type="button"
+          variant="link"
+          size="xs"
+          className="h-auto cursor-pointer px-0"
+          onClick={() => onEdit(AssessmentSetupChapter.Brief)}
+        >
+          Add criteria
+        </Button>
+      </div>
+    );
+  }
+
+  return (
+    <ol className="flex list-decimal flex-col gap-1 pl-5">
+      {successCriteria.map((criterion, index) => (
+        <li key={index} className="text-pretty">
+          {criterion.text}
+          <span className="text-muted-foreground text-xs">
+            {" "}
+            · {SUCCESS_CRITERION_PRIORITY_LABELS[criterion.priority]}
+          </span>
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+// Evals, the follow-up, the criteria and the brief are spelt out in full here,
+// where the stepper has no room to say anything at all.
 function ReviewRowValue({
   step,
   settings,
   title,
   exercise,
   brief,
+  successCriteria,
+  onEdit,
 }: ReviewRowValueProps) {
   if (step === AssessmentSetupStep.Evals) {
     const enabledEvals = toAssessmentEvals(settings.enabledEvals);
@@ -81,6 +137,12 @@ function ReviewRowValue({
       : enabledEvals
           .map((entry) => ASSESSMENT_EVAL_CATALOG[entry].label)
           .join(" · ");
+  }
+
+  if (step === AssessmentSetupStep.Criteria) {
+    return (
+      <ReviewCriteriaValue successCriteria={successCriteria} onEdit={onEdit} />
+    );
   }
 
   if (step === AssessmentSetupStep.Brief) {
@@ -111,6 +173,7 @@ function ReviewRowValue({
     settings,
     title,
     exercise,
+    successCriteria,
   });
   if (step !== AssessmentSetupStep.FollowUp || !settings.followUp.enabled)
     return summary;
@@ -140,6 +203,7 @@ function ReviewChapter({
   title,
   exercise,
   brief,
+  successCriteria,
   onEdit,
 }: ReviewChapterProps) {
   const chapterLabel = ASSESSMENT_SETUP_CHAPTER_LABELS[layout.chapter];
@@ -157,6 +221,7 @@ function ReviewChapter({
                 title={title}
                 body={brief.body}
                 stackTags={brief.stackTags}
+                successCriteria={successCriteria}
                 settings={settings}
               />
             ) : null}
@@ -187,6 +252,8 @@ function ReviewChapter({
                 title={title}
                 exercise={exercise}
                 brief={brief}
+                successCriteria={successCriteria}
+                onEdit={onEdit}
               />
             </div>
           </div>

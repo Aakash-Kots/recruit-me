@@ -1,4 +1,5 @@
 import { ASSESSMENT_BRIEF_README_PATH } from "@/lib/constants/assessments";
+import { buildBriefReadme } from "@/lib/helpers/assessments/build-brief-readme";
 import type { AssessmentProvisioningContext } from "@/lib/types/assessments";
 import { createInstallationOctokit } from "@/server/github/app-auth";
 import { toGithubRestError } from "@/server/github/to-github-rest-error";
@@ -65,7 +66,11 @@ export async function executeWriteBriefReadmeActivity({
     const existing = await readReadmeCommit(octokit, context, defaultBranch);
     if (existing !== undefined) return { commitSha: existing };
 
-    const body = `# ${context.briefTitle}\n\n${context.briefBody}\n`;
+    const body = buildBriefReadme({
+      briefTitle: context.briefTitle,
+      briefBody: context.briefBody,
+      successCriteria: context.successCriteria,
+    });
     const { data } = await octokit.repos
       .createOrUpdateFileContents({
         owner: context.accountLogin,

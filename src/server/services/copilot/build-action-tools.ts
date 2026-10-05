@@ -1,3 +1,4 @@
+import { dequal } from "dequal";
 import { and, count, eq, notInArray } from "drizzle-orm";
 import {
   ASSESSMENT_BRIEF_EDITOR_NOTES,
@@ -69,6 +70,7 @@ import {
   type CopilotActionInput,
   type CopilotActionPreview,
   type RoleAssessmentSettings,
+  type RoleAssessmentSuccessCriterion,
   type UpdateRoleAssessmentToolInput,
 } from "@/lib/schemas";
 import type { ToolDefinition } from "@/lib/types/ai";
@@ -166,6 +168,7 @@ type RoleAssessmentContentEdit = {
   body: string | undefined;
   stackTags: string[] | undefined;
   templateRepositoryFullName: string | null | undefined;
+  successCriteria: RoleAssessmentSuccessCriterion[] | undefined;
 };
 
 type ResolveSettingsEditInput = {
@@ -262,7 +265,7 @@ function toRequestedRoleAssessmentSettings(
 
 // The template is checked now rather than at confirm, so a typo reaches the model
 // while it can still fix it; GitHub's own casing is what gets stored.
-/** The title, body, stack and template fields an edit actually changes. */
+/** The title, body, stack, template and success criteria fields an edit actually changes. */
 async function resolveContentEdit({
   organizationId,
   actorUserId,
@@ -313,6 +316,11 @@ async function resolveContentEdit({
     templateRepositoryFullName:
       checkedTemplate !== current.templateRepositoryFullName
         ? checkedTemplate
+        : undefined,
+    successCriteria:
+      request.successCriteria !== null &&
+      !dequal(request.successCriteria, current.successCriteria)
+        ? request.successCriteria
         : undefined,
   };
 }
@@ -805,7 +813,7 @@ export function buildActionTools({
     }),
     defineTool({
       name: CopilotToolName.AddRoleAssessment,
-      description: `Propose a new assessment on a role: its brief, and how the role gives it out (take-home or timed, the time budget and the days to submit), and optionally a recorded follow-up: questions the candidate answers on camera, on their own code and without an AI agent, after submitting. Write the whole brief yourself in Markdown: what to build, the constraints, what to hand in and what the reviewer will look at. ${ASSESSMENT_BRIEF_EDITOR_NOTES.join(" ")} Environment and evals start at the defaults; change them afterwards with update_role_assessment. It is saved as a draft; set activate only when the recruiter asked to send it or make it live, since only an active assessment can be sent. Only an Owner or Admin can. Nothing is created until the recruiter confirms the card.`,
+      description: `Propose a new assessment on a role: its brief, and how the role gives it out (take-home or timed, the time budget and the days to submit), and optionally a recorded follow-up: questions the candidate answers on camera, on their own code and without an AI agent, after submitting, and success criteria: outcomes the code reviewer judges met, partly met or missed, which the candidate also sees. Write each criterion as an outcome ("Adds rate limiting to the login route"), not a quality ("Code is clean"). Write the whole brief yourself in Markdown: what to build, the constraints, what to hand in and what the reviewer will look at. ${ASSESSMENT_BRIEF_EDITOR_NOTES.join(" ")} Environment and evals start at the defaults; change them afterwards with update_role_assessment. It is saved as a draft; set activate only when the recruiter asked to send it or make it live, since only an active assessment can be sent. Only an Owner or Admin can. Nothing is created until the recruiter confirms the card.`,
       inputSchema: addRoleAssessmentInputSchema,
       execute: async (input, context) => {
         await assertManager();
@@ -821,6 +829,7 @@ export function buildActionTools({
           body: input.body,
           stackTags: input.stackTags,
           settings,
+          successCriteria: input.successCriteria ?? [],
           activate: input.activate,
         };
 
@@ -836,14 +845,14 @@ export function buildActionTools({
             roleName: roleRow.name,
             ...content,
           },
-          summary: `${input.activate ? "Add and activate" : "Add the draft"} ${input.title} on ${roleRow.name} as ${describeAssessmentTimeBudget(settings).join(", ")}${settings.followUp.enabled ? `, with a recorded follow-up of ${pluralize(settings.followUp.questions.length, "question")}` : ""}`,
+          summary: `${input.activate ? "Add and activate" : "Add the draft"} ${input.title} on ${roleRow.name} as ${describeAssessmentTimeBudget(settings).join(", ")}${settings.followUp.enabled ? `, with a recorded follow-up of ${pluralize(settings.followUp.questions.length, "question")}` : ""}${content.successCriteria.length === 0 ? "" : `, with ${content.successCriteria.length === 1 ? "1 success criterion" : `${content.successCriteria.length} success criteria`}`}`,
         });
       },
     }),
     defineTool({
       name: CopilotToolName.UpdateRoleAssessment,
       description:
-        "Propose editing one of a role's assessments: its title, brief body, stack tags or template repository, and how the role gives it out (format, expected hours, time limit, days to submit, start window, environment, evals, and the recorded follow-up: on or off, its window and its questions). Pass only what changes; null leaves a field as it is. To change the body prefer bodyEdits, each find copied exactly from get_role_assessment's body and appearing there once; pass a whole body only when get_role_assessment showed all of it. If it has been sent, a content change or a change to the follow-up questions makes a new version; assessments already sent keep the content and settings they went out with. Only an Owner or Admin can. Nothing changes until the recruiter confirms the card.",
+        "Propose editing one of a role's assessments: its title, brief body, stack tags, template repository or success criteria (outcomes, not qualities; pass the full new list), and how the role gives it out (format, expected hours, time limit, days to submit, start window, environment, evals, and the recorded follow-up: on or off, its window and its questions). Pass only what changes; null leaves a field as it is. To change the body prefer bodyEdits, each find copied exactly from get_role_assessment's body and appearing there once; pass a whole body only when get_role_assessment showed all of it. If it has been sent, a content change, including the success criteria, or a change to the follow-up questions makes a new version; assessments already sent keep the content and settings they went out with. Only an Owner or Admin can. Nothing changes until the recruiter confirms the card.",
       inputSchema: updateRoleAssessmentInputSchema,
       execute: async (input, context) => {
         await assertManager();
@@ -881,7 +890,8 @@ export function buildActionTools({
           content.title !== undefined ||
           content.body !== undefined ||
           content.stackTags !== undefined ||
-          content.templateRepositoryFullName !== undefined;
+          content.templateRepositoryFullName !== undefined ||
+          content.successCriteria !== undefined;
         if (!changesContent && !changesSettings) {
           throw new CopilotActionNoChangeError(
             `${current.title} already reads that way`,
@@ -895,6 +905,9 @@ export function buildActionTools({
           content.templateRepositoryFullName === undefined
             ? null
             : "change its starting repository",
+          content.successCriteria === undefined
+            ? null
+            : "rewrite its success criteria",
           ...settings.changes,
         ].filter((change) => change !== null);
         return propose({
@@ -935,6 +948,13 @@ export function buildActionTools({
             settings: changesSettings
               ? { from: summary.settings, to: settings.next }
               : null,
+            successCriteria:
+              content.successCriteria === undefined
+                ? null
+                : {
+                    from: current.successCriteria,
+                    to: content.successCriteria,
+                  },
           },
           summary: `On ${roleName}'s ${current.title} assessment: ${changes.join(", ")}`,
         });

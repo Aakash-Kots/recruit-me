@@ -5,7 +5,11 @@ import {
 } from "@/lib/enums/assessments";
 import { RoleAssessmentNotActiveError } from "@/lib/errors/assessments";
 import { findRoleAssessmentContentPublishBlocker } from "@/lib/helpers/assessments/find-role-assessment-content-publish-blocker";
-import type { RoleAssessmentSettings, SimulationExercise } from "@/lib/schemas";
+import type {
+  RoleAssessmentSettings,
+  RoleAssessmentSuccessCriterion,
+  SimulationExercise,
+} from "@/lib/schemas";
 import type { RoleAssessmentSummary } from "@/lib/types/roles";
 import { db, type DbOrTransaction } from "@/server/db/client";
 import { assertOrganizationRole } from "@/server/services/organizations/assert-organization-role";
@@ -29,6 +33,7 @@ type AddRoleAssessmentServiceInput = {
   body: string;
   stackTags: string[];
   templateRepositoryFullName: string | null;
+  successCriteria: RoleAssessmentSuccessCriterion[];
   intent: RoleAssessmentCreateIntent;
   database?: DbOrTransaction;
 };
@@ -51,6 +56,7 @@ export async function addRoleAssessment({
   body,
   stackTags,
   templateRepositoryFullName,
+  successCriteria,
   intent,
   database = db,
 }: AddRoleAssessmentServiceInput): Promise<RoleAssessmentSummary> {
@@ -98,6 +104,7 @@ export async function addRoleAssessment({
       body,
       stackTags,
       templateRepositoryFullName: checkedTemplateRepositoryFullName,
+      successCriteria,
       status: isPublishing
         ? RoleAssessmentStatus.Active
         : RoleAssessmentStatus.Draft,

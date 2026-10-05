@@ -5,12 +5,17 @@ import {
   ASSESSMENT_FORMAT_LABELS,
 } from "@/lib/constants/assessments";
 import { AssessmentSetupStep } from "@/lib/enums/assessments";
+import { SuccessCriterionPriority } from "@/lib/enums/success-criteria";
 import { toAssessmentEvals } from "@/lib/helpers/assessment-evals/to-assessment-eval";
 import { describeAssessmentTimeBudget } from "@/lib/helpers/assessments/describe-assessment-settings";
 import { describeStartWindow } from "@/lib/helpers/assessments/describe-timed-format";
 import { formatUsd } from "@/lib/helpers/common/format-usd";
 import { pluralize } from "@/lib/helpers/common/pluralize";
-import type { RoleAssessmentSettings, VoiceCallExercise } from "@/lib/schemas";
+import type {
+  RoleAssessmentSettings,
+  RoleAssessmentSuccessCriterion,
+  VoiceCallExercise,
+} from "@/lib/schemas";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -22,6 +27,8 @@ type DescribeAssessmentSetupStepInput = {
   title: string;
   /** A simulation's exercise as picked so far; null for a coding task or before a pick. */
   exercise: VoiceCallExercise | null;
+  /** A code assessment's criteria as they would save; empty for a simulation. */
+  successCriteria: readonly RoleAssessmentSuccessCriterion[];
 };
 
 // /////////////////////////////////////////////
@@ -36,6 +43,7 @@ export function describeAssessmentSetupStep({
   settings,
   title,
   exercise,
+  successCriteria,
 }: DescribeAssessmentSetupStepInput): string | null {
   switch (step) {
     case AssessmentSetupStep.Name: {
@@ -77,6 +85,17 @@ export function describeAssessmentSetupStep({
       const { enabled, windowHours, questions } = settings.followUp;
       if (!enabled) return "Off";
       return `${pluralize(questions.length, "question")} · within ${describeStartWindow(windowHours)}`;
+    }
+    case AssessmentSetupStep.Criteria: {
+      if (successCriteria.length === 0) return "None";
+      const mustCount = successCriteria.filter(
+        (criterion) => criterion.priority === SuccessCriterionPriority.Must,
+      ).length;
+      const total =
+        successCriteria.length === 1
+          ? "1 criterion"
+          : `${successCriteria.length} criteria`;
+      return mustCount === 0 ? total : `${total} · ${mustCount} must`;
     }
     case AssessmentSetupStep.Brief:
     case AssessmentSetupStep.Review:

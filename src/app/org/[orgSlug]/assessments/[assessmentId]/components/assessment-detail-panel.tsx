@@ -17,7 +17,10 @@ import {
   ASSESSMENT_TERMINAL_STATUSES,
 } from "@/lib/constants/assessments";
 import { ORGANIZATION_MANAGER_ROLES } from "@/lib/constants/organizations";
-import { AssessmentEvalRunStatus } from "@/lib/enums/assessment-evals";
+import {
+  AssessmentEval,
+  AssessmentEvalRunStatus,
+} from "@/lib/enums/assessment-evals";
 import { AssessmentRecordingKind } from "@/lib/enums/assessment-recordings";
 import { AssessmentKind } from "@/lib/enums/assessments";
 import { TourTarget } from "@/lib/enums/onboarding";
@@ -180,6 +183,11 @@ export async function AssessmentDetailPanel({
                 <AssessmentDetailBody
                   organizationId={workspace.organizationId}
                   detail={detail}
+                  codeRun={
+                    board.evals.find(
+                      (view) => view.eval === AssessmentEval.Code,
+                    )?.run ?? null
+                  }
                   dashboardPromise={loadBusinessAssessmentDashboard(scope)}
                   pullRequestsPromise={listAssessmentPullRequestViews(scope)}
                   recordingPromise={recordingPromise}

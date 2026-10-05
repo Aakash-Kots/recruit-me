@@ -12,6 +12,7 @@ import {
 import { buildWorkbenchRoute } from "@/lib/helpers/routes/build-workbench-route";
 import type {
   AssessmentDashboard,
+  CandidateSuccessCriterion,
   CodeAssessmentCandidateDetail,
 } from "@/lib/types/assessments";
 import type { HarnessActivity } from "@/lib/types/harness";
@@ -25,6 +26,7 @@ import { AssessmentMetricTiles } from "@/shared-components/assessment-metric-til
 import { AssessmentSizeDistribution } from "@/shared-components/assessment-size-distribution";
 import { MarkdownContent } from "@/shared-components/markdown-content";
 import { PrimaryCtaButton } from "@/shared-components/primary-cta-button";
+import { SuccessCriteriaChecklist } from "@/shared-components/success-criteria-checklist";
 
 // /////////////////////////////////////////////
 /* Enums */
@@ -51,6 +53,7 @@ type AssessmentWorkScreenProps = {
 
 type BriefPaneProps = {
   briefBody: string;
+  successCriteria: CandidateSuccessCriterion[];
 };
 
 type EvidencePaneProps = {
@@ -68,15 +71,20 @@ type ToolRailProps = {
 /* Sub-components */
 // /////////////////////////////////////////////
 
-function BriefPane({ briefBody }: BriefPaneProps) {
-  if (briefBody.trim() === "") {
-    return (
-      <p className="text-muted-foreground text-sm text-pretty">
-        No brief was written here. Your repository&apos;s README has the task.
-      </p>
-    );
-  }
-  return <MarkdownContent content={briefBody} />;
+// An empty brief still lists what will be checked.
+function BriefPane({ briefBody, successCriteria }: BriefPaneProps) {
+  return (
+    <div className="flex flex-col gap-6">
+      {briefBody.trim() === "" ? (
+        <p className="text-muted-foreground text-sm text-pretty">
+          No brief was written here. Your repository&apos;s README has the task.
+        </p>
+      ) : (
+        <MarkdownContent content={briefBody} />
+      )}
+      <SuccessCriteriaChecklist criteria={successCriteria} />
+    </div>
+  );
 }
 
 function EvidencePane({
@@ -193,7 +201,10 @@ export function AssessmentWorkScreen({
               </TabsTrigger>
             </TabsList>
             <TabsContent value={AssessmentWorkTab.Brief}>
-              <BriefPane briefBody={detail.briefBody} />
+              <BriefPane
+                briefBody={detail.briefBody}
+                successCriteria={detail.successCriteria}
+              />
             </TabsContent>
             <TabsContent value={AssessmentWorkTab.Evidence}>
               <EvidencePane

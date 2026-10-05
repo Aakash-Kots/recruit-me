@@ -13,7 +13,7 @@ import { listAssessmentSetupSteps } from "@/lib/helpers/assessments/list-assessm
 // /////////////////////////////////////////////
 
 describe("listAssessmentSetupChapters", () => {
-  test("walks a new coding task through basics, its brief, setup and review", () => {
+  test("walks a new coding task through basics, its brief and criteria, setup and review", () => {
     expect(
       listAssessmentSetupChapters({
         kind: AssessmentKind.Code,
@@ -34,7 +34,7 @@ describe("listAssessmentSetupChapters", () => {
       },
       {
         chapter: AssessmentSetupChapter.Brief,
-        steps: [AssessmentSetupStep.Brief],
+        steps: [AssessmentSetupStep.Brief, AssessmentSetupStep.Criteria],
       },
       {
         chapter: AssessmentSetupChapter.Setup,

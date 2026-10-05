@@ -19,6 +19,7 @@ import { toRoleStatus } from "@/lib/helpers/roles/to-role-status";
 import type {
   RoleAssessmentFollowUp,
   RoleAssessmentSettings,
+  RoleAssessmentSuccessCriterion,
   SimulationExercise,
 } from "@/lib/schemas";
 import type {
@@ -71,6 +72,8 @@ type AppendRoleAssessmentInput = {
   stackTags: string[];
   /** As GitHub spells it, already checked against the workspace's installation. */
   templateRepositoryFullName: string | null;
+  /** A code assessment's success criteria; empty for a simulation. */
+  successCriteria: RoleAssessmentSuccessCriterion[];
   status: RoleAssessmentStatus;
   transaction: DbOrTransaction;
 };
@@ -78,6 +81,7 @@ type AppendRoleAssessmentInput = {
 type AssertRoleAssessmentKindInput = {
   kind: AssessmentKind;
   exercises: SimulationExercise[] | null;
+  successCriteria: RoleAssessmentSuccessCriterion[];
 };
 
 type AssertOrganizationHoldsAiKeysInput = {
@@ -260,6 +264,7 @@ export function toRoleAssessmentSummary(
     },
     exercises: row.exercises,
     exercisesLastTestedHash: row.exercisesLastTestedHash,
+    successCriteria: row.successCriteria,
     hasBrief: findRoleAssessmentPublishBlocker(row) === null,
     updatedAt: row.updatedAt,
   };
@@ -342,6 +347,7 @@ export async function assertOrganizationHoldsAiKeys({
 export function assertRoleAssessmentKind({
   kind,
   exercises,
+  successCriteria,
 }: AssertRoleAssessmentKindInput): void {
   if (kind === AssessmentKind.Simulation && !SIMULATION_KIND_ENABLED) {
     throw new SimulationUnavailableError();
@@ -351,6 +357,11 @@ export function assertRoleAssessmentKind({
       kind === AssessmentKind.Simulation
         ? "A job simulation needs a scenario"
         : "Only a job simulation has a scenario",
+    );
+  }
+  if (kind !== AssessmentKind.Code && successCriteria.length > 0) {
+    throw new AssessmentKindMismatchError(
+      "Only a code assessment has success criteria",
     );
   }
 }
@@ -366,10 +377,11 @@ export async function appendRoleAssessment({
   body,
   stackTags,
   templateRepositoryFullName,
+  successCriteria,
   status,
   transaction,
 }: AppendRoleAssessmentInput): Promise<RoleAssessment> {
-  assertRoleAssessmentKind({ kind: settings.kind, exercises });
+  assertRoleAssessmentKind({ kind: settings.kind, exercises, successCriteria });
   await lockRoleForOrganization({
     organizationId,
     roleId,
@@ -393,6 +405,7 @@ export async function appendRoleAssessment({
       body,
       stackTags,
       templateRepositoryFullName,
+      successCriteria,
       status,
       position,
       createdByUserId: actorUserId,

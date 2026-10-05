@@ -12,6 +12,7 @@ import {
   EngineeringProcessDimension,
   EvalCitationKind,
 } from "@/lib/enums/assessment-evals";
+import { CriterionVerdict } from "@/lib/enums/success-criteria";
 import { toAssessmentEvalRunView } from "@/lib/helpers/assessment-evals/to-assessment-eval-run-view";
 import type {
   AssessmentEvidenceResolution,
@@ -62,6 +63,7 @@ const STORED_RUN: StoredEvalRunRecord = {
     { text: "Small commits.", citations: [`C:${COMMIT_SHA}`, "P:3", "E:gone"] },
   ],
   concerns: [],
+  criteria: null,
   baseSha: "b".repeat(40),
   wasTruncated: true,
   unreviewedPaths: ["vendor/big.js"],
@@ -184,6 +186,62 @@ describe("toAssessmentEvalRunView", () => {
       ...lineCitation,
       href: `${HTML_URL}/blob/${HEAD_SHA}/src/a.ts#L3-L9`,
     });
+  });
+
+  test("maps each criterion's citations like any other, and keeps no criteria as null", () => {
+    const lineCitation = {
+      path: "src/a.ts",
+      startLine: 3,
+      endLine: 9,
+      quote: "export const a = 1;",
+    };
+    const view = toAssessmentEvalRunView({
+      ...INPUT,
+      run: {
+        ...STORED_RUN,
+        criteria: [
+          {
+            id: "C1",
+            verdict: CriterionVerdict.Met,
+            rationale: "Keys dedupe.",
+            citations: [lineCitation],
+          },
+          {
+            id: "C2",
+            verdict: CriterionVerdict.Missed,
+            rationale: "No cap.",
+            citations: [],
+          },
+        ],
+      },
+    });
+    if (view.status !== AssessmentEvalRunStatus.Completed)
+      throw new Error("expected completed");
+    expect(view.criteria).toEqual([
+      {
+        id: "C1",
+        verdict: CriterionVerdict.Met,
+        rationale: "Keys dedupe.",
+        citations: [
+          {
+            kind: EvalCitationKind.CodeLines,
+            ...lineCitation,
+            href: `${HTML_URL}/blob/${HEAD_SHA}/src/a.ts#L3-L9`,
+          },
+        ],
+      },
+      {
+        id: "C2",
+        verdict: CriterionVerdict.Missed,
+        rationale: "No cap.",
+        citations: [],
+      },
+    ]);
+
+    const without = toAssessmentEvalRunView(INPUT);
+    if (without.status !== AssessmentEvalRunStatus.Completed)
+      throw new Error("expected completed");
+    expect(without.criteria).toBeNull();
   });
 
   test("leaves every link null without a repository", () => {

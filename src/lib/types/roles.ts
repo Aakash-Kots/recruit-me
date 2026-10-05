@@ -8,7 +8,11 @@ import type { RoleCandidateStatus } from "@/lib/enums/role-candidates";
 import type { EvalCellSummary } from "@/lib/types/assessment-evals";
 import type { AssessmentSummary } from "@/lib/types/assessments";
 import type { ParsedFilterQuery } from "@/lib/types/filter-query";
-import type { RoleAssessmentSettings, SimulationExercise } from "@/lib/schemas";
+import type {
+  RoleAssessmentSettings,
+  RoleAssessmentSuccessCriterion,
+  SimulationExercise,
+} from "@/lib/schemas";
 import type { RoleCandidatePerson } from "@/lib/types/role-candidates";
 
 // /////////////////////////////////////////////
@@ -64,6 +68,8 @@ export type RoleAssessmentSummary = {
   exercises: SimulationExercise[] | null;
   /** The fingerprint of the scenario the last Test call heard; null before any. */
   exercisesLastTestedHash: string | null;
+  /** What a good submission delivers, in authored order; always empty for a simulation. */
+  successCriteria: RoleAssessmentSuccessCriterion[];
   /** Whether it holds what publishing needs: a written brief, or a simulation's complete scenario. */
   hasBrief: boolean;
   updatedAt: Date;

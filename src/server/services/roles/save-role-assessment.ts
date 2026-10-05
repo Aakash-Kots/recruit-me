@@ -1,5 +1,9 @@
 import { RoleAssessmentStatus } from "@/lib/enums/assessments";
-import type { RoleAssessmentSettings, SimulationExercise } from "@/lib/schemas";
+import type {
+  RoleAssessmentSettings,
+  RoleAssessmentSuccessCriterion,
+  SimulationExercise,
+} from "@/lib/schemas";
 import type { SavedRoleAssessmentContent } from "@/lib/types/roles";
 import { db, type DbOrTransaction } from "@/server/db/client";
 import { toRoleAssessmentColumns } from "@/server/services/roles/helpers";
@@ -21,6 +25,8 @@ type SaveRoleAssessmentServiceInput = {
   templateRepositoryFullName: string | null;
   /** A simulation's scenario; undefined keeps the saved one. */
   exercises?: SimulationExercise[];
+  /** A code assessment's success criteria; undefined keeps the saved ones. */
+  successCriteria?: RoleAssessmentSuccessCriterion[];
   settings: RoleAssessmentSettings;
   /** Makes a draft active once saved. */
   publish: boolean;

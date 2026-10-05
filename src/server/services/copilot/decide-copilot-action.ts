@@ -1,5 +1,6 @@
 import { TZDate } from "@date-fns/tz";
 import { addDays } from "date-fns";
+import { dequal } from "dequal";
 import { and, eq, gt } from "drizzle-orm";
 import {
   ROLE_ASSESSMENT_STATUS_LABELS,
@@ -245,6 +246,8 @@ async function assertRoleAssessmentUnchanged({
         row.stackTags.join("\n") !== preview.stackTags.from.join("\n")) ||
       (preview.templateRepository !== null &&
         row.templateRepositoryFullName !== preview.templateRepository.from) ||
+      (preview.successCriteria !== null &&
+        !dequal(row.successCriteria, preview.successCriteria.from)) ||
       isSettingsStale;
     if (isStale) {
       throw new CopilotActionStaleError(
@@ -450,6 +453,7 @@ async function executeCopilotAction({
         title: input.title,
         settings: input.settings,
         exercises: null,
+        successCriteria: input.successCriteria,
         body: input.body,
         stackTags: input.stackTags,
         templateRepositoryFullName: null,
@@ -496,7 +500,8 @@ async function executeCopilotAction({
         input.title !== undefined ||
         input.body !== undefined ||
         input.stackTags !== undefined ||
-        input.templateRepositoryFullName !== undefined;
+        input.templateRepositoryFullName !== undefined ||
+        input.successCriteria !== undefined;
       // New follow-up questions ride along with a content save, so the two
       // version once; the settings write after it then finds them already saved.
       const saved = changesContent
@@ -512,6 +517,7 @@ async function executeCopilotAction({
                 ? row.templateRepositoryFullName
                 : input.templateRepositoryFullName,
             followUpQuestions: input.settings?.followUp.questions,
+            successCriteria: input.successCriteria,
             database,
           })
         : null;

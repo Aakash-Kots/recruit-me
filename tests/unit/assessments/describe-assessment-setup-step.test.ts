@@ -55,6 +55,7 @@ describe("describeAssessmentSetupStep", () => {
         settings: TAKE_HOME,
         title: "  Rate limiter  ",
         exercise: null,
+        successCriteria: [],
       }),
     ).toBe("Rate limiter");
     expect(
@@ -63,6 +64,7 @@ describe("describeAssessmentSetupStep", () => {
         settings: TAKE_HOME,
         title: " ",
         exercise: null,
+        successCriteria: [],
       }),
     ).toBeNull();
   });
@@ -74,6 +76,7 @@ describe("describeAssessmentSetupStep", () => {
         settings: TIMED,
         title: "",
         exercise: null,
+        successCriteria: [],
       }),
     ).toBe("Timed");
   });
@@ -85,6 +88,7 @@ describe("describeAssessmentSetupStep", () => {
         settings: TAKE_HOME,
         title: "",
         exercise: null,
+        successCriteria: [],
       }),
     ).toBe("~4h · 7 days");
   });
@@ -96,6 +100,7 @@ describe("describeAssessmentSetupStep", () => {
         settings: TIMED,
         title: "",
         exercise: null,
+        successCriteria: [],
       }),
     ).toBe("90 min timed · start within 2 days");
   });
@@ -107,6 +112,7 @@ describe("describeAssessmentSetupStep", () => {
         settings: TAKE_HOME,
         title: "",
         exercise: null,
+        successCriteria: [],
       }),
     ).toBe("Own harness");
   });
@@ -118,6 +124,7 @@ describe("describeAssessmentSetupStep", () => {
         settings: TAKE_HOME,
         title: "",
         exercise: null,
+        successCriteria: [],
       }),
     ).toBe("3 evals");
     expect(
@@ -126,6 +133,7 @@ describe("describeAssessmentSetupStep", () => {
         settings: { ...TAKE_HOME, enabledEvals: [AssessmentEval.Code] },
         title: "",
         exercise: null,
+        successCriteria: [],
       }),
     ).toBe("1 eval");
   });
@@ -137,6 +145,7 @@ describe("describeAssessmentSetupStep", () => {
         settings: { ...TAKE_HOME, enabledEvals: [] },
         title: "",
         exercise: null,
+        successCriteria: [],
       }),
     ).toBe("No evals");
   });
@@ -148,6 +157,7 @@ describe("describeAssessmentSetupStep", () => {
         settings: TAKE_HOME,
         title: "",
         exercise: null,
+        successCriteria: [],
       }),
     ).toBe("Off");
     expect(
@@ -160,6 +170,7 @@ describe("describeAssessmentSetupStep", () => {
         },
         title: "",
         exercise: null,
+        successCriteria: [],
       }),
     ).toBe("Anthropic · $10.00 each");
   });
@@ -171,6 +182,7 @@ describe("describeAssessmentSetupStep", () => {
         settings: TAKE_HOME,
         title: "",
         exercise: null,
+        successCriteria: [],
       }),
     ).toBe("Off");
     expect(
@@ -179,6 +191,7 @@ describe("describeAssessmentSetupStep", () => {
         settings: WITH_FOLLOW_UP,
         title: "",
         exercise: null,
+        successCriteria: [],
       }),
     ).toBe("2 questions · within 3 days");
   });
@@ -190,6 +203,7 @@ describe("describeAssessmentSetupStep", () => {
         settings: TAKE_HOME,
         title: "x",
         exercise: null,
+        successCriteria: [],
       }),
     ).toBeNull();
   });

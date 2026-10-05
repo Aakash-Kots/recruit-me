@@ -6,9 +6,14 @@ import {
 import { SIMULATION_SCENARIO_GAP_MESSAGES } from "@/lib/constants/simulations";
 import { RoleAssessmentStatus } from "@/lib/enums/assessments";
 import { SimulationScenarioGap } from "@/lib/enums/simulations";
+import { SuccessCriterionPriority } from "@/lib/enums/success-criteria";
 import { RoleAssessmentNotActiveError } from "@/lib/errors/assessments";
 import { buildBlankVoiceCallExercise } from "@/lib/helpers/simulations/build-blank-voice-call-exercise";
-import type { RoleAssessmentSettings, SimulationExercise } from "@/lib/schemas";
+import type {
+  RoleAssessmentSettings,
+  RoleAssessmentSuccessCriterion,
+  SimulationExercise,
+} from "@/lib/schemas";
 import type { DbOrTransaction } from "@/server/db/client";
 import type { RoleAssessment } from "@/server/db/types";
 import {
@@ -51,6 +56,8 @@ type SaveInput = {
   /** The scenario on screen; undefined keeps the saved one. */
   exercises?: SimulationExercise[];
   body?: string;
+  /** The criteria on screen; undefined keeps the saved ones. */
+  successCriteria?: RoleAssessmentSuccessCriterion[];
   settings?: RoleAssessmentSettings;
   publish?: boolean;
 };
@@ -95,6 +102,7 @@ function save({
   row,
   exercises,
   body = row.body,
+  successCriteria,
   settings = ROLE_ASSESSMENT_SIMULATION_DEFAULT_SETTINGS,
   publish = true,
 }: SaveInput) {
@@ -107,6 +115,7 @@ function save({
     stackTags: row.stackTags,
     templateRepositoryFullName: row.templateRepositoryFullName,
     exercises,
+    successCriteria,
     settings,
     publish,
     database,
@@ -245,5 +254,31 @@ describe("saveRoleAssessment for an issued coding task", () => {
 
     expect(saved.roleAssessment.version).toBe(row.version + 1);
     expect(saved.body).toBe("Build a rate limiter with a sliding window.");
+  });
+
+  test("bumps the version once when the brief and the criteria change together", async () => {
+    const successCriteria = [
+      {
+        text: "Rejects requests over the limit.",
+        priority: SuccessCriterionPriority.Must,
+      },
+    ];
+    const row = buildRoleAssessmentRow({
+      body: "Build a rate limiter.",
+      firstIssuedAt: new Date("2026-09-02T00:00:00Z"),
+    });
+    const { database } = recordRoleAssessmentTable(row);
+
+    const saved = await save({
+      database,
+      row,
+      body: "Build a rate limiter with a sliding window.",
+      successCriteria,
+      settings: ROLE_ASSESSMENT_DEFAULT_SETTINGS,
+      publish: false,
+    });
+
+    expect(saved.roleAssessment.version).toBe(row.version + 1);
+    expect(saved.roleAssessment.successCriteria).toEqual(successCriteria);
   });
 });

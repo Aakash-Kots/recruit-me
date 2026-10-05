@@ -37,6 +37,7 @@ const COMPLETED_RUN: AssessmentEvalRunView = {
   dimensions: [],
   strengths: [],
   concerns: [],
+  criteria: null,
   isPromptStale: false,
 };
 

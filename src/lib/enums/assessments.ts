@@ -134,6 +134,7 @@ export enum AssessmentSetupStep {
   Format = "format",
   Timing = "timing",
   Brief = "brief",
+  Criteria = "criteria",
   Environment = "environment",
   Evals = "evals",
   AiKeys = "ai_keys",
@@ -293,6 +294,8 @@ export enum AssessmentTimeWindowKind {
 // TS-only: the values double as the side sheet's search-param values.
 /** One section of the business assessment detail page. */
 export enum AssessmentDetailSection {
+  /** Code only: the review's verdict on each pinned success criterion. */
+  Outcomes = "outcomes",
   Delivered = "delivered",
   WorkingWithAi = "working-with-ai",
   Recording = "recording",

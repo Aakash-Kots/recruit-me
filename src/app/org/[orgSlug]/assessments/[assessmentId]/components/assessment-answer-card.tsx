@@ -4,6 +4,7 @@ import {
   Gauge,
   Package,
   Sparkle,
+  Target,
   VideoCamera,
 } from "@phosphor-icons/react/ssr";
 import type { ReactNode } from "react";
@@ -52,6 +53,7 @@ type CardHeadingProps = {
 // /////////////////////////////////////////////
 
 const SECTION_ICONS: Record<AssessmentDetailSection, Icon> = {
+  [AssessmentDetailSection.Outcomes]: Target,
   [AssessmentDetailSection.Delivered]: Package,
   [AssessmentDetailSection.WorkingWithAi]: Sparkle,
   [AssessmentDetailSection.Recording]: VideoCamera,

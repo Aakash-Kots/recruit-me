@@ -281,6 +281,7 @@ const ACTIVE_ROLE_ASSESSMENT: RoleAssessmentSummary = {
   settings: ROLE_ASSESSMENT_SETTINGS,
   exercises: null,
   exercisesLastTestedHash: null,
+  successCriteria: [],
   hasBrief: true,
   updatedAt: CREATED_AT,
 };
@@ -818,6 +819,7 @@ describe("buildWorkspaceTools", () => {
         body: "Build a ledger.",
         bodyTruncated: false,
         exercises: null,
+        successCriteria: [],
       });
     });
 

@@ -18,6 +18,7 @@ import { buildCodeReviewRetryPrompt } from "@/lib/helpers/assessment-evals/build
 import { verifyCodeLineCitations } from "@/lib/helpers/assessment-evals/verify-code-line-citations";
 import { clampCodeReviewAnswer } from "@/lib/helpers/code-review/clamp-code-review-answer";
 import { listCitedCodePaths } from "@/lib/helpers/code-review/list-cited-code-paths";
+import { readCodeCriterionAnswers } from "@/lib/helpers/code-review/read-code-criterion-answers";
 import { toReviewScopeFiles } from "@/lib/helpers/code-review/to-review-scope-files";
 import {
   type CodeReviewCitedFiles,
@@ -86,6 +87,8 @@ type CheckAnswerInput = {
   answered: ExtractedReviewAnswer;
   repo: string;
   scope: ReviewScope;
+  /** The attempt's pinned criterion ids, each of which needs an answer. */
+  criterionIds: readonly string[];
 };
 
 type AnswerCheck = {
@@ -288,10 +291,13 @@ async function checkAnswer({
   answered,
   repo,
   scope,
+  criterionIds,
 }: CheckAnswerInput): Promise<AnswerCheck> {
   const noFeedback: CodeReviewRetryFeedback = {
     rejected: [],
     uncitedDimensions: [],
+    uncitedCriteria: [],
+    missingCriteria: [],
     schemaIssues: [],
   };
   if (answered.answer === undefined) {
@@ -323,13 +329,15 @@ async function checkAnswer({
     };
   }
 
+  const criteriaRead = readCodeCriterionAnswers({ answer, criterionIds });
   const citedFiles = await loadCitedFiles({
     repo,
-    paths: listCitedCodePaths(parsed.data),
+    paths: listCitedCodePaths(parsed.data, criteriaRead.answers),
     changedRanges: scope.changedRanges,
   });
   const verification = verifyCodeLineCitations({
     output: parsed.data,
+    criteria: criteriaRead.answers,
     files: toReviewScopeFiles(citedFiles),
     scopePaths: new Set(scope.scopePaths),
   });
@@ -340,8 +348,15 @@ async function checkAnswer({
       ...noFeedback,
       rejected: verification.rejected,
       uncitedDimensions: verification.uncitedDimensions,
+      uncitedCriteria: verification.uncitedCriteria,
+      missingCriteria: criteriaRead.missingIds,
+      schemaIssues: criteriaRead.issues,
     },
-    isAccepted: verification.uncitedDimensions.length === 0,
+    isAccepted:
+      verification.uncitedDimensions.length === 0 &&
+      verification.uncitedCriteria.length === 0 &&
+      criteriaRead.missingIds.length === 0 &&
+      criteriaRead.issues.length === 0,
   };
 }
 
@@ -401,7 +416,12 @@ export async function runReviewSession({
         break;
       }
       wasCapped = wasCapped || answered.wasCapped;
-      lastCheck = await checkAnswer({ answered, repo, scope });
+      lastCheck = await checkAnswer({
+        answered,
+        repo,
+        scope,
+        criterionIds: job.criterionIds,
+      });
       if (lastCheck.isAccepted) break;
       prompt = `${buildCodeReviewRetryPrompt(lastCheck.feedback)}\n${ANSWER_REMINDER}`;
     }

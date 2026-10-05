@@ -240,6 +240,7 @@ export const ASSESSMENT_SETUP_STEP_LABELS: Record<AssessmentSetupStep, string> =
     [AssessmentSetupStep.Format]: "Format",
     [AssessmentSetupStep.Timing]: "Timing",
     [AssessmentSetupStep.Brief]: "Brief",
+    [AssessmentSetupStep.Criteria]: "Criteria",
     [AssessmentSetupStep.Environment]: "Env",
     [AssessmentSetupStep.Evals]: "Evals",
     [AssessmentSetupStep.AiKeys]: "AI keys",
@@ -257,6 +258,7 @@ export const ASSESSMENT_SETUP_STEP_CHAPTERS: Record<
   [AssessmentSetupStep.Format]: AssessmentSetupChapter.Basics,
   [AssessmentSetupStep.Timing]: AssessmentSetupChapter.Basics,
   [AssessmentSetupStep.Brief]: AssessmentSetupChapter.Brief,
+  [AssessmentSetupStep.Criteria]: AssessmentSetupChapter.Brief,
   [AssessmentSetupStep.Scenario]: AssessmentSetupChapter.Brief,
   [AssessmentSetupStep.Environment]: AssessmentSetupChapter.Setup,
   [AssessmentSetupStep.AiKeys]: AssessmentSetupChapter.Setup,
@@ -897,6 +899,7 @@ export const ASSESSMENT_DETAIL_SECTION_LABELS: Record<
   AssessmentDetailSection,
   string
 > = {
+  [AssessmentDetailSection.Outcomes]: "Outcomes",
   [AssessmentDetailSection.Delivered]: "Delivered",
   [AssessmentDetailSection.WorkingWithAi]: "Working with AI",
   [AssessmentDetailSection.Recording]: "Recording",
