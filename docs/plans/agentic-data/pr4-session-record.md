@@ -29,10 +29,29 @@ Places where the code, or a closer look, differs from 04, 05 or the pr-plan. For
 - **`agent_lines_unknown` is the null-retention lines.** `code_change.kept_lines` is null "when the content is unknown" (`schema.ts:4219`). The four retention metrics sum, over agent-origin changes that landed: `kept_lines`, `rewritten_lines`, `reverted_lines`, and `lines_added` where `kept_lines` is null. All four need `edits`.
 - **The record's dates survive jsonb as strings.** L1 row types carry `Date`s (`AgentTurnRow.startedAt`…). Stored in jsonb they come back as ISO strings, so `$type<SessionRecord>` alone would be a lie. The column is typed `StoredSessionRecord` (the same shape with dates as strings). `toSessionRecord` in `src/lib/helpers/session-record/` revives each part's date fields from a per-part list of keys. It isn't a zod schema: our own code wrote the record, and a schema would duplicate all eight row types.
 - **The build calls the projection service directly.** 04's Done when asks whether `step.invoke` of the debounced projector waits out the debounce. That question goes away: the `project` step calls `projectCaptureScope` inside `step.run`. It runs after ingest has closed, so a debounced run racing it reads the same events and writes the same rows. A late external input (a commit, a recording stamp) can still land between the two loads. The older run then only upserts rows the newer one also wrote, because its deletes come from its own older snapshot. Either way, the freeze reads whatever has committed.
-- **Eager labelling fans out per kind.** 05 has the label function triggered by `capture/session-record.ready` *and* keyed by `(session_record_id, kind)`, but the ready event carries no kind. Instead, the build's `announce` step sends one `capture/annotation.requested` per kind in `CAPTURE_EAGER_ANNOTATION_KINDS`, `{ sessionRecordId, kind }`, with id `capture-annotation-<record>-<kind>`. Consumers `step.invoke` the same function with the same data. `capture/session-record.ready` isn't added until something else listens to it. 4b then only adds `recording_observation` to the eager list. [11's Trigger](11-recording-observations.md#trigger) now says so.
+- **Eager labelling fans out per kind.** 05 has the label function triggered by `capture/session-record.ready` *and* keyed by `(session_record_id, kind)`, but the ready event carries no kind. Instead, the build's `announce` step sends one `capture/annotation.requested` per kind in `CAPTURE_EAGER_ANNOTATION_KINDS`, `{ sessionRecordId, kind }`, with no event id ([below](#found-while-building)). Consumers `step.invoke` the same function with the same data. `capture/session-record.ready` isn't added until something else listens to it. 4b then only adds `recording_observation` to the eager list. [11's Trigger](11-recording-observations.md#trigger) now says so.
 - **`llm_call_stage` needs a value.** Usage rows are stamped with a stage, and `llm_call_stage` is a pgEnum (`schema.ts:216`). This PR adds `capture_annotation` (TS: `LlmCallStage.CaptureAnnotation`).
-- **`awaitRecordingEvalStamp` throws on timeout.** It's unused on `main` today (`workers/activities/assessment-evals/await-recording-eval-stamp.ts`), and it raises `NonRetriableError` when no stamp arrives. The build needs it to carry on. It gains `isTimeoutFatal: boolean`; the build passes `false` and records `stamped: false`.
+- **`awaitRecordingEvalStamp` throws on timeout.** It's unused on `main` today (`workers/activities/assessment-evals/await-recording-eval-stamp.ts`), and it raises `NonRetriableError` when no stamp arrives. The build needs it to carry on. It gains `isTimeoutFatal: boolean`; the build passes `false` and records `isStamped: false`.
 - **The rule unique key will block 4b.** Widened here to `(scope_id, session_record_id, kind, metric_name, version, subject_key)`, `NULLS NOT DISTINCT`, it also constrains model rows. `prompt_intent` rows are safe: there is one run per record, kind and version, and each has a distinct `subject_key`. 4b's `recording_observation` rows all have a null `subject_key`, though, so its second item would collide. When 4b adds `item_key` to the model unique key, it must add it to this one too. [pr-plan, PR 4b](pr-plan.md#pr-4b--recording-observations) now says so.
+
+### Found while building
+
+Further differences found while building this PR. The code follows these.
+
+- **Live recording metrics are provisional before the stamp.** `project-media-coverage.ts` writes covered rows and gaps from uploaded segments before finalize stamps the recording; the stamp only replaces the screen gaps. So the `media_coverage` gate lets live recording metrics run early, on partial coverage. That's acceptable: live values are provisional anyway, and the frozen build waits for the stamp before it projects.
+- **Not every part has a `startedAt`.** Code changes sort by `proposedAt ?? resolvedAt` (the key `apply-edit-retention.ts` uses), commits by `committedAt`, and rows with no start sort last. `unrecorded_edit_count` uses the same start.
+- **Nothing `step.invoke`s yet.** The repo has no `step.invoke` anywhere, and this PR adds no consumer. Both functions are triggered by events only; the invoke path is declared by the shared `data` shape and gets exercised by its first consumer.
+- **`announce` is in checkpoint 2.** In checkpoint 1 the eager list would be empty: a no-op step and an event with no consumer.
+- **`announce` runs for a ready record too, with no event id.** If the announce were lost after a successful build, a resend of `assessment/evals.requested` would find the record ready and return before labelling. Announcing on both paths lets a resend recover it. An event id would dedupe that resend away for 24 hours; without one, a duplicate request costs one claim, which finds the completed run and stops.
+- **Quotes are verified in each batch step.** The batch step already holds the prompt texts, so it verifies there and the final step is a plain write. Step history carries turn ids, labels and quotes, never prompt text.
+- **No `CAPTURE_ANNOTATION_KINDS` registry yet.** One kind would make it a dead indirection. The event's `kind` is `z.literal(prompt_intent)` until 4b widens it.
+- **A blocked prompt is skipped as context too.** The reply a prompt answers is the last non-blocked turn's `final_reply` in the same session, since a blocked prompt never reached the agent.
+- **`unclear_count` counts `intent = unclear`.** Scope can be unclear on its own; intent is what the label is for.
+- **`failSessionRecord` is keyed like the claim**, by `assessmentId` and `headSha`, because `onFailure` sees only the event, never the claimed row's id.
+- **The record's `recording` holds the stamp** (`RecordingEvalStamp`: `isStamped`, `settleReason`), not separate `stamped` and settle-reason fields.
+- **`sources` is `{ streams, recordingSegments, commits }`**, and the meta versions are read from the claimed row, so a record states the versions it was claimed at.
+- **Input digests include `previousPath`.** Otherwise a rename and an add of the same blob at the same path would digest alike.
+- **Revival is per part.** `toSessionRecord` revives each part with its own function and looks each enum value up, throwing `SessionRecordUnreadableError` on an unknown one, rather than a generic list of date keys.
 
 ## Scope
 
@@ -67,7 +86,7 @@ The parts use `CaptureRowSet`'s names (`sessions`, not 04's `agentSessions`), so
   3. **`await-recording`.** `awaitRecordingEvalStamp({ isTimeoutFatal: false })`. An attempt with no recording, or whose consent predates analysis, settles at once.
   4. **`project`.** `step.run` → `projectCaptureScope({ scopeId })` ([Corrections](#corrections-to-04-05-and-the-pr-plan)).
   5. **`build`.** Load, freeze and store, then write the frozen metrics, all in the one transaction described in [1.4](#14-freezing).
-  6. **`announce`.** Send `capture/annotation.requested` for each kind in `CAPTURE_EAGER_ANNOTATION_KINDS` (empty after checkpoint 1; `prompt_intent` from checkpoint 2).
+  6. **`announce`.** Send `capture/annotation.requested` for each kind in `CAPTURE_EAGER_ANNOTATION_KINDS`. Added in checkpoint 2, and run for a record that was already ready too ([below](#found-while-building)).
 - **Returns** `{ sessionRecordId }` only. The record never crosses a step.
 - **`onFailure`** sets the row `failed`. Nothing reads it yet, so no consumer settles.
 
@@ -117,12 +136,12 @@ From [04, Derived values](04-session-record.md#derived-values). They're computed
 
 `workers/workflows/capture-annotations/label.ts`. Triggered by `capture/annotation.requested` `{ sessionRecordId, kind }` and invokable with the same data. Concurrency 1 per `sessionRecordId + kind`. Steps, as [05, How a labelling run works](05-annotations.md#how-a-labelling-run-works):
 
-1. **`read-or-claim`.** If a `completed` run exists for `(record, kind, current version)`, return it. Otherwise insert one, or reclaim a `failed` or stale `running` one (with concurrency 1, nothing else can be running it): delete its rows and set it to `running`.
-2. **`label-batch-<n>`**, one step per batch of `CAPTURE_ANNOTATION_BATCH_SIZE` (40) items. Each step loads the record and the item texts itself. The step returns only the labels: indexes, enum values and quotes.
-3. **`verify-and-write`.** In one transaction: verify the quotes, insert the rows, and set the run to `completed` with `model_id` (the `servingModel` of the last batch) and its counts. A run is either complete or has no rows.
+1. **`read-or-claim`.** If a `completed` run exists for `(record, kind, current version)`, return it. Otherwise insert one, or reclaim a `failed` or stale `running` one (with concurrency 1, nothing else can be running it) and set it to `running`. It has no rows to delete, since rows are only written with completion.
+2. **`label-batch-<first turn id>`**, one step per batch of `CAPTURE_ANNOTATION_BATCH_SIZE` (40) items. Each step loads the record and the item texts itself. It verifies its own quotes while the texts are loaded, and returns only the verified labels and the serving model.
+3. **`write`.** In one transaction: insert the rows, and set the run to `completed` with `model_id` (the `servingModel` of the last batch) and its counts. A run is either complete or has no rows.
 4. **`onFailure`** sets `failed`.
 
-Each kind is one entry in `CAPTURE_ANNOTATION_KINDS` (in `src/lib/helpers/capture-annotations/`): `version`, `listItems(record)`, `buildMessages(items)`, `schema`, and `verify(item, label)`. Only `prompt_intent` exists in this PR. 4b adds `recording_observation`, which doesn't fit text batches. The entry shape is what's shared, not the batch loop: 4b supplies its own steps.
+Each kind will be one entry in `CAPTURE_ANNOTATION_KINDS`: `version`, `listItems(record)`, `buildMessages(items)`, `schema`, and `verify(item, label)`. With only `prompt_intent`, the registry would have one caller, so this PR calls `prompt_intent`'s helpers directly and 4b adds the registry ([below](#found-while-building)). 4b adds `recording_observation`, which doesn't fit text batches. The entry shape is what's shared, not the batch loop: 4b supplies its own steps.
 
 #### 2.3 `prompt_intent`
 
@@ -200,8 +219,7 @@ Updated:
 
 ## Docs updated with this PR
 
-Already done with this doc: 05's open question 1 is marked decided; 04, 05, 11 and the pr-plan point at `capture/annotation.requested`; the pr-plan links this doc, and its PR 4b migration widens the rule unique key too. Still to do in the PR:
-
+- 05's open question 1 is marked decided; 04, 05, 11 and the pr-plan point at `capture/annotation.requested`; the pr-plan links this doc, and its PR 4b migration widens the rule unique key too.
 - [eval-chain 10](../eval-chain/10-session-record.md) and [eval-chain pr-plan](../eval-chain/pr-plan.md): the rows of [04, Eval-chain docs to update](04-session-record.md#eval-chain-docs-to-update) for 10 and the pr-plan. The others land with the PRs that implement them.
 
 ## Out of scope
