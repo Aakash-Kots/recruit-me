@@ -15,6 +15,7 @@ import type {
 } from "@/lib/types/capture";
 import { db, type DbOrTransaction } from "@/server/db/client";
 import {
+  assessment,
   assessmentCommit,
   assessmentFollowUp,
   assessmentRepository,
@@ -229,8 +230,10 @@ export async function loadScopeProjectionInput({
           followUpId: captureScope.followUpId,
           startedAt: captureScope.startedAt,
           endedAt: captureScope.endedAt,
+          assessmentStartedAt: assessment.startedAt,
         })
         .from(captureScope)
+        .leftJoin(assessment, eq(assessment.id, captureScope.assessmentId))
         .where(eq(captureScope.id, scopeId))
         .limit(1);
       if (!scope) return null;
@@ -239,7 +242,10 @@ export async function loadScopeProjectionInput({
         scope.followUpId === null
           ? []
           : await transaction
-              .select({ assessmentId: assessmentFollowUp.assessmentId })
+              .select({
+                assessmentId: assessmentFollowUp.assessmentId,
+                startedAt: assessmentFollowUp.startedAt,
+              })
               .from(assessmentFollowUp)
               .where(eq(assessmentFollowUp.id, scope.followUpId))
               .limit(1);
@@ -298,6 +304,10 @@ export async function loadScopeProjectionInput({
             id: scopeId,
             kind,
             startedAt: scope.startedAt,
+            workStartedAt:
+              scope.followUpId === null
+                ? scope.assessmentStartedAt
+                : (followUp?.startedAt ?? null),
             endedAt: scope.endedAt,
           },
           streams,

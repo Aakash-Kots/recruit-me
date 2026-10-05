@@ -35,6 +35,7 @@ type StoredBody = {
 
 const SCOPE_ID = "2b0c4f5e-8d7a-4a1b-9c3e-5f6a7b8c9d0e";
 const SCOPE_STARTED_AT = new Date("2026-10-04T10:00:00.000Z");
+const WORK_STARTED_AT = new Date("2026-10-04T10:00:30.000Z");
 
 const PROMPT_SHA256 = "a".repeat(64);
 
@@ -63,6 +64,7 @@ function createScopeDatabase(bodies: readonly StoredBody[]): RecordingDatabase {
             followUpId: null,
             startedAt: SCOPE_STARTED_AT,
             endedAt: null,
+            assessmentStartedAt: WORK_STARTED_AT,
           },
         ];
       case "capture_event":
@@ -98,6 +100,7 @@ describe("loadScopeProjectionInput", () => {
       id: SCOPE_ID,
       kind: CaptureScopeKind.Assessment,
       startedAt: SCOPE_STARTED_AT,
+      workStartedAt: WORK_STARTED_AT,
       endedAt: null,
     });
     expect(loaded?.input.bodies).toEqual(

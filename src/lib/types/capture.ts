@@ -467,6 +467,8 @@ export type ProjectedCaptureScope = {
   id: string;
   kind: CaptureScopeKind;
   startedAt: Date;
+  /** When the candidate started the clock, after the scope opened at accept; null before then. */
+  workStartedAt: Date | null;
   /** Null while the scope still takes work. */
   endedAt: Date | null;
 };
@@ -709,7 +711,7 @@ export type CaptureProjectionCounts = {
 /** What one rule feature computes: a number, a structured value, or null for an empty denominator. */
 export type CaptureFeatureValue = number | CaptureAnnotationValue | null;
 
-/** When a scope's work ran, closed at its end or, while open, at its latest event. */
+/** When a scope's work ran, from the clock's start to its end or, while open, its latest event. */
 export type CaptureScopeSpan = {
   startedAt: Date;
   endedAt: Date;

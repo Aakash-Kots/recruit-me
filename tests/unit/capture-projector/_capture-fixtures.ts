@@ -601,6 +601,7 @@ export async function toProjectScopeInput({
       id: TEST_SCOPE_ID,
       kind: CaptureScopeKind.Assessment,
       startedAt: atOffset(0),
+      workStartedAt: null,
       endedAt: endedAtMs === undefined ? null : atOffset(endedAtMs),
     },
     streams: [

@@ -229,6 +229,18 @@ describe("projectScope", () => {
     expect(scopeSpan.endedAt).toEqual(atOffset(30_000));
   });
 
+  test("a started scope's span runs from the clock's start, not from accept", async () => {
+    const input = await toProjectScopeInput({ ...SCENARIO, endedAtMs: 30_000 });
+    const { scopeSpan } = await projectScope({
+      ...input,
+      scope: { ...input.scope, workStartedAt: atOffset(5_000) },
+    });
+    expect(scopeSpan).toEqual({
+      startedAt: atOffset(5_000),
+      endedAt: atOffset(30_000),
+    });
+  });
+
   test("ids are the same on every run", async () => {
     const first = toRowIds(await projectScenario(SCENARIO));
     expect(toRowIds(await projectScenario(SCENARIO))).toEqual(first);

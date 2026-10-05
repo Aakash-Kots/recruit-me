@@ -103,7 +103,7 @@ The parts use `CaptureRowSet`'s names (`sessions`, not 04's `agentSessions`), so
    - for the digests: each stream's event ids up to its watermark in `ingest_ordinal` order, with `body_refs` and, for snapshot events, the manifest's blob shas. Ids and hashes only, no payloads;
    - the recording takes and stamp.
 2. **Freeze**: the pure `freezeSessionRecord(inputs)` sorts and copies the rows and fills `meta` and `sources`. It computes each stream's `inputDigest` as [04, Input digests](04-session-record.md#input-digests) describes. No projection rule runs here.
-3. **Compute** the frozen metrics: `computeCaptureFeatures({ scopeId, sessionRecordId, rows: record, scopeSpan: { startedAt, endedAt }, capabilities })`. The scope span comes from `meta`; the capabilities are the union of `sources`.
+3. **Compute** the frozen metrics: `computeCaptureFeatures({ scopeId, sessionRecordId, rows: record, scopeSpan: { startedAt, endedAt }, capabilities })`. The span runs from the `started` milestone (the candidate's Start, not accept) to `meta.endedAt`, the same start live projection and the coverage stamp use; the capabilities are the union of `sources`.
 4. **Store**, in one transaction: set `record`, `part_counts`, `byte_size`, `built_at` and `ready`, guarded on `status <> 'ready'`, and insert the metric rows with `session_record_id` set and `onConflictDoNothing`. If the guard matches no row, another build won the race, so return its id and write nothing.
 
 A stream whose `projected_event_count` trails `event_count` (an ingest that started before the close but committed after step 4) is recorded as it is, and logged. The build doesn't wait for it.
@@ -118,7 +118,7 @@ From [04, Derived values](04-session-record.md#derived-values). They're computed
 | `agent_lines_rewritten` | Σ `rewritten_lines`, same rows | `edits` |
 | `agent_lines_reverted` | Σ `reverted_lines`, same rows | `edits` |
 | `agent_lines_unknown` | Σ `lines_added` where `kept_lines` is null, same rows | `edits` |
-| `recording_coverage_ratio` | Covered ms over the scope span, from `media_coverage` | `RECORDING_FEATURES` |
+| `recording_coverage_ratio` | Covered ms over the work span (Start to scope end), from `media_coverage` | `RECORDING_FEATURES` |
 | `unrecorded_prompt_count` | Turns whose start falls in a gap | `RECORDING_FEATURES` |
 | `unrecorded_edit_count` | Landed code changes whose start falls in a gap | `RECORDING_FEATURES` |
 

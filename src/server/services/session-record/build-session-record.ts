@@ -1,4 +1,5 @@
 import { and, eq, ne } from "drizzle-orm";
+import { AssessmentEvalMilestone } from "@/lib/enums/assessment-evals";
 import { SessionRecordStatus } from "@/lib/enums/session-record";
 import { computeCaptureFeatures } from "@/lib/helpers/capture-features/compute-capture-features";
 import { freezeSessionRecord } from "@/lib/helpers/session-record/freeze-session-record";
@@ -35,8 +36,12 @@ export async function buildSessionRecord({
     scopeId: record.meta.scopeId,
     sessionRecordId,
     rows: record,
+    // From the clock's start, as live projection measures it, not from accept.
     scopeSpan: {
-      startedAt: record.meta.startedAt,
+      startedAt:
+        record.meta.milestones.find(
+          ({ milestone }) => milestone === AssessmentEvalMilestone.Started,
+        )?.at ?? record.meta.startedAt,
       endedAt: record.meta.endedAt,
     },
     capabilities: [
