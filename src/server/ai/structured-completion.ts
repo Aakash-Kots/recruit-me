@@ -1,12 +1,15 @@
 import type OpenAI from "openai";
 import { APIConnectionTimeoutError, APIUserAbortError } from "openai";
 import { z } from "zod/v4";
-import { MODEL_UNION_ALPHA } from "@/lib/constants/models";
 import {
   OPENROUTER_PROVIDER_PREFERENCES,
   STRUCTURED_COMPLETION_MAX_ATTEMPTS,
 } from "@/lib/constants/openrouter";
-import { ContentPartType, MessageRole, type ReasoningEffort } from "@/lib/enums/ai";
+import {
+  ContentPartType,
+  MessageRole,
+  type ReasoningEffort,
+} from "@/lib/enums/ai";
 import {
   StructuredCompletionError,
   StructuredCompletionTimeoutError,
@@ -28,15 +31,16 @@ import { recordLlmUsage } from "@/server/observability/record-llm-usage";
 // /////////////////////////////////////////////
 
 type SchemaParseOutcome<TResult> =
-  { ok: true; data: TResult } | { ok: false; failure: string };
+  | { ok: true; data: TResult }
+  | { ok: false; failure: string };
 
 // `reasoning`, `provider` and `usage.include` are OpenRouter extensions the OpenAI
 // SDK's param type does not know about, so the body is typed here and passed as a
-// variable. `reasoning`/`provider` are absent on the union-alpha attempt.
+// variable.
 type OpenRouterCompletionBody =
   OpenAI.Chat.Completions.ChatCompletionCreateParamsNonStreaming & {
-    reasoning?: { effort: ReasoningEffort };
-    provider?: OpenRouterProviderPreferences;
+    reasoning: { effort: ReasoningEffort };
+    provider: OpenRouterProviderPreferences;
     usage: { include: boolean };
   };
 
@@ -94,22 +98,9 @@ function readServingProvider(completion: object): string | null {
   return typeof provider === "string" ? provider : null;
 }
 
-// union-alpha's cloaked endpoint rejects response-format schema enforcement, so the
-// schema rides in the prompt and the validation-retry loop enforces the shape.
-/** A system directive telling a schema-less model exactly what JSON to return. */
-function buildSchemaDirective(
-  schemaName: string,
-  strictSchema: Record<string, unknown>,
-): CompletionMessage {
-  return {
-    role: MessageRole.System,
-    content: `Respond with a single JSON object and nothing else — no prose, no markdown fences. It must conform exactly to this JSON Schema named "${schemaName}", using only the properties it defines and including every required one:\n${JSON.stringify(strictSchema)}`,
-  };
-}
-
 // Runs one model to a schema-valid result, retrying with the validation error fed
 // back. Throws on transport failure, timeout, truncation, or exhausted retries, so
-// the caller can fall back to another model or surface a typed error.
+// the caller can surface a typed error.
 /** Drive a single model through the validate-and-retry loop. */
 async function runCompletionAttempt<TResult>({
   input,
@@ -201,47 +192,18 @@ async function runCompletionAttempt<TResult>({
 /* Service */
 // /////////////////////////////////////////////
 
-/**
- * Run a schema-validated chat completion on union-alpha, falling back to the
- * stage's own model on any failure so a stage never degrades below what it ships.
- */
+/** Run a schema-validated chat completion on the stage's model with strict json_schema and ZDR routing. */
 export async function createStructuredCompletion<TResult>(
   input: StructuredCompletionInput<TResult>,
 ): Promise<StructuredCompletionResult<TResult>> {
   const { $schema: _ignored, ...jsonSchema } = z.toJSONSchema(input.schema, {
     io: "output",
   });
-  const strictSchema = toStrictJsonSchema(jsonSchema) as Record<string, unknown>;
+  const strictSchema = toStrictJsonSchema(jsonSchema) as Record<
+    string,
+    unknown
+  >;
 
-  // Primary: union-alpha. Its endpoint offers no json_schema enforcement, no
-  // reasoning param, and no ZDR/quantization guarantees, so the schema is prompted,
-  // json_object mode is used, and no provider block is sent.
-  try {
-    return await runCompletionAttempt({
-      input,
-      initialMessages: [
-        buildSchemaDirective(input.schemaName, strictSchema),
-        ...input.messages,
-      ],
-      buildBody: (messages) => ({
-        model: MODEL_UNION_ALPHA,
-        messages,
-        response_format: { type: "json_object" },
-        plugins: input.plugins,
-        usage: { include: true },
-      }),
-    });
-  } catch (error) {
-    // A caller-side abort means the caller left; do not spend a fallback call.
-    if (error instanceof APIUserAbortError) throw error;
-    const reason = error instanceof Error ? error.message : "the model call failed";
-    console.error(
-      `[structured-completion] union-alpha failed for ${input.schemaName}, falling back to ${input.model}: ${reason}`,
-    );
-  }
-
-  // Fallback: the stage's own model with native strict json_schema, reasoning
-  // effort, and the full ZDR/quantization provider block — the prior behaviour.
   return runCompletionAttempt({
     input,
     initialMessages: [...input.messages],

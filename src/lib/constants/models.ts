@@ -3,18 +3,10 @@ import type { SimulationVoicePrice } from "@/lib/types/simulations";
 // /////////////////////////////////////////////
 /* Constants */
 // /////////////////////////////////////////////
-// Every production stage routes its primary call to union-alpha; the per-stage
-// MODEL_* constants below are the fallbacks tried when union-alpha errors or its
-// endpoint cannot honour the request's params. The copilot is the one
-// exception — it runs its own free-model chain, because union-alpha's tool-calling
-// endpoint is rate-limited too heavily to lead an interactive turn. The open-weight
+// Each production stage calls its own MODEL_* constant below via OpenRouter. The
+// copilot is the one exception — it runs its own free-model chain. The open-weight
 // field moves monthly, so model choice is a constant here — re-verify slugs against
 // OpenRouter's API — a wrong one 404s.
-
-// A stealth model under evaluation as the single primary across every stage; if it
-// fails or a required param is unsupported, OpenRouter routes to the stage fallback.
-/** Primary model for every production LLM stage, routed via OpenRouter. */
-export const MODEL_UNION_ALPHA = "stealth/union-alpha";
 
 /** Claim decomposition quality gates every downstream verdict. */
 export const MODEL_CLAIM_EXTRACTION = "moonshotai/kimi-k3";
@@ -24,7 +16,7 @@ export const MODEL_CLAIM_ADJUDICATION = "deepseek/deepseek-v4-pro-0813";
 
 // A decision model, not a language model: it picks a verdict with a probability
 // and cannot write a rationale or cite a row, so it only ever settles the verdicts
-// that need neither. Called directly, never through union-alpha. Pinned, not
+// that need neither. Called directly, outside the structured-completion path. Pinned, not
 // jev-latest, so a verdict can be traced to the weights that reached it.
 /** Pre-screen that settles a claim before the adjudicator is paid for it. */
 export const MODEL_CLAIM_TRIAGE = "typesafe/jev-1.13";

@@ -168,7 +168,7 @@ Regenerating a consumer (an Approach regenerate, an eval re-run) reuses the comp
 
 ### Model
 
-Every kind's primary call goes to `MODEL_UNION_ALPHA` through OpenRouter, like every other production stage. The fallback is a new constant, `MODEL_CAPTURE_ANNOTATION`, in `src/lib/constants/models.ts`. Picking a category from a fixed list is easy work, so it sits on the flash tier (`MODEL_COMMIT_SUMMARY`'s), not the eval judges' tier.
+Every kind calls a new constant, `MODEL_CAPTURE_ANNOTATION`, through OpenRouter, like every other production stage. It lives in `src/lib/constants/models.ts`. Picking a category from a fixed list is easy work, so it sits on the flash tier (`MODEL_COMMIT_SUMMARY`'s), not the eval judges' tier.
 
 Items are candidate data, so calls send `OPENROUTER_PROVIDER_PREFERENCES` (ZDR). A `:free` model is never used here, because free endpoints log prompts.
 
