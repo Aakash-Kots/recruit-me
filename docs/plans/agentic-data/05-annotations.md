@@ -154,7 +154,7 @@ Carried from [eval-chain 10](../eval-chain/10-session-record.md#annotations), un
 
 One Inngest function, `capture-annotation-label`, keyed by `(session_record_id, kind)`, concurrency 1, `queue` mode. Two triggers:
 
-- **`capture/session-record.ready`**, sent by the record build after it stores a `ready` row ([04](04-session-record.md#the-function)). It labels every kind in `CAPTURE_EAGER_ANNOTATION_KINDS` (`prompt_intent`; `recording_observation` joins in PR 4b). Eager, because the copilot's `list_turns` intent filter ([07](07-query-api.md#listturns)) reads labels inside a chat reply, which can't wait on a model.
+- **`capture/annotation.requested`** `{ sessionRecordId, kind }`, sent by the record build after it stores a `ready` row, once per kind in `CAPTURE_EAGER_ANNOTATION_KINDS` ([04](04-session-record.md#the-function), [pr4](pr4-session-record.md#corrections-to-04-05-and-the-pr-plan)) (`prompt_intent`; `recording_observation` joins in PR 4b). Eager, because the copilot's `list_turns` intent filter ([07](07-query-api.md#listturns)) reads labels inside a chat reply, which can't wait on a model.
 - **`step.invoke`** by a consumer with the record id, which gets back the run id. If the eager run already finished, that's immediate; if it's running, the invoke queues behind it.
 
 1. `read-or-claim`: if a `completed` run exists for this record, kind and current version, return it. Otherwise insert one, or reset a `failed` one, as `running`.
@@ -168,7 +168,7 @@ Regenerating a consumer (an Approach regenerate, an eval re-run) reuses the comp
 
 ### Model
 
-Every kind's primary call goes to `MODEL_UNION_ALPHA` through OpenRouter, like every other production stage. The fallback is a new constant, `MODEL_CAPTURE_ANNOTATION`, in `src/lib/constants/models.ts`. Picking a category from a fixed list is easy work, so it sits on the flash tier (`MODEL_COMMIT_SUMMARY`'s), not the eval judges' tier.
+Every kind calls a new constant, `MODEL_CAPTURE_ANNOTATION`, through OpenRouter, like every other production stage. It lives in `src/lib/constants/models.ts`. Picking a category from a fixed list is easy work, so it sits on the flash tier (`MODEL_COMMIT_SUMMARY`'s), not the eval judges' tier.
 
 Items are candidate data, so calls send `OPENROUTER_PROVIDER_PREFERENCES` (ZDR). A `:free` model is never used here, because free endpoints log prompts.
 
@@ -185,7 +185,7 @@ The first model kind. One label per user prompt, with `subject_key` = the turn's
 - `prompt_text`, the text that's labelled;
 - the previous turn's `final_reply` in the same session, clipped to its last `CAPTURE_ANNOTATION_REPLY_CONTEXT_CHARS` (1,000) characters. It's null for a session's first turn.
 
-The reply is there because short prompts ("yes", "no, the other one", "continue") carry their intent in what they answer: "yes" after a proposed plan is `implement`. Without it, those prompts would come back `unclear`. The quote check runs against `prompt_text` only, so a label can't rest on the agent's words.
+The reply is there because short prompts ("yes", "no, the other one", "continue") carry their intent in what they answer. An approval takes the intent and scope of what it approves: "yes" after a plan for the whole task is `implement`, `whole_task`; "ok" after "I can fix the 4 bugs" is `fix`, `one_part`, quoting "ok". Without it, those prompts would come back `unclear`. The quote check runs against `prompt_text` only, so a label can't rest on the agent's words.
 
 The schema is [eval-chain 10's](../eval-chain/10-session-record.md#prompt_intent), unchanged:
 
@@ -223,7 +223,7 @@ Service functions in `src/server/services/capture-annotations/`:
 
 ## Open questions
 
-1. **Live rule rows.** Their only readers are the Working with AI card and the copilot, in the ~15 min between submission and the frozen record, plus anything shown mid-session. If nothing needs metrics before the record exists, drop live rows and compute frozen ones only.
+1. ~~**Live rule rows.** Their only readers are the Working with AI card and the copilot, in the ~15 min between submission and the frozen record, plus anything shown mid-session. If nothing needs metrics before the record exists, drop live rows and compute frozen ones only.~~ **Decided 2026-10-05: keep live rows**, frozen rows beside them. Revisit at PR 6, once every reader has switched ([pr4](pr4-session-record.md#decisions)).
 2. **Defer `prompt_intent`.** At the cut over its only reader is the copilot's `list_turns` intent filter ([07](07-query-api.md#listturns)). It affects no score, and every reader carries on without it. Approach ([eval-chain 11](../eval-chain/11-approach.md)) is the reader it's built for. Shipping L3 with rule metrics only, and adding `prompt_intent` with Approach, removes the only model call from the cut over.
 
 ## Done when

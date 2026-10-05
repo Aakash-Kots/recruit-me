@@ -1,19 +1,28 @@
 import { describe, expect, test } from "vitest";
+import { CAPTURE_ANNOTATION_NAMESPACE } from "@/lib/constants/capture";
+import {
+  AssessmentRecordingStream,
+  RecordingGapReason,
+} from "@/lib/enums/assessment-recordings";
 import { AssessmentDisclosureVersion } from "@/lib/enums/assessments";
 import {
+  CaptureAnnotationKind,
   CaptureCapability,
   CaptureMetricName,
   CaptureScopeKind,
   CaptureSource,
   CodeChangeOrigin,
+  CodeChangeStatus,
 } from "@/lib/enums/capture";
 import { resolveStreamCapabilities } from "@/lib/helpers/capture/resolve-stream-capabilities";
+import { toCaptureRowId } from "@/lib/helpers/capture/to-capture-ids";
 import { computeCaptureFeatures } from "@/lib/helpers/capture-features/compute-capture-features";
 import { projectScope } from "@/lib/helpers/capture-projector/project-scope";
 import type {
   CaptureAnnotationValue,
   CaptureRowSet,
   CaptureScopeSpan,
+  MediaCoverageRow,
 } from "@/lib/types/capture";
 import { sessionStartStartupFixture } from "../harness/claude-hook-fixtures";
 import {
@@ -40,14 +49,54 @@ type ComputeValuesInput = FeatureProjection & {
   capabilities: readonly CaptureCapability[];
 };
 
+type CoverageStretchInput = {
+  stream: AssessmentRecordingStream;
+  covered: boolean;
+  fromMs: number;
+  toMs: number;
+};
+
 // Each written metric's value, so a missing metric reads as an absent key.
 type MetricValues = Partial<
   Record<CaptureMetricName, number | CaptureAnnotationValue | null>
 >;
 
 // /////////////////////////////////////////////
+/* Constants */
+// /////////////////////////////////////////////
+
+const SCENARIO_STARTED_MS = Date.parse("2026-10-04T10:00:00.000Z");
+
+const TEST_SESSION_RECORD_ID = "5d7c1b2a-3e4f-4a5b-8c6d-7e8f9a0b1c2d";
+
+const RECORDING_METRICS: readonly CaptureMetricName[] = [
+  CaptureMetricName.RecordingCoverageRatio,
+  CaptureMetricName.UnrecordedPromptCount,
+  CaptureMetricName.UnrecordedEditCount,
+];
+
+// /////////////////////////////////////////////
 /* Helpers */
 // /////////////////////////////////////////////
+
+function toCoverageRow({
+  stream,
+  covered,
+  fromMs,
+  toMs,
+}: CoverageStretchInput): MediaCoverageRow {
+  return {
+    id: `coverage-${stream}-${fromMs}`,
+    scopeId: TEST_SCOPE_ID,
+    projectorVersion: 1,
+    recordingId: "recording-1",
+    stream,
+    covered,
+    gapReason: covered ? null : RecordingGapReason.ShareStopped,
+    startedAt: new Date(SCENARIO_STARTED_MS + fromMs),
+    endedAt: new Date(SCENARIO_STARTED_MS + toMs),
+  };
+}
 
 function toDisclosedCapabilities(
   disclosureVersion: AssessmentDisclosureVersion,
@@ -56,13 +105,12 @@ function toDisclosedCapabilities(
     CaptureSource.AgentHooks,
     CaptureSource.WorkingTreeSnapshot,
     CaptureSource.EditorExtension,
-  ].flatMap(
-    (source) =>
-      resolveStreamCapabilities({
-        scopeKind: CaptureScopeKind.Assessment,
-        source,
-        disclosureVersion,
-      }),
+  ].flatMap((source) =>
+    resolveStreamCapabilities({
+      scopeKind: CaptureScopeKind.Assessment,
+      source,
+      disclosureVersion,
+    }),
   );
 }
 
@@ -84,6 +132,7 @@ async function computeValues({
 }: ComputeValuesInput): Promise<MetricValues> {
   const annotations = await computeCaptureFeatures({
     scopeId: TEST_SCOPE_ID,
+    sessionRecordId: null,
     rows,
     scopeSpan,
     capabilities,
@@ -125,6 +174,11 @@ describe("computeCaptureFeatures", () => {
       [CaptureMetricName.ModifiedEditCount]: 0,
       [CaptureMetricName.ManualLinesChanged]: 2,
       [CaptureMetricName.AttributedLineCoverage]: 1,
+      // The applied edit's one line survives; the refused edit never landed.
+      [CaptureMetricName.AgentLinesKept]: 1,
+      [CaptureMetricName.AgentLinesRewritten]: 0,
+      [CaptureMetricName.AgentLinesReverted]: 0,
+      [CaptureMetricName.AgentLinesUnknown]: 0,
       [CaptureMetricName.ManualSaveCount]: 1,
       [CaptureMetricName.TerminalCommandCount]: 1,
       [CaptureMetricName.IdleMs]: 18_000,
@@ -261,11 +315,152 @@ describe("computeCaptureFeatures", () => {
   test("a recompute derives the same ids", async () => {
     const input = {
       scopeId: TEST_SCOPE_ID,
+      sessionRecordId: null,
       ...(await projectFeatureScenario()),
       capabilities: Object.values(CaptureCapability),
     };
     const first = await computeCaptureFeatures(input);
     expect(await computeCaptureFeatures(input)).toEqual(first);
     expect(new Set(first.map(({ id }) => id)).size).toBe(first.length);
+  });
+
+  test("an agent change with no retention counts its lines as unknown", async () => {
+    const { rows, scopeSpan } = await projectFeatureScenario();
+    const unknown = await computeValues({
+      scopeSpan,
+      rows: {
+        ...rows,
+        codeChanges: rows.codeChanges.map((change) =>
+          change.origin === CodeChangeOrigin.AgentTool &&
+          change.status === CodeChangeStatus.Applied
+            ? { ...change, keptLines: null }
+            : change,
+        ),
+      },
+      capabilities: Object.values(CaptureCapability),
+    });
+    expect(unknown).toMatchObject({
+      [CaptureMetricName.AgentLinesKept]: 0,
+      [CaptureMetricName.AgentLinesUnknown]: 1,
+    });
+  });
+
+  test("retained lines sum over landed agent changes only", async () => {
+    const { rows, scopeSpan } = await projectFeatureScenario();
+    const values = await computeValues({
+      scopeSpan,
+      rows: {
+        ...rows,
+        codeChanges: rows.codeChanges.map((change) => ({
+          ...change,
+          keptLines: 3,
+          rewrittenLines: 2,
+          revertedLines: 1,
+        })),
+      },
+      capabilities: Object.values(CaptureCapability),
+    });
+    // One applied agent edit; the human edit and the refused one never count.
+    expect(values).toMatchObject({
+      [CaptureMetricName.AgentLinesKept]: 3,
+      [CaptureMetricName.AgentLinesRewritten]: 2,
+      [CaptureMetricName.AgentLinesReverted]: 1,
+      [CaptureMetricName.AgentLinesUnknown]: 0,
+    });
+  });
+
+  test("a scope with no media coverage writes no recording metric", async () => {
+    const values = await computeValues({
+      ...(await projectFeatureScenario()),
+      capabilities: Object.values(CaptureCapability),
+    });
+    for (const metricName of RECORDING_METRICS) {
+      expect(values).not.toHaveProperty(metricName);
+    }
+  });
+
+  test("recording metrics read screen gaps only, merging overlapping takes", async () => {
+    const { rows, scopeSpan } = await projectFeatureScenario();
+    const values = await computeValues({
+      scopeSpan,
+      rows: {
+        ...rows,
+        mediaCoverage: [
+          {
+            stream: AssessmentRecordingStream.Screen,
+            covered: true,
+            fromMs: 0,
+            toMs: 30_000,
+          },
+          {
+            stream: AssessmentRecordingStream.Screen,
+            covered: true,
+            fromMs: 20_000,
+            toMs: 30_000,
+          },
+          {
+            stream: AssessmentRecordingStream.Screen,
+            covered: false,
+            fromMs: 30_000,
+            toMs: 50_000,
+          },
+          {
+            stream: AssessmentRecordingStream.Camera,
+            covered: false,
+            fromMs: 0,
+            toMs: 50_000,
+          },
+        ].map(toCoverageRow),
+      },
+      capabilities: Object.values(CaptureCapability),
+    });
+    // The 40s prompt and the 40s hand edit fall in the screen gap; the refused
+    // edit at 41s never landed.
+    expect(values).toMatchObject({
+      [CaptureMetricName.RecordingCoverageRatio]: 0.6,
+      [CaptureMetricName.UnrecordedPromptCount]: 1,
+      [CaptureMetricName.UnrecordedEditCount]: 1,
+    });
+  });
+
+  test("a live id stays as it was and a frozen id differs per record", async () => {
+    const projection = await projectFeatureScenario();
+    const input = {
+      scopeId: TEST_SCOPE_ID,
+      ...projection,
+      capabilities: Object.values(CaptureCapability),
+    };
+    const live = await computeCaptureFeatures({
+      ...input,
+      sessionRecordId: null,
+    });
+    const frozen = await computeCaptureFeatures({
+      ...input,
+      sessionRecordId: TEST_SESSION_RECORD_ID,
+    });
+    const livePromptCount = live.find(
+      ({ metricName }) => metricName === CaptureMetricName.PromptCount,
+    );
+    expect(livePromptCount?.id).toBe(
+      await toCaptureRowId({
+        namespace: CAPTURE_ANNOTATION_NAMESPACE,
+        parts: [
+          TEST_SCOPE_ID,
+          CaptureAnnotationKind.Metric,
+          CaptureMetricName.PromptCount,
+          "1",
+        ],
+      }),
+    );
+    const liveIds = new Set(live.map(({ id }) => id));
+    expect(frozen.some(({ id }) => liveIds.has(id))).toBe(false);
+    expect(
+      frozen.every(
+        ({ sessionRecordId }) => sessionRecordId === TEST_SESSION_RECORD_ID,
+      ),
+    ).toBe(true);
+    expect(frozen.map(({ metricName }) => metricName).toSorted()).toEqual(
+      live.map(({ metricName }) => metricName).toSorted(),
+    );
   });
 });

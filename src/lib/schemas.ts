@@ -156,8 +156,11 @@ import {
 } from "@/lib/enums/recording-observations";
 import {
   AgentSpanKind,
+  CaptureAnnotationKind,
   CaptureBodyField,
   CaptureEventKind,
+  PromptIntent,
+  PromptScope,
 } from "@/lib/enums/capture";
 import {
   CodeReviewSlotOutcome,
@@ -5504,6 +5507,27 @@ export const daemonIpcEventSchema = z.discriminatedUnion("kind", [
 export type DaemonIpcEvent = z.infer<typeof daemonIpcEventSchema>;
 
 // /////////////////////////////////////////////
+/* Capture annotations */
+// /////////////////////////////////////////////
+
+// The model cites an item by its number in the prompt and quotes the prompt it
+// read, so a label is checkable against a known range and a known text.
+/** Intent labels for one batch of numbered prompts. */
+export const promptIntentBatchSchema = z.object({
+  labels: z.array(
+    z.object({
+      /** 1-based position of the prompt in the batch. */
+      item: z.number().int(),
+      intent: z.enum(PromptIntent),
+      scope: z.enum(PromptScope),
+      /** A span copied from the prompt that shows the intent. */
+      quote: z.string(),
+    }),
+  ),
+});
+export type PromptIntentBatch = z.infer<typeof promptIntentBatchSchema>;
+
+// /////////////////////////////////////////////
 /* Evaluation harness */
 // /////////////////////////////////////////////
 // scripts/eval/golden-queries.json is a hand-authored artifact, so it is parsed
@@ -5935,6 +5959,16 @@ export type CaptureScopeAppendedEvent = z.infer<
 export const captureProjectionReplayRequestedEventSchema = z.object({});
 export type CaptureProjectionReplayRequestedEvent = z.infer<
   typeof captureProjectionReplayRequestedEventSchema
+>;
+
+// One literal until a second model kind exists to widen it to.
+/** Payload for labelling one ready session record's items with one model kind. */
+export const captureAnnotationRequestedEventSchema = z.object({
+  sessionRecordId: z.string(),
+  kind: z.literal(CaptureAnnotationKind.PromptIntent),
+});
+export type CaptureAnnotationRequestedEvent = z.infer<
+  typeof captureAnnotationRequestedEventSchema
 >;
 
 /** Payload for fanning one submission out into a run per pinned eval. */

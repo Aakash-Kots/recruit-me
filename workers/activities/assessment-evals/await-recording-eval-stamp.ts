@@ -1,4 +1,4 @@
-import { type GetStepTools, NonRetriableError } from "inngest";
+import type { GetStepTools } from "inngest";
 import { INNGEST_EVENT_ASSESSMENT_RECORDING_FINALIZED } from "@/lib/constants/inngest-events";
 import { RECORDING_OBSERVATION_FINALIZE_WAIT } from "@/lib/constants/recording-observations";
 import type { RecordingEvalStamp } from "@/lib/types/assessment-evals";
@@ -20,7 +20,7 @@ type AwaitRecordingEvalStampInput = {
 
 // Finalize runs minutes after submission. An announcement that lands before
 // the wait begins is missed, so the wait times out and the re-read finds it.
-/** Wait for an attempt's work-session recording to be finalized, then return its stamp. */
+/** Wait for an attempt's work-session recording to be finalized, then return its stamp, unstamped on timeout. */
 export async function awaitRecordingEvalStamp({
   step,
   assessmentId,
@@ -35,11 +35,7 @@ export async function awaitRecordingEvalStamp({
     if: `async.data.assessmentId == '${assessmentId}'`,
     timeout: RECORDING_OBSERVATION_FINALIZE_WAIT,
   });
-  const stamp = await step.run("reread-recording-stamp", () =>
+  return step.run("reread-recording-stamp", () =>
     executeReadRecordingEvalStampActivity({ assessmentId }),
   );
-  if (!stamp.isStamped) {
-    throw new NonRetriableError("The screen recording was never finalized");
-  }
-  return stamp;
 }

@@ -183,6 +183,11 @@ export function toWhereParams(query: RecordedQuery): unknown[] {
   return query.where === null ? [] : dialect.sqlToQuery(query.where).params;
 }
 
+/** The SQL text of a recorded query's where clause, for asserting a filter with no bound parameter. */
+export function toWhereSql(query: RecordedQuery): string {
+  return query.where === null ? "" : dialect.sqlToQuery(query.where).sql;
+}
+
 /** An insert's `returning` rows: every value it was given, stamped with an id. */
 export function echoInsertedRows(query: RecordedQuery): unknown[] {
   return query.values.map((value, index) => ({

@@ -1,4 +1,4 @@
-import { CAPTURE_LATE_GRACE_MS } from "@/lib/constants/capture";
+import { resolveCaptureIngestCloseAt } from "@/lib/helpers/capture/resolve-capture-ingest-close-at";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -26,5 +26,5 @@ export function isCaptureIngestOpen({
 }: IsCaptureIngestOpenInput): boolean {
   if (isLive) return true;
   if (endedAt === null) return false;
-  return receivedAt.getTime() <= endedAt.getTime() + CAPTURE_LATE_GRACE_MS;
+  return receivedAt <= resolveCaptureIngestCloseAt(endedAt);
 }

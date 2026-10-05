@@ -1,16 +1,10 @@
-import { and, asc, eq, getTableColumns, inArray } from "drizzle-orm";
-import { CAPTURE_BODY_LOAD_BATCH_SIZE } from "@/lib/constants/capture";
+import { and, asc, eq, getTableColumns, isNull } from "drizzle-orm";
 import { AssessmentRecordingKind } from "@/lib/enums/assessment-recordings";
 import { CaptureScopeKind } from "@/lib/enums/capture";
-import { CaptureBodyMissingError } from "@/lib/errors/capture";
 import { toAssessmentRecordingStream } from "@/lib/helpers/assessment-recordings/to-assessment-recording-enums";
-import { toCaptureCapability } from "@/lib/helpers/capture/to-capture-capability";
 import { toCaptureEventKind } from "@/lib/helpers/capture/to-capture-event-kind";
-import { toCaptureSource } from "@/lib/helpers/capture/to-capture-source";
-import { splitIntoBatches } from "@/lib/helpers/common/split-into-batches";
-import { toAgentProviderKind } from "@/lib/helpers/workbench/to-agent-provider-kind";
+import { toProjectedCaptureStream } from "@/lib/helpers/capture/to-projected-capture-stream";
 import type {
-  CaptureBodyContents,
   CaptureFileContents,
   LoadedScopeProjection,
   ProjectedCaptureEvent,
@@ -21,28 +15,24 @@ import type {
 } from "@/lib/types/capture";
 import { db, type DbOrTransaction } from "@/server/db/client";
 import {
-  agentSession,
-  agentSpan,
-  agentTurn,
+  assessment,
   assessmentCommit,
   assessmentFollowUp,
   assessmentRepository,
   captureAnnotation,
   captureBody,
-  captureCommit,
   captureEvent,
   captureFileVersion,
   captureScope,
   captureStream,
-  codeChange,
-  humanAction,
-  mediaCoverage,
 } from "@/server/db/schema";
 import {
   findRecordingCoverageStamp,
   loadRecordingRows,
   toRecordingPlaybackTake,
 } from "@/server/services/assessment-recordings/helpers";
+import { loadCaptureBodies } from "@/server/services/capture/load-capture-bodies";
+import { loadScopeL1Rows } from "@/server/services/capture/load-scope-l1-rows";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -64,12 +54,6 @@ type LoadScopeRecordingInput = {
   database: DbOrTransaction;
 };
 
-type LoadEventBodiesInput = {
-  scopeId: string;
-  events: readonly ProjectedCaptureEvent[];
-  database: DbOrTransaction;
-};
-
 type LoadRepositoryCommitsInput = {
   assessmentId: string;
   database: DbOrTransaction;
@@ -87,51 +71,25 @@ const { createdAt: _annotationCreatedAt, ...ANNOTATION_COLUMNS } =
 /* Helpers */
 // /////////////////////////////////////////////
 
+// Frozen and model rows belong to a session record, never to the projection,
+// so the diff must not see them or it would delete them.
 async function loadCurrentRows({
   scopeId,
   database,
 }: ScopedLoadInput): Promise<StoredScopeProjection> {
-  const [
-    sessions,
-    turns,
-    spans,
-    codeChanges,
-    commits,
-    coverage,
-    humanActions,
-    annotations,
-  ] = await Promise.all([
-    database
-      .select()
-      .from(agentSession)
-      .where(eq(agentSession.scopeId, scopeId)),
-    database.select().from(agentTurn).where(eq(agentTurn.scopeId, scopeId)),
-    database.select().from(agentSpan).where(eq(agentSpan.scopeId, scopeId)),
-    database.select().from(codeChange).where(eq(codeChange.scopeId, scopeId)),
-    database
-      .select()
-      .from(captureCommit)
-      .where(eq(captureCommit.scopeId, scopeId)),
-    database
-      .select()
-      .from(mediaCoverage)
-      .where(eq(mediaCoverage.scopeId, scopeId)),
-    database.select().from(humanAction).where(eq(humanAction.scopeId, scopeId)),
+  const [rows, annotations] = await Promise.all([
+    loadScopeL1Rows({ scopeId, database }),
     database
       .select(ANNOTATION_COLUMNS)
       .from(captureAnnotation)
-      .where(eq(captureAnnotation.scopeId, scopeId)),
+      .where(
+        and(
+          eq(captureAnnotation.scopeId, scopeId),
+          isNull(captureAnnotation.sessionRecordId),
+        ),
+      ),
   ]);
-  return {
-    sessions,
-    turns,
-    spans,
-    codeChanges,
-    commits,
-    mediaCoverage: coverage,
-    humanActions,
-    annotations,
-  };
+  return { ...rows, annotations };
 }
 
 // A follow-up has one take of its own kind on its attempt, so both kinds read
@@ -210,22 +168,9 @@ async function loadScopeStreams({
     .from(captureStream)
     .where(eq(captureStream.scopeId, scopeId))
     .orderBy(asc(captureStream.id));
-  return rows.flatMap((row): ProjectedCaptureStream[] => {
-    const source = toCaptureSource(row.source);
-    if (source === null) return [];
-    return [
-      {
-        id: row.id,
-        source,
-        provider:
-          row.provider === null ? null : toAgentProviderKind(row.provider),
-        sourceKey: row.sourceKey,
-        capabilities: row.capabilities.flatMap((capability) => {
-          const known = toCaptureCapability(capability);
-          return known === null ? [] : [known];
-        }),
-      },
-    ];
+  return rows.flatMap((row) => {
+    const stream = toProjectedCaptureStream(row);
+    return stream === null ? [] : [stream];
   });
 }
 
@@ -245,35 +190,6 @@ function loadScopeEvents({ scopeId, database }: ScopedLoadInput) {
     .innerJoin(captureStream, eq(captureStream.id, captureEvent.streamId))
     .where(eq(captureStream.scopeId, scopeId))
     .orderBy(asc(captureEvent.occurredAt), asc(captureEvent.id));
-}
-
-// Only the bodies events name: a derived L1 body is the projector's output, not its input.
-async function loadEventBodies({
-  scopeId,
-  events,
-  database,
-}: LoadEventBodiesInput): Promise<CaptureBodyContents> {
-  const refs = [
-    ...new Set(events.flatMap(({ bodyRefs }) => Object.values(bodyRefs))),
-  ];
-  const batches = await Promise.all(
-    splitIntoBatches(refs, CAPTURE_BODY_LOAD_BATCH_SIZE).map((batch) =>
-      database
-        .select({ sha256: captureBody.sha256, content: captureBody.content })
-        .from(captureBody)
-        .where(
-          and(
-            eq(captureBody.scopeId, scopeId),
-            inArray(captureBody.sha256, batch),
-          ),
-        ),
-    ),
-  );
-  const bodies = new Map(
-    batches.flat().map(({ sha256, content }) => [sha256, content]),
-  );
-  if (bodies.size !== refs.length) throw new CaptureBodyMissingError();
-  return bodies;
 }
 
 // A binary version has no body, so its text reads as null.
@@ -314,8 +230,10 @@ export async function loadScopeProjectionInput({
           followUpId: captureScope.followUpId,
           startedAt: captureScope.startedAt,
           endedAt: captureScope.endedAt,
+          assessmentStartedAt: assessment.startedAt,
         })
         .from(captureScope)
+        .leftJoin(assessment, eq(assessment.id, captureScope.assessmentId))
         .where(eq(captureScope.id, scopeId))
         .limit(1);
       if (!scope) return null;
@@ -324,7 +242,10 @@ export async function loadScopeProjectionInput({
         scope.followUpId === null
           ? []
           : await transaction
-              .select({ assessmentId: assessmentFollowUp.assessmentId })
+              .select({
+                assessmentId: assessmentFollowUp.assessmentId,
+                startedAt: assessmentFollowUp.startedAt,
+              })
               .from(assessmentFollowUp)
               .where(eq(assessmentFollowUp.id, scope.followUpId))
               .limit(1);
@@ -362,9 +283,10 @@ export async function loadScopeProjectionInput({
           return eventKind === null ? [] : [{ ...row, kind: eventKind }];
         },
       );
-      const bodies = await loadEventBodies({
+      // Only the bodies events name: a derived L1 body is the projector's output.
+      const bodies = await loadCaptureBodies({
         scopeId,
-        events,
+        sha256s: events.flatMap(({ bodyRefs }) => Object.values(bodyRefs)),
         database: transaction,
       });
       // The highest ordinal, not the row count: a count can't tell which rows
@@ -382,6 +304,10 @@ export async function loadScopeProjectionInput({
             id: scopeId,
             kind,
             startedAt: scope.startedAt,
+            workStartedAt:
+              scope.followUpId === null
+                ? scope.assessmentStartedAt
+                : (followUp?.startedAt ?? null),
             endedAt: scope.endedAt,
           },
           streams,

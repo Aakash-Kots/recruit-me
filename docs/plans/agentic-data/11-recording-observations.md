@@ -33,7 +33,7 @@ A `recording_observation` run is a `capture_annotation_run` ([05](05-annotations
 
 The same function and triggers as every model kind ([05](05-annotations.md#how-a-labelling-run-works)):
 
-- **Eager:** `capture/session-record.ready` labels every kind in `CAPTURE_EAGER_ANNOTATION_KINDS`, which now holds `prompt_intent` and `recording_observation`. Eager, so the copilot can read observations without waiting on video.
+- **Eager:** the record build sends `capture/annotation.requested` for every kind in `CAPTURE_EAGER_ANNOTATION_KINDS`, which now holds `prompt_intent` and `recording_observation`. Eager, so the copilot can read observations without waiting on video.
 - **On demand:** a consumer `step.invoke`s `capture-annotation-label` with the record id and kind, and gets the run id back.
 
 The concurrency key is `(session_record_id, kind)`, so a record's `prompt_intent` and `recording_observation` runs go side by side.

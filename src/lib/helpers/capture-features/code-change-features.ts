@@ -5,7 +5,11 @@ import {
   CodeChangeOrigin,
   CodeChangeStatus,
 } from "@/lib/enums/capture";
-import type { CaptureFeature, CodeChangeRow } from "@/lib/types/capture";
+import type {
+  CaptureFeature,
+  CaptureRowSet,
+  CodeChangeRow,
+} from "@/lib/types/capture";
 
 // /////////////////////////////////////////////
 /* Constants */
@@ -17,9 +21,31 @@ const UNCREDITED_ORIGINS: ReadonlySet<CodeChangeOrigin> = new Set([
   CodeChangeOrigin.Untracked,
 ]);
 
+const AGENT_ORIGINS: ReadonlySet<CodeChangeOrigin> = new Set([
+  CodeChangeOrigin.AgentTool,
+  CodeChangeOrigin.AgentShell,
+]);
+
 // /////////////////////////////////////////////
 /* Helpers */
 // /////////////////////////////////////////////
+
+function toLandedAgentChanges(rows: CaptureRowSet): CodeChangeRow[] {
+  return rows.codeChanges.filter(
+    ({ origin, status }) =>
+      AGENT_ORIGINS.has(origin) &&
+      CAPTURE_LANDED_CODE_CHANGE_STATUSES.has(status),
+  );
+}
+
+// A change whose retention was never measured has null counts; its lines are
+// summed apart as unknown rather than read as kept or lost.
+function sumRetainedLines(
+  changes: readonly CodeChangeRow[],
+  toLines: (change: CodeChangeRow) => number | null,
+): number {
+  return changes.reduce((total, change) => total + (toLines(change) ?? 0), 0);
+}
 
 function sumChangedLines(changes: readonly CodeChangeRow[]): number {
   return changes.reduce(
@@ -87,5 +113,45 @@ export const CODE_CHANGE_FEATURES: readonly CaptureFeature[] = [
         ? null
         : (totalLines - unattributedLines) / totalLines;
     },
+  },
+  {
+    name: CaptureMetricName.AgentLinesKept,
+    version: 1,
+    requires: CaptureCapability.Edits,
+    compute: (rows) =>
+      sumRetainedLines(
+        toLandedAgentChanges(rows),
+        ({ keptLines }) => keptLines,
+      ),
+  },
+  {
+    name: CaptureMetricName.AgentLinesRewritten,
+    version: 1,
+    requires: CaptureCapability.Edits,
+    compute: (rows) =>
+      sumRetainedLines(
+        toLandedAgentChanges(rows),
+        ({ rewrittenLines }) => rewrittenLines,
+      ),
+  },
+  {
+    name: CaptureMetricName.AgentLinesReverted,
+    version: 1,
+    requires: CaptureCapability.Edits,
+    compute: (rows) =>
+      sumRetainedLines(
+        toLandedAgentChanges(rows),
+        ({ revertedLines }) => revertedLines,
+      ),
+  },
+  {
+    name: CaptureMetricName.AgentLinesUnknown,
+    version: 1,
+    requires: CaptureCapability.Edits,
+    compute: (rows) =>
+      sumRetainedLines(
+        toLandedAgentChanges(rows),
+        ({ keptLines, linesAdded }) => (keptLines === null ? linesAdded : 0),
+      ),
   },
 ];

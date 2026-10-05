@@ -7,6 +7,7 @@ import {
 import { toCaptureRowId } from "@/lib/helpers/capture/to-capture-ids";
 import { CODE_CHANGE_FEATURES } from "@/lib/helpers/capture-features/code-change-features";
 import { HUMAN_ACTION_FEATURES } from "@/lib/helpers/capture-features/human-action-features";
+import { RECORDING_FEATURES } from "@/lib/helpers/capture-features/recording-features";
 import { SESSION_FEATURES } from "@/lib/helpers/capture-features/session-features";
 import { SPAN_FEATURES } from "@/lib/helpers/capture-features/span-features";
 import { TURN_FEATURES } from "@/lib/helpers/capture-features/turn-features";
@@ -23,6 +24,8 @@ import type {
 
 type ComputeCaptureFeaturesInput = {
   scopeId: string;
+  /** The record the values are frozen into; null for live values. */
+  sessionRecordId: string | null;
   rows: CaptureRowSet;
   scopeSpan: CaptureScopeSpan;
   /** Every capability any of the scope's streams has. */
@@ -47,33 +50,54 @@ const CAPTURE_FEATURES: readonly CaptureFeature[] = [
 
 // No row means no stream could see the metric; a null value means one could but
 // its denominator is empty. Readers tell the two apart by the row's presence.
-/** Compute every live rule metric the scope's streams can see, one annotation row each. */
+/** Compute every rule metric the scope can see, one annotation row each, live or frozen into a record. */
 export async function computeCaptureFeatures({
   scopeId,
+  sessionRecordId,
   rows,
   scopeSpan,
   capabilities,
 }: ComputeCaptureFeaturesInput): Promise<CaptureAnnotationRow[]> {
-  const annotations = await Promise.all(
-    CAPTURE_FEATURES.filter(({ requires }) =>
+  // A scope that never recorded has no coverage rows, so it can't see a gap.
+  const visibleFeatures = [
+    ...CAPTURE_FEATURES.filter(({ requires }) =>
       capabilities.includes(requires),
-    ).map(async ({ name, version, compute }): Promise<CaptureAnnotationRow> => {
-      const value = compute(rows, scopeSpan);
-      return {
-        id: await toCaptureRowId({
-          namespace: CAPTURE_ANNOTATION_NAMESPACE,
-          parts: [scopeId, CaptureAnnotationKind.Metric, name, String(version)],
-        }),
-        scopeId,
-        subjectKey: null,
-        kind: CaptureAnnotationKind.Metric,
-        producer: CaptureAnnotationProducer.Rule,
-        version,
-        metricName: name,
-        valueNumeric: typeof value === "number" ? value : null,
-        value: typeof value === "object" ? value : null,
-      };
-    }),
+    ),
+    ...(rows.mediaCoverage.length > 0 ? RECORDING_FEATURES : []),
+  ];
+  const annotations = await Promise.all(
+    visibleFeatures.map(
+      async ({ name, version, compute }): Promise<CaptureAnnotationRow> => {
+        const value = compute(rows, scopeSpan);
+        const idParts = [
+          scopeId,
+          CaptureAnnotationKind.Metric,
+          name,
+          String(version),
+        ];
+        return {
+          // A live id stays as it always was, so a recompute updates in place.
+          id: await toCaptureRowId({
+            namespace: CAPTURE_ANNOTATION_NAMESPACE,
+            parts:
+              sessionRecordId === null
+                ? idParts
+                : [...idParts, sessionRecordId],
+          }),
+          scopeId,
+          sessionRecordId,
+          runId: null,
+          subjectKey: null,
+          kind: CaptureAnnotationKind.Metric,
+          producer: CaptureAnnotationProducer.Rule,
+          version,
+          metricName: name,
+          valueNumeric: typeof value === "number" ? value : null,
+          value: typeof value === "object" ? value : null,
+          quote: null,
+        };
+      },
+    ),
   );
   return annotations.toSorted((left, right) => (left.id < right.id ? -1 : 1));
 }

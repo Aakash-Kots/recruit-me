@@ -20,6 +20,8 @@ import type {
   CodeChangeOrigin,
   CodeChangeStatus,
   HumanActionKind,
+  PromptIntent,
+  PromptScope,
   VerificationCategory,
 } from "@/lib/enums/capture";
 import type {
@@ -201,8 +203,14 @@ export type CaptureEventPayloadEntry = {
   value: string;
 };
 
-/** The jsonb value of a live annotation whose answer isn't one number. */
-export type CaptureAnnotationValue = SubagentTypeCounts;
+/** One prompt's intent label, as a `prompt_intent` annotation stores it. */
+export type PromptIntentLabel = {
+  intent: PromptIntent;
+  scope: PromptScope;
+};
+
+/** The jsonb value of an annotation whose answer isn't one number. */
+export type CaptureAnnotationValue = SubagentTypeCounts | PromptIntentLabel;
 
 // The L1 rows as the projector builds them. They mirror the tables' selects
 // (a type test pins them) so `src/lib/` never imports the schema.
@@ -375,10 +383,14 @@ export type HumanActionRow = {
   durationMs: number | null;
 };
 
-/** One live rule value; `created_at` is the database's, so a recompute never diffs on it. */
+/** One rule value, live or frozen, or one model label; `created_at` is the database's, so a recompute never diffs on it. */
 export type CaptureAnnotationRow = {
   id: string;
   scopeId: string;
+  /** The session record a frozen value or a label belongs to; null for a live one. */
+  sessionRecordId: string | null;
+  /** The labelling run a model row came from; null for a rule row. */
+  runId: string | null;
   subjectKey: string | null;
   kind: CaptureAnnotationKind;
   producer: CaptureAnnotationProducer;
@@ -386,6 +398,8 @@ export type CaptureAnnotationRow = {
   metricName: CaptureMetricName | null;
   valueNumeric: number | null;
   value: CaptureAnnotationValue | null;
+  /** The span a model label rests on; null for a rule row or an unclear label. */
+  quote: string | null;
 };
 
 /** A string enum read back from Postgres: its literal values, not the enum. */
@@ -398,7 +412,7 @@ export type StoredCaptureRow<Row> = {
   [Field in keyof Row]: StoredEnumValue<Row[Field]>;
 };
 
-/** Every L1 row of one scope, one array per table, each sorted by id. */
+/** Every L1 row of one scope, one array per table. */
 export type CaptureRowSet = {
   sessions: AgentSessionRow[];
   turns: AgentTurnRow[];
@@ -453,6 +467,8 @@ export type ProjectedCaptureScope = {
   id: string;
   kind: CaptureScopeKind;
   startedAt: Date;
+  /** When the candidate started the clock, after the scope opened at accept; null before then. */
+  workStartedAt: Date | null;
   /** Null while the scope still takes work. */
   endedAt: Date | null;
 };
@@ -464,6 +480,15 @@ export type ProjectedCaptureStream = {
   provider: AgentProviderKind | null;
   sourceKey: string | null;
   capabilities: CaptureCapability[];
+};
+
+/** A capture stream row as a select reads it, before its enums are narrowed. */
+export type StoredCaptureStream = {
+  id: string;
+  source: string;
+  provider: string | null;
+  sourceKey: string | null;
+  capabilities: string[];
 };
 
 /** The capture event fields the projector reads. */
@@ -686,7 +711,7 @@ export type CaptureProjectionCounts = {
 /** What one rule feature computes: a number, a structured value, or null for an empty denominator. */
 export type CaptureFeatureValue = number | CaptureAnnotationValue | null;
 
-/** When a scope's work ran, closed at its end or, while open, at its latest event. */
+/** When a scope's work ran, from the clock's start to its end or, while open, its latest event. */
 export type CaptureScopeSpan = {
   startedAt: Date;
   endedAt: Date;
@@ -704,3 +729,6 @@ export type CaptureFeature = {
     scopeSpan: CaptureScopeSpan,
   ) => CaptureFeatureValue;
 };
+
+/** One rule metric only a scope that records can see, whatever its streams' capabilities. */
+export type RecordingCaptureFeature = Omit<CaptureFeature, "requires">;

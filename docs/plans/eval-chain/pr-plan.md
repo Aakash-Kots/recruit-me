@@ -10,12 +10,12 @@ The area docs hold the detail: file lists, schemas and rules. This doc says what
 |---|---|---|---|---|
 | 1 | Eval catalog cleanup | [01](01-eval-catalog-changes.md), and the deletions in [06](06-targeted-recording-check.md) and [08](08-incident-report-ui.md) | **Hand-fixed** | — |
 | 2 | Mandatory recording for timed | [02](02-mandatory-recording.md) | Generated | — |
-| 3a | Session record | [10](10-session-record.md), minus annotations | Generated | — |
+| 3a | Session record | Folded into [agentic-data PR 4](../agentic-data/pr4-session-record.md) ([below](#pr-3a--session-record)), merged 2026-10-05 | — | — |
 | 3 | Chain + incidents | [03](03-chain-orchestration.md), [05](05-incidents.md), and the read side of [04](04-code-eval-output-contract.md) | Generated | 1, 3a |
 | 4 | Recording check + judge, flagged | [06](06-targeted-recording-check.md), [07](07-ai-collaboration-judge.md) | Generated | 2, 3 |
 | 5 | Incident report UI | [08](08-incident-report-ui.md) | None | 4 |
 | 6 | Validation + flag off | [09](09-validation.md) | None | 4, plus recorded fixtures |
-| 7 | Approach | [11](11-approach.md), and [10](10-session-record.md)'s annotations | Generated | 1, 3a |
+| 7 | Approach | [11](11-approach.md); `prompt_intent` already ships with agentic-data PR 4 | Generated | 1, 3a |
 
 ```text
 1 ──┬───────► 3 ──► 4 ──► 5
@@ -27,7 +27,7 @@ The area docs hold the detail: file lists, schemas and rules. This doc says what
 2 ──────────────────┘
 ```
 
-- **1, 2 and 3a** are independent and can be built in parallel.
+- **1, 2 and 3a** are independent and can be built in parallel. 3a is agentic-data PR 4, not a PR of this series.
 - **3** needs 1, because the `after-code` trigger filters on `eval == 'code'`. It needs 3a, because the incident finders read the session record.
 - **7** needs 3a for the record, and 1 because PR 1 decides which recording primitives survive. It doesn't touch the chain, so it can ship before, during or after 3–6.
 - **4** needs 2, for the unrecorded-activity counts and the take-home rule.
@@ -156,6 +156,8 @@ Generated: one column drop, and two integer columns on the coverage table.
 
 ## PR 3a — Session record
 
+**Folded into the agentic-data series** (2026-10-05), and **merged** with agentic-data PR 4 the same day. The record is built on L1 by [agentic-data PR 4](../agentic-data/pr4-session-record.md), following [agentic-data 04](../agentic-data/04-session-record.md) and [05](../agentic-data/05-annotations.md): `session_record` keyed by scope, frozen rule metrics, and `prompt_intent` labels in `capture_annotation`. PR 3 onward read that record. The scope below is the original plan, kept for history; where it differs from agentic-data 04, 04 wins.
+
 `feat(evals): build a frozen session record per submission`
 
 ### Scope
@@ -226,9 +228,9 @@ The code-eval branch **writes** `issues` (reviewer output, verification, `headLi
 - the six finders and the caps;
 - `isTestFilePath` and the test patterns;
 - the computed `resolved` and `revertedLater` facts from [07](07-ai-collaboration-judge.md) also land here, because they're telemetry-only;
-- the finders read the session record from PR 3a. Permission pairing, verify commands and the shared pool walk are already there.
+- the finders read the session record from agentic-data PR 4. Permission pairing, verify checks (spans by `verification_category`) and the shared pool walk are already in L1.
 
-**In the AI-collaboration run:** add `load-code-issues` and `build-incidents` **before** the existing digest steps, after PR 3a's `session-record` invoke. The digest judge still sets the level. Incidents are stored and nothing reads them yet.
+**In the AI-collaboration run:** add `load-code-issues` and `build-incidents` **before** the existing digest steps, after the session record is ready. The digest judge still sets the level. Incidents are stored and nothing reads them yet.
 
 **Inspector:** `eval-inspector.tsx` gets a raw incident list (kind, times, edit ids, evidence). This is the only way to check incidents on real sessions before PR 4 grades on them.
 
@@ -422,3 +424,4 @@ Generated: the annotation table and its enum, and the approach table.
 | PR 1's hand-fixed enum migration | Open: approve when PR 1 is ready |
 | The session record is its own PR (3a), ahead of the chain, so Approach doesn't wait on PR 1 → 3 | Proposed 2026-10-01 |
 | Approach ships as PR 7, independent of the chain and the calibration flag | Proposed 2026-10-01 |
+| PR 3a is folded into agentic-data PR 4, built on L1 | Decided 2026-10-05 |

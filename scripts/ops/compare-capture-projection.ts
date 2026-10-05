@@ -99,14 +99,28 @@ const ACTIVITY_METRICS_COLUMN_BY_METRIC: Record<
   [CaptureMetricName.DiffReviewMs]: "diffReviewMs",
   [CaptureMetricName.DiffReviewCount]: "diffReviewCount",
   [CaptureMetricName.ReviewAfterTurnRate]: "reviewAfterTurnRate",
+  [CaptureMetricName.AgentLinesKept]: null,
+  [CaptureMetricName.AgentLinesRewritten]: null,
+  [CaptureMetricName.AgentLinesReverted]: null,
+  [CaptureMetricName.AgentLinesUnknown]: null,
+  [CaptureMetricName.RecordingCoverageRatio]: null,
+  [CaptureMetricName.UnrecordedPromptCount]: null,
+  [CaptureMetricName.UnrecordedEditCount]: null,
 };
 
 // Today counts every turn end as an interrupt and sees no hand edit a snapshot
-// caught; coverage has no counterpart at all.
+// caught; coverage, retention and recording metrics have no counterpart at all.
 const EXPECTED_METRIC_DIFFERENCES: readonly CaptureMetricName[] = [
   CaptureMetricName.InterruptCount,
   CaptureMetricName.ManualLinesChanged,
   CaptureMetricName.AttributedLineCoverage,
+  CaptureMetricName.AgentLinesKept,
+  CaptureMetricName.AgentLinesRewritten,
+  CaptureMetricName.AgentLinesReverted,
+  CaptureMetricName.AgentLinesUnknown,
+  CaptureMetricName.RecordingCoverageRatio,
+  CaptureMetricName.UnrecordedPromptCount,
+  CaptureMetricName.UnrecordedEditCount,
 ];
 
 // Snapshot residue moves between these on purpose: in-turn hand edits, background

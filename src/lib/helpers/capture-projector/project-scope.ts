@@ -178,15 +178,16 @@ export async function projectScope({
       humanActions: sortById(humanActions),
     },
     bodies: externalized.bodies,
-    // An open scope's work runs as far as its latest event.
+    // Work starts with the clock, not at accept, the same start the coverage
+    // stamp measures from. An open scope's work runs as far as its latest event.
     scopeSpan: {
-      startedAt: scope.startedAt,
+      startedAt: scope.workStartedAt ?? scope.startedAt,
       endedAt:
         scope.endedAt ??
         events.reduce(
           (latest, { occurredAt }) =>
             occurredAt > latest ? occurredAt : latest,
-          scope.startedAt,
+          scope.workStartedAt ?? scope.startedAt,
         ),
     },
     unmatchedCountByStreamId: transcript.unmatchedCountByStreamId,

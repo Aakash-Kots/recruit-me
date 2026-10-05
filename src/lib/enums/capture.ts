@@ -208,16 +208,50 @@ export enum HumanActionKind {
 /** What a capture annotation holds. */
 export enum CaptureAnnotationKind {
   Metric = "metric",
+  /** What one prompt asked the agent to do. */
+  PromptIntent = "prompt_intent",
 }
 
 // Mirrors the `capture_annotation_producer` pgEnum in schema.ts.
 /** What wrote a capture annotation. */
 export enum CaptureAnnotationProducer {
   Rule = "rule",
+  Model = "model",
+}
+
+// Mirrors the `capture_annotation_run_status` pgEnum in schema.ts.
+/** Where one model labelling run over a session record stands. */
+export enum CaptureAnnotationRunStatus {
+  Running = "running",
+  Completed = "completed",
+  Failed = "failed",
+}
+
+// TS-only: stored inside `capture_annotation.value`.
+/** What a prompt asked the agent to do. */
+export enum PromptIntent {
+  Explore = "explore",
+  Plan = "plan",
+  Implement = "implement",
+  Fix = "fix",
+  Verify = "verify",
+  Refactor = "refactor",
+  Redirect = "redirect",
+  Other = "other",
+  Unclear = "unclear",
+}
+
+// TS-only: stored inside `capture_annotation.value`.
+/** How much of the task a prompt covered. */
+export enum PromptScope {
+  WholeTask = "whole_task",
+  OnePart = "one_part",
+  SmallTweak = "small_tweak",
+  Unclear = "unclear",
 }
 
 // Mirrors the `capture_metric_name` pgEnum in schema.ts.
-/** One live rule metric computed over a scope's L1 rows. */
+/** One rule metric computed over a scope's L1 rows, live or frozen in a session record. */
 export enum CaptureMetricName {
   PromptCount = "prompt_count",
   MedianPromptGapMs = "median_prompt_gap_ms",
@@ -243,6 +277,13 @@ export enum CaptureMetricName {
   DiffReviewMs = "diff_review_ms",
   DiffReviewCount = "diff_review_count",
   ReviewAfterTurnRate = "review_after_turn_rate",
+  AgentLinesKept = "agent_lines_kept",
+  AgentLinesRewritten = "agent_lines_rewritten",
+  AgentLinesReverted = "agent_lines_reverted",
+  AgentLinesUnknown = "agent_lines_unknown",
+  RecordingCoverageRatio = "recording_coverage_ratio",
+  UnrecordedPromptCount = "unrecorded_prompt_count",
+  UnrecordedEditCount = "unrecorded_edit_count",
 }
 
 // TS-only: the events page's keyset direction, never stored.

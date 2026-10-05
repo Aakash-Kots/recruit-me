@@ -10,6 +10,7 @@ import { purgeExpiredRecordingsFunction } from "./assessment-recordings/purge-ex
 import { closeFollowUpSandboxFunction } from "./assessments/close-follow-up-sandbox";
 import { projectCaptureScopeFunction } from "./capture/project-scope";
 import { replayCaptureProjectionFunction } from "./capture/replay-projection";
+import { captureAnnotationLabelFunction } from "./capture-annotations/label";
 import { downgradeAssessmentCollaboratorFunction } from "./assessments/downgrade-collaborator";
 import { enforceAssessmentDeadlineFunction } from "./assessments/enforce-deadline";
 import { expireUnstartedAssessmentFunction } from "./assessments/expire-unstarted";
@@ -25,6 +26,7 @@ import { syncCompanySourceFunction } from "./company-context/sync-source";
 import { ingestGithubAccountFunction } from "./github/ingest-account";
 import { processGithubWebhookDeliveryFunction } from "./github/process-webhook-delivery";
 import { parseResumeDocumentFunction } from "./resume/parse-document";
+import { sessionRecordBuildFunction } from "./session-record/build";
 import { verifyProfileClaimsFunction } from "./verification/verify-profile-claims";
 import { pauseIdleSandboxesFunction } from "./workbench/pause-idle-sandboxes";
 import { rollupActivityMetricsFunction } from "./workbench/rollup-activity-metrics";
@@ -53,6 +55,8 @@ export const functions: InngestFunction.Any[] = [
   runFollowUpWindowFunction,
   projectCaptureScopeFunction,
   replayCaptureProjectionFunction,
+  sessionRecordBuildFunction,
+  captureAnnotationLabelFunction,
   embedProfileChunksFunction,
   extractProfileClaimsFunction,
   indexCompanyDocumentFunction,

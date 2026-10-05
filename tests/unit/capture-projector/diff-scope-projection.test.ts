@@ -26,6 +26,8 @@ import { TEST_SCOPE_ID, toProjectScopeInput } from "./_capture-fixtures";
 const PROMPT_COUNT: CaptureAnnotationRow = {
   id: "0c9f4a1e-6b2d-4e8f-9a3c-1d2e3f4a5b6c",
   scopeId: TEST_SCOPE_ID,
+  sessionRecordId: null,
+  runId: null,
   subjectKey: null,
   kind: CaptureAnnotationKind.Metric,
   producer: CaptureAnnotationProducer.Rule,
@@ -33,6 +35,7 @@ const PROMPT_COUNT: CaptureAnnotationRow = {
   metricName: CaptureMetricName.PromptCount,
   valueNumeric: 1,
   value: null,
+  quote: null,
 };
 
 const EMPTY_TABLE_DIFF = { inserts: [], updates: [], deleteIds: [] };

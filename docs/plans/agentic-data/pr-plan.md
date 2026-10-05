@@ -11,7 +11,7 @@ The area docs hold the detail: file lists, schemas, rules. This doc says what ea
 | 1 | Scope + raw capture (L0) | [01](01-scope-and-streams.md); [02](02-raw-capture.md) for hooks and snapshots; CLI deletion. Build doc: [pr1](pr1-scope-and-raw-capture.md) | Generated, additive | — |
 | 2 | Canonical model + live metrics | [03](03-canonical-model.md) for hooks, snapshots and the external inputs; [05](05-annotations.md)'s rule features, live; `capture/scope.appended` and the projector. Build doc: [pr2](pr2-canonical-model.md) | Generated, additive | 1 |
 | 3 | Transcript + editor extension | [10](10-claude-code-transcript.md); the extension's L0 mapping and its L1 projection; snapshots around each Bash call; V9/V10 disclose all three. Build doc: [pr3](pr3-transcript-and-extension.md) | Generated, `ADD VALUE` on PR 1's enums | 2 |
-| 4 | Session record + frozen metrics + `prompt_intent` | [04](04-session-record.md); [05](05-annotations.md)'s model labels | Generated | 3 |
+| 4 | Session record + frozen metrics + `prompt_intent` | [04](04-session-record.md); [05](05-annotations.md)'s model labels. Build doc: [pr4](pr4-session-record.md). **Merged 2026-10-05** | Generated | 3 |
 | 4b | Recording observations | [11](11-recording-observations.md); 07's `CaptureView` record source, `getWindow` and `renderCaptureRows` | Generated, `ADD VALUE` + column adds | 4 |
 | 5 | Query API + copilot tools | [07](07-query-api.md), the rest | None expected | 4b |
 | 6 | Cut over | [08](08-migration.md): every reader switches, [06](06-insight-lineage.md) lineage, the AI-collaboration pause, drops, the purge | Generated; answer **create** at every rename prompt | 5 |
@@ -172,6 +172,10 @@ Generated. It appends values to PR 1's `capture_source`, `capture_capability` (i
 
 `feat(capture): L2 session record, frozen metrics and prompt intent`
 
+Build doc: [pr4-session-record.md](pr4-session-record.md).
+
+**Merged 2026-10-05**, with migration `0100`, and verified on the dev stack ([pr4, Verified](pr4-session-record.md#verified)). PR 4b is next.
+
 ### Scope
 
 - All of [04](04-session-record.md):
@@ -201,7 +205,7 @@ Generated. It appends `prompt_intent` and `model` to PR 2's `capture_annotation_
 ### Scope
 
 - All of [11](11-recording-observations.md):
-  - the `recording_observation` model kind, labelled eagerly from `capture/session-record.ready` and invocable by consumers;
+  - the `recording_observation` model kind, labelled eagerly from `capture/annotation.requested` and invocable by consumers;
   - eligibility from `readRecordingEvalStamp`; no run when footage is unavailable;
   - `buildObservationWindows` and one Inngest step per window, `RECORDING_OBSERVATION_PARALLEL_WINDOWS` at a time;
   - the neutral `recordingObservationSchema` (steps, unhooked AI moments, quotes, visibility); `decisions` and `notable` go;
@@ -214,7 +218,7 @@ Generated. It appends `prompt_intent` and `model` to PR 2's `capture_annotation_
 
 ### Migration
 
-Generated. It appends `recording_observation` to `capture_annotation_kind` with `ADD VALUE`, adds `range_start`, `range_end` and `item_key` to `capture_annotation`, adds the range check, and widens the model-row unique to `(run_id, subject_key, item_key)`. The check doesn't name the new enum value (both range columns set or both null, start not after end): `drizzle-kit migrate` applies pending migrations in one transaction, and Postgres rejects a new enum value used in the transaction that added it. That ranges appear only on `recording_observation` rows is enforced by the writer.
+Generated. It appends `recording_observation` to `capture_annotation_kind` with `ADD VALUE`, adds `range_start`, `range_end` and `item_key` to `capture_annotation`, adds the range check, and widens the model-row unique to `(run_id, subject_key, item_key)`, and the rule-row unique to include `item_key` too: every observation row has a null `subject_key`, so the rule key PR 4 widens would otherwise reject a run's second item ([pr4](pr4-session-record.md#corrections-to-04-05-and-the-pr-plan)). The check doesn't name the new enum value (both range columns set or both null, start not after end): `drizzle-kit migrate` applies pending migrations in one transaction, and Postgres rejects a new enum value used in the transaction that added it. That ranges appear only on `recording_observation` rows is enforced by the writer.
 
 ### After merge
 
@@ -292,4 +296,5 @@ Generated; answer **create** at every rename prompt ([08](08-migration.md#the-mi
 | A check (test, build, lint, typecheck) is a `verification_category` label on the span or terminal command that ran it; there is no `verification_run` table, and CI check runs stay in `assessment_check_run` | Decided 2026-10-03 |
 | ~~The projector reads L0 blobs through a Redis cache keyed by blob key~~ Superseded: large texts live once per scope in `capture_body`, read in the projection load; Storage blobs, the cache and the sweep are gone | Decided 2026-10-04 |
 | The recording and GitHub writers send `capture/scope.appended`, so external inputs are projected without waiting for a hook | Decided 2026-10-03 |
+| Live rule rows stay beside the frozen ones; revisit at PR 6 ([05](05-annotations.md#open-questions)) | Decided 2026-10-05 |
 | Whole-session recording observations ship as PR 4b, between PRs 4 and 5, taking 07's record view, `getWindow` and `renderCaptureRows` with them | Decided 2026-10-04 |
