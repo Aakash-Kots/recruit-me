@@ -51,6 +51,7 @@ type AssessmentSetupSectionProps = {
   /** What is wrong with what this section edits; null when nothing. Holds a folded section open. */
   error: string | null;
   organizationId: string;
+  roleId: string;
   workspaceName: string;
   draft: RoleAssessmentSettingsDraft;
   /** The draft parsed, for summaries and the review; null while it has a problem. */
@@ -266,6 +267,7 @@ export function AssessmentSetupSection({
   mode,
   error,
   organizationId,
+  roleId,
   workspaceName,
   draft,
   settings,
@@ -310,7 +312,12 @@ export function AssessmentSetupSection({
     case AssessmentSetupStep.Criteria:
       fields = (
         <AssessmentCriteriaStep
+          organizationId={organizationId}
+          roleId={roleId}
+          title={title}
+          brief={brief}
           criteria={criteria}
+          successCriteria={successCriteria}
           onChange={onCriteriaChange}
         />
       );

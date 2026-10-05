@@ -18,6 +18,11 @@ import {
 import { COPILOT_HISTORY_PAGE_SIZE } from "@/lib/constants/copilot";
 import { ORGANIZATION_MANAGER_ROLES } from "@/lib/constants/organizations";
 import { RESUME_SIGNED_URL_TTL_SECONDS } from "@/lib/constants/resume";
+import {
+  SUCCESS_CRITERIA_SUGGESTION_RATE_LIMIT,
+  SUCCESS_CRITERIA_SUGGESTION_RATE_LIMIT_WINDOW_SECONDS,
+} from "@/lib/constants/success-criteria";
+import { SuccessCriteriaSuggestionRateLimitError } from "@/lib/errors/assessments";
 import { CompanyDocumentUploadRateLimitError } from "@/lib/errors/company-context";
 import { OrganizationRoleRequiredError } from "@/lib/errors/organizations";
 import { toGrantableRoles } from "@/lib/helpers/organizations/to-grantable-roles";
@@ -56,6 +61,7 @@ import {
   sendSearchAssessmentSchema,
   signRecordingSegmentUrlsSchema,
   startSimulationPreviewCallSchema,
+  suggestSuccessCriteriaSchema,
   setRoleCandidateStatusSchema,
   setRoleAssessmentOrderSchema,
   updateRoleCandidateNoteSchema,
@@ -113,6 +119,7 @@ import { saveRoleAssessment } from "@/server/services/roles/save-role-assessment
 import { setRoleAssessmentOrder } from "@/server/services/roles/set-role-assessment-order";
 import { setRoleAssessmentStatus } from "@/server/services/roles/set-role-assessment-status";
 import { updateRole } from "@/server/services/roles/update-role";
+import { suggestSuccessCriteria } from "@/server/services/success-criteria/suggest-success-criteria";
 import { findCandidateResumeForOrganization } from "@/server/services/resume/find-candidate-resume-for-organization";
 import { listBusinessWorkbenchTerminalCommands } from "@/server/services/workbench/list-business-workbench-terminal-commands";
 import { loadBusinessAgentTranscript } from "@/server/services/workbench/load-business-agent-transcript";
@@ -135,6 +142,20 @@ const companyDocumentUploadRateLimiter = new RateLimiterRedis({
   insuranceLimiter: new RateLimiterMemory({
     points: COMPANY_DOCUMENT_UPLOAD_RATE_LIMIT,
     duration: COMPANY_DOCUMENT_UPLOAD_RATE_LIMIT_WINDOW_SECONDS,
+  }),
+});
+
+// Keyed per user rather than per workspace: each Suggest is a paid model call
+// one author fires, and a busy workspace must not spend a quiet author's budget.
+const successCriteriaSuggestionRateLimiter = new RateLimiterRedis({
+  storeClient: redis,
+  keyPrefix: "success-criteria-suggestion",
+  points: SUCCESS_CRITERIA_SUGGESTION_RATE_LIMIT,
+  duration: SUCCESS_CRITERIA_SUGGESTION_RATE_LIMIT_WINDOW_SECONDS,
+  // A Redis outage degrades to per-instance counting rather than blocking Suggest.
+  insuranceLimiter: new RateLimiterMemory({
+    points: SUCCESS_CRITERIA_SUGGESTION_RATE_LIMIT,
+    duration: SUCCESS_CRITERIA_SUGGESTION_RATE_LIMIT_WINDOW_SECONDS,
   }),
 });
 
@@ -544,6 +565,34 @@ export const checkTemplateRepository = createAuthenticatedAction({
       actorUserId: user.id,
       templateRepositoryFullName: input.templateRepositoryFullName,
     }),
+});
+
+// Nothing is written, so no refresh: suggestions and flags live in the step
+// until the author adds one, and it saves with the rest of the wizard.
+/** Draft success criteria from the brief and flag weak existing ones. */
+export const suggestSuccessCriteriaAction = createAuthenticatedAction({
+  schema: suggestSuccessCriteriaSchema,
+  handler: async ({ input, user }) => {
+    try {
+      await successCriteriaSuggestionRateLimiter.consume(user.id);
+    } catch (error) {
+      // Only a spent budget is a rate limit; a Redis outage must not read as one.
+      if (error instanceof RateLimiterRes) {
+        throw new SuccessCriteriaSuggestionRateLimitError();
+      }
+      throw error;
+    }
+
+    return suggestSuccessCriteria({
+      organizationId: input.organizationId,
+      actorUserId: user.id,
+      roleId: input.roleId,
+      title: input.title,
+      body: input.body,
+      stackTags: input.stackTags,
+      criteria: input.criteria,
+    });
+  },
 });
 
 // The ISO due date crosses the wire as a string and becomes a Date here; left

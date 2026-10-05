@@ -120,6 +120,7 @@ import {
 } from "@/lib/constants/success-criteria";
 import {
   CriterionVerdict,
+  SuccessCriterionLintKind,
   SuccessCriterionPriority,
 } from "@/lib/enums/success-criteria";
 import {
@@ -1828,6 +1829,47 @@ export const addRoleAssessmentSchema = z
     },
   );
 export type AddRoleAssessmentInput = z.infer<typeof addRoleAssessmentSchema>;
+
+// The title may be empty: a draft is often written before it is named, and the
+// body is what the suggestions are grounded in.
+/** The brief and criteria a Suggest drafts and lints criteria from. */
+export const suggestSuccessCriteriaSchema = z.object({
+  organizationId: z.string().min(1),
+  roleId: z.string().min(1),
+  title: z.string().trim().max(ASSESSMENT_BRIEF_TITLE_MAX_CHARACTERS),
+  body: roleAssessmentBodySchema.trim().min(1, "Write the brief first"),
+  stackTags: roleAssessmentStackTagsSchema,
+  /** The criteria as they would save, with blank rows already dropped. */
+  criteria: roleAssessmentSuccessCriteriaSchema,
+});
+export type SuggestSuccessCriteriaInput = z.infer<
+  typeof suggestSuccessCriteriaSchema
+>;
+
+// No length or range limits: one over-long suggestion or stray number must not
+// burn a structured-completion retry, so the resolver drops it instead.
+/** The model's suggested criteria and its flags on the existing ones. */
+export const successCriteriaSuggestionOutputSchema = z.object({
+  suggestions: z.array(
+    z.object({
+      text: z.string(),
+      priority: z.enum(SuccessCriterionPriority),
+    }),
+  ),
+  flags: z.array(
+    z.object({
+      /** The 1-based number the prompt showed the criterion under. */
+      criterion: z.number().int(),
+      kind: z.enum(SuccessCriterionLintKind),
+      message: z.string(),
+      /** A drop-in replacement for the criterion, or null when none fits. */
+      rewrite: z.string().nullable(),
+    }),
+  ),
+});
+export type SuccessCriteriaSuggestionOutput = z.infer<
+  typeof successCriteriaSuggestionOutputSchema
+>;
 
 // The whole ordered list is sent on save, so a remove and a reorder land
 // together; an id listed twice would get two positions.

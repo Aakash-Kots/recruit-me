@@ -77,6 +77,10 @@ export const SIMULATION_VOICE_PRICE: SimulationVoicePrice = {
 /** Suggestion quality is the product of the revise upsell; one call per click. */
 export const MODEL_RESUME_ANALYSIS = "moonshotai/kimi-k3";
 
+// The same kind of job as resume analysis: an authoring critique someone waits on.
+/** Fallback for drafting and linting success criteria; union-alpha runs first. */
+export const MODEL_SUCCESS_CRITERIA_SUGGESTION = "moonshotai/kimi-k3";
+
 // Judging a diff against a rubric with verbatim citations is the adjudicator's
 // work again, so it starts on the same tier until the eval bake-off says otherwise.
 /** Fallback for every assessment eval judge; verify the slug against OpenRouter's catalogue. */
