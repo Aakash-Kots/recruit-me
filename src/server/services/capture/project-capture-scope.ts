@@ -58,6 +58,8 @@ type WriteScopeProjectionInput = {
   loaded: LoadedScopeProjection;
   diff: ScopeProjectionDiff;
   bodies: CaptureBodyContents;
+  /** How many of each transcript stream's events matched no turn. */
+  unmatchedCountByStreamId: Record<string, number>;
   transaction: DbOrTransaction;
 };
 
@@ -183,6 +185,7 @@ async function writeScopeProjection({
   loaded,
   diff,
   bodies,
+  unmatchedCountByStreamId,
   transaction,
 }: WriteScopeProjectionInput): Promise<void> {
   await insertProjectionBodies({
@@ -274,6 +277,7 @@ async function writeScopeProjection({
       .update(captureStream)
       .set({
         projectedEventCount: maxIngestOrdinal,
+        projectedUnmatchedCount: unmatchedCountByStreamId[streamId] ?? 0,
         projectedVersion: CAPTURE_PROJECTOR_VERSION,
         projectedAt,
       })
@@ -315,7 +319,9 @@ export async function projectCaptureScope({
   const loaded = await loadScopeProjectionInput({ scopeId, database });
   if (loaded === null) return NOTHING_PROJECTED;
 
-  const { rows, bodies } = await projectScope(loaded.input);
+  const { rows, bodies, unmatchedCountByStreamId } = await projectScope(
+    loaded.input,
+  );
   const annotations = await computeCaptureFeatures({
     scopeId,
     rows,
@@ -343,6 +349,7 @@ export async function projectCaptureScope({
       loaded,
       diff,
       bodies,
+      unmatchedCountByStreamId,
       transaction,
     });
     return countDiff(diff);

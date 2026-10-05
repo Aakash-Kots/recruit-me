@@ -4,6 +4,7 @@ import {
   HARNESS_COMMITTED_SETTINGS_MARKER,
   HARNESS_SNAPSHOT_HOOK_TIMEOUT_SECONDS,
   HARNESS_SNAPSHOT_SCRIPT_PATH,
+  HARNESS_TRANSCRIPT_HOOK_TIMEOUT_SECONDS,
 } from "@/lib/constants/harness";
 import { AssessmentDisclosureVersion } from "@/lib/enums/assessments";
 import {
@@ -52,7 +53,9 @@ describe("renderCommittedClaudeSettings", () => {
       throw new Error("expected a command SessionStart hook");
     }
     expect(sessionStart.command).toContain(`Bearer ${REPO_TOKEN}`);
-    expect(sessionStart.command).toContain("X-Harness-Host: ${CURSOR_VERSION:+cursor}");
+    expect(sessionStart.command).toContain(
+      "X-Harness-Host: ${CURSOR_VERSION:+cursor}",
+    );
     expect(sessionStart.command).toContain("|| true");
 
     const prompt = hooks[ClaudeHookEventName.UserPromptSubmit]?.[0]?.hooks[0];
@@ -126,7 +129,9 @@ describe("renderCommittedClaudeSettings", () => {
     });
 
     const [preToolUse] = hooks[ClaudeHookEventName.PreToolUse] ?? [];
-    expect(preToolUse?.matcher).toBe(Object.values(ClaudeEditToolName).join("|"));
+    expect(preToolUse?.matcher).toBe(
+      Object.values(ClaudeEditToolName).join("|"),
+    );
     expect(preToolUse?.hooks[0]).toMatchObject({
       type: HarnessHookTransport.Command,
       async: true,
@@ -166,5 +171,58 @@ describe("renderCommittedClaudeSettings", () => {
 
     expect(hooks[ClaudeHookEventName.UserPromptSubmit]).toHaveLength(1);
     expect(hooks[ClaudeHookEventName.Stop]).toHaveLength(1);
+  });
+
+  test("adds an async transcript upload to Stop, SubagentStop and SessionEnd from V9", () => {
+    for (const disclosureVersion of [
+      AssessmentDisclosureVersion.V9,
+      AssessmentDisclosureVersion.V10,
+    ]) {
+      const { hooks } = renderCommittedClaudeSettings({
+        apiOrigin: API_ORIGIN,
+        repoToken: REPO_TOKEN,
+        disclosureVersion,
+      });
+
+      const transcriptGroup = {
+        hooks: [
+          {
+            type: HarnessHookTransport.Command,
+            command: `sh "$CLAUDE_PROJECT_DIR/${HARNESS_SNAPSHOT_SCRIPT_PATH}" transcript`,
+            timeout: HARNESS_TRANSCRIPT_HOOK_TIMEOUT_SECONDS,
+            async: true,
+          },
+        ],
+      };
+      const stop = hooks[ClaudeHookEventName.Stop] ?? [];
+      expect(stop).toHaveLength(3);
+      expect(stop[1]?.hooks[0]).toMatchObject({
+        command: `sh "$CLAUDE_PROJECT_DIR/${HARNESS_SNAPSHOT_SCRIPT_PATH}" snapshot stop`,
+      });
+      expect(stop[2]).toEqual(transcriptGroup);
+      expect(hooks[ClaudeHookEventName.SubagentStop]?.[1]).toEqual(
+        transcriptGroup,
+      );
+      expect(hooks[ClaudeHookEventName.SessionEnd]?.[1]).toEqual(
+        transcriptGroup,
+      );
+    }
+  });
+
+  test("uploads no transcript for V7 or V8", () => {
+    for (const disclosureVersion of [
+      AssessmentDisclosureVersion.V7,
+      AssessmentDisclosureVersion.V8,
+    ]) {
+      const { hooks } = renderCommittedClaudeSettings({
+        apiOrigin: API_ORIGIN,
+        repoToken: REPO_TOKEN,
+        disclosureVersion,
+      });
+
+      expect(JSON.stringify(hooks)).not.toContain(" transcript");
+      expect(hooks[ClaudeHookEventName.SubagentStop]).toHaveLength(1);
+      expect(hooks[ClaudeHookEventName.SessionEnd]).toHaveLength(1);
+    }
   });
 });

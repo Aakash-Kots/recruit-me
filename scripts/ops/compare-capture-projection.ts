@@ -92,6 +92,13 @@ const ACTIVITY_METRICS_COLUMN_BY_METRIC: Record<
   [CaptureMetricName.ModifiedEditCount]: "modifiedEditCount",
   [CaptureMetricName.ManualLinesChanged]: "manualLinesChanged",
   [CaptureMetricName.AttributedLineCoverage]: null,
+  [CaptureMetricName.ManualSaveCount]: "manualSaveCount",
+  [CaptureMetricName.TerminalCommandCount]: "terminalCommandCount",
+  [CaptureMetricName.ActiveMs]: "activeMs",
+  [CaptureMetricName.IdleMs]: "idleMs",
+  [CaptureMetricName.DiffReviewMs]: "diffReviewMs",
+  [CaptureMetricName.DiffReviewCount]: "diffReviewCount",
+  [CaptureMetricName.ReviewAfterTurnRate]: "reviewAfterTurnRate",
 };
 
 // Today counts every turn end as an interrupt and sees no hand edit a snapshot

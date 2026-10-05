@@ -243,7 +243,7 @@ export const HARNESS_COMMITTED_SETTINGS_MARKER =
 // Bumped by every PR that changes what the committed file registers, so a later
 // reader can tell which repositories carry which hook set.
 /** The version of the capture settings provisioning commits today. */
-export const HARNESS_COMMITTED_SETTINGS_VERSION = 5;
+export const HARNESS_COMMITTED_SETTINGS_VERSION = 6;
 
 /** Where provisioning commits the shared Claude Code settings file. */
 export const HARNESS_COMMITTED_SETTINGS_PATH = ".claude/settings.json";
@@ -361,6 +361,19 @@ export const HARNESS_SNAPSHOT_BODY_LIMIT_BYTES = 6 * 1024 * 1024;
 
 /** Largest missing-versions request the endpoint accepts: the capped manifest plus overhead. */
 export const HARNESS_SNAPSHOT_MISSING_BODY_LIMIT_BYTES = 1024 * 1024;
+
+// A range past this is cut and its torn last line left for the next run, so one
+// upload stays bounded however long the agent ran between hooks.
+/** The most transcript bytes one upload carries. */
+export const HARNESS_TRANSCRIPT_RANGE_MAX_BYTES = 5 * 1024 * 1024;
+
+// Async, so this never delays the candidate; it only bounds a slow upload.
+/** How long Claude Code lets the transcript hook run before killing it, in seconds. */
+export const HARNESS_TRANSCRIPT_HOOK_TIMEOUT_SECONDS = 30;
+
+/** Largest transcript upload the endpoint accepts: the capped range plus overhead. */
+export const HARNESS_TRANSCRIPT_BODY_LIMIT_BYTES =
+  HARNESS_TRANSCRIPT_RANGE_MAX_BYTES + 1024 * 1024;
 
 // /////////////////////////////////////////////
 /* Editor extension */

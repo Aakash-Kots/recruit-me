@@ -129,6 +129,10 @@ async function projectSubagentSession({
         .agent_type ?? null,
     startSource: null,
     model: launchPayload?.agent_result?.resolvedModel ?? null,
+    inputTokens: null,
+    outputTokens: null,
+    cacheReadTokens: null,
+    cacheCreationTokens: null,
     startedAt: ownEvents[0]?.occurredAt ?? topSession.startedAt,
     endedAt: ownEvents.at(-1)?.occurredAt ?? null,
   };
@@ -159,6 +163,10 @@ async function projectStreamSessions({
     subagentType: null,
     startSource: toStartSource(events),
     model: toTopLevelModel(events),
+    inputTokens: null,
+    outputTokens: null,
+    cacheReadTokens: null,
+    cacheCreationTokens: null,
     startedAt: firstEvent.occurredAt,
     endedAt: lastEvent.occurredAt,
   };

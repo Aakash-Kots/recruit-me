@@ -8,8 +8,13 @@ import {
   HARNESS_SNAPSHOT_BLOBS_MAX_BYTES,
   HARNESS_SNAPSHOT_FILE_MAX_BYTES,
   HARNESS_SNAPSHOT_MANIFEST_MAX_BYTES,
+  HARNESS_TRANSCRIPT_RANGE_MAX_BYTES,
 } from "@/lib/constants/harness";
-import { HarnessHookHost, HarnessRouteSegment } from "@/lib/enums/harness";
+import {
+  ClaudeHookEventName,
+  HarnessHookHost,
+  HarnessRouteSegment,
+} from "@/lib/enums/harness";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -58,6 +63,13 @@ function toShellLiteral(value: string): string {
   return `'${value.replaceAll("'", `'\\''`)}'`;
 }
 
+// Claude Code writes its hook JSON on one line, and a key inside a string value
+// has its quotes escaped, so only the real key matches; an escaped quote in the
+// value fails the match and reads as empty.
+function toHookFieldReader(field: string): string {
+  return String.raw`sed -n 's/.*"${field}" *: *"\([^"\\]*\)".*/\1/p' "$tmp/event" | head -n 1`;
+}
+
 // Applied to diff-tree as well as add: a tracked secret file is in the first
 // run's HEAD tree, so a diff without the exclude would name it as removed.
 function toExcludePathspecs(): string {
@@ -88,15 +100,17 @@ function toIgnoredDiffPathspecs(): string {
 // Git runs in the foreground so the tree is exact at the boundary; the upload is
 // backgrounded so a prompt never waits on the network. Nothing reaches stdout,
 // which a UserPromptSubmit hook injects into the model, and nothing exits 2.
-/** Render the POSIX sh script the committed hooks run to snapshot the working tree. */
+/** Render the POSIX sh script the committed hooks run to snapshot the working tree and sync the transcript. */
 export function renderSnapshotScript({
   apiOrigin,
   repoToken,
 }: RenderSnapshotScriptInput): string {
   const excludes = toExcludePathspecs();
   const ignored = toIgnoredDiffPathspecs();
-  const url = `${apiOrigin}/api/harness/hooks/${HarnessRouteSegment.ClaudeCode}/snapshot`;
+  const hooksOrigin = `${apiOrigin}/api/harness/hooks/${HarnessRouteSegment.ClaudeCode}`;
+  const url = `${hooksOrigin}/snapshot`;
   const missingUrl = `${url}/missing`;
+  const transcriptUrl = `${hooksOrigin}/transcript`;
   const authorization = toShellLiteral(`Authorization: Bearer ${repoToken}`);
   const preservingSubjects = WORKING_TREE_PRESERVING_REFLOG_SUBJECTS.map(
     (subject) => `${toShellLiteral(subject)}*`,
@@ -104,30 +118,79 @@ export function renderSnapshotScript({
 
   return `#!/bin/sh
 # Telos assessment capture: records which files in this repository changed, and
-# their contents, when you send a prompt and when the agent finishes. See the
-# assessment page for what is collected. It uses a private git index, so your
-# index, branches and status are never touched.
+# their contents, when you send a prompt and when the agent finishes, and uploads
+# the agent's transcript as it grows. See the assessment page for what is
+# collected. It uses a private git index, so your index, branches and status are
+# never touched.
 
-[ "$1" = snapshot ] || exit 0
-case "$2" in
-  prompt|stop) boundary=$2 ;;
+case "$1" in
+  snapshot)
+    case "$2" in
+      prompt|stop) boundary=$2 ;;
+      *) exit 0 ;;
+    esac ;;
+  transcript) ;;
   *) exit 0 ;;
 esac
 exec >/dev/null 2>&1
 trap 'exit 0' HUP INT TERM
 command -v git || exit 0
 command -v curl || exit 0
-if command -v sha256sum; then hasher=sha256sum
-elif command -v shasum; then hasher='shasum -a 256'
-else exit 0
-fi
 export GIT_OPTIONAL_LOCKS=0
+authorization=${authorization}
+host="${HARNESS_HOST_HEADER}: \${CURSOR_VERSION:+${HarnessHookHost.Cursor}}"
 
 cd "\${CLAUDE_PROJECT_DIR:-.}" || exit 0
 toplevel=$(git rev-parse --show-toplevel) || exit 0
 cd "$toplevel" || exit 0
 toplevel=$(pwd -P) || exit 0
 gitdir=$(git rev-parse --absolute-git-dir) || exit 0
+
+# Each transcript file keeps its own offset, so runs need no lock: a range sent
+# twice dedupes on the server, and the offset only moves by what it consumed.
+if [ "$1" = transcript ]; then
+  tmp=
+  trap 'rm -rf "$tmp"' EXIT
+  tmp=$(mktemp -d "\${TMPDIR:-/tmp}/telos.XXXXXX") || exit 0
+  head -c ${EVENT_MAX_BYTES} > "$tmp/event" || exit 0
+  session=$(${toHookFieldReader("session_id")})
+  if [ "$(${toHookFieldReader("hook_event_name")})" = ${ClaudeHookEventName.SubagentStop} ]; then
+    transcript=$(${toHookFieldReader("agent_transcript_path")})
+  else
+    transcript=$(${toHookFieldReader("transcript_path")})
+  fi
+  [ -n "$session" ] && [ -f "$transcript" ] || exit 0
+  offsets="$gitdir/telos/transcripts"
+  mkdir -p "$offsets" || exit 0
+  offset_file="$offsets/\${transcript##*/}.offset"
+  offset=0
+  [ -f "$offset_file" ] && read -r offset < "$offset_file"
+  case "$offset" in
+    ''|*[!0-9]*) offset=0 ;;
+  esac
+  tail -c +$((offset + 1)) "$transcript" | head -c ${HARNESS_TRANSCRIPT_RANGE_MAX_BYTES} > "$tmp/range"
+  [ -s "$tmp/range" ] || exit 0
+  status=$(curl -sS --max-time ${UPLOAD_TIMEOUT_SECONDS} --retry 2 -o "$tmp/answer" -w '%{http_code}' \\
+    -H "$authorization" -H "$host" \\
+    --form-string "sessionId=$session" \\
+    --form-string "sentAt=$(date -u +%Y-%m-%dT%H:%M:%SZ)" \\
+    -F "range=@$tmp/range;type=application/octet-stream" \\
+    ${toShellLiteral(transcriptUrl)})
+  case "$status" in
+    2??) ;;
+    *) exit 0 ;;
+  esac
+  consumed=$(sed -n 's/.*"consumedBytes" *: *\\([0-9][0-9]*\\).*/\\1/p' "$tmp/answer" | head -n 1)
+  [ -n "$consumed" ] || exit 0
+  printf '%s\\n' $((offset + consumed)) > "$offset_file.tmp" || exit 0
+  mv -f "$offset_file.tmp" "$offset_file"
+  exit 0
+fi
+
+if command -v sha256sum; then hasher=sha256sum
+elif command -v shasum; then hasher='shasum -a 256'
+else exit 0
+fi
 common=$(git rev-parse --git-common-dir) || exit 0
 common=$(cd "$common" && pwd -P) || exit 0
 state="$gitdir/telos"
@@ -218,13 +281,12 @@ set -- --form-string "boundary=$boundary" --form-string "prevBoundary=$prev_boun
 [ -n "$merge_base" ] && set -- "$@" --form-string "mergeBaseSha=$merge_base"
 trap - EXIT
 (
-  host="${HARNESS_HOST_HEADER}: \${CURSOR_VERSION:+${HarnessHookHost.Cursor}}"
   # Only the versions the server doesn't hold yet are sent, so a file's text
   # crosses the network once however many windows touch it.
   if [ -s "$tmp/manifest" ]; then
     set -- "$@" -F "manifest=@$tmp/manifest;type=application/octet-stream"
     curl -sS --max-time ${UPLOAD_TIMEOUT_SECONDS} --retry 2 -o "$tmp/missing" \\
-      -H ${authorization} -H "$host" \\
+      -H "$authorization" -H "$host" \\
       -F "manifest=@$tmp/manifest;type=application/octet-stream" \\
       ${toShellLiteral(missingUrl)}
     [ -f "$tmp/missing" ] && mkdir "$tmp/blobs"
@@ -243,7 +305,7 @@ trap - EXIT
     done < "$tmp/missing"
   fi
   curl -sS --max-time ${UPLOAD_TIMEOUT_SECONDS} --retry 2 -o /dev/null \\
-    -H ${authorization} -H "$host" \\
+    -H "$authorization" -H "$host" \\
     -F "event=<$tmp/event" "$@" \\
     ${toShellLiteral(url)}
   rm -rf "$tmp"

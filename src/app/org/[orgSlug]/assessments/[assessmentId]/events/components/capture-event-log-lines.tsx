@@ -36,6 +36,8 @@ const SERVER_TIME_ZONE = "UTC";
 const SOURCE_KIND_TONES: Record<CaptureSource, TerminalLogKindTone> = {
   [CaptureSource.AgentHooks]: TerminalLogKindTone.Blue,
   [CaptureSource.WorkingTreeSnapshot]: TerminalLogKindTone.Magenta,
+  [CaptureSource.AgentTranscript]: TerminalLogKindTone.Blue,
+  [CaptureSource.EditorExtension]: TerminalLogKindTone.Magenta,
 };
 
 // /////////////////////////////////////////////

@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import { WORKBENCH_TELEMETRY_SKEW_CORRECTION_MIN_MS } from "@/lib/constants/workbench";
-import { correctEventOccurredAt } from "@/lib/helpers/workbench/correct-event-occurred-at";
+import { correctEventOccurredAt } from "@/lib/helpers/capture/correct-event-occurred-at";
 
 // /////////////////////////////////////////////
 /* Constants */
@@ -82,7 +82,9 @@ describe("correctEventOccurredAt", () => {
       }).getTime(),
     );
 
-    expect(corrected).toEqual(corrected.toSorted((left, right) => left - right));
+    expect(corrected).toEqual(
+      corrected.toSorted((left, right) => left - right),
+    );
     expect(new Set(corrected).size).toBe(3);
   });
 });

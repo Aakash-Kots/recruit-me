@@ -12,6 +12,8 @@ const SOURCE_KEY_PREVIEW_CHARS = 8;
 const SOURCE_KEY_NOUNS: Record<CaptureSource, string> = {
   [CaptureSource.AgentHooks]: "session",
   [CaptureSource.WorkingTreeSnapshot]: "checkout",
+  [CaptureSource.AgentTranscript]: "transcript",
+  [CaptureSource.EditorExtension]: "editor",
 };
 
 // /////////////////////////////////////////////

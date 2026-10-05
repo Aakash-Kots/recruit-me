@@ -47,8 +47,26 @@ const WORKING_TREE: readonly CaptureCapability[] = [
   CaptureCapability.WorkingTree,
 ];
 
+const WORKING_TREE_WITH_SHELL_DIFFS: readonly CaptureCapability[] = [
+  ...WORKING_TREE,
+  CaptureCapability.ShellDiffs,
+];
+
+const TRANSCRIPT: readonly CaptureCapability[] = [
+  CaptureCapability.TokenUsage,
+  CaptureCapability.IntermediateText,
+];
+
+const EDITOR_EXTENSION: readonly CaptureCapability[] = [
+  CaptureCapability.Saves,
+  CaptureCapability.Terminal,
+  CaptureCapability.Idle,
+  CaptureCapability.DiffReview,
+];
+
 // Follows the hook registrations each disclosure promised: turns from V3, the
 // full hook set from V5, the edit ledger from V6, working-tree snapshots from V7.
+// V9 and V10 add the transcript, the extension and per-command shell diffs.
 const CAPABILITIES: Record<CaptureSource, CapabilitiesByVersion> = {
   [CaptureSource.AgentHooks]: {
     [AssessmentDisclosureVersion.V1]: NONE,
@@ -59,6 +77,8 @@ const CAPABILITIES: Record<CaptureSource, CapabilitiesByVersion> = {
     [AssessmentDisclosureVersion.V6]: EDIT_LEDGER,
     [AssessmentDisclosureVersion.V7]: EDIT_LEDGER,
     [AssessmentDisclosureVersion.V8]: EDIT_LEDGER,
+    [AssessmentDisclosureVersion.V9]: EDIT_LEDGER,
+    [AssessmentDisclosureVersion.V10]: EDIT_LEDGER,
   },
   [CaptureSource.WorkingTreeSnapshot]: {
     [AssessmentDisclosureVersion.V1]: NONE,
@@ -69,6 +89,32 @@ const CAPABILITIES: Record<CaptureSource, CapabilitiesByVersion> = {
     [AssessmentDisclosureVersion.V6]: NONE,
     [AssessmentDisclosureVersion.V7]: WORKING_TREE,
     [AssessmentDisclosureVersion.V8]: WORKING_TREE,
+    [AssessmentDisclosureVersion.V9]: WORKING_TREE_WITH_SHELL_DIFFS,
+    [AssessmentDisclosureVersion.V10]: WORKING_TREE_WITH_SHELL_DIFFS,
+  },
+  [CaptureSource.AgentTranscript]: {
+    [AssessmentDisclosureVersion.V1]: NONE,
+    [AssessmentDisclosureVersion.V2]: NONE,
+    [AssessmentDisclosureVersion.V3]: NONE,
+    [AssessmentDisclosureVersion.V4]: NONE,
+    [AssessmentDisclosureVersion.V5]: NONE,
+    [AssessmentDisclosureVersion.V6]: NONE,
+    [AssessmentDisclosureVersion.V7]: NONE,
+    [AssessmentDisclosureVersion.V8]: NONE,
+    [AssessmentDisclosureVersion.V9]: TRANSCRIPT,
+    [AssessmentDisclosureVersion.V10]: TRANSCRIPT,
+  },
+  [CaptureSource.EditorExtension]: {
+    [AssessmentDisclosureVersion.V1]: NONE,
+    [AssessmentDisclosureVersion.V2]: NONE,
+    [AssessmentDisclosureVersion.V3]: NONE,
+    [AssessmentDisclosureVersion.V4]: NONE,
+    [AssessmentDisclosureVersion.V5]: NONE,
+    [AssessmentDisclosureVersion.V6]: NONE,
+    [AssessmentDisclosureVersion.V7]: NONE,
+    [AssessmentDisclosureVersion.V8]: NONE,
+    [AssessmentDisclosureVersion.V9]: EDITOR_EXTENSION,
+    [AssessmentDisclosureVersion.V10]: EDITOR_EXTENSION,
   },
 };
 

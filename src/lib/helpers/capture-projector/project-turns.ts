@@ -326,6 +326,13 @@ export async function projectTurns({
         (turn.finalReply?.length ?? 0) >= CAPTURE_MESSAGE_TEXT_MAX_CHARS,
       planText,
       planTruncated: (planText?.length ?? 0) >= CAPTURE_MESSAGE_TEXT_MAX_CHARS,
+      model: null,
+      inputTokens: null,
+      outputTokens: null,
+      cacheReadTokens: null,
+      cacheCreationTokens: null,
+      thinkingBlockCount: null,
+      thinkingChars: null,
     };
   });
 
@@ -348,6 +355,11 @@ export async function projectTurns({
     })),
     turnIdByEventId: new Map(
       assigned.map(({ event, turn }) => [event.id, turn.id]),
+    ),
+    promptIdByTurnId: new Map(
+      turns.flatMap((turn) =>
+        turn.promptId === null ? [] : [[turn.id, turn.promptId] as const],
+      ),
     ),
   };
 }

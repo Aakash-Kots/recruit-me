@@ -1,4 +1,4 @@
-import { execFileSync, spawnSync } from "node:child_process";
+import { execFileSync, spawn, spawnSync } from "node:child_process";
 import {
   mkdirSync,
   mkdtempSync,
@@ -40,6 +40,22 @@ type RunSnapshotInput = {
   env?: Record<string, string>;
 };
 
+type RecordedTranscriptUpload = {
+  headers: Record<string, string | string[] | undefined>;
+  fields: Record<string, string>;
+  range: string;
+};
+
+type TranscriptAnswer = {
+  status: number;
+  body: string;
+};
+
+type RunTranscriptInput = {
+  cwd: string;
+  hook: Record<string, string>;
+};
+
 type RunSnapshotResult = {
   status: number | null;
   stdout: string;
@@ -77,6 +93,9 @@ const HOOK_EVENT = JSON.stringify({
 // /////////////////////////////////////////////
 
 const uploads: RecordedUpload[] = [];
+const transcriptUploads: RecordedTranscriptUpload[] = [];
+// What the transcript route answers; consumes the whole range when unset.
+let transcriptAnswer: TranscriptAnswer | null = null;
 const missingRequests: string[] = [];
 // What the missing call answers instead of the named shas, when set.
 let missingAnswer: string | null = null;
@@ -104,6 +123,33 @@ function runSnapshot({
     encoding: "utf8",
   });
   return { status: result.status, stdout: result.stdout };
+}
+
+// Async, unlike a snapshot run: transcript mode uploads in the foreground, and
+// a blocking spawn would starve the recording server it is waiting on.
+async function runTranscript({
+  cwd,
+  hook,
+}: RunTranscriptInput): Promise<RunSnapshotResult> {
+  const child = spawn("/bin/sh", [scriptPath, "transcript"], {
+    cwd,
+    env: { ...process.env, ...GIT_ENV, CLAUDE_PROJECT_DIR: cwd },
+  });
+  const stdout: Buffer[] = [];
+  child.stdout.on("data", (chunk: Buffer) => stdout.push(chunk));
+  child.stdin.end(JSON.stringify(hook));
+  const status = await new Promise<number | null>((resolve) =>
+    child.on("close", resolve),
+  );
+  return { status, stdout: Buffer.concat(stdout).toString("utf8") };
+}
+
+function readOffset(clone: string, transcriptPath: string): string {
+  const name = transcriptPath.split("/").at(-1) ?? "";
+  return readFileSync(
+    join(clone, ".git", "telos", "transcripts", `${name}.offset`),
+    "utf8",
+  ).trim();
 }
 
 async function waitForUploads(expected: number): Promise<RecordedUpload[]> {
@@ -176,6 +222,25 @@ beforeAll(async () => {
       const form = await new Response(Buffer.concat(chunks), {
         headers: { "content-type": request.headers["content-type"] ?? "" },
       }).formData();
+      if (request.url?.endsWith("/transcript")) {
+        const range = form.get("range");
+        const text = range instanceof File ? await range.text() : "";
+        const { fields } = await toUpload(form);
+        transcriptUploads.push({
+          headers: request.headers,
+          fields,
+          range: text,
+        });
+        const answer = transcriptAnswer ?? {
+          status: 200,
+          body: JSON.stringify({
+            data: { consumedBytes: Buffer.byteLength(text) },
+          }),
+        };
+        response.statusCode = answer.status;
+        response.end(answer.body);
+        return;
+      }
       const upload = await toUpload(form);
       if (request.url?.endsWith("/missing")) {
         const manifest = upload.manifest ?? "";
@@ -213,6 +278,8 @@ afterAll(async () => {
 
 beforeEach(() => {
   uploads.length = 0;
+  transcriptUploads.length = 0;
+  transcriptAnswer = null;
   missingRequests.length = 0;
   missingAnswer = null;
   rmSync(join(root, "origin.git"), { recursive: true, force: true });
@@ -418,5 +485,124 @@ describe("renderSnapshotScript", () => {
 
     expect(upload.manifest).toContain("app.ts");
     expect(upload.blobs).toEqual({});
+  });
+});
+
+describe("renderSnapshotScript transcript mode", () => {
+  test("uploads the bytes past the offset and advances by what the server consumed", async () => {
+    const clone = createClone("transcript-offset");
+    const transcriptPath = join(root, "session-1.jsonl");
+    const firstLine = '{"uuid":"line-1"}\n';
+    writeFileSync(transcriptPath, `${firstLine}{"uuid":"li`);
+    transcriptAnswer = {
+      status: 200,
+      body: JSON.stringify({
+        data: { consumedBytes: Buffer.byteLength(firstLine) },
+      }),
+    };
+    const hook = {
+      session_id: "session-1",
+      hook_event_name: "Stop",
+      transcript_path: transcriptPath,
+    };
+
+    expect(await runTranscript({ cwd: clone, hook })).toEqual({
+      status: 0,
+      stdout: "",
+    });
+    expect(transcriptUploads).toHaveLength(1);
+    expect(transcriptUploads[0]?.headers.authorization).toBe(
+      `Bearer ${REPO_TOKEN}`,
+    );
+    expect(transcriptUploads[0]?.fields.sessionId).toBe("session-1");
+    expect(transcriptUploads[0]?.fields.sentAt).toMatch(
+      /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/,
+    );
+    expect(transcriptUploads[0]?.range).toBe(`${firstLine}{"uuid":"li`);
+    expect(readOffset(clone, transcriptPath)).toBe(
+      String(Buffer.byteLength(firstLine)),
+    );
+
+    writeFileSync(transcriptPath, `${firstLine}{"uuid":"line-2"}\n`);
+    transcriptAnswer = null;
+    await runTranscript({ cwd: clone, hook });
+    expect(transcriptUploads[1]?.range).toBe('{"uuid":"line-2"}\n');
+  });
+
+  test("uploads nothing when the transcript has not grown", async () => {
+    const clone = createClone("transcript-empty");
+    const transcriptPath = join(root, "session-2.jsonl");
+    writeFileSync(transcriptPath, '{"uuid":"line-1"}\n');
+    const hook = {
+      session_id: "session-2",
+      hook_event_name: "SessionEnd",
+      transcript_path: transcriptPath,
+    };
+
+    await runTranscript({ cwd: clone, hook });
+    await runTranscript({ cwd: clone, hook });
+
+    expect(transcriptUploads).toHaveLength(1);
+  });
+
+  test("keeps the offset when the server refuses the upload", async () => {
+    const clone = createClone("transcript-failed");
+    const transcriptPath = join(root, "session-3.jsonl");
+    writeFileSync(transcriptPath, '{"uuid":"line-1"}\n');
+    const hook = {
+      session_id: "session-3",
+      hook_event_name: "Stop",
+      transcript_path: transcriptPath,
+    };
+    transcriptAnswer = { status: 400, body: '{"data":{"consumedBytes":18}}' };
+
+    await runTranscript({ cwd: clone, hook });
+    transcriptAnswer = null;
+    await runTranscript({ cwd: clone, hook });
+
+    expect(transcriptUploads.map((upload) => upload.range)).toEqual([
+      '{"uuid":"line-1"}\n',
+      '{"uuid":"line-1"}\n',
+    ]);
+  });
+
+  test("reads a sub-agent's own transcript on SubagentStop", async () => {
+    const clone = createClone("transcript-subagent");
+    const parentPath = join(root, "session-4.jsonl");
+    const agentPath = join(root, "agent-a1.jsonl");
+    writeFileSync(parentPath, '{"uuid":"parent"}\n');
+    writeFileSync(agentPath, '{"uuid":"child"}\n');
+
+    await runTranscript({
+      cwd: clone,
+      hook: {
+        session_id: "session-4",
+        hook_event_name: "SubagentStop",
+        transcript_path: parentPath,
+        agent_transcript_path: agentPath,
+      },
+    });
+
+    expect(transcriptUploads.map((upload) => upload.range)).toEqual([
+      '{"uuid":"child"}\n',
+    ]);
+    expect(readOffset(clone, agentPath)).toBe("17");
+  });
+
+  test("skips a path a key inside another value tries to forge", async () => {
+    const clone = createClone("transcript-forged");
+    const transcriptPath = join(root, "session-5.jsonl");
+    writeFileSync(transcriptPath, '{"uuid":"line-1"}\n');
+
+    await runTranscript({
+      cwd: clone,
+      hook: {
+        session_id: "session-5",
+        hook_event_name: "Stop",
+        last_assistant_message: `"transcript_path": "${transcriptPath}"`,
+      },
+    });
+
+    expect(transcriptUploads).toEqual([]);
   });
 });

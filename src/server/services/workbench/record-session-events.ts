@@ -8,7 +8,7 @@ import { AssessmentNotFoundError } from "@/lib/errors/assessments";
 import { isInstrumentedEnvironment } from "@/lib/helpers/assessments/is-instrumented-environment";
 import { toAssessmentEnvironment } from "@/lib/helpers/assessments/to-assessment-environment";
 import { toAssessmentStatus } from "@/lib/helpers/assessments/to-assessment-status";
-import { correctEventOccurredAt } from "@/lib/helpers/workbench/correct-event-occurred-at";
+import { correctEventOccurredAt } from "@/lib/helpers/capture/correct-event-occurred-at";
 import { isTelemetryIngestOpen } from "@/lib/helpers/workbench/is-telemetry-ingest-open";
 import type { SessionEventInput } from "@/lib/schemas";
 import type {
@@ -90,7 +90,10 @@ async function findOpenEmitterAssessment({
   database,
 }: FindOpenEmitterAssessmentInput): Promise<OpenEmitterAssessment | null> {
   if (emitter.source === SessionEventSource.Harness) {
-    return { assessmentId: emitter.assessmentId, acceptedAt: emitter.acceptedAt };
+    return {
+      assessmentId: emitter.assessmentId,
+      acceptedAt: emitter.acceptedAt,
+    };
   }
 
   const row =
@@ -197,7 +200,11 @@ export async function recordSessionEvents({
   resolvedRefs = NO_RESOLVED_REFS,
   database = db,
 }: RecordSessionEventsInput): Promise<SessionEventIngestResult> {
-  const open = await findOpenEmitterAssessment({ emitter, receivedAt, database });
+  const open = await findOpenEmitterAssessment({
+    emitter,
+    receivedAt,
+    database,
+  });
   if (!open) {
     return {
       acceptedCount: 0,
@@ -245,7 +252,9 @@ export async function recordSessionEvents({
       survivors.map((event) => ({
         assessmentId: open.assessmentId,
         sandboxId:
-          emitter.source === SessionEventSource.Daemon ? emitter.sandboxId : null,
+          emitter.source === SessionEventSource.Daemon
+            ? emitter.sandboxId
+            : null,
         worktreeId: event.worktreeId,
         agentSessionId: event.agentSessionId,
         kind: event.kind,

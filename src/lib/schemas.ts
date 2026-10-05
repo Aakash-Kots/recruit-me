@@ -171,7 +171,9 @@ import {
   UrlSourceMode,
 } from "@/lib/enums/company-context";
 import {
+  ClaudeCompactTrigger,
   ClaudeHookEventName,
+  ClaudeQueuedCommandMode,
   HarnessHookTransport,
   HarnessTokenPurpose,
   SnapshotBoundary,
@@ -4798,6 +4800,18 @@ export const harnessSnapshotUploadSchema = harnessGitContextSchema.extend({
 });
 export type HarnessSnapshotUpload = z.infer<typeof harnessSnapshotUploadSchema>;
 
+// The range is raw bytes past the script's offset; the server consumes only up
+// to its last complete line, and the script advances by what it was told.
+/** One slice of a Claude Code transcript file the committed script uploads. */
+export const harnessTranscriptUploadSchema = z.object({
+  sessionId: z.string().min(1),
+  sentAt: z.iso.datetime(),
+  range: z.instanceof(File),
+});
+export type HarnessTranscriptUpload = z.infer<
+  typeof harnessTranscriptUploadSchema
+>;
+
 /** The manifest the snapshot script sends first, to learn which file versions to upload. */
 export const harnessSnapshotMissingSchema = z.object({
   manifest: z.instanceof(File),
@@ -5135,6 +5149,112 @@ export const snapshotWindowPayloadSchema = harnessGitContextSchema.extend({
 });
 export type SnapshotWindowPayload = z.infer<typeof snapshotWindowPayloadSchema>;
 
+// Every transcript payload carries its own kind, so a reader narrows the payload
+// alone; the line's uuid is the event's seq, so no payload repeats it.
+const transcriptPayloadBaseSchema = z.object({
+  parentUuid: z.string().nullable(),
+  /** Set on a sub-agent's own lines, which ride the parent session's stream. */
+  agentId: z.string().nullable(),
+  isSidechain: z.boolean(),
+  /** The Claude Code version that wrote the line. */
+  version: z.string().nullable(),
+});
+
+const transcriptTokenUsageSchema = z.object({
+  inputTokens: z.number().int().nonnegative(),
+  outputTokens: z.number().int().nonnegative(),
+  cacheReadInputTokens: z.number().int().nonnegative(),
+  cacheCreationInputTokens: z.number().int().nonnegative(),
+});
+
+// The text itself stays with the hooks, which already store the prompt.
+/** A prompt the human typed, as its transcript line keeps it. */
+export const transcriptUserPromptPayloadSchema =
+  transcriptPayloadBaseSchema.extend({
+    kind: z.literal(CaptureEventKind.TranscriptUserPrompt),
+    promptId: z.string().nullable(),
+    chars: z.number().int().nonnegative(),
+  });
+
+/** One tool result, as a size and outcome: the output itself is never kept. */
+export const transcriptToolResultSchema = z.object({
+  toolUseId: z.string(),
+  isError: z.boolean(),
+  outputBytes: z.number().int().nonnegative(),
+});
+
+/** A transcript line of tool results. */
+export const transcriptToolResultsPayloadSchema =
+  transcriptPayloadBaseSchema.extend({
+    kind: z.literal(CaptureEventKind.TranscriptToolResults),
+    promptId: z.string().nullable(),
+    isToolInterrupted: z.boolean(),
+    results: z.array(transcriptToolResultSchema),
+  });
+
+// Text goes to the `assistant_message` body; thinking is a count and a length,
+// and a tool use its id and name, since the hooks keep its redacted input.
+/** One assistant transcript line. */
+export const transcriptAssistantPayloadSchema =
+  transcriptPayloadBaseSchema.extend({
+    kind: z.literal(CaptureEventKind.TranscriptAssistant),
+    messageId: z.string().nullable(),
+    requestId: z.string().nullable(),
+    model: z.string().nullable(),
+    usage: transcriptTokenUsageSchema.nullable(),
+    toolUses: z.array(
+      z.object({ toolUseId: z.string(), toolName: z.string() }),
+    ),
+    thinkingBlockCount: z.number().int().nonnegative(),
+    thinkingChars: z.number().int().nonnegative(),
+  });
+
+// A retry line says a request failed and will be retried; the final reply Claude
+// Code writes once it gives up is the one marked final.
+/** A failed model request, from a retry line or the final error reply. */
+export const transcriptApiErrorPayloadSchema =
+  transcriptPayloadBaseSchema.extend({
+    kind: z.literal(CaptureEventKind.TranscriptApiError),
+    status: z.number().int().nullable(),
+    connectionCode: z.string().nullable(),
+    retryAttempt: z.number().int().nullable(),
+    maxRetries: z.number().int().nullable(),
+    errorType: z.string().nullable(),
+    isFinal: z.boolean(),
+  });
+
+/** A compaction boundary, with what the context held before it. */
+export const transcriptCompactionPayloadSchema =
+  transcriptPayloadBaseSchema.extend({
+    kind: z.literal(CaptureEventKind.TranscriptCompaction),
+    trigger: z.enum(ClaudeCompactTrigger).nullable(),
+    preTokens: z.number().int().nonnegative().nullable(),
+  });
+
+/** A prompt the human typed while the agent was busy, as a mode and a length. */
+export const transcriptQueuedCommandPayloadSchema =
+  transcriptPayloadBaseSchema.extend({
+    kind: z.literal(CaptureEventKind.TranscriptQueuedCommand),
+    commandMode: z.enum(ClaudeQueuedCommandMode).nullable(),
+    chars: z.number().int().nonnegative(),
+  });
+
+/** The payload of any raw `agent_transcript` capture event, by its kind. */
+export const transcriptCapturePayloadSchema = z.discriminatedUnion("kind", [
+  transcriptUserPromptPayloadSchema,
+  transcriptToolResultsPayloadSchema,
+  transcriptAssistantPayloadSchema,
+  transcriptApiErrorPayloadSchema,
+  transcriptCompactionPayloadSchema,
+  transcriptQueuedCommandPayloadSchema,
+]);
+export type TranscriptCapturePayload = z.infer<
+  typeof transcriptCapturePayloadSchema
+>;
+export type TranscriptAssistantPayload = z.infer<
+  typeof transcriptAssistantPayloadSchema
+>;
+
 // Kind-specific facts nothing filters on; anything a query filters on is a column.
 /** The typed `detail` of one projected agent span, by span kind. */
 export const agentSpanDetailSchema = z.discriminatedUnion("kind", [
@@ -5161,6 +5281,8 @@ export const agentSpanDetailSchema = z.discriminatedUnion("kind", [
     kind: z.literal(AgentSpanKind.Compaction),
     trigger: z.string(),
     summaryChars: z.number().int().nonnegative().nullable(),
+    /** The context's size before compacting, from the transcript; null without one. */
+    preTokens: z.number().int().nonnegative().nullable(),
   }),
   z.object({
     kind: z.literal(AgentSpanKind.Task),
@@ -5186,6 +5308,20 @@ export const agentSpanDetailSchema = z.discriminatedUnion("kind", [
     kind: z.literal(AgentSpanKind.ModelSwitch),
     fromModel: z.string().nullable(),
     toModel: z.string(),
+  }),
+  z.object({
+    kind: z.literal(AgentSpanKind.AssistantMessage),
+    /** The `capture_body` holding the reply, already stored on its transcript event. */
+    textSha256: sha256HexSchema,
+    messageId: z.string().nullable(),
+  }),
+  z.object({
+    kind: z.literal(AgentSpanKind.ApiError),
+    status: z.number().int().nullable(),
+    connectionCode: z.string().nullable(),
+    retryAttempt: z.number().int().nullable(),
+    maxRetries: z.number().int().nullable(),
+    isFinal: z.boolean(),
   }),
 ]);
 export type AgentSpanDetail = z.infer<typeof agentSpanDetailSchema>;

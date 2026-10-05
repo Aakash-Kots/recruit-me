@@ -576,6 +576,60 @@ export const ASSESSMENT_VISIBILITY_DISCLOSURES: readonly AssessmentVisibilityDis
         "anything after you submit",
       ],
     },
+    // V7 with the transcript, the editor extension and per-command shell diffs.
+    {
+      version: AssessmentDisclosureVersion.V9,
+      seen: [
+        "capture is built into the assessment repository: any Claude Code session started at its root, in any clone or worktree, reports to us automatically",
+        "the prompts you send your coding agent, and when you send them",
+        "the agent's replies and the tools it ran on your behalf, with secrets removed before we store them",
+        "the agent's token usage and model per reply, and its replies between tool calls",
+        "the slash commands and skills you use",
+        "the sub-agents your coding agent started, with their model and token totals",
+        "the model and mode you used, context compaction, permission prompts, instruction files the agent loaded, and the task list it kept",
+        "every file edit the agent proposed, whether you accepted, changed or rejected it, and the resulting diff, with secrets removed",
+        "changes to files in the repository between your prompts, including ones you make by hand or with other tools, taken as diffs when you send a prompt, before and after each shell command the agent runs, and when the agent finishes (not keystrokes), with secret files left out",
+        "your branch, worktrees and the commit each was started from",
+        "which agent sessions you started, resumed and ended",
+        "your commits and pushes to the assessment repository, including any change to the capture configuration",
+        "with the Telos editor extension installed: the files you save, the terminal commands you run, when you're idle, and which diffs you view",
+      ],
+      notSeen: [
+        "anything outside this repository, or in sessions started outside its root",
+        "files git ignores, and your keystrokes, screen, browser or other applications",
+        "the model's private reasoning text",
+        "your Claude account, its billing, or any credential the agent uses",
+        "anything after you submit",
+      ],
+    },
+    // V9 for an own-harness attempt that records the screen.
+    {
+      version: AssessmentDisclosureVersion.V10,
+      seen: [
+        "capture is built into the assessment repository: any Claude Code session started at its root, in any clone or worktree, reports to us automatically",
+        "the prompts you send your coding agent, and when you send them",
+        "the agent's replies and the tools it ran on your behalf, with secrets removed before we store them",
+        "the agent's token usage and model per reply, and its replies between tool calls",
+        "the slash commands and skills you use",
+        "the sub-agents your coding agent started, with their model and token totals",
+        "the model and mode you used, context compaction, permission prompts, instruction files the agent loaded, and the task list it kept",
+        "every file edit the agent proposed, whether you accepted, changed or rejected it, and the resulting diff, with secrets removed",
+        "changes to files in the repository between your prompts, including ones you make by hand or with other tools, taken as diffs when you send a prompt, before and after each shell command the agent runs, and when the agent finishes (not keystrokes), with secret files left out",
+        "your branch, worktrees and the commit each was started from",
+        "which agent sessions you started, resumed and ended",
+        "your commits and pushes to the assessment repository, including any change to the capture configuration",
+        "with the Telos editor extension installed: the files you save, the terminal commands you run, when you're idle, and which diffs you view",
+        "your entire screen and your microphone, recorded from when you press Start until your work is collected",
+      ],
+      notSeen: [
+        "anything outside this repository, or in sessions started outside its root",
+        "files git ignores, and your keystrokes",
+        "your screen and microphone before you press Start or after your work is collected",
+        "the model's private reasoning text",
+        "your Claude account, its billing, or any credential the agent uses",
+        "anything after you submit",
+      ],
+    },
   ];
 
 // Not a disclosure version: it describes who reads what is already disclosed, so

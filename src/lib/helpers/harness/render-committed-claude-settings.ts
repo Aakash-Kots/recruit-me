@@ -1,9 +1,11 @@
+import { CAPTURE_TRANSCRIPT_DISCLOSURE_VERSIONS } from "@/lib/constants/capture";
 import {
   HARNESS_CLAUDE_HOOK_EVENTS,
   HARNESS_COMMITTED_SETTINGS_MARKER,
   HARNESS_SNAPSHOT_HOOK_TIMEOUT_SECONDS,
   HARNESS_SNAPSHOT_SCRIPT_PATH,
   HARNESS_SNAPSHOT_SINCE_DISCLOSURE_VERSION,
+  HARNESS_TRANSCRIPT_HOOK_TIMEOUT_SECONDS,
 } from "@/lib/constants/harness";
 import type { AssessmentDisclosureVersion } from "@/lib/enums/assessments";
 import {
@@ -31,22 +33,77 @@ type RenderCommittedClaudeSettingsInput = {
   disclosureVersion: AssessmentDisclosureVersion;
 };
 
+type ScriptGroupAddition = {
+  event: ClaudeHookEventName;
+  group: ClaudeHookMatcherGroup;
+};
+
+// /////////////////////////////////////////////
+/* Constants */
+// /////////////////////////////////////////////
+
+// Run through sh so a checkout that drops the exec bit still works.
+const SCRIPT_COMMAND = `sh "$CLAUDE_PROJECT_DIR/${HARNESS_SNAPSHOT_SCRIPT_PATH}"`;
+
+// Async, so the upload never delays the candidate; SessionEnd flushes whatever a
+// lagging transcript write left for the next run.
+const TRANSCRIPT_GROUP: ClaudeHookMatcherGroup = {
+  hooks: [
+    {
+      type: HarnessHookTransport.Command,
+      command: `${SCRIPT_COMMAND} transcript`,
+      timeout: HARNESS_TRANSCRIPT_HOOK_TIMEOUT_SECONDS,
+      async: true,
+    },
+  ],
+};
+
+const TRANSCRIPT_EVENTS = [
+  ClaudeHookEventName.Stop,
+  ClaudeHookEventName.SubagentStop,
+  ClaudeHookEventName.SessionEnd,
+];
+
 // /////////////////////////////////////////////
 /* Helpers */
 // /////////////////////////////////////////////
 
 // Synchronous, unlike every other capture hook, so the tree is taken exactly at
-// the turn edge; run through sh so a checkout that drops the exec bit still works.
+// the turn edge.
 function toSnapshotGroup(boundary: SnapshotBoundary): ClaudeHookMatcherGroup {
   return {
     hooks: [
       {
         type: HarnessHookTransport.Command,
-        command: `sh "$CLAUDE_PROJECT_DIR/${HARNESS_SNAPSHOT_SCRIPT_PATH}" snapshot ${boundary}`,
+        command: `${SCRIPT_COMMAND} snapshot ${boundary}`,
         timeout: HARNESS_SNAPSHOT_HOOK_TIMEOUT_SECONDS,
       },
     ],
   };
+}
+
+function toScriptGroupAdditions(
+  disclosureVersion: AssessmentDisclosureVersion,
+): ScriptGroupAddition[] {
+  const snapshots =
+    disclosureVersion < HARNESS_SNAPSHOT_SINCE_DISCLOSURE_VERSION
+      ? []
+      : [
+          {
+            event: ClaudeHookEventName.UserPromptSubmit,
+            group: toSnapshotGroup(SnapshotBoundary.Prompt),
+          },
+          {
+            event: ClaudeHookEventName.Stop,
+            group: toSnapshotGroup(SnapshotBoundary.Stop),
+          },
+        ];
+  const transcripts = CAPTURE_TRANSCRIPT_DISCLOSURE_VERSIONS.includes(
+    disclosureVersion,
+  )
+    ? TRANSCRIPT_EVENTS.map((event) => ({ event, group: TRANSCRIPT_GROUP }))
+    : [];
+  return [...snapshots, ...transcripts];
 }
 
 // /////////////////////////////////////////////
@@ -70,20 +127,15 @@ export function renderCommittedClaudeSettings({
     hookUrl: `${apiOrigin}/api/harness/hooks/${HarnessRouteSegment.ClaudeCode}`,
     bearerToken: repoToken,
   });
-  const hooks =
-    disclosureVersion < HARNESS_SNAPSHOT_SINCE_DISCLOSURE_VERSION
-      ? capture.hooks
-      : {
-          ...capture.hooks,
-          [ClaudeHookEventName.UserPromptSubmit]: [
-            ...(capture.hooks[ClaudeHookEventName.UserPromptSubmit] ?? []),
-            toSnapshotGroup(SnapshotBoundary.Prompt),
-          ],
-          [ClaudeHookEventName.Stop]: [
-            ...(capture.hooks[ClaudeHookEventName.Stop] ?? []),
-            toSnapshotGroup(SnapshotBoundary.Stop),
-          ],
-        };
+  const hooks = toScriptGroupAdditions(disclosureVersion).reduce<
+    ClaudeCaptureSettings["hooks"]
+  >(
+    (merged, { event, group }) => ({
+      ...merged,
+      [event]: [...(merged[event] ?? []), group],
+    }),
+    capture.hooks,
+  );
   return {
     $comment: HARNESS_COMMITTED_SETTINGS_MARKER,
     disableAllHooks: false,

@@ -283,6 +283,7 @@ describe("projectCaptureScope", () => {
     expect(updates.map(({ set }) => set)).toEqual([
       ...loaded.streamWatermarks.map(({ maxIngestOrdinal }) => ({
         projectedEventCount: maxIngestOrdinal,
+        projectedUnmatchedCount: 0,
         projectedVersion: CAPTURE_PROJECTOR_VERSION,
         projectedAt: expect.any(Date),
       })),

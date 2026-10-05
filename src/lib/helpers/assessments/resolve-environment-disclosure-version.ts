@@ -23,7 +23,7 @@ export function resolveEnvironmentDisclosureVersion({
       return AssessmentDisclosureVersion.V2;
     case AssessmentEnvironment.OwnHarness:
       return screenRecordingRequired
-        ? AssessmentDisclosureVersion.V8
-        : AssessmentDisclosureVersion.V7;
+        ? AssessmentDisclosureVersion.V10
+        : AssessmentDisclosureVersion.V9;
   }
 }

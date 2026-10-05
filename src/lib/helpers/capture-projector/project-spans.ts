@@ -371,6 +371,7 @@ async function projectCompactionSpans({
             after.payload.hook_event_name === ClaudeHookEventName.PostCompact
               ? (after.payload.compact_summary_char_count ?? null)
               : null,
+          preTokens: null,
         },
       };
       return span;

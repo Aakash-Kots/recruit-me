@@ -7,6 +7,7 @@ import { projectEditChanges } from "@/lib/helpers/capture-projector/project-edit
 import { projectMediaCoverage } from "@/lib/helpers/capture-projector/project-media-coverage";
 import { projectSnapshotChanges } from "@/lib/helpers/capture-projector/project-snapshot-changes";
 import { projectSpans } from "@/lib/helpers/capture-projector/project-spans";
+import { projectTranscript } from "@/lib/helpers/capture-projector/project-transcript";
 import { projectTurns } from "@/lib/helpers/capture-projector/project-turns";
 import { rebuildSnapshotChain } from "@/lib/helpers/capture-projector/rebuild-snapshot-chain";
 import type {
@@ -15,6 +16,7 @@ import type {
   ProjectedHookEvent,
   ProjectedScope,
   ProjectedSnapshotEvent,
+  ProjectedTranscriptEvent,
   ProjectScopeInput,
 } from "@/lib/types/capture";
 
@@ -26,6 +28,7 @@ import type {
 type SplitCaptureEvents = {
   hookEvents: ProjectedHookEvent[];
   snapshots: ProjectedSnapshotEvent[];
+  transcriptEvents: ProjectedTranscriptEvent[];
 };
 
 // /////////////////////////////////////////////
@@ -46,9 +49,15 @@ function splitCaptureEvents(
     ),
     snapshots: ordered.flatMap(
       ({ id, streamId, occurredAt, payload, bodyRefs }) =>
-        "hook_event_name" in payload
-          ? []
-          : [{ id, streamId, occurredAt, payload, bodyRefs }],
+        "boundary" in payload
+          ? [{ id, streamId, occurredAt, payload, bodyRefs }]
+          : [],
+    ),
+    transcriptEvents: ordered.flatMap(
+      ({ id, streamId, seq, occurredAt, payload, bodyRefs }) =>
+        "kind" in payload
+          ? [{ id, streamId, seq, occurredAt, payload, bodyRefs }]
+          : [],
     ),
   };
 }
@@ -116,8 +125,19 @@ export async function projectScope({
     }),
   });
 
+  // Last, so the transcript's spans and token counts never shift a change's attribution.
+  const transcript = await projectTranscript({
+    scopeId,
+    streams,
+    events: split.transcriptEvents,
+    bodies,
+    sessions,
+    turns,
+    spans,
+  });
+
   const externalized = await externalizeProjectionBodies({
-    turns: sortById(turns.rows),
+    turns: sortById(transcript.turns),
     // Retention runs over hand and agent changes together, so a later hand edit
     // charges the agent lines it rewrote.
     codeChanges: sortById(
@@ -130,9 +150,9 @@ export async function projectScope({
 
   return {
     rows: {
-      sessions: sortById(sessions.rows),
+      sessions: sortById(transcript.sessions),
       turns: externalized.turns,
-      spans: sortById(spans),
+      spans: sortById(transcript.spans),
       codeChanges: externalized.codeChanges,
       commits: sortById(await projectCommits({ scopeId, commits })),
       mediaCoverage: sortById(
@@ -140,5 +160,6 @@ export async function projectScope({
       ),
     },
     bodies: externalized.bodies,
+    unmatchedCountByStreamId: transcript.unmatchedCountByStreamId,
   };
 }
