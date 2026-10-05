@@ -122,6 +122,7 @@ export async function projectScope({
       scopeId,
       snapshots: split.snapshots,
       hookEvents,
+      spans,
     }),
     fileContents,
     events: hookEvents,
@@ -183,7 +184,8 @@ export async function projectScope({
       endedAt:
         scope.endedAt ??
         events.reduce(
-          (latest, { occurredAt }) => (occurredAt > latest ? occurredAt : latest),
+          (latest, { occurredAt }) =>
+            occurredAt > latest ? occurredAt : latest,
           scope.startedAt,
         ),
     },

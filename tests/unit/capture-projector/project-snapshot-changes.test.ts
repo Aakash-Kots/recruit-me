@@ -12,7 +12,7 @@ import { readStringField } from "@/lib/helpers/common/read-string-field";
 import { projectEditChanges } from "@/lib/helpers/capture-projector/project-edit-changes";
 import { projectSnapshotChanges } from "@/lib/helpers/capture-projector/project-snapshot-changes";
 import { rebuildSnapshotChain } from "@/lib/helpers/capture-projector/rebuild-snapshot-chain";
-import type { ClaudeHookEvent } from "@/lib/schemas";
+import type { ClaudeHookEvent, SnapshotOpener } from "@/lib/schemas";
 import type {
   AgentSpanRow,
   HumanActionRow,
@@ -67,6 +67,11 @@ type BashCallInput = {
   agentId?: string;
 };
 
+type CommandSnapshotsInput = {
+  /** What the candidate changed between the two commands; nothing uploads then when empty. */
+  handFiles: readonly SnapshotFileStep[];
+};
+
 type TurnSnapshotsInput = {
   files: readonly SnapshotFileStep[];
   headMoved?: boolean;
@@ -85,8 +90,24 @@ const DEV_SERVER_TASK_ID = "bash_01DEVSERVER";
 const TREE_A = "a".repeat(40);
 const TREE_B = "b".repeat(40);
 const TREE_C = "c".repeat(40);
+const TREE_D = "d".repeat(40);
 
 const SED_COMMAND = "sed -i 's/10/20/' ./src/queue.ts";
+const CODEGEN_COMMAND = "bun run codegen";
+
+const PROMPT_ID = "prompt_01H8XABCDEF";
+
+const FIRST_PROMPT_OPENER: SnapshotOpener = {
+  boundary: SnapshotBoundary.Prompt,
+  sessionId: SESSION_ID,
+  hookKey: PROMPT_ID,
+};
+
+const FIRST_STOP_OPENER: SnapshotOpener = {
+  boundary: SnapshotBoundary.Stop,
+  sessionId: SESSION_ID,
+  hookKey: PROMPT_ID,
+};
 
 // A foreground call is live from its Post less its duration.
 const BASH_DURATION_MS = 2_000;
@@ -125,6 +146,12 @@ const GREET_EDITED_AND_HAND_FILE: SnapshotFileStep = {
 const GREET_REWRITTEN_FILE: SnapshotFileStep = {
   ...GREET_FILE,
   after: GREET_EDITED.replace('"hi " + name', '"hey " + name'),
+};
+
+const GENERATED_FILE: SnapshotFileStep = {
+  path: "src/generated.ts",
+  before: null,
+  after: "export const VERSION = 1;\n",
 };
 
 const LOCKFILE: SnapshotFileStep = {
@@ -180,13 +207,25 @@ function bashCall({
     hook_event_name: ClaudeHookEventName.PostToolUse,
     session_id: SESSION_ID,
     cwd: CWD,
-    prompt_id: "prompt_01H8XABCDEF",
+    prompt_id: PROMPT_ID,
     ...(agentId ? { agent_id: agentId, agent_type: "general-purpose" } : {}),
     tool_name: "Bash",
     tool_input: { command },
     tool_response: { stdout: "", stderr: "", interrupted: false },
     tool_use_id: toolUseId,
     duration_ms: BASH_DURATION_MS,
+  };
+}
+
+function bashPre({ toolUseId, command }: BashCallInput): ClaudeHookEvent {
+  return {
+    hook_event_name: ClaudeHookEventName.PreToolUse,
+    session_id: SESSION_ID,
+    cwd: CWD,
+    prompt_id: PROMPT_ID,
+    tool_name: "Bash",
+    tool_input: { command },
+    tool_use_id: toolUseId,
   };
 }
 
@@ -221,11 +260,94 @@ function turnSnapshots({
     {
       hook: stopFixture,
       boundary: SnapshotBoundary.Stop,
-      prevBoundary: SnapshotBoundary.Prompt,
+      openedBy: FIRST_PROMPT_OPENER,
       prevTree: TREE_A,
       tree: TREE_B,
       files,
       headMoved,
+      atMs: 10_500,
+    },
+  ];
+}
+
+// A codegen then a sed, each bracketed by its own Pre and Post, in one turn.
+function twoCommandHooks(): HookStep[] {
+  const codegen = { toolUseId: "toolu_CODEGEN", command: CODEGEN_COMMAND };
+  const sed = { toolUseId: "toolu_SED", command: SED_COMMAND };
+  return [
+    { event: userPromptSubmitFixture, atMs: 0 },
+    { event: bashPre(codegen), atMs: 2_000 },
+    { event: bashCall(codegen), atMs: 4_000 },
+    { event: bashPre(sed), atMs: 6_000 },
+    { event: bashCall(sed), atMs: 8_000 },
+    { event: stopFixture, atMs: 10_000 },
+  ];
+}
+
+/** What the script uploads for twoCommandHooks: only the observations whose tree moved, plus the turn's two ends. */
+function twoCommandSnapshots({
+  handFiles,
+}: CommandSnapshotsInput): SnapshotStep[] {
+  const codegenPre: SnapshotOpener = {
+    boundary: SnapshotBoundary.ToolPre,
+    sessionId: SESSION_ID,
+    hookKey: "toolu_CODEGEN",
+  };
+  const codegenPost: SnapshotOpener = {
+    ...codegenPre,
+    boundary: SnapshotBoundary.ToolPost,
+  };
+  const sedPre: SnapshotOpener = { ...codegenPre, hookKey: "toolu_SED" };
+  const sedPost: SnapshotOpener = {
+    ...sedPre,
+    boundary: SnapshotBoundary.ToolPost,
+  };
+  const handWindow: SnapshotStep[] =
+    handFiles.length === 0
+      ? []
+      : [
+          {
+            hook: bashPre({ toolUseId: "toolu_SED", command: SED_COMMAND }),
+            boundary: SnapshotBoundary.ToolPre,
+            openedBy: codegenPost,
+            prevTree: TREE_B,
+            tree: TREE_D,
+            files: handFiles,
+            atMs: 6_500,
+          },
+        ];
+  return [
+    {
+      hook: userPromptSubmitFixture,
+      boundary: SnapshotBoundary.Prompt,
+      tree: TREE_A,
+      atMs: 500,
+    },
+    {
+      hook: bashCall({ toolUseId: "toolu_CODEGEN", command: CODEGEN_COMMAND }),
+      boundary: SnapshotBoundary.ToolPost,
+      openedBy: codegenPre,
+      prevTree: TREE_A,
+      tree: TREE_B,
+      files: [GENERATED_FILE],
+      atMs: 4_500,
+    },
+    ...handWindow,
+    {
+      hook: bashCall({ toolUseId: "toolu_SED", command: SED_COMMAND }),
+      boundary: SnapshotBoundary.ToolPost,
+      openedBy: handFiles.length === 0 ? sedPre : codegenPost,
+      prevTree: handFiles.length === 0 ? TREE_B : TREE_D,
+      tree: TREE_C,
+      files: [QUEUE_FILE],
+      atMs: 8_500,
+    },
+    {
+      hook: stopFixture,
+      boundary: SnapshotBoundary.Stop,
+      openedBy: sedPost,
+      prevTree: TREE_C,
+      tree: TREE_C,
       atMs: 10_500,
     },
   ];
@@ -252,6 +374,7 @@ async function projectScenario({
       scopeId: TEST_SCOPE_ID,
       snapshots: captured.snapshots,
       hookEvents: projected.events,
+      spans: projected.spans,
     }),
     fileContents: captured.fileContents,
     events: projected.events,
@@ -494,7 +617,7 @@ describe("projectSnapshotChanges", () => {
         {
           hook: SECOND_PROMPT,
           boundary: SnapshotBoundary.Prompt,
-          prevBoundary: SnapshotBoundary.Stop,
+          openedBy: FIRST_STOP_OPENER,
           prevTree: TREE_B,
           tree: TREE_C,
           files: [QUEUE_FILE],
@@ -516,7 +639,7 @@ describe("projectSnapshotChanges", () => {
     ]);
   });
 
-  test("after a lost window, a shell call in the missing stretch is still live", async () => {
+  test("after a lost window, the next still opens at the hook its opener names", async () => {
     const hooks: HookStep[] = [
       { event: userPromptSubmitFixture, atMs: 0 },
       {
@@ -530,7 +653,7 @@ describe("projectSnapshotChanges", () => {
     const nextWindow: SnapshotStep = {
       hook: SECOND_PROMPT,
       boundary: SnapshotBoundary.Prompt,
-      prevBoundary: SnapshotBoundary.Stop,
+      openedBy: FIRST_STOP_OPENER,
       prevTree: TREE_B,
       tree: TREE_C,
       files: [QUEUE_FILE],
@@ -546,11 +669,8 @@ describe("projectSnapshotChanges", () => {
       hooks,
       snapshots: [promptWindow, stopWindow, nextWindow],
     });
+    expect(withGap.snapshotChanges).toEqual(unbroken.snapshotChanges);
     expect(withGap.snapshotChanges[0]).toMatchObject({
-      origin: CodeChangeOrigin.AgentShell,
-      spanId: findShellSpan(withGap.hooks, "bun run fmt").id,
-    });
-    expect(unbroken.snapshotChanges[0]).toMatchObject({
       origin: CodeChangeOrigin.Human,
       attributionBasis: CodeChangeAttributionBasis.IdleWindow,
     });
@@ -632,7 +752,7 @@ describe("projectSnapshotChanges", () => {
         {
           hook: SECOND_PROMPT,
           boundary: SnapshotBoundary.Prompt,
-          prevBoundary: SnapshotBoundary.Stop,
+          openedBy: FIRST_STOP_OPENER,
           prevTree: TREE_B,
           tree: TREE_C,
           files: [QUEUE_FILE],
@@ -738,7 +858,7 @@ describe("projectSnapshotChanges", () => {
         {
           hook: SECOND_PROMPT,
           boundary: SnapshotBoundary.Prompt,
-          prevBoundary: SnapshotBoundary.Stop,
+          openedBy: FIRST_STOP_OPENER,
           prevTree: TREE_B,
           tree: TREE_C,
           files: [QUEUE_FILE],
@@ -777,6 +897,183 @@ describe("projectSnapshotChanges", () => {
         linesRemoved: 0,
         beforeContent: null,
         afterContent: null,
+      }),
+    ]);
+  });
+
+  test("two changing commands in a turn are each credited on their own span", async () => {
+    const { hooks, editChanges, snapshotChanges } = await projectScenario({
+      hooks: twoCommandHooks(),
+      snapshots: twoCommandSnapshots({ handFiles: [] }),
+    });
+    expect(editChanges).toEqual([]);
+    expect(snapshotChanges).toEqual([
+      expect.objectContaining({
+        path: "src/generated.ts",
+        origin: CodeChangeOrigin.AgentShell,
+        attributionBasis: CodeChangeAttributionBasis.CommandWindow,
+        candidateSpanIds: null,
+        spanId: findShellSpan(hooks, CODEGEN_COMMAND).id,
+        resolvedAt: atOffset(4_000),
+      }),
+      expect.objectContaining({
+        path: "src/queue.ts",
+        origin: CodeChangeOrigin.AgentShell,
+        attributionBasis: CodeChangeAttributionBasis.CommandWindow,
+        candidateSpanIds: null,
+        spanId: findShellSpan(hooks, SED_COMMAND).id,
+        resolvedAt: atOffset(8_000),
+      }),
+    ]);
+  });
+
+  test("a hand edit between two commands, saved in the editor, is the candidate's", async () => {
+    const { snapshotChanges } = await projectScenario({
+      hooks: twoCommandHooks(),
+      snapshots: twoCommandSnapshots({ handFiles: [GREET_HAND_FILE] }),
+      fileSaves: [fileSave({ path: "src/greet.ts", atMs: 5_000 })],
+    });
+    expect(
+      snapshotChanges.find(({ path }) => path === "src/greet.ts"),
+    ).toMatchObject({
+      origin: CodeChangeOrigin.Human,
+      attributionBasis: CodeChangeAttributionBasis.EditorSave,
+      resolvedAt: atOffset(6_000),
+    });
+  });
+
+  test("an unsaved hand edit between two commands is untracked", async () => {
+    const { snapshotChanges } = await projectScenario({
+      hooks: twoCommandHooks(),
+      snapshots: twoCommandSnapshots({ handFiles: [GREET_HAND_FILE] }),
+    });
+    expect(
+      snapshotChanges.find(({ path }) => path === "src/greet.ts"),
+    ).toMatchObject({
+      origin: CodeChangeOrigin.Untracked,
+      attributionBasis: CodeChangeAttributionBasis.NoAgentWriter,
+    });
+  });
+
+  test("a save inside a window two commands overlap leaves the change unattributed", async () => {
+    const { snapshotChanges } = await projectScenario({
+      hooks: [
+        { event: userPromptSubmitFixture, atMs: 0 },
+        {
+          event: { ...subagentStartFixture, agent_id: BACKGROUND_AGENT_ID },
+          atMs: 1_000,
+        },
+        {
+          event: { ...subagentStartFixture, agent_id: OTHER_AGENT_ID },
+          atMs: 1_100,
+        },
+        {
+          event: bashCall({
+            toolUseId: "toolu_TEST",
+            command: "bun test",
+            agentId: BACKGROUND_AGENT_ID,
+          }),
+          atMs: 5_000,
+        },
+        {
+          event: bashCall({
+            toolUseId: "toolu_LINT",
+            command: "bun run lint --fix",
+            agentId: OTHER_AGENT_ID,
+          }),
+          atMs: 5_500,
+        },
+        { event: stopFixture, atMs: 10_000 },
+      ],
+      snapshots: turnSnapshots({ files: [QUEUE_FILE] }),
+      fileSaves: [fileSave({ path: "src/queue.ts", atMs: 4_000 })],
+    });
+    expect(snapshotChanges).toEqual([
+      expect.objectContaining({
+        origin: CodeChangeOrigin.Unattributed,
+        attributionBasis: CodeChangeAttributionBasis.TurnWindow,
+      }),
+    ]);
+  });
+
+  test("a Pre that lands after its command finished doesn't make it a writer of the window before", async () => {
+    const codegen = { toolUseId: "toolu_CODEGEN", command: CODEGEN_COMMAND };
+    const codegenPre: SnapshotOpener = {
+      boundary: SnapshotBoundary.ToolPre,
+      sessionId: SESSION_ID,
+      hookKey: "toolu_CODEGEN",
+    };
+    const { hooks, snapshotChanges } = await projectScenario({
+      hooks: [
+        { event: userPromptSubmitFixture, atMs: 0 },
+        // Ran from 6s; its async Pre reached the server a second after its Post.
+        { event: bashCall(codegen), atMs: 8_000 },
+        { event: bashPre(codegen), atMs: 9_000 },
+        { event: stopFixture, atMs: 10_000 },
+      ],
+      snapshots: [
+        {
+          hook: userPromptSubmitFixture,
+          boundary: SnapshotBoundary.Prompt,
+          tree: TREE_A,
+          atMs: 500,
+        },
+        {
+          hook: bashPre(codegen),
+          boundary: SnapshotBoundary.ToolPre,
+          openedBy: FIRST_PROMPT_OPENER,
+          prevTree: TREE_A,
+          tree: TREE_B,
+          files: [QUEUE_FILE],
+          atMs: 6_500,
+        },
+        {
+          hook: bashCall(codegen),
+          boundary: SnapshotBoundary.ToolPost,
+          openedBy: codegenPre,
+          prevTree: TREE_B,
+          tree: TREE_C,
+          files: [GENERATED_FILE],
+          atMs: 8_500,
+        },
+      ],
+    });
+    expect(snapshotChanges).toEqual([
+      expect.objectContaining({
+        path: "src/queue.ts",
+        origin: CodeChangeOrigin.Untracked,
+        attributionBasis: CodeChangeAttributionBasis.NoAgentWriter,
+        resolvedAt: atOffset(6_000),
+      }),
+      expect.objectContaining({
+        path: "src/generated.ts",
+        origin: CodeChangeOrigin.AgentShell,
+        attributionBasis: CodeChangeAttributionBasis.CommandWindow,
+        spanId: findShellSpan(hooks, CODEGEN_COMMAND).id,
+      }),
+    ]);
+  });
+
+  test("a command with a Pre and no Post is a writer", async () => {
+    const { hooks, snapshotChanges } = await projectScenario({
+      hooks: [
+        { event: userPromptSubmitFixture, atMs: 0 },
+        {
+          event: bashPre({
+            toolUseId: "toolu_CODEGEN",
+            command: CODEGEN_COMMAND,
+          }),
+          atMs: 5_000,
+        },
+        { event: stopFixture, atMs: 10_000 },
+      ],
+      snapshots: turnSnapshots({ files: [GENERATED_FILE] }),
+    });
+    expect(snapshotChanges).toEqual([
+      expect.objectContaining({
+        origin: CodeChangeOrigin.AgentShell,
+        attributionBasis: CodeChangeAttributionBasis.TurnWindow,
+        spanId: findShellSpan(hooks, CODEGEN_COMMAND).id,
       }),
     ]);
   });

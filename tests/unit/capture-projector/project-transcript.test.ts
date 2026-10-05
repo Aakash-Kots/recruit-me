@@ -1,30 +1,9 @@
 import { describe, expect, test } from "vitest";
-import {
-  AgentSpanKind,
-  CaptureBodyField,
-  CaptureCapability,
-  CaptureSource,
-} from "@/lib/enums/capture";
+import { AgentSpanKind } from "@/lib/enums/capture";
 import { ClaudeHookEventName } from "@/lib/enums/harness";
-import { AgentProviderKind } from "@/lib/enums/workbench";
-import { readClaudeTranscriptLines } from "@/lib/helpers/capture/read-claude-transcript-lines";
-import { toCaptureBody } from "@/lib/helpers/capture/to-capture-body";
-import {
-  toCaptureEventId,
-  toCaptureStreamId,
-} from "@/lib/helpers/capture/to-capture-ids";
-import { toTranscriptCaptureEvents } from "@/lib/helpers/capture/to-transcript-capture-events";
 import { projectTranscript } from "@/lib/helpers/capture-projector/project-transcript";
-import {
-  type ClaudeHookEvent,
-  transcriptCapturePayloadSchema,
-} from "@/lib/schemas";
-import type {
-  CaptureBodyContents,
-  ProjectedCaptureStream,
-  ProjectedTranscript,
-  ProjectedTranscriptEvent,
-} from "@/lib/types/capture";
+import type { ClaudeHookEvent } from "@/lib/schemas";
+import type { ProjectedTranscript } from "@/lib/types/capture";
 import {
   TRANSCRIPT_FINAL_REPLY,
   TRANSCRIPT_PROMPT_ID,
@@ -44,21 +23,16 @@ import {
   userPromptSubmitFixture,
 } from "../harness/claude-hook-fixtures";
 import {
-  atOffset,
+  type CapturedTranscript,
   type HookStep,
   projectHooks,
   TEST_SCOPE_ID,
+  toCapturedTranscript,
 } from "./_capture-fixtures";
 
 // /////////////////////////////////////////////
 /* Types */
 // /////////////////////////////////////////////
-
-type CapturedTranscript = {
-  stream: ProjectedCaptureStream;
-  events: ProjectedTranscriptEvent[];
-  bodies: CaptureBodyContents;
-};
 
 type ProjectScenarioInput = {
   hooks: readonly HookStep[];
@@ -119,66 +93,6 @@ const PROMPT_ONLY_LINES = [
 // /////////////////////////////////////////////
 /* Helpers */
 // /////////////////////////////////////////////
-
-// Captured the way the transcript route writes L0, then round-tripped through
-// JSON as jsonb stores it, sorted by (occurred_at, id) as the projector expects.
-async function toCapturedTranscript(
-  lines: readonly string[],
-  sourceKey: string,
-): Promise<CapturedTranscript> {
-  const streamId = await toCaptureStreamId({
-    scopeId: TEST_SCOPE_ID,
-    source: CaptureSource.AgentTranscript,
-    sourceKey,
-  });
-  const inputs = toTranscriptCaptureEvents({
-    entries: readClaudeTranscriptLines({ lines }),
-    sentAt: atOffset(300_000),
-    receivedAt: atOffset(300_000),
-    scopeStartedAt: atOffset(-3_600_000),
-  });
-  const captured = await Promise.all(
-    inputs.map(async (input) => {
-      const text = input.bodies[CaptureBodyField.AssistantMessage];
-      const body = text === undefined ? null : await toCaptureBody(text);
-      const event: ProjectedTranscriptEvent = {
-        id: await toCaptureEventId({ streamId, seq: input.seq }),
-        streamId,
-        seq: input.seq,
-        payload: transcriptCapturePayloadSchema.parse(
-          JSON.parse(JSON.stringify(input.payload)),
-        ),
-        bodyRefs:
-          body === null
-            ? {}
-            : { [CaptureBodyField.AssistantMessage]: body.sha256 },
-        occurredAt: input.occurredAt,
-      };
-      return { event, body };
-    }),
-  );
-  return {
-    stream: {
-      id: streamId,
-      source: CaptureSource.AgentTranscript,
-      provider: AgentProviderKind.ClaudeCode,
-      sourceKey,
-      capabilities: Object.values(CaptureCapability),
-    },
-    events: captured
-      .map(({ event }) => event)
-      .toSorted(
-        (left, right) =>
-          left.occurredAt.getTime() - right.occurredAt.getTime() ||
-          (left.id < right.id ? -1 : 1),
-      ),
-    bodies: new Map(
-      captured.flatMap(({ body }) =>
-        body === null ? [] : [[body.sha256, body.content] as const],
-      ),
-    ),
-  };
-}
 
 async function projectScenario({
   hooks,

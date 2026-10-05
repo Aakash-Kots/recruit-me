@@ -574,8 +574,10 @@ export type SnapshotWindow = {
   hookStreamId: string;
   /** The paired hook event's time, else the upload's own. */
   at: Date;
-  /** The previous window's time in the chain; null for the checkout's first window. */
+  /** The opener's hook time, else the previous window's; null for the checkout's first window. */
   startedAt: Date | null;
+  /** The one shell command the window brackets, from its Pre to its own Post. */
+  bracketToolUseId: string | null;
   payload: SnapshotWindowPayload;
   bodyRefs: CaptureBodyRefs;
 };
@@ -697,5 +699,8 @@ export type CaptureFeature = {
   name: CaptureMetricName;
   version: number;
   requires: CaptureCapability;
-  compute: (rows: CaptureRowSet, scopeSpan: CaptureScopeSpan) => CaptureFeatureValue;
+  compute: (
+    rows: CaptureRowSet,
+    scopeSpan: CaptureScopeSpan,
+  ) => CaptureFeatureValue;
 };

@@ -115,7 +115,11 @@ export const FEATURE_SNAPSHOTS: readonly SnapshotStep[] = [
   {
     hook: stopFixture,
     boundary: SnapshotBoundary.Stop,
-    prevBoundary: SnapshotBoundary.Prompt,
+    openedBy: {
+      boundary: SnapshotBoundary.Prompt,
+      sessionId: userPromptSubmitPlanModeFixture.session_id,
+      hookKey: userPromptSubmitPlanModeFixture.prompt_id ?? null,
+    },
     prevTree: TREE_A,
     tree: TREE_B,
     atMs: 10_500,
@@ -123,7 +127,11 @@ export const FEATURE_SNAPSHOTS: readonly SnapshotStep[] = [
   {
     hook: SECOND_PROMPT,
     boundary: SnapshotBoundary.Prompt,
-    prevBoundary: SnapshotBoundary.Stop,
+    openedBy: {
+      boundary: SnapshotBoundary.Stop,
+      sessionId: stopFixture.session_id,
+      hookKey: stopFixture.prompt_id ?? null,
+    },
     prevTree: TREE_B,
     tree: TREE_C,
     files: [QUEUE_FILE],

@@ -1,10 +1,14 @@
-import { CAPTURE_TRANSCRIPT_DISCLOSURE_VERSIONS } from "@/lib/constants/capture";
+import {
+  CAPTURE_SHELL_DIFF_DISCLOSURE_VERSIONS,
+  CAPTURE_TRANSCRIPT_DISCLOSURE_VERSIONS,
+} from "@/lib/constants/capture";
 import {
   HARNESS_CLAUDE_HOOK_EVENTS,
   HARNESS_COMMITTED_SETTINGS_MARKER,
   HARNESS_SNAPSHOT_HOOK_TIMEOUT_SECONDS,
   HARNESS_SNAPSHOT_SCRIPT_PATH,
   HARNESS_SNAPSHOT_SINCE_DISCLOSURE_VERSION,
+  HARNESS_SNAPSHOT_TOOL_MATCHER,
   HARNESS_TRANSCRIPT_HOOK_TIMEOUT_SECONDS,
 } from "@/lib/constants/harness";
 import type { AssessmentDisclosureVersion } from "@/lib/enums/assessments";
@@ -31,6 +35,12 @@ type RenderCommittedClaudeSettingsInput = {
   repoToken: string;
   /** The disclosure the candidate accepted; only events it covers are registered. */
   disclosureVersion: AssessmentDisclosureVersion;
+};
+
+type SnapshotGroupInput = {
+  boundary: SnapshotBoundary;
+  /** Narrows the hook to these tools; absent fires it on every occurrence. */
+  matcher?: string;
 };
 
 type ScriptGroupAddition = {
@@ -64,14 +74,24 @@ const TRANSCRIPT_EVENTS = [
   ClaudeHookEventName.SessionEnd,
 ];
 
+// A failed command can still have written files, so its close is taken too.
+const TOOL_POST_EVENTS = [
+  ClaudeHookEventName.PostToolUse,
+  ClaudeHookEventName.PostToolUseFailure,
+];
+
 // /////////////////////////////////////////////
 /* Helpers */
 // /////////////////////////////////////////////
 
 // Synchronous, unlike every other capture hook, so the tree is taken exactly at
-// the turn edge.
-function toSnapshotGroup(boundary: SnapshotBoundary): ClaudeHookMatcherGroup {
+// the hook edge.
+function toSnapshotGroup({
+  boundary,
+  matcher,
+}: SnapshotGroupInput): ClaudeHookMatcherGroup {
   return {
+    ...(matcher ? { matcher } : {}),
     hooks: [
       {
         type: HarnessHookTransport.Command,
@@ -91,19 +111,39 @@ function toScriptGroupAdditions(
       : [
           {
             event: ClaudeHookEventName.UserPromptSubmit,
-            group: toSnapshotGroup(SnapshotBoundary.Prompt),
+            group: toSnapshotGroup({ boundary: SnapshotBoundary.Prompt }),
           },
           {
             event: ClaudeHookEventName.Stop,
-            group: toSnapshotGroup(SnapshotBoundary.Stop),
+            group: toSnapshotGroup({ boundary: SnapshotBoundary.Stop }),
           },
         ];
+  const commands = CAPTURE_SHELL_DIFF_DISCLOSURE_VERSIONS.includes(
+    disclosureVersion,
+  )
+    ? [
+        {
+          event: ClaudeHookEventName.PreToolUse,
+          group: toSnapshotGroup({
+            boundary: SnapshotBoundary.ToolPre,
+            matcher: HARNESS_SNAPSHOT_TOOL_MATCHER,
+          }),
+        },
+        ...TOOL_POST_EVENTS.map((event) => ({
+          event,
+          group: toSnapshotGroup({
+            boundary: SnapshotBoundary.ToolPost,
+            matcher: HARNESS_SNAPSHOT_TOOL_MATCHER,
+          }),
+        })),
+      ]
+    : [];
   const transcripts = CAPTURE_TRANSCRIPT_DISCLOSURE_VERSIONS.includes(
     disclosureVersion,
   )
     ? TRANSCRIPT_EVENTS.map((event) => ({ event, group: TRANSCRIPT_GROUP }))
     : [];
-  return [...snapshots, ...transcripts];
+  return [...snapshots, ...commands, ...transcripts];
 }
 
 // /////////////////////////////////////////////

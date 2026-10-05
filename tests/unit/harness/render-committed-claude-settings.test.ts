@@ -4,6 +4,7 @@ import {
   HARNESS_COMMITTED_SETTINGS_MARKER,
   HARNESS_SNAPSHOT_HOOK_TIMEOUT_SECONDS,
   HARNESS_SNAPSHOT_SCRIPT_PATH,
+  HARNESS_SNAPSHOT_TOOL_MATCHER,
   HARNESS_TRANSCRIPT_HOOK_TIMEOUT_SECONDS,
 } from "@/lib/constants/harness";
 import { AssessmentDisclosureVersion } from "@/lib/enums/assessments";
@@ -13,6 +14,7 @@ import {
   ClaudeNotificationType,
   HarnessHookTransport,
   HarnessRouteSegment,
+  SnapshotBoundary,
 } from "@/lib/enums/harness";
 import { renderCommittedClaudeSettings } from "@/lib/helpers/harness/render-committed-claude-settings";
 
@@ -102,9 +104,11 @@ describe("renderCommittedClaudeSettings", () => {
       ).map((registration) => registration.event),
     );
     expect(fullHookSet.hooks[ClaudeHookEventName.PreToolUse]).toBeUndefined();
-    expect(Object.keys(editLedger.hooks)).toEqual(
-      HARNESS_CLAUDE_HOOK_EVENTS.map((registration) => registration.event),
-    );
+    expect(Object.keys(editLedger.hooks)).toEqual([
+      ...new Set(
+        HARNESS_CLAUDE_HOOK_EVENTS.map((registration) => registration.event),
+      ),
+    ]);
     expect(uncovered.hooks).toEqual({});
   });
 
@@ -207,6 +211,56 @@ describe("renderCommittedClaudeSettings", () => {
         transcriptGroup,
       );
     }
+  });
+
+  test("brackets every Bash call with synchronous snapshots from V9, beside the edit matcher", () => {
+    const { hooks } = renderCommittedClaudeSettings({
+      apiOrigin: API_ORIGIN,
+      repoToken: REPO_TOKEN,
+      disclosureVersion: AssessmentDisclosureVersion.V9,
+    });
+
+    const toSnapshotGroup = (boundary: SnapshotBoundary) => ({
+      matcher: HARNESS_SNAPSHOT_TOOL_MATCHER,
+      hooks: [
+        {
+          type: HarnessHookTransport.Command,
+          command: `sh "$CLAUDE_PROJECT_DIR/${HARNESS_SNAPSHOT_SCRIPT_PATH}" snapshot ${boundary}`,
+          timeout: HARNESS_SNAPSHOT_HOOK_TIMEOUT_SECONDS,
+        },
+      ],
+    });
+    const preToolUse = hooks[ClaudeHookEventName.PreToolUse] ?? [];
+    expect(preToolUse.map(({ matcher }) => matcher)).toEqual([
+      Object.values(ClaudeEditToolName).join("|"),
+      HARNESS_SNAPSHOT_TOOL_MATCHER,
+      HARNESS_SNAPSHOT_TOOL_MATCHER,
+    ]);
+    expect(preToolUse[1]?.hooks[0]).toMatchObject({
+      type: HarnessHookTransport.Command,
+      async: true,
+    });
+    expect(preToolUse[2]).toEqual(toSnapshotGroup(SnapshotBoundary.ToolPre));
+    for (const event of [
+      ClaudeHookEventName.PostToolUse,
+      ClaudeHookEventName.PostToolUseFailure,
+    ]) {
+      expect(hooks[event]?.at(-1)).toEqual(
+        toSnapshotGroup(SnapshotBoundary.ToolPost),
+      );
+    }
+  });
+
+  test("snapshots no Bash call for V8", () => {
+    const { hooks } = renderCommittedClaudeSettings({
+      apiOrigin: API_ORIGIN,
+      repoToken: REPO_TOKEN,
+      disclosureVersion: AssessmentDisclosureVersion.V8,
+    });
+
+    expect(JSON.stringify(hooks)).not.toContain(SnapshotBoundary.ToolPre);
+    expect(JSON.stringify(hooks)).not.toContain(SnapshotBoundary.ToolPost);
+    expect(hooks[ClaudeHookEventName.PreToolUse]).toHaveLength(1);
   });
 
   test("uploads no transcript for V7 or V8", () => {

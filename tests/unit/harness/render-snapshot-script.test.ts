@@ -38,6 +38,8 @@ type RunSnapshotInput = {
   cwd: string;
   boundary: string;
   env?: Record<string, string>;
+  /** The firing hook's JSON body; a prompt with no prompt_id when unset. */
+  event?: string;
 };
 
 type RecordedTranscriptUpload = {
@@ -88,6 +90,30 @@ const HOOK_EVENT = JSON.stringify({
   prompt: "hello",
 });
 
+const BASH_TOOL_USE_ID = "toolu_01BASH";
+
+const BASH_PRE_EVENT = JSON.stringify({
+  session_id: "session-1",
+  hook_event_name: "PreToolUse",
+  prompt_id: "prompt-1",
+  tool_name: "Bash",
+  tool_input: { command: "bun run codegen" },
+  tool_use_id: BASH_TOOL_USE_ID,
+});
+
+const BASH_POST_EVENT = JSON.stringify({
+  session_id: "session-1",
+  hook_event_name: "PostToolUse",
+  prompt_id: "prompt-1",
+  tool_name: "Bash",
+  tool_input: { command: "bun run codegen" },
+  tool_response: { stdout: "", stderr: "", interrupted: false },
+  tool_use_id: BASH_TOOL_USE_ID,
+});
+
+// Long enough for a skipped run's upload, were there one, to have landed.
+const NO_UPLOAD_WAIT_MS = 300;
+
 // /////////////////////////////////////////////
 /* Helpers */
 // /////////////////////////////////////////////
@@ -115,11 +141,12 @@ function runSnapshot({
   cwd,
   boundary,
   env = {},
+  event = HOOK_EVENT,
 }: RunSnapshotInput): RunSnapshotResult {
   const result = spawnSync("/bin/sh", [scriptPath, "snapshot", boundary], {
     cwd,
     env: { ...process.env, ...GIT_ENV, CLAUDE_PROJECT_DIR: cwd, ...env },
-    input: HOOK_EVENT,
+    input: event,
     encoding: "utf8",
   });
   return { status: result.status, stdout: result.stdout };
@@ -300,7 +327,11 @@ describe("renderSnapshotScript", () => {
   test("uploads a hand edit between turns with its git context", async () => {
     const clone = createClone("hand-edit");
     const first = await snapshot({ cwd: clone, boundary: "stop" });
-    expect(first.fields.prevBoundary).toBe("none");
+    expect(first.fields).toMatchObject({
+      openedByBoundary: "none",
+      openedBySessionId: "-",
+      openedByHookKey: "-",
+    });
     expect(first.manifest).toBeNull();
 
     writeFileSync(join(clone, "app.ts"), "export const one = 11;\n");
@@ -313,7 +344,9 @@ describe("renderSnapshotScript", () => {
     });
     expect(second.fields).toMatchObject({
       boundary: "prompt",
-      prevBoundary: "stop",
+      openedByBoundary: "stop",
+      openedBySessionId: "session-1",
+      openedByHookKey: "-",
       prevTree: first.fields.tree,
       headMoved: "0",
       filesTruncated: "0",
@@ -438,6 +471,55 @@ describe("renderSnapshotScript", () => {
     expect(afterCheckout.fields.branchName).toBe("other");
   });
 
+  test("a command that changes nothing uploads nothing but still records its observation", async () => {
+    const clone = createClone("quiet-command");
+    const first = await snapshot({ cwd: clone, boundary: "stop" });
+
+    const before = uploads.length;
+    expect(
+      runSnapshot({ cwd: clone, boundary: "tool_pre", event: BASH_PRE_EVENT }),
+    ).toEqual({ status: 0, stdout: "" });
+    await new Promise((resolve) => setTimeout(resolve, NO_UPLOAD_WAIT_MS));
+    expect(uploads).toHaveLength(before);
+    expect(
+      readFileSync(join(clone, ".git", "telos", "last"), "utf8").trim(),
+    ).toBe(
+      `${first.fields.tree} ${git(clone, "rev-parse", "HEAD")} tool_pre session-1 ${BASH_TOOL_USE_ID}`,
+    );
+  });
+
+  test("a changing command uploads a window opened by its own Pre", async () => {
+    const clone = createClone("changing-command");
+    const first = await snapshot({ cwd: clone, boundary: "prompt" });
+    expect(
+      runSnapshot({ cwd: clone, boundary: "tool_pre", event: BASH_PRE_EVENT }),
+    ).toEqual({ status: 0, stdout: "" });
+
+    writeFileSync(join(clone, "generated.ts"), "export const VERSION = 1;\n");
+    const command = await snapshot({
+      cwd: clone,
+      boundary: "tool_post",
+      event: BASH_POST_EVENT,
+    });
+    expect(command.fields).toMatchObject({
+      boundary: "tool_post",
+      openedByBoundary: "tool_pre",
+      openedBySessionId: "session-1",
+      openedByHookKey: BASH_TOOL_USE_ID,
+      prevTree: first.fields.tree,
+    });
+    expect(command.manifest).toContain("generated.ts");
+
+    const stop = await snapshot({ cwd: clone, boundary: "stop" });
+    expect(stop.fields).toMatchObject({
+      boundary: "stop",
+      openedByBoundary: "tool_post",
+      openedByHookKey: BASH_TOOL_USE_ID,
+      prevTree: command.fields.tree,
+      tree: command.fields.tree,
+    });
+  });
+
   test("keeps separate chains for a linked worktree and a second clone", async () => {
     const clone = createClone("first-clone");
     const worktree = join(root, "linked");
@@ -450,10 +532,10 @@ describe("renderSnapshotScript", () => {
     const second = await snapshot({ cwd: secondClone, boundary: "prompt" });
 
     expect(cloneAgain.fields.worktreeKey).toBe(cloneFirst.fields.worktreeKey);
-    expect(cloneAgain.fields.prevBoundary).toBe("stop");
-    expect(linked.fields.prevBoundary).toBe("none");
+    expect(cloneAgain.fields.openedByBoundary).toBe("stop");
+    expect(linked.fields.openedByBoundary).toBe("none");
     expect(linked.fields.branchName).toBe("feature");
-    expect(second.fields.prevBoundary).toBe("none");
+    expect(second.fields.openedByBoundary).toBe("none");
     expect(
       new Set([
         cloneFirst.fields.worktreeKey,

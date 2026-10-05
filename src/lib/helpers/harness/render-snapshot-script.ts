@@ -7,6 +7,7 @@ import {
   HARNESS_SENSITIVE_FILE_PATTERNS,
   HARNESS_SNAPSHOT_BLOBS_MAX_BYTES,
   HARNESS_SNAPSHOT_FILE_MAX_BYTES,
+  HARNESS_SNAPSHOT_LOCK_WAIT_STEPS,
   HARNESS_SNAPSHOT_MANIFEST_MAX_BYTES,
   HARNESS_TRANSCRIPT_RANGE_MAX_BYTES,
 } from "@/lib/constants/harness";
@@ -14,6 +15,7 @@ import {
   ClaudeHookEventName,
   HarnessHookHost,
   HarnessRouteSegment,
+  SnapshotBoundary,
 } from "@/lib/enums/harness";
 
 // /////////////////////////////////////////////
@@ -36,8 +38,6 @@ const EVENT_MAX_BYTES = 1_000_000;
 
 // A run killed by the hook timeout skips its trap, so a lock this old is its.
 const STALE_LOCK_MINUTES = 1;
-
-const LOCK_ATTEMPTS = 5;
 
 const UPLOAD_TIMEOUT_SECONDS = 20;
 
@@ -97,8 +97,8 @@ function toIgnoredDiffPathspecs(): string {
 /* Renderer */
 // /////////////////////////////////////////////
 
-// Git runs in the foreground so the tree is exact at the boundary; the upload is
-// backgrounded so a prompt never waits on the network. Nothing reaches stdout,
+// Only the tree is taken in the foreground, so it is exact at the hook edge; the
+// diff and upload are backgrounded so a prompt or command never waits on them. Nothing reaches stdout,
 // which a UserPromptSubmit hook injects into the model, and nothing exits 2.
 /** Render the POSIX sh script the committed hooks run to snapshot the working tree and sync the transcript. */
 export function renderSnapshotScript({
@@ -118,15 +118,15 @@ export function renderSnapshotScript({
 
   return `#!/bin/sh
 # Telos assessment capture: records which files in this repository changed, and
-# their contents, when you send a prompt and when the agent finishes, and uploads
-# the agent's transcript as it grows. See the assessment page for what is
-# collected. It uses a private git index, so your index, branches and status are
-# never touched.
+# their contents, when you send a prompt, around each shell command the agent
+# runs and when the agent finishes, and uploads the agent's transcript as it
+# grows. See the assessment page for what is collected. It uses a private git
+# index, so your index, branches and status are never touched.
 
 case "$1" in
   snapshot)
     case "$2" in
-      prompt|stop) boundary=$2 ;;
+      ${SnapshotBoundary.Prompt}|${SnapshotBoundary.Stop}|${SnapshotBoundary.ToolPre}|${SnapshotBoundary.ToolPost}) boundary=$2 ;;
       *) exit 0 ;;
     esac ;;
   transcript) ;;
@@ -191,20 +191,20 @@ if command -v sha256sum; then hasher=sha256sum
 elif command -v shasum; then hasher='shasum -a 256'
 else exit 0
 fi
-common=$(git rev-parse --git-common-dir) || exit 0
-common=$(cd "$common" && pwd -P) || exit 0
 state="$gitdir/telos"
 mkdir -p "$state" || exit 0
 
+# Every agent shell command takes this lock twice, so a held one is waited out in
+# short steps; a run that never gets it leaves last alone and widens the next window.
 lock="$state/lock"
 tries=0
 until mkdir "$lock"; do
   tries=$((tries + 1))
-  [ "$tries" -gt ${LOCK_ATTEMPTS} ] && exit 0
+  [ "$tries" -gt ${HARNESS_SNAPSHOT_LOCK_WAIT_STEPS} ] && exit 0
   if [ -n "$(find "$lock" -maxdepth 0 -mmin +${STALE_LOCK_MINUTES})" ]; then
     rm -rf "$lock"
   else
-    sleep 1
+    sleep 0.05 || sleep 1
   fi
 done
 tmp=
@@ -218,69 +218,91 @@ index="$state/index"
 GIT_INDEX_FILE="$index" git add -A -- . ${excludes} || exit 0
 tree=$(GIT_INDEX_FILE="$index" git write-tree) || exit 0
 head=$(git rev-parse -q --verify HEAD)
+session=$(${toHookFieldReader("session_id")})
+hook_key=$(${toHookFieldReader("tool_use_id")})
+[ -n "$hook_key" ] || hook_key=$(${toHookFieldReader("prompt_id")})
 
+# Every observation records itself, uploaded or not, so the next upload names
+# the hook that opened its window.
 prev_tree=
 prev_head=
-prev_boundary=none
-[ -f "$state/last" ] && read -r prev_tree prev_head prev_boundary < "$state/last"
+prev_boundary=${SnapshotBoundary.None}
+prev_session=-
+prev_key=-
+[ -f "$state/last" ] && read -r prev_tree prev_head prev_boundary prev_session prev_key < "$state/last"
 [ "$prev_head" = - ] && prev_head=
-head_moved=0
-if [ -z "$prev_tree" ]; then
-  prev_tree=$(git rev-parse -q --verify 'HEAD^{tree}')
-  prev_boundary=none
-elif ! git cat-file -e "$prev_tree^{tree}"; then
-  head_moved=1
-elif [ "$prev_head" != "$head" ]; then
-  head_moved=1
-  git reflog show --format='%H %gs' -n ${REFLOG_SCAN_LIMIT} HEAD > "$tmp/reflog"
-  while read -r sha subject; do
-    if [ "$sha" = "$prev_head" ]; then
-      head_moved=0
-      break
-    fi
-    case "$subject" in
-      ${preservingSubjects}) ;;
-      *) break ;;
-    esac
-  done < "$tmp/reflog"
-fi
-
-: > "$tmp/manifest"
-files_truncated=0
-if [ "$head_moved" = 0 ] && [ -n "$prev_tree" ] && [ "$prev_tree" != "$tree" ]; then
-  generated=${toShellLiteral(GENERATED_ATTRIBUTE_PATHSPEC)}
-  git diff-tree --quiet "$tree" "$tree" -- . "$generated" || generated=
-  git diff-tree -r -z -M --raw --no-abbrev "$prev_tree" "$tree" -- . ${excludes} ${ignored} \${generated:+"$generated"} | head -c ${HARNESS_SNAPSHOT_MANIFEST_MAX_BYTES} > "$tmp/manifest"
-  manifest_bytes=$(wc -c < "$tmp/manifest")
-  [ $((manifest_bytes)) -ge ${HARNESS_SNAPSHOT_MANIFEST_MAX_BYTES} ] && files_truncated=1
-fi
-
-key=$(printf '%s|%s' "$common" "$toplevel" | $hasher | cut -d ' ' -f 1) || exit 0
-branch=$(git symbolic-ref -q --short HEAD)
-base_ref=$(git symbolic-ref -q --short refs/remotes/origin/HEAD)
-if [ -z "$base_ref" ]; then
-  for candidate in origin/main origin/master; do
-    if git rev-parse -q --verify "refs/remotes/$candidate"; then
-      base_ref=$candidate
-      break
-    fi
-  done
-fi
-merge_base=
-[ -n "$base_ref" ] && [ -n "$head" ] && merge_base=$(git merge-base HEAD "$base_ref")
-
-printf '%s %s %s\\n' "$tree" "\${head:--}" "$boundary" > "$state/last.tmp" || exit 0
+printf '%s %s %s %s %s\n' "$tree" "\${head:--}" "$boundary" "\${session:--}" "\${hook_key:--}" > "$state/last.tmp" || exit 0
 mv -f "$state/last.tmp" "$state/last" || exit 0
 rm -rf "$lock"
 
-set -- --form-string "boundary=$boundary" --form-string "prevBoundary=$prev_boundary" --form-string "tree=$tree" --form-string "headMoved=$head_moved" --form-string "filesTruncated=$files_truncated" --form-string "worktreeKey=$key" --form-string "worktreeRootName=\${toplevel##*/}"
-[ -n "$prev_tree" ] && set -- "$@" --form-string "prevTree=$prev_tree"
-[ -n "$head" ] && set -- "$@" --form-string "headSha=$head"
-[ -n "$branch" ] && set -- "$@" --form-string "branchName=$branch"
-[ -n "$base_ref" ] && set -- "$@" --form-string "baseBranchName=\${base_ref#origin/}"
-[ -n "$merge_base" ] && set -- "$@" --form-string "mergeBaseSha=$merge_base"
+# A command that changed nothing (ls, a test run) uploads nothing; a turn edge
+# always uploads, because its git context binds the session to this checkout.
+case "$boundary" in
+  ${SnapshotBoundary.ToolPre}|${SnapshotBoundary.ToolPost})
+    [ -n "$prev_tree" ] && [ "$prev_tree" = "$tree" ] && [ "$prev_head" = "$head" ] && exit 0 ;;
+esac
+
+# Trees and commits never change, so everything past the freeze is deferred to
+# the background, where the next command can't wait on it.
 trap - EXIT
 (
+  trap 'rm -rf "$tmp"' EXIT
+  head_moved=0
+  if [ -z "$prev_tree" ]; then
+    prev_tree=$(git rev-parse -q --verify 'HEAD^{tree}')
+  elif ! git cat-file -e "$prev_tree^{tree}"; then
+    head_moved=1
+  elif [ "$prev_head" != "$head" ]; then
+    # The scan starts at the frozen HEAD, so a checkout after the freeze isn't counted.
+    head_moved=1
+    reached=
+    git reflog show --format='%H %gs' -n ${REFLOG_SCAN_LIMIT} HEAD > "$tmp/reflog"
+    while read -r sha subject; do
+      [ -z "$reached" ] && [ "$sha" != "$head" ] && continue
+      reached=1
+      if [ "$sha" = "$prev_head" ]; then
+        head_moved=0
+        break
+      fi
+      case "$subject" in
+        ${preservingSubjects}) ;;
+        *) break ;;
+      esac
+    done < "$tmp/reflog"
+  fi
+
+  : > "$tmp/manifest"
+  files_truncated=0
+  if [ "$head_moved" = 0 ] && [ -n "$prev_tree" ] && [ "$prev_tree" != "$tree" ]; then
+    generated=${toShellLiteral(GENERATED_ATTRIBUTE_PATHSPEC)}
+    git diff-tree --quiet "$tree" "$tree" -- . "$generated" || generated=
+    git diff-tree -r -z -M --raw --no-abbrev "$prev_tree" "$tree" -- . ${excludes} ${ignored} \${generated:+"$generated"} | head -c ${HARNESS_SNAPSHOT_MANIFEST_MAX_BYTES} > "$tmp/manifest"
+    manifest_bytes=$(wc -c < "$tmp/manifest")
+    [ $((manifest_bytes)) -ge ${HARNESS_SNAPSHOT_MANIFEST_MAX_BYTES} ] && files_truncated=1
+  fi
+
+  common=$(git rev-parse --git-common-dir) && common=$(cd "$common" && pwd -P) || exit 0
+  key=$(printf '%s|%s' "$common" "$toplevel" | $hasher | cut -d ' ' -f 1) || exit 0
+  branch=$(git symbolic-ref -q --short HEAD)
+  base_ref=$(git symbolic-ref -q --short refs/remotes/origin/HEAD)
+  if [ -z "$base_ref" ]; then
+    for candidate in origin/main origin/master; do
+      if git rev-parse -q --verify "refs/remotes/$candidate"; then
+        base_ref=$candidate
+        break
+      fi
+    done
+  fi
+  merge_base=
+  [ -n "$base_ref" ] && [ -n "$head" ] && merge_base=$(git merge-base "$head" "$base_ref")
+
+  set -- --form-string "boundary=$boundary" --form-string "openedByBoundary=$prev_boundary" --form-string "openedBySessionId=$prev_session" --form-string "openedByHookKey=$prev_key" --form-string "tree=$tree" --form-string "headMoved=$head_moved" --form-string "filesTruncated=$files_truncated" --form-string "worktreeKey=$key" --form-string "worktreeRootName=\${toplevel##*/}"
+  [ -n "$prev_tree" ] && set -- "$@" --form-string "prevTree=$prev_tree"
+  [ -n "$head" ] && set -- "$@" --form-string "headSha=$head"
+  [ -n "$branch" ] && set -- "$@" --form-string "branchName=$branch"
+  [ -n "$base_ref" ] && set -- "$@" --form-string "baseBranchName=\${base_ref#origin/}"
+  [ -n "$merge_base" ] && set -- "$@" --form-string "mergeBaseSha=$merge_base"
+
   # Only the versions the server doesn't hold yet are sent, so a file's text
   # crosses the network once however many windows touch it.
   if [ -s "$tmp/manifest" ]; then
@@ -308,7 +330,6 @@ trap - EXIT
     -H "$authorization" -H "$host" \\
     -F "event=<$tmp/event" "$@" \\
     ${toShellLiteral(url)}
-  rm -rf "$tmp"
 ) </dev/null >/dev/null 2>&1 &
 exit 0
 `;

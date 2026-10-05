@@ -4793,9 +4793,14 @@ const snapshotBlobFilesSchema = z
     blobs === undefined ? [] : Array.isArray(blobs) ? blobs : [blobs],
   );
 
+const snapshotOpenerFieldSchema = z
+  .string()
+  .optional()
+  .transform((value) => (value === "-" || value === "" ? undefined : value));
+
 // Multipart string fields, so flags arrive as "1"/"0". The hook payload rides
 // as raw JSON text in `event`, parsed here so a bad one fails like any field.
-/** One working-tree snapshot the committed script uploads at a turn boundary. */
+/** One working-tree snapshot the committed script uploads at a hook edge. */
 export const harnessSnapshotUploadSchema = harnessGitContextSchema.extend({
   event: z
     .string()
@@ -4812,8 +4817,17 @@ export const harnessSnapshotUploadSchema = harnessGitContextSchema.extend({
   manifest: z.instanceof(File).optional(),
   // Each named by its git blob sha: the versions the missing call asked for.
   blob: snapshotBlobFilesSchema,
-  boundary: z.enum([SnapshotBoundary.Prompt, SnapshotBoundary.Stop]),
-  prevBoundary: z.enum(SnapshotBoundary).default(SnapshotBoundary.None),
+  boundary: z.enum([
+    SnapshotBoundary.Prompt,
+    SnapshotBoundary.Stop,
+    SnapshotBoundary.ToolPre,
+    SnapshotBoundary.ToolPost,
+  ]),
+  // The observation before this one, uploaded or not: the hook that opened the
+  // window. The script sends `-` for a field its hook did not carry.
+  openedByBoundary: z.enum(SnapshotBoundary).default(SnapshotBoundary.None),
+  openedBySessionId: snapshotOpenerFieldSchema,
+  openedByHookKey: snapshotOpenerFieldSchema,
   tree: gitShaSchema,
   prevTree: gitShaSchema.optional(),
   // The previous tree is no baseline for this one: HEAD was switched, merged,
@@ -5157,11 +5171,23 @@ export const snapshotManifestFileSchema = z.object({
 });
 export type SnapshotManifestFile = z.infer<typeof snapshotManifestFileSchema>;
 
+// The script records every observation, so the opener can be a command that
+// changed nothing and was never uploaded itself.
+/** The hook edge whose observation a snapshot window opened at. */
+export const snapshotOpenerSchema = z.object({
+  boundary: z.enum(SnapshotBoundary),
+  sessionId: z.string().nullable(),
+  /** The firing hook's tool use id, else its prompt id. */
+  hookKey: z.string().nullable(),
+});
+export type SnapshotOpener = z.infer<typeof snapshotOpenerSchema>;
+
 // The contents themselves are capture_file_version rows keyed by these shas.
 /** The payload of one raw `snapshot_window` capture event. */
 export const snapshotWindowPayloadSchema = harnessGitContextSchema.extend({
   boundary: z.enum(SnapshotBoundary),
-  prevBoundary: z.enum(SnapshotBoundary),
+  /** The observation that opened the window, or null on a checkout's first. */
+  openedBy: snapshotOpenerSchema.nullable(),
   tree: gitShaSchema,
   prevTree: gitShaSchema.optional(),
   headMoved: z.boolean(),
@@ -5344,6 +5370,8 @@ export const agentSpanDetailSchema = z.discriminatedUnion("kind", [
     /** The redacted tool input as L0 kept it; an edit tool's is its path only. */
     input: captureJsonSchema,
     durationMs: z.number().nullable(),
+    /** A PreToolUse opened the span, so its start is the call's real start. */
+    hasPreHook: z.boolean(),
     backgroundTaskId: z.string().nullable(),
     /** The end of a check's output or error; null on a call that runs no check. */
     outputTail: z.string().nullable(),

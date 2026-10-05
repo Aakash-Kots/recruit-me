@@ -33,7 +33,7 @@ export const CAPTURE_EVENT_NAMESPACE = "0e25a00a-7805-4586-adbb-462244cdb42e";
 export const CAPTURE_HOOK_PAYLOAD_VERSION = 3;
 
 /** The payload shape version every snapshot window capture event is written with. */
-export const CAPTURE_SNAPSHOT_PAYLOAD_VERSION = 3;
+export const CAPTURE_SNAPSHOT_PAYLOAD_VERSION = 4;
 
 /** The payload shape version every transcript capture event is written with. */
 export const CAPTURE_TRANSCRIPT_PAYLOAD_VERSION = 1;

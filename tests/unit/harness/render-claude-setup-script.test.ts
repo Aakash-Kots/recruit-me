@@ -26,7 +26,9 @@ const EXPECTED_HOOK_URL = `${API_ORIGIN}/api/harness/hooks/${HarnessRouteSegment
 // heredoc is run in isolation with the two runtime vars set — the same way the
 // script itself invokes it — to assert the settings file it writes is expanded.
 function runEmitSettings(script: string): string {
-  const match = script.match(/emit_settings\(\) \{[\s\S]*?\nHOOK_SETTINGS_EOF\n\}/);
+  const match = script.match(
+    /emit_settings\(\) \{[\s\S]*?\nHOOK_SETTINGS_EOF\n\}/,
+  );
   if (!match) throw new Error("emit_settings function not found in script");
 
   return execFileSync(
@@ -137,7 +139,7 @@ describe("renderClaudeSetupScript", () => {
 
     const parsed = JSON.parse(runEmitSettings(script));
     expect(Object.keys(parsed.hooks)).toHaveLength(
-      HARNESS_CLAUDE_HOOK_EVENTS.length - 1,
+      new Set(HARNESS_CLAUDE_HOOK_EVENTS.map(({ event }) => event)).size - 1,
     );
     expect(parsed.hooks[ClaudeHookEventName.PreToolUse]).toBeUndefined();
   });
@@ -152,7 +154,7 @@ describe("renderClaudeSetupScript", () => {
 
     const parsed = JSON.parse(runEmitSettings(script));
     expect(Object.keys(parsed.hooks)).toHaveLength(
-      HARNESS_CLAUDE_HOOK_EVENTS.length,
+      new Set(HARNESS_CLAUDE_HOOK_EVENTS.map(({ event }) => event)).size,
     );
   });
 

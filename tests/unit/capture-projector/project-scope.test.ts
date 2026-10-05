@@ -12,6 +12,7 @@ import type {
   ProjectedRecording,
   ProjectedRepositoryCommit,
 } from "@/lib/types/capture";
+import { transcriptTurnLines } from "../capture/transcript-fixtures";
 import {
   extensionDiffPanelDwellFixture,
   extensionFileSavedFixture,
@@ -82,7 +83,11 @@ const PROMPT_WINDOW: SnapshotStep = {
 const STOP_WINDOW: SnapshotStep = {
   hook: stopFixture,
   boundary: SnapshotBoundary.Stop,
-  prevBoundary: SnapshotBoundary.Prompt,
+  openedBy: {
+    boundary: SnapshotBoundary.Prompt,
+    sessionId: userPromptSubmitFixture.session_id,
+    hookKey: userPromptSubmitFixture.prompt_id ?? null,
+  },
   prevTree: TREE_A,
   tree: TREE_B,
   files: [QUEUE_FILE],
@@ -135,6 +140,7 @@ const SCENARIO: ScopeScenario = {
   hooks: TURN_HOOKS,
   snapshots: [PROMPT_WINDOW, STOP_WINDOW],
   extension: EXTENSION_STEPS,
+  transcript: transcriptTurnLines,
   recording: RECORDING,
   commits: [CANDIDATE_COMMIT],
 };
@@ -205,10 +211,15 @@ describe("projectScope", () => {
   });
 
   test("an open scope's span runs to its latest event", async () => {
-    const { scopeSpan } = await projectScope(
-      await toProjectScopeInput(SCENARIO),
+    const input = await toProjectScopeInput(SCENARIO);
+    const latestMs = Math.max(
+      ...input.events.map(({ occurredAt }) => occurredAt.getTime()),
     );
-    expect(scopeSpan).toEqual({ startedAt: atOffset(0), endedAt: atOffset(12_000) });
+    const { scopeSpan } = await projectScope(input);
+    expect(scopeSpan).toEqual({
+      startedAt: atOffset(0),
+      endedAt: new Date(latestMs),
+    });
   });
 
   test("a closed scope's span runs to its close", async () => {

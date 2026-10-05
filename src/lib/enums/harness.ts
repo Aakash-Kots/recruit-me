@@ -144,10 +144,14 @@ export enum CodeEditStatus {
   Failed = "failed",
 }
 
-/** The turn edge a working-tree snapshot was taken at; none is a chain's first snapshot. */
+/** The hook edge a working-tree snapshot was taken at; none is a chain's first snapshot. */
 export enum SnapshotBoundary {
   Prompt = "prompt",
   Stop = "stop",
+  /** Just before an agent shell command runs. */
+  ToolPre = "tool_pre",
+  /** Just after an agent shell command finishes or fails. */
+  ToolPost = "tool_post",
   None = "none",
 }
 
