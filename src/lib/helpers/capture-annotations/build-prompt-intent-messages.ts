@@ -12,8 +12,7 @@ const INTENT_GUIDE: Readonly<Record<PromptIntent, string>> = {
     "asks the agent to read, search or explain code or a problem, without changing anything",
   [PromptIntent.Plan]:
     "asks for a plan, a design or options before any change is made",
-  [PromptIntent.Implement]:
-    "asks the agent to build or change something, including approving a plan it proposed",
+  [PromptIntent.Implement]: "asks the agent to build or change something",
   [PromptIntent.Fix]: "asks the agent to fix a bug, an error or a failure",
   [PromptIntent.Verify]:
     "asks the agent to run, test, check or review something already written",
@@ -56,10 +55,11 @@ const PROMPT_INTENT_RUBRIC = [
   ),
   "",
   "Rules:",
-  '1. Label the prompt, not the reply. The reply before a prompt is there only because short prompts ("yes", "the other one", "continue") take their meaning from what they answer: "yes" after a proposed plan is implement.',
-  "2. The quote must come from the prompt itself, never from the reply. If nothing in the prompt shows the intent, use unclear.",
-  "3. Use unclear rather than guess.",
-  "4. Return exactly one label per prompt. Emit only the schema fields.",
+  '1. Label the prompt, not the reply. The reply before a prompt is there only because short prompts ("yes", "the other one", "continue") take their meaning from what they answer.',
+  '2. An approval or a permission reply ("yes", "ok", "go ahead", "you can, but ask me first") takes the intent and scope of what the reply offered: "ok" after "I can fix the 4 bugs" is fix, one_part; "yes" after a plan for the whole task is implement, whole_task.',
+  "3. The quote must come from the prompt itself, never from the reply. For an approval, quote the approval itself. Otherwise, if nothing in the prompt shows the intent, use unclear.",
+  "4. Use unclear rather than guess.",
+  "5. Return exactly one label per prompt. Emit only the schema fields.",
 ].join("\n");
 
 // /////////////////////////////////////////////

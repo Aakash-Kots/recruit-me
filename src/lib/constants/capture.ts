@@ -189,7 +189,7 @@ export const CAPTURE_ANNOTATION_REPLY_CONTEXT_CHARS = 1_000;
 export const CAPTURE_ANNOTATION_LABEL_RETRIES = 3;
 
 /** The `prompt_intent` prompt's version; a bump labels every record again. */
-export const CAPTURE_PROMPT_INTENT_VERSION = 1;
+export const CAPTURE_PROMPT_INTENT_VERSION = 2;
 
 /** The model kinds every ready session record is labelled with unasked. */
 export const CAPTURE_EAGER_ANNOTATION_KINDS: readonly CaptureAnnotationKind.PromptIntent[] =
