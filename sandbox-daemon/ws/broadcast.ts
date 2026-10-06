@@ -40,12 +40,6 @@ export type Broadcaster = {
     ref: WorkbenchChannelRef,
     toFrame: (seq: number) => WorkbenchServerFrame,
   ) => void;
-  /** Stamp and buffer a frame like `publish`, but deliver it to one socket only. */
-  publishTo: (
-    socket: WorkbenchSocket,
-    ref: WorkbenchChannelRef,
-    toFrame: (seq: number) => WorkbenchServerFrame,
-  ) => void;
   readConnections: () => Iterable<WorkbenchSocket>;
   readConnectionCount: () => number;
 };
@@ -137,17 +131,6 @@ export function createBroadcaster(): Broadcaster {
         socket.send(serialized);
         socket.data.attachments.set(key, frame.seq);
       }
-    },
-
-    // A driver-role change is addressed to one connection, not the channel, but
-    // still shares the seq line so it stays ordered against the stream beside it.
-    publishTo: (socket, ref, toFrame) => {
-      const key = toWorkbenchChannelKey(ref);
-      const state = buffers.get(key) ?? EMPTY_RING_BUFFER;
-      const frame = toFrame(state.nextSeq);
-      buffers.set(key, appendWorkbenchFrame(state, frame));
-      socket.send(JSON.stringify(frame));
-      socket.data.attachments.set(key, frame.seq);
     },
 
     readConnections: () => connections,

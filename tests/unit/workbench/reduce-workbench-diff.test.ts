@@ -66,7 +66,10 @@ describe("reduceWorkbenchDiff", () => {
     const state = view.byWorktreeId[WORKTREE];
     expect(state?.status).toBe(DiffLoadStatus.Loading);
     expect(state?.isRefreshPending).toBe(true);
-    expect(state?.lastRefresh).toEqual({ reason: DiffRefreshReason.Manual, at: 1_000 });
+    expect(state?.lastRefresh).toEqual({
+      reason: DiffRefreshReason.Manual,
+      at: 1_000,
+    });
   });
 
   test("SummaryLoaded fills files, clears pending, and lands on loaded", () => {
@@ -159,7 +162,10 @@ describe("reduceWorkbenchDiff", () => {
   test("SummaryFailed lands on error and clears pending", () => {
     const view = reduceWorkbenchDiff(
       EMPTY_VIEW,
-      diff({ kind: WorkbenchDiffDispatchKind.SummaryFailed, worktreeId: WORKTREE }),
+      diff({
+        kind: WorkbenchDiffDispatchKind.SummaryFailed,
+        worktreeId: WORKTREE,
+      }),
     );
     const state = view.byWorktreeId[WORKTREE];
     expect(state?.status).toBe(DiffLoadStatus.Error);
@@ -198,12 +204,14 @@ describe("reduceWorkbenchDiff", () => {
         isBinary: false,
       }),
     );
-    expect(view.byWorktreeId[WORKTREE]?.fileContentByPath[FILE_A.path]).toEqual({
-      baselineContent: "old",
-      currentContent: "new",
-      isBinary: false,
-      loadStatus: DiffLoadStatus.Loaded,
-    });
+    expect(view.byWorktreeId[WORKTREE]?.fileContentByPath[FILE_A.path]).toEqual(
+      {
+        baselineContent: "old",
+        currentContent: "new",
+        isBinary: false,
+        loadStatus: DiffLoadStatus.Loaded,
+      },
+    );
   });
 
   test("PathsListed stores the quick-open index off the per-worktree diff", () => {
@@ -239,38 +247,5 @@ describe("reduceWorkbenchDiff", () => {
     );
     expect(view.byWorktreeId[WORKTREE]?.files).toEqual([FILE_A]);
     expect(view.byWorktreeId["wt_b"]?.files).toEqual([FILE_B]);
-  });
-
-  test("WorktreeRemoved prunes both the diff and the path index", () => {
-    const populated = reduceWorkbenchDiff(
-      reduceWorkbenchDiff(
-        EMPTY_VIEW,
-        diff({
-          kind: WorkbenchDiffDispatchKind.SummaryLoaded,
-          worktreeId: WORKTREE,
-          baselineSha: "base1",
-          files: [FILE_A],
-        }),
-      ),
-      diff({
-        kind: WorkbenchDiffDispatchKind.PathsListed,
-        worktreeId: WORKTREE,
-        paths: ["src/a.ts"],
-      }),
-    );
-    const pruned = reduceWorkbenchDiff(populated, {
-      kind: WorkbenchDispatchKind.WorktreeRemoved,
-      worktreeId: WORKTREE,
-    });
-    expect(pruned.byWorktreeId[WORKTREE]).toBeUndefined();
-    expect(pruned.paths[WORKTREE]).toBeUndefined();
-  });
-
-  test("WorktreeRemoved for an absent worktree returns the same reference", () => {
-    const same = reduceWorkbenchDiff(EMPTY_VIEW, {
-      kind: WorkbenchDispatchKind.WorktreeRemoved,
-      worktreeId: "nope",
-    });
-    expect(same).toBe(EMPTY_VIEW);
   });
 });

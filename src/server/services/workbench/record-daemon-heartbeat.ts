@@ -17,15 +17,15 @@ type RecordDaemonHeartbeatInput = {
 /* Service */
 // /////////////////////////////////////////////
 
-// A beat only counts as activity when somebody is attached or a turn is
-// running; otherwise the daemon would keep its own box alive forever.
+// A beat only counts as activity when somebody is attached; otherwise the
+// daemon would keep its own box alive forever.
 /** Record what a daemon reports about itself, advancing the idle clock if it is busy. */
 export async function recordDaemonHeartbeat({
   sandboxId,
   heartbeat,
   database = db,
 }: RecordDaemonHeartbeatInput): Promise<void> {
-  const isBusy = heartbeat.connectedClients > 0 || heartbeat.runningTurns > 0;
+  const isBusy = heartbeat.connectedClients > 0;
 
   await database
     .update(assessmentSandbox)

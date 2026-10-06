@@ -14,7 +14,7 @@ import { harnessSetupTokenPayloadSchema } from "@/lib/schemas";
 import type { VerifiedHarnessSetup } from "@/lib/types/harness";
 import { db, type DbOrTransaction } from "@/server/db/client";
 import { assessment, assessmentRepository } from "@/server/db/schema";
-import { deriveAssessmentPushSecret } from "@/server/services/workbench/helpers";
+import { deriveAssessmentPushSecret } from "@/server/services/harness/derive-assessment-secrets";
 
 // /////////////////////////////////////////////
 /* Types */

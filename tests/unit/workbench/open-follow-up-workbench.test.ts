@@ -4,7 +4,6 @@ import {
   AssessmentEnvironment,
   AssessmentStatus,
 } from "@/lib/enums/assessments";
-import { SandboxPurpose } from "@/lib/enums/workbench";
 import { AssessmentNotFoundError } from "@/lib/errors/assessments";
 import { WorkbenchNotOpenableError } from "@/lib/errors/workbench";
 
@@ -87,7 +86,10 @@ describe("openFollowUpWorkbench", () => {
     await open();
 
     expect(launchSandboxMock).toHaveBeenCalledWith(
-      expect.objectContaining({ purpose: SandboxPurpose.FollowUp }),
+      expect.objectContaining({
+        assessmentId: "asm_1",
+        userId: "usr_candidate",
+      }),
     );
   });
 
@@ -124,17 +126,17 @@ describe("openFollowUpWorkbench", () => {
     await expect(open()).rejects.toBeInstanceOf(WorkbenchNotOpenableError);
   });
 
-  test.each([AssessmentFollowUpStatus.Completed, AssessmentFollowUpStatus.Expired])(
-    "a %s follow-up is refused",
-    async (status) => {
-      lockFollowUpByAssessmentIdMock.mockResolvedValue({
-        ...CONSENTED_FOLLOW_UP,
-        status,
-      });
+  test.each([
+    AssessmentFollowUpStatus.Completed,
+    AssessmentFollowUpStatus.Expired,
+  ])("a %s follow-up is refused", async (status) => {
+    lockFollowUpByAssessmentIdMock.mockResolvedValue({
+      ...CONSENTED_FOLLOW_UP,
+      status,
+    });
 
-      await expect(open()).rejects.toBeInstanceOf(WorkbenchNotOpenableError);
-    },
-  );
+    await expect(open()).rejects.toBeInstanceOf(WorkbenchNotOpenableError);
+  });
 
   test("an assessment with no follow-up is refused", async () => {
     lockFollowUpByAssessmentIdMock.mockResolvedValue(null);

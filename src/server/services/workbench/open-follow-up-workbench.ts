@@ -1,4 +1,3 @@
-import { SandboxPurpose } from "@/lib/enums/workbench";
 import { AssessmentNotFoundError } from "@/lib/errors/assessments";
 import { WorkbenchNotOpenableError } from "@/lib/errors/workbench";
 import { isFollowUpEnterable } from "@/lib/helpers/assessment-follow-ups/is-follow-up-enterable";
@@ -35,7 +34,6 @@ export async function openFollowUpWorkbench({
   return launchSandbox({
     userId,
     assessmentId,
-    purpose: SandboxPurpose.FollowUp,
     database,
     authorize: async (transaction) => {
       const locked = await lockAssessmentForCandidate({

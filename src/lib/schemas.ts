@@ -103,17 +103,12 @@ import {
   GIT_SHA_PATTERN,
   WORKBENCH_BRANCH_PUSH_MAX_SHAS,
   WORKBENCH_FILE_PATH_MAX_CHARS,
-  WORKBENCH_AGENT_TOKEN_MAX_CHARS,
-  WORKBENCH_AGENT_TOKEN_MIN_CHARS,
-  WORKBENCH_IPC_COMMAND_BASE64_MAX_CHARS,
   WORKBENCH_PROTOCOL_VERSION,
-  WORKBENCH_REMOTE_BRANCH_REF_PREFIX,
   WORKBENCH_TELEMETRY_MAX_BATCH_EVENTS,
   WORKBENCH_TELEMETRY_MAX_DURATION_MS,
   WORKBENCH_TERMINAL_COMMAND_MAX_CHARS,
   WORKBENCH_TERMINAL_INPUT_MAX_CHARS,
   WORKBENCH_TERMINAL_MAX_DIMENSION,
-  WORKBENCH_WORKTREE_NAME_MAX_CHARS,
 } from "@/lib/constants/workbench";
 import { CLAIM_VERDICTS_REQUIRING_CITATION } from "@/lib/constants/verification";
 import {
@@ -198,13 +193,8 @@ import {
 } from "@/lib/enums/resume-revision";
 import { GoldenQueryShape, RelevanceGrade } from "@/lib/enums/eval";
 import {
-  AgentClientFrameKind,
-  AgentCredentialStatus,
   AgentMessageRole,
   AgentProviderKind,
-  AgentServerFrameKind,
-  AgentSessionStatus,
-  AgentStreamEventKind,
   AgentSystemNoteKind,
   AgentTranscriptEntryKind,
   AgentTurnErrorKind,
@@ -213,7 +203,6 @@ import {
   ContextCompactionPhase,
   ControlClientFrameKind,
   ControlServerFrameKind,
-  DaemonIpcEventKind,
   DiffFileStatus,
   DiffRefreshReason,
   FileChangeReason,
@@ -221,7 +210,6 @@ import {
   FsServerFrameKind,
   PreviewBindScope,
   SandboxProviderKind,
-  SandboxPurpose,
   SandboxTerminationReason,
   TelemetrySurface,
   TerminalClientFrameKind,
@@ -2920,12 +2908,6 @@ export const evalModelProxyRequestSchema = z.looseObject({
 /* Workbench */
 // /////////////////////////////////////////////
 
-/** A candidate opening the workbench for one of their assessments. */
-export const openWorkbenchSchema = z.object({
-  assessmentId: z.string().min(1),
-});
-export type OpenWorkbenchInput = z.infer<typeof openWorkbenchSchema>;
-
 /** A candidate opening the agent-free follow-up workbench on their submitted commit. */
 export const openFollowUpWorkbenchSchema = z.object({
   assessmentId: z.string().min(1),
@@ -2993,101 +2975,9 @@ export type AssessmentActivityStreamTokenClaims = z.infer<
 /** A candidate asking for a fresh socket access token for a live sandbox. */
 export const refreshWorkbenchAccessSchema = z.object({
   assessmentId: z.string().min(1),
-  purpose: z.enum(SandboxPurpose),
 });
 export type RefreshWorkbenchAccessInput = z.infer<
   typeof refreshWorkbenchAccessSchema
->;
-
-/** A candidate opening a new agent session against one of an assessment's worktrees. */
-export const createAgentSessionSchema = z.object({
-  assessmentId: z.string().min(1),
-  worktreeId: z.string().min(1),
-});
-export type CreateAgentSessionInput = z.infer<typeof createAgentSessionSchema>;
-
-/** A candidate retiring an agent session; closed is terminal. */
-export const closeAgentSessionSchema = z.object({
-  agentSessionId: z.string().min(1),
-});
-export type CloseAgentSessionInput = z.infer<typeof closeAgentSessionSchema>;
-
-// `base` is a worktree id to branch from that worktree's tip, or null for the
-// default (a freshly fetched origin/<defaultBranch>). The slug is derived
-// server-side from the name, never chosen by the browser.
-/** A candidate creating a new worktree from the rail. */
-export const createWorktreeSchema = z.object({
-  assessmentId: z.string().min(1),
-  name: z.string().min(1).max(WORKBENCH_WORKTREE_NAME_MAX_CHARS),
-  base: z.string().min(1).nullable(),
-});
-export type CreateWorktreeInput = z.infer<typeof createWorktreeSchema>;
-
-/** A candidate deleting a worktree; the row is soft-deleted, the branch kept. */
-export const deleteWorktreeSchema = z.object({
-  assessmentId: z.string().min(1),
-  worktreeId: z.string().min(1),
-});
-export type DeleteWorktreeInput = z.infer<typeof deleteWorktreeSchema>;
-
-/** A candidate renaming a worktree; display name only, slug/branch immutable. */
-export const renameWorktreeSchema = z.object({
-  assessmentId: z.string().min(1),
-  worktreeId: z.string().min(1),
-  name: z.string().min(1).max(WORKBENCH_WORKTREE_NAME_MAX_CHARS),
-});
-export type RenameWorktreeInput = z.infer<typeof renameWorktreeSchema>;
-
-// A guarded null -> value write: the starting commit only exists in the sandbox,
-// so the browser relays it once materialize resolves, and a replay is inert.
-/** The browser stamping a worktree's resolved starting commit after materialize. */
-export const confirmWorktreeMaterializedSchema = z.object({
-  worktreeId: z.string().min(1),
-  headSha: z.string().min(1),
-});
-export type ConfirmWorktreeMaterializedInput = z.infer<
-  typeof confirmWorktreeMaterializedSchema
->;
-
-// `beforeOrdinal` null asks for the newest page; a value pages strictly older
-// rows, so the transcript loads backwards one page at a time.
-/** A candidate paging one agent session's transcript, newest first. */
-export const loadAgentTranscriptPageSchema = z.object({
-  agentSessionId: z.string().min(1),
-  beforeOrdinal: z.number().int().nonnegative().nullable(),
-});
-export type LoadAgentTranscriptPageInput = z.infer<
-  typeof loadAgentTranscriptPageSchema
->;
-
-/** A business member paging one agent session's transcript, newest first. */
-export const loadBusinessAgentTranscriptPageSchema = z.object({
-  organizationId: z.string().min(1),
-  assessmentId: z.string().min(1),
-  agentSessionId: z.string().min(1),
-  beforeOrdinal: z.number().int().nonnegative().nullable(),
-});
-export type LoadBusinessAgentTranscriptPageInput = z.infer<
-  typeof loadBusinessAgentTranscriptPageSchema
->;
-
-/** A business member paging an assessment's terminal commands, newest first. */
-export const listBusinessWorkbenchTerminalCommandsSchema = z.object({
-  organizationId: z.string().min(1),
-  assessmentId: z.string().min(1),
-  page: z.number().int().min(1),
-});
-export type ListBusinessWorkbenchTerminalCommandsInput = z.infer<
-  typeof listBusinessWorkbenchTerminalCommandsSchema
->;
-
-/** A candidate paging their own assessment's terminal commands after submission. */
-export const listCandidateWorkbenchTerminalCommandsSchema = z.object({
-  assessmentId: z.string().min(1),
-  page: z.number().int().min(1),
-});
-export type ListCandidateWorkbenchTerminalCommandsInput = z.infer<
-  typeof listCandidateWorkbenchTerminalCommandsSchema
 >;
 
 // Parsed rather than trusted even though we minted it: the signature proves the
@@ -3150,33 +3040,6 @@ export const workbenchWorktreeSchema = z.object({
 });
 export type WorkbenchWorktree = z.infer<typeof workbenchWorktreeSchema>;
 
-// Only the daemon can see the working tree, so it is the authority on these; the
-// rail renders them and 08's diff reuses the same frame rather than its own.
-/** One worktree's live git state, recomputed and broadcast by the daemon. */
-export const worktreeGitStatusSchema = z.object({
-  worktreeId: z.string().min(1),
-  ahead: z.number().int().nonnegative(),
-  behind: z.number().int().nonnegative(),
-  isDirty: z.boolean(),
-  dirtyFileCount: z.number().int().nonnegative(),
-  unpushedCommitCount: z.number().int().nonnegative(),
-  /** Null until the branch has been pushed and gained an upstream. */
-  upstreamBranch: z.string().nullable(),
-});
-export type WorktreeGitStatus = z.infer<typeof worktreeGitStatusSchema>;
-
-// Advisory only: the header warns and the rail badges off it, but nothing it
-// reports ever blocks an action. `oldestUncommittedAt` is epoch ms, or null when clean.
-/** One worktree's uncommitted/unpushed report, broadcast so a candidate never silently loses work. */
-export const worktreeSafetySchema = z.object({
-  worktreeId: z.string().min(1),
-  uncommittedChangeCount: z.number().int().nonnegative(),
-  unpushedCommitCount: z.number().int().nonnegative(),
-  /** The mtime of the oldest dirty tracked file, so the header can warn on stale work. */
-  oldestUncommittedAt: z.number().int().nonnegative().nullable(),
-});
-export type WorktreeSafety = z.infer<typeof worktreeSafetySchema>;
-
 // The quick-open index and the diff summary both read paths off the worktree; a
 // path is relative and never escapes it, which the daemon enforces before replying.
 /** One entry in the daemon's flat file index for quick-open. */
@@ -3198,19 +3061,12 @@ export const diffFileSummarySchema = z.object({
 });
 export type DiffFileSummary = z.infer<typeof diffFileSummarySchema>;
 
-// The daemon materializes sessions from this, never from the browser, so it
-// never trusts a client-supplied providerSessionId or ordinal base.
-/** One agent session as the daemon reads it at boot to resume or register. */
-export const agentSessionBootstrapSchema = z.object({
-  id: z.string().min(1),
-  worktreeId: z.string().min(1),
-  providerSessionId: z.string().nullable(),
-  /** The ordinal the next transcript row takes, already counting any notes. */
-  nextOrdinal: z.number().int().nonnegative(),
-});
-export type AgentSessionBootstrap = z.infer<typeof agentSessionBootstrapSchema>;
-
-const daemonBootstrapBaseSchema = z.object({
+// Everything the daemon needs to turn an empty sandbox into a working clone, in
+// one round trip: a second call would be a second way for bootstrap to fail. A
+// follow-up box checks out `checkoutSha`, the submitted commit, and nothing else.
+/** What the daemon reads from the API before it clones anything. */
+export const daemonBootstrapSchema = z.object({
+  checkoutSha: z.string().min(1),
   repository: z.object({
     fullName: z.string().regex(GITHUB_REPOSITORY_FULL_NAME_PATTERN),
     defaultBranch: z.string().min(1),
@@ -3223,23 +3079,7 @@ const daemonBootstrapBaseSchema = z.object({
     email: z.email(),
   }),
   worktrees: z.array(workbenchWorktreeSchema),
-  agentSessions: z.array(agentSessionBootstrapSchema),
 });
-
-// Everything the daemon needs to turn an empty sandbox into a working clone, in
-// one round trip: a second call would be a second way for bootstrap to fail. A
-// follow-up box checks out `checkoutSha`, the submitted commit, and nothing else.
-/** What the daemon reads from the API before it clones anything. */
-export const daemonBootstrapSchema = z.discriminatedUnion("mode", [
-  daemonBootstrapBaseSchema.extend({
-    mode: z.literal(SandboxPurpose.Work),
-    checkoutSha: z.null(),
-  }),
-  daemonBootstrapBaseSchema.extend({
-    mode: z.literal(SandboxPurpose.FollowUp),
-    checkoutSha: z.string().min(1),
-  }),
-]);
 export type DaemonBootstrap = z.infer<typeof daemonBootstrapSchema>;
 
 /** A follow-up box's edits against the submitted commit, as its daemon reports them. */
@@ -3269,40 +3109,9 @@ export type GitCredentialsResponse = z.infer<
 /** What the daemon reports about itself on every heartbeat. */
 export const daemonHeartbeatSchema = z.object({
   connectedClients: z.number().int().nonnegative(),
-  runningTurns: z.number().int().nonnegative(),
   daemonVersion: z.string().min(1),
 });
 export type DaemonHeartbeat = z.infer<typeof daemonHeartbeatSchema>;
-
-// The token is validated for shape and length only; whether it actually
-// authenticates is a runtime fact the setup-token exchange already proved.
-/** The body the daemon POSTs to escrow a captured agent token. */
-export const saveAgentCredentialBodySchema = z.object({
-  provider: z.enum(AgentProviderKind),
-  token: z
-    .string()
-    .min(WORKBENCH_AGENT_TOKEN_MIN_CHARS)
-    .max(WORKBENCH_AGENT_TOKEN_MAX_CHARS),
-});
-export type SaveAgentCredentialBody = z.infer<
-  typeof saveAgentCredentialBodySchema
->;
-
-/** The body the daemon POSTs when a turn proved the token is bad. */
-export const markAgentCredentialInvalidBodySchema = z.object({
-  provider: z.enum(AgentProviderKind),
-});
-export type MarkAgentCredentialInvalidBody = z.infer<
-  typeof markAgentCredentialInvalidBodySchema
->;
-
-/** The input the disconnect action takes to revoke a candidate's credential. */
-export const disconnectAgentCredentialSchema = z.object({
-  provider: z.enum(AgentProviderKind),
-});
-export type DisconnectAgentCredentialInput = z.infer<
-  typeof disconnectAgentCredentialSchema
->;
 
 // A tool's output is capped before it is ever sent or stored, so the live frame
 // and the durable row carry one shape: the kept text and how much was dropped.
@@ -3349,101 +3158,8 @@ export const toolUseDetailSchema = z.discriminatedUnion("toolKind", [
 ]);
 export type ToolUseDetail = z.infer<typeof toolUseDetailSchema>;
 
-// The seven payloads below are shared by two shapes: the standalone stream event
-// (how 06b hands a turn's events to the socket) and the agent server frame arm
-// (how they travel the wire). Defining them once keeps the two from drifting.
-const agentSessionInitPayloadSchema = z.object({
-  providerSessionId: z.string().nullable(),
-});
-const agentAssistantDeltaPayloadSchema = z.object({
-  ordinal: z.number().int().nonnegative(),
-  text: z.string(),
-});
-const agentAssistantMessagePayloadSchema = z.object({
-  ordinal: z.number().int().nonnegative(),
-  text: z.string(),
-});
-const agentToolUsePayloadSchema = z.object({
-  ordinal: z.number().int().nonnegative(),
-  toolUseId: z.string().min(1),
-  toolName: z.string().min(1),
-  toolKind: z.enum(WorkbenchToolKind),
-  detail: toolUseDetailSchema,
-});
-const agentToolResultPayloadSchema = z.object({
-  ordinal: z.number().int().nonnegative(),
-  toolUseId: z.string().min(1),
-  isError: z.boolean(),
-  output: truncatedTextSchema,
-  durationMs: z.number().int().nonnegative(),
-});
-const agentTurnResultPayloadSchema = z.object({
-  ordinal: z.number().int().nonnegative(),
-  outcome: z.enum(AgentTurnOutcome),
-  errorKind: z.enum(AgentTurnErrorKind).nullable(),
-  durationMs: z.number().int().nonnegative(),
-  msToFirstToken: z.number().int().nonnegative().nullable(),
-  inputTokens: z.number().int().nonnegative(),
-  outputTokens: z.number().int().nonnegative(),
-  reportedCostNanoUsd: z.number().int().nonnegative().nullable(),
-  toolUseCount: z.number().int().nonnegative(),
-  providerSessionId: z.string().nullable(),
-});
-const agentErrorPayloadSchema = z.object({
-  errorKind: z.enum(AgentTurnErrorKind),
-  message: z.string(),
-});
-
-/** One provider-neutral event the daemon streams as a turn unfolds. */
-export const agentStreamEventSchema = z.discriminatedUnion("kind", [
-  z.object({
-    kind: z.literal(AgentStreamEventKind.SessionInit),
-    payload: agentSessionInitPayloadSchema,
-  }),
-  z.object({
-    kind: z.literal(AgentStreamEventKind.AssistantDelta),
-    payload: agentAssistantDeltaPayloadSchema,
-  }),
-  z.object({
-    kind: z.literal(AgentStreamEventKind.AssistantMessage),
-    payload: agentAssistantMessagePayloadSchema,
-  }),
-  z.object({
-    kind: z.literal(AgentStreamEventKind.ToolUse),
-    payload: agentToolUsePayloadSchema,
-  }),
-  z.object({
-    kind: z.literal(AgentStreamEventKind.ToolResult),
-    payload: agentToolResultPayloadSchema,
-  }),
-  z.object({
-    kind: z.literal(AgentStreamEventKind.TurnResult),
-    payload: agentTurnResultPayloadSchema,
-  }),
-  z.object({
-    kind: z.literal(AgentStreamEventKind.AgentError),
-    payload: agentErrorPayloadSchema,
-  }),
-]);
-export type AgentStreamEvent = z.infer<typeof agentStreamEventSchema>;
-
 /** A TCP port number a dev server may listen on. */
 const previewPortSchema = z.number().int().min(1).max(65_535);
-
-// `processName` is /proc/<pid>/comm, a trusted 15-char kernel string, so it needs
-// no jsonb guard here; the stored `preview_port_opened` payload guards its own.
-/** One listening dev-server port the daemon reports to the browser. */
-export const listeningPortSchema = z.object({
-  port: previewPortSchema,
-  bindScope: z.enum(PreviewBindScope),
-  processName: z.string().nullable(),
-  worktreeId: z.string().min(1).nullable(),
-  openedAt: z.number().int().nonnegative(),
-  // The daemon's Host-rewriting proxy port E2B forwards; the browser links here
-  // so the dev server sees a localhost Host. Null from a daemon predating it.
-  previewPort: previewPortSchema.nullable().default(null),
-});
-export type ListeningPort = z.infer<typeof listeningPortSchema>;
 
 // Two nested unions: the outer picks the channel, the inner the frame. A
 // discriminator has to be a literal, so a channel's parameterised half travels
@@ -3497,85 +3213,6 @@ export const workbenchServerFrameSchema = z.discriminatedUnion("channel", [
         message: z.string().min(1),
       }),
     }),
-    // The token itself never travels here; only its status and the last-4 hint
-    // the panel renders. Sent when a connect finishes or a turn invalidates it.
-    z.object({
-      v: z.literal(WORKBENCH_PROTOCOL_VERSION),
-      channel: z.literal(WorkbenchChannel.Control),
-      seq: z.number().int().nonnegative(),
-      kind: z.literal(ControlServerFrameKind.AgentCredentialChanged),
-      payload: z.object({
-        status: z.enum(AgentCredentialStatus),
-        tokenHint: z.string().nullable(),
-      }),
-    }),
-    // The concrete commit the branch stands on, which only the sandbox can
-    // resolve; the browser relays it back to stamp `createdFromSha`.
-    z.object({
-      v: z.literal(WORKBENCH_PROTOCOL_VERSION),
-      channel: z.literal(WorkbenchChannel.Control),
-      seq: z.number().int().nonnegative(),
-      kind: z.literal(ControlServerFrameKind.WorktreeMaterialized),
-      payload: z.object({
-        worktreeId: z.string().min(1),
-        headSha: z.string().min(1),
-      }),
-    }),
-    z.object({
-      v: z.literal(WORKBENCH_PROTOCOL_VERSION),
-      channel: z.literal(WorkbenchChannel.Control),
-      seq: z.number().int().nonnegative(),
-      kind: z.literal(ControlServerFrameKind.WorktreeMaterializeFailed),
-      payload: z.object({
-        worktreeId: z.string().min(1),
-        reason: z.string().min(1),
-      }),
-    }),
-    z.object({
-      v: z.literal(WORKBENCH_PROTOCOL_VERSION),
-      channel: z.literal(WorkbenchChannel.Control),
-      seq: z.number().int().nonnegative(),
-      kind: z.literal(ControlServerFrameKind.WorktreeRemoved),
-      payload: z.object({ worktreeId: z.string().min(1) }),
-    }),
-    // The counts the delete dialog shows; the daemon is the only edge that can
-    // see uncommitted or unpushed work, so the guard's numbers come from here.
-    z.object({
-      v: z.literal(WORKBENCH_PROTOCOL_VERSION),
-      channel: z.literal(WorkbenchChannel.Control),
-      seq: z.number().int().nonnegative(),
-      kind: z.literal(ControlServerFrameKind.WorktreeRemoveBlocked),
-      payload: z.object({
-        worktreeId: z.string().min(1),
-        dirtyFileCount: z.number().int().nonnegative(),
-        unpushedCommitCount: z.number().int().nonnegative(),
-      }),
-    }),
-    z.object({
-      v: z.literal(WORKBENCH_PROTOCOL_VERSION),
-      channel: z.literal(WorkbenchChannel.Control),
-      seq: z.number().int().nonnegative(),
-      kind: z.literal(ControlServerFrameKind.WorktreeGitStatus),
-      payload: z.object({ statuses: z.array(worktreeGitStatusSchema) }),
-    }),
-    // Advisory work-safety, beside the git status rather than folded into it: one
-    // is ahead/behind for the rail, the other is the warn-on-stale signal for 08.
-    z.object({
-      v: z.literal(WORKBENCH_PROTOCOL_VERSION),
-      channel: z.literal(WorkbenchChannel.Control),
-      seq: z.number().int().nonnegative(),
-      kind: z.literal(ControlServerFrameKind.WorktreeSafety),
-      payload: z.object({ safety: z.array(worktreeSafetySchema) }),
-    }),
-    // Latest-value: each frame carries the full listening set, never a delta, and
-    // is republished on control attach so a reconnecting tab needs no replay.
-    z.object({
-      v: z.literal(WORKBENCH_PROTOCOL_VERSION),
-      channel: z.literal(WorkbenchChannel.Control),
-      seq: z.number().int().nonnegative(),
-      kind: z.literal(ControlServerFrameKind.Ports),
-      payload: z.object({ ports: z.array(listeningPortSchema) }),
-    }),
   ]),
   // Every terminal frame's `channelId` is the worktree the shell runs in, which
   // is also the pty id: one shell per worktree makes the two the same string.
@@ -3617,105 +3254,6 @@ export const workbenchServerFrameSchema = z.discriminatedUnion("channel", [
       seq: z.number().int().nonnegative(),
       kind: z.literal(TerminalServerFrameKind.Closed),
       payload: z.object({ reason: z.enum(TerminalClosedReason) }),
-    }),
-  ]),
-  // The one channel whose frames carry both a `seq` (transport replay) and, in
-  // the stream payloads, an `ordinal` (durable transcript position): the first
-  // orders the socket, the second keys the row the browser reconciles against.
-  z.discriminatedUnion("kind", [
-    z.object({
-      v: z.literal(WORKBENCH_PROTOCOL_VERSION),
-      channel: z.literal(WorkbenchChannel.Agent),
-      channelId: z.string().min(1),
-      seq: z.number().int().nonnegative(),
-      kind: z.literal(AgentStreamEventKind.SessionInit),
-      payload: agentSessionInitPayloadSchema,
-    }),
-    z.object({
-      v: z.literal(WORKBENCH_PROTOCOL_VERSION),
-      channel: z.literal(WorkbenchChannel.Agent),
-      channelId: z.string().min(1),
-      seq: z.number().int().nonnegative(),
-      kind: z.literal(AgentStreamEventKind.AssistantDelta),
-      payload: agentAssistantDeltaPayloadSchema,
-    }),
-    z.object({
-      v: z.literal(WORKBENCH_PROTOCOL_VERSION),
-      channel: z.literal(WorkbenchChannel.Agent),
-      channelId: z.string().min(1),
-      seq: z.number().int().nonnegative(),
-      kind: z.literal(AgentStreamEventKind.AssistantMessage),
-      payload: agentAssistantMessagePayloadSchema,
-    }),
-    z.object({
-      v: z.literal(WORKBENCH_PROTOCOL_VERSION),
-      channel: z.literal(WorkbenchChannel.Agent),
-      channelId: z.string().min(1),
-      seq: z.number().int().nonnegative(),
-      kind: z.literal(AgentStreamEventKind.ToolUse),
-      payload: agentToolUsePayloadSchema,
-    }),
-    z.object({
-      v: z.literal(WORKBENCH_PROTOCOL_VERSION),
-      channel: z.literal(WorkbenchChannel.Agent),
-      channelId: z.string().min(1),
-      seq: z.number().int().nonnegative(),
-      kind: z.literal(AgentStreamEventKind.ToolResult),
-      payload: agentToolResultPayloadSchema,
-    }),
-    z.object({
-      v: z.literal(WORKBENCH_PROTOCOL_VERSION),
-      channel: z.literal(WorkbenchChannel.Agent),
-      channelId: z.string().min(1),
-      seq: z.number().int().nonnegative(),
-      kind: z.literal(AgentStreamEventKind.TurnResult),
-      payload: agentTurnResultPayloadSchema,
-    }),
-    z.object({
-      v: z.literal(WORKBENCH_PROTOCOL_VERSION),
-      channel: z.literal(WorkbenchChannel.Agent),
-      channelId: z.string().min(1),
-      seq: z.number().int().nonnegative(),
-      kind: z.literal(AgentStreamEventKind.AgentError),
-      payload: agentErrorPayloadSchema,
-    }),
-    // Confirms the prompt was accepted and assigned an ordinal, so the driver
-    // can echo the user's own text into the transcript before any token lands.
-    z.object({
-      v: z.literal(WORKBENCH_PROTOCOL_VERSION),
-      channel: z.literal(WorkbenchChannel.Agent),
-      channelId: z.string().min(1),
-      seq: z.number().int().nonnegative(),
-      kind: z.literal(AgentServerFrameKind.PromptAccepted),
-      payload: z.object({
-        ordinal: z.number().int().nonnegative(),
-        text: z.string(),
-        requestId: z.string().min(1),
-      }),
-    }),
-    // The whole session's status in one frame, so a late observer renders the
-    // running/queued indicator without replaying every stream event.
-    z.object({
-      v: z.literal(WORKBENCH_PROTOCOL_VERSION),
-      channel: z.literal(WorkbenchChannel.Agent),
-      channelId: z.string().min(1),
-      seq: z.number().int().nonnegative(),
-      kind: z.literal(AgentServerFrameKind.TurnState),
-      payload: z.object({
-        status: z.enum(AgentSessionStatus),
-        queuePosition: z.number().int().nonnegative().nullable(),
-        turnStartedAt: z.iso.datetime().nullable(),
-      }),
-    }),
-    // Whether this socket drives the session; a non-driver observes and must
-    // take over before it may prompt, interrupt, or close.
-    z.object({
-      v: z.literal(WORKBENCH_PROTOCOL_VERSION),
-      channel: z.literal(WorkbenchChannel.Agent),
-      channelId: z.string().min(1),
-      seq: z.number().int().nonnegative(),
-      kind: z.literal(AgentServerFrameKind.DriverChanged),
-      payload: z.object({ isDriver: z.boolean() }),
     }),
   ]),
   // Every fs frame's `channelId` is the worktree it reads. The five responses
@@ -3820,8 +3358,8 @@ export const workbenchClientFrameSchema = z.discriminatedUnion("channel", [
         channel: z.enum(WorkbenchChannel),
         channelId: z.string().nullable(),
         lastSeq: z.number().int().nonnegative().nullable(),
-        // Only meaningful when attaching an agent channel: whether this socket
-        // asks to drive the session or merely to observe it.
+        // Only the follow-up shell's control attach claims the page-driver seat,
+        // which gates every file write; every other attach merely observes.
         claimDriver: z.boolean(),
       }),
     }),
@@ -3830,57 +3368,6 @@ export const workbenchClientFrameSchema = z.discriminatedUnion("channel", [
       channel: z.literal(WorkbenchChannel.Control),
       requestId: z.string().min(1),
       kind: z.literal(ControlClientFrameKind.Heartbeat),
-      payload: z.object({}),
-    }),
-    // Starts `claude setup-token` in a dedicated PTY the daemon streams on the
-    // reserved setup-token terminal channel; carries no data.
-    z.object({
-      v: z.literal(WORKBENCH_PROTOCOL_VERSION),
-      channel: z.literal(WorkbenchChannel.Control),
-      requestId: z.string().min(1),
-      kind: z.literal(ControlClientFrameKind.ClaudeConnectStart),
-      payload: z.object({}),
-    }),
-    // Sent after the disconnect action has revoked at rest, so the live sandbox
-    // drops the in-memory token without waiting for the next open.
-    z.object({
-      v: z.literal(WORKBENCH_PROTOCOL_VERSION),
-      channel: z.literal(WorkbenchChannel.Control),
-      requestId: z.string().min(1),
-      kind: z.literal(ControlClientFrameKind.ClaudeDisconnect),
-      payload: z.object({}),
-    }),
-    // Idempotent and driver-gated: `baseRef` is transient (origin/<default> or
-    // workbench/<otherSlug>) and never stored, since rebuild keys on the branch.
-    z.object({
-      v: z.literal(WORKBENCH_PROTOCOL_VERSION),
-      channel: z.literal(WorkbenchChannel.Control),
-      requestId: z.string().min(1),
-      kind: z.literal(ControlClientFrameKind.WorktreeMaterialize),
-      payload: z.object({
-        worktreeId: z.string().min(1),
-        slug: z.string().min(1),
-        branchName: z.string().min(1),
-        baseRef: z.string().min(1),
-      }),
-    }),
-    // `force` false asks the daemon to guard dirty/unpushed work first; true is
-    // sent only after the candidate confirms the counts in the dialog.
-    z.object({
-      v: z.literal(WORKBENCH_PROTOCOL_VERSION),
-      channel: z.literal(WorkbenchChannel.Control),
-      requestId: z.string().min(1),
-      kind: z.literal(ControlClientFrameKind.WorktreeRemove),
-      payload: z.object({
-        worktreeId: z.string().min(1),
-        force: z.boolean(),
-      }),
-    }),
-    z.object({
-      v: z.literal(WORKBENCH_PROTOCOL_VERSION),
-      channel: z.literal(WorkbenchChannel.Control),
-      requestId: z.string().min(1),
-      kind: z.literal(ControlClientFrameKind.WorktreeStatusRequest),
       payload: z.object({}),
     }),
   ]),
@@ -3923,39 +3410,6 @@ export const workbenchClientFrameSchema = z.discriminatedUnion("channel", [
       channel: z.literal(WorkbenchChannel.Terminal),
       channelId: z.string().min(1),
       kind: z.literal(TerminalClientFrameKind.Close),
-      payload: z.object({}),
-    }),
-  ]),
-  // The only client frames carrying both `channelId` (which session) and
-  // `requestId` (which command to answer): a prompt is a request that also
-  // streams back on the session's channel, so it needs both addresses at once.
-  z.discriminatedUnion("kind", [
-    z.object({
-      v: z.literal(WORKBENCH_PROTOCOL_VERSION),
-      channel: z.literal(WorkbenchChannel.Agent),
-      channelId: z.string().min(1),
-      requestId: z.string().min(1),
-      kind: z.literal(AgentClientFrameKind.Prompt),
-      payload: z.object({
-        text: z.string().min(1).max(CAPTURE_PROMPT_TEXT_MAX_CHARS),
-        composeMs: z.number().int().nonnegative(),
-        pastedCharCount: z.number().int().nonnegative(),
-      }),
-    }),
-    z.object({
-      v: z.literal(WORKBENCH_PROTOCOL_VERSION),
-      channel: z.literal(WorkbenchChannel.Agent),
-      channelId: z.string().min(1),
-      requestId: z.string().min(1),
-      kind: z.literal(AgentClientFrameKind.Interrupt),
-      payload: z.object({}),
-    }),
-    z.object({
-      v: z.literal(WORKBENCH_PROTOCOL_VERSION),
-      channel: z.literal(WorkbenchChannel.Agent),
-      channelId: z.string().min(1),
-      requestId: z.string().min(1),
-      kind: z.literal(AgentClientFrameKind.Close),
       payload: z.object({}),
     }),
   ]),
@@ -4552,30 +4006,6 @@ export const sessionEventInputSchema = z.discriminatedUnion("kind", [
 export type SessionEventInput = z.infer<typeof sessionEventInputSchema>;
 export type SessionEventPayload = SessionEventInput["payload"];
 
-// `events` is deliberately unknown: each one is parsed on its own, so a single
-// bad event is dropped without costing the batch it came in.
-/** A batch from the workbench page, sent by fetch or sendBeacon. */
-export const browserTelemetryBatchSchema = z.object({
-  assessmentId: z.string().min(1),
-  sentAt: z.iso.datetime(),
-  events: z.array(z.unknown()).max(WORKBENCH_TELEMETRY_MAX_BATCH_EVENTS),
-});
-export type BrowserTelemetryBatch = z.infer<typeof browserTelemetryBatchSchema>;
-
-/** A batch from the sandbox daemon, whose assessment the bearer token already names. */
-export const daemonTelemetryBatchSchema = z.object({
-  sentAt: z.iso.datetime(),
-  events: z.array(z.unknown()).max(WORKBENCH_TELEMETRY_MAX_BATCH_EVENTS),
-  // Durable transcript rows ride the same batch as the behavioral events, so
-  // one round trip both records what happened and persists what was said. A
-  // daemon that produces no transcript rows omits the field; the server reads [].
-  transcript: z
-    .array(agentTranscriptEntryInputSchema)
-    .max(WORKBENCH_TELEMETRY_MAX_BATCH_EVENTS)
-    .default([]),
-});
-export type DaemonTelemetryBatch = z.infer<typeof daemonTelemetryBatchSchema>;
-
 // Every field is read from the candidate's own git by the snapshot script; the
 // root is a basename only, since a full path would leak their home directory.
 /** The real git worktree a harness session runs in, as the snapshot script reports it. */
@@ -4589,22 +4019,6 @@ export const harnessGitContextSchema = z.object({
   mergeBaseSha: gitShaSchema.optional(),
 });
 export type HarnessGitContext = z.infer<typeof harnessGitContextSchema>;
-
-/** One harness session a hook or snapshot names, upserted before its rows land. */
-export const harnessSessionInputSchema = z.object({
-  providerSessionId: z.string().min(1),
-  provider: z.enum(AgentProviderKind),
-  // The harness's working directory, taken from the first session seen; the
-  // assessment's one worktree is created at this path.
-  worktreePath: z.string().min(1).optional(),
-  // Set for a sub-agent: the child session nests under the one named by
-  // providerSessionId and inherits its worktree.
-  agentId: z.string().min(1).optional(),
-  agentType: z.string().min(1).max(HARNESS_EVENT_LABEL_MAX_CHARS).optional(),
-  // Set by a working-tree snapshot, which binds the session to its real worktree.
-  gitContext: harnessGitContextSchema.optional(),
-});
-export type HarnessSessionInput = z.infer<typeof harnessSessionInputSchema>;
 
 // Events stay unparsed here so one bad event is rejected alone, not the batch.
 /** A batch pushed from a candidate's own harness, its assessment named by the token. */
@@ -5562,27 +4976,6 @@ export const captureEventLogSearchParamsSchema = z.object({
   after: captureEventCursorSchema.nullable().catch(null),
 });
 
-// The shell hook base64-encodes the command because bash cannot JSON-escape
-// arbitrary bytes, and its epoch-millisecond times are the shell's own clock.
-/** What the sandbox's shell and git hooks post to the daemon's local socket. */
-export const daemonIpcEventSchema = z.discriminatedUnion("kind", [
-  z.object({
-    kind: z.literal(DaemonIpcEventKind.TerminalCommand),
-    ptyId: z.string().min(1),
-    commandBase64: z.base64().max(WORKBENCH_IPC_COMMAND_BASE64_MAX_CHARS),
-    exitCode: z.number().int(),
-    startedAt: z.number().int().nonnegative(),
-    endedAt: z.number().int().nonnegative(),
-  }),
-  z.object({
-    kind: z.literal(DaemonIpcEventKind.BranchPushed),
-    ref: z.string().startsWith(WORKBENCH_REMOTE_BRANCH_REF_PREFIX),
-    oldSha: gitShaSchema,
-    newSha: gitShaSchema,
-  }),
-]);
-export type DaemonIpcEvent = z.infer<typeof daemonIpcEventSchema>;
-
 // /////////////////////////////////////////////
 /* Capture annotations */
 // /////////////////////////////////////////////
@@ -6047,14 +5440,6 @@ export const assessmentFollowUpClosedEventSchema = z.object({
 });
 export type AssessmentFollowUpClosedEvent = z.infer<
   typeof assessmentFollowUpClosedEventSchema
->;
-
-/** Payload for recomputing one assessment's activity metrics rollup. */
-export const activityMetricsRollupEventSchema = z.object({
-  assessmentId: z.string(),
-});
-export type ActivityMetricsRollupEvent = z.infer<
-  typeof activityMetricsRollupEventSchema
 >;
 
 /** Payload for projecting one capture scope's L0 events and external inputs into L1. */

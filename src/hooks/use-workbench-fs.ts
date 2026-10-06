@@ -7,13 +7,11 @@ import {
   WORKBENCH_PROTOCOL_VERSION,
 } from "@/lib/constants/workbench";
 import {
-  AgentSessionStatus,
   ControlServerFrameKind,
   DiffFileStatus,
   DiffRefreshReason,
   EditorBufferLoadStatus,
   EditorBuffersDispatchKind,
-  FileChangeReason,
   FsClientFrameKind,
   FsServerFrameKind,
   WorkbenchChannel,
@@ -33,7 +31,6 @@ import type {
   WorkbenchFsSaveFileInput,
   WorkbenchSocketHandle,
 } from "@/lib/types/workbench";
-import { useAgentSessionsStore } from "@/stores/agent-sessions-store";
 import { useWorkbenchStore } from "@/stores/workbench-store";
 
 // /////////////////////////////////////////////
@@ -59,19 +56,6 @@ type PendingFsRequest = {
   resolve: (frame: WorkbenchServerFrame) => void;
   reject: (error: WorkbenchFsError) => void;
 };
-
-// /////////////////////////////////////////////
-/* Helpers */
-// /////////////////////////////////////////////
-
-// A working-tree change maps onto the diff reason that best names its origin, so
-// a dwell segment that followed it is attributed the way the doc's table asks.
-/** The diff-refresh reason a files_changed frame stands in for. */
-function toDiffRefreshReason(changeReason: FileChangeReason): DiffRefreshReason {
-  return changeReason === FileChangeReason.AgentEdit
-    ? DiffRefreshReason.TurnCompleted
-    : DiffRefreshReason.FileSaved;
-}
 
 // /////////////////////////////////////////////
 /* Hook */
@@ -127,7 +111,10 @@ export function useWorkbenchFs({
       ) {
         return frame.payload;
       }
-      throw { code: WorkbenchErrorCode.FsFileNotFound, message: "Unexpected reply" };
+      throw {
+        code: WorkbenchErrorCode.FsFileNotFound,
+        message: "Unexpected reply",
+      };
     },
     [request, socket],
   );
@@ -136,7 +123,11 @@ export function useWorkbenchFs({
     ({ worktreeId, path }: WorkbenchFsOpenFileInput): void => {
       dispatch({
         kind: WorkbenchDispatchKind.Tabs,
-        action: { kind: WorkbenchTabsDispatchKind.FileOpened, worktreeId, path },
+        action: {
+          kind: WorkbenchTabsDispatchKind.FileOpened,
+          worktreeId,
+          path,
+        },
       });
 
       // A buffer already read stays as it is; only a new or previously failed
@@ -154,7 +145,10 @@ export function useWorkbenchFs({
 
       void (async () => {
         try {
-          const { content, contentHash, mtimeMs } = await readFile(worktreeId, path);
+          const { content, contentHash, mtimeMs } = await readFile(
+            worktreeId,
+            path,
+          );
           dispatch({
             kind: WorkbenchDispatchKind.EditorBuffers,
             action: {
@@ -193,7 +187,11 @@ export function useWorkbenchFs({
 
       dispatch({
         kind: WorkbenchDispatchKind.EditorBuffers,
-        action: { kind: EditorBuffersDispatchKind.SaveStarted, worktreeId, path },
+        action: {
+          kind: EditorBuffersDispatchKind.SaveStarted,
+          worktreeId,
+          path,
+        },
       });
 
       void (async () => {
@@ -246,7 +244,9 @@ export function useWorkbenchFs({
             // The re-read failed too; the message below is all we can offer.
           }
           if (code !== WorkbenchErrorCode.FsWriteConflict) {
-            toast.error("That file could not be saved", { description: message });
+            toast.error("That file could not be saved", {
+              description: message,
+            });
           }
         }
       })();
@@ -324,7 +324,11 @@ export function useWorkbenchFs({
     ({ worktreeId, path, baselineSha }: WorkbenchFsLoadFilePairInput): void => {
       dispatch({
         kind: WorkbenchDispatchKind.Diff,
-        action: { kind: WorkbenchDiffDispatchKind.FilePairLoading, worktreeId, path },
+        action: {
+          kind: WorkbenchDiffDispatchKind.FilePairLoading,
+          worktreeId,
+          path,
+        },
       });
 
       void (async () => {
@@ -337,7 +341,9 @@ export function useWorkbenchFs({
           // right side to read at all.
           const summary = useWorkbenchStore
             .getState()
-            .diff.byWorktreeId[worktreeId]?.files.find((file) => file.path === path);
+            .diff.byWorktreeId[worktreeId]?.files.find(
+              (file) => file.path === path,
+            );
           const baselinePath = summary?.oldPath ?? path;
           const isDeleted = summary?.status === DiffFileStatus.Deleted;
 
@@ -369,7 +375,10 @@ export function useWorkbenchFs({
               ? ""
               : (await readFile(worktreeId, path)).content;
           } catch (error) {
-            if ((error as WorkbenchFsError).code === WorkbenchErrorCode.FsFileBinary) {
+            if (
+              (error as WorkbenchFsError).code ===
+              WorkbenchErrorCode.FsFileBinary
+            ) {
               isBinary = true;
             } else {
               throw error;
@@ -390,7 +399,11 @@ export function useWorkbenchFs({
         } catch {
           dispatch({
             kind: WorkbenchDispatchKind.Diff,
-            action: { kind: WorkbenchDiffDispatchKind.FilePairFailed, worktreeId, path },
+            action: {
+              kind: WorkbenchDiffDispatchKind.FilePairFailed,
+              worktreeId,
+              path,
+            },
           });
         }
       })();
@@ -461,23 +474,26 @@ export function useWorkbenchFs({
     [dispatch, readFile],
   );
 
-  const handleControlFrame = useCallback((frame: WorkbenchServerFrame): void => {
-    if (
-      frame.channel !== WorkbenchChannel.Control ||
-      frame.kind !== ControlServerFrameKind.Error
-    ) {
-      return;
-    }
+  const handleControlFrame = useCallback(
+    (frame: WorkbenchServerFrame): void => {
+      if (
+        frame.channel !== WorkbenchChannel.Control ||
+        frame.kind !== ControlServerFrameKind.Error
+      ) {
+        return;
+      }
 
-    const { requestId, code, message } = frame.payload;
-    if (requestId === null) return;
+      const { requestId, code, message } = frame.payload;
+      if (requestId === null) return;
 
-    const pending = pendingRef.current.get(requestId);
-    if (pending === undefined) return;
+      const pending = pendingRef.current.get(requestId);
+      if (pending === undefined) return;
 
-    pendingRef.current.delete(requestId);
-    pending.reject({ code, message });
-  }, []);
+      pendingRef.current.delete(requestId);
+      pending.reject({ code, message });
+    },
+    [],
+  );
 
   // The external system is the fs channel for the worktree on screen: its replies
   // resolve the pending map, and its unprompted files_changed drives the reloads.
@@ -502,7 +518,7 @@ export function useWorkbenchFs({
           listFiles(activeWorktreeId);
           refreshDiff({
             worktreeId: activeWorktreeId,
-            reason: toDiffRefreshReason(frame.payload.reason),
+            reason: DiffRefreshReason.FileSaved,
           });
           return;
         }
@@ -528,26 +544,6 @@ export function useWorkbenchFs({
     });
   }, [activeWorktreeId, listFiles, refreshDiff]);
 
-  // The external system is the agent store: a turn finishing is the one signal
-  // the diff must follow, since the working tree only moved once it stopped.
-  useEffect(() => {
-    return useAgentSessionsStore.subscribe((state, previous) => {
-      if (activeWorktreeId === null) return;
-
-      for (const [sessionId, session] of Object.entries(state.sessions)) {
-        const before = previous.sessions[sessionId];
-        if (before === undefined || before.status === session.status) continue;
-        if (before.status !== AgentSessionStatus.Running) continue;
-        if (session.worktreeId !== activeWorktreeId) continue;
-
-        refreshDiff({
-          worktreeId: activeWorktreeId,
-          reason: DiffRefreshReason.TurnCompleted,
-        });
-      }
-    });
-  }, [activeWorktreeId, refreshDiff]);
-
   // Rejecting rather than resolving on teardown: a promise left pending would
   // hold the buffer in a saving or loading state no later reply can clear.
   useEffect(() => {
@@ -556,7 +552,10 @@ export function useWorkbenchFs({
 
     return () => {
       for (const entry of pending.values()) {
-        entry.reject({ code: WorkbenchErrorCode.FsFileNotFound, message: "Cancelled" });
+        entry.reject({
+          code: WorkbenchErrorCode.FsFileNotFound,
+          message: "Cancelled",
+        });
       }
       pending.clear();
       for (const timer of timers.values()) clearTimeout(timer);
@@ -564,5 +563,12 @@ export function useWorkbenchFs({
     };
   }, []);
 
-  return { handleControlFrame, openFile, saveFile, refreshDiff, loadFilePair, listFiles };
+  return {
+    handleControlFrame,
+    openFile,
+    saveFile,
+    refreshDiff,
+    loadFilePair,
+    listFiles,
+  };
 }

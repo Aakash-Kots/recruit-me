@@ -1,7 +1,7 @@
 import { CANDIDATE_AI_KEY_PREFIX } from "@/lib/constants/ai-keys";
 import { signHmacToken } from "@/lib/helpers/common/hmac-token";
 import type { CandidateAiKeyPayload } from "@/lib/schemas";
-import { deriveAssessmentAiKeySecret } from "@/server/services/workbench/helpers";
+import { deriveAssessmentAiKeySecret } from "@/server/services/harness/derive-assessment-secrets";
 
 // /////////////////////////////////////////////
 /* Types */

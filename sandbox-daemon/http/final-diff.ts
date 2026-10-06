@@ -9,7 +9,7 @@ import { refuseUnauthorizedRequest } from "./refuse-unauthorized-request.ts";
 type HandleFinalDiffInput = {
   request: Request;
   env: DaemonEnv;
-  /** The submitted commit a follow-up box is pinned to; null on a work box or before bootstrap. */
+  /** The submitted commit the box is pinned to; null until bootstrap has checked it out. */
   readCheckoutSha: () => string | null;
 };
 

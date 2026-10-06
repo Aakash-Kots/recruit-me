@@ -1,8 +1,6 @@
 import { describe, expect, test } from "vitest";
 import { WORKBENCH_PROTOCOL_VERSION } from "@/lib/constants/workbench";
 import {
-  AgentProviderKind,
-  AgentSessionStatus,
   ControlServerFrameKind,
   WorkbenchBootstrapStage,
   WorkbenchChannel,
@@ -12,7 +10,6 @@ import {
 } from "@/lib/enums/workbench";
 import { reduceWorkbenchTabs } from "@/lib/helpers/workbench/reduce-workbench-tabs";
 import type {
-  AgentSessionView,
   WorkbenchDispatch,
   WorkbenchTabsView,
 } from "@/lib/types/workbench";
@@ -28,42 +25,24 @@ const EMPTY_VIEW: WorkbenchTabsView = {
   activeTabIdByWorktreeId: {},
 };
 
-const SESSION: AgentSessionView = {
-  id: "as_1",
-  worktreeId: WORKTREE_ID,
-  provider: AgentProviderKind.ClaudeCode,
-  providerSessionId: null,
-  title: "New session",
-  status: AgentSessionStatus.Idle,
-  turnCount: 0,
-  inputTokens: 0,
-  outputTokens: 0,
-  reportedCostNanoUsd: 0,
-  lastMessageAt: null,
-  closedAt: null,
-  createdAt: new Date("2026-09-11T00:00:00.000Z"),
-  updatedAt: new Date("2026-09-11T00:00:00.000Z"),
-};
-
 // /////////////////////////////////////////////
 /* Helpers */
 // /////////////////////////////////////////////
 
-function toOpenAction(agentSessionId: string): WorkbenchDispatch {
+function toOpenFileAction(path: string): WorkbenchDispatch {
   return {
     kind: WorkbenchDispatchKind.Tabs,
     action: {
-      kind: WorkbenchTabsDispatchKind.Opened,
+      kind: WorkbenchTabsDispatchKind.FileOpened,
       worktreeId: WORKTREE_ID,
-      agentSessionId,
+      path,
     },
   };
 }
 
-function openAll(agentSessionIds: string[]): WorkbenchTabsView {
-  return agentSessionIds.reduce(
-    (view, agentSessionId) =>
-      reduceWorkbenchTabs(view, toOpenAction(agentSessionId)),
+function openAll(paths: string[]): WorkbenchTabsView {
+  return paths.reduce(
+    (view, path) => reduceWorkbenchTabs(view, toOpenFileAction(path)),
     EMPTY_VIEW,
   );
 }
@@ -73,37 +52,31 @@ function openAll(agentSessionIds: string[]): WorkbenchTabsView {
 // /////////////////////////////////////////////
 
 describe("reduceWorkbenchTabs", () => {
-  test("opens a tab and makes it the active one", () => {
-    const view = reduceWorkbenchTabs(EMPTY_VIEW, toOpenAction("as_1"));
+  test("opens a file tab and makes it the active one", () => {
+    const view = reduceWorkbenchTabs(EMPTY_VIEW, toOpenFileAction("a.ts"));
 
     expect(view.tabsByWorktreeId[WORKTREE_ID]).toEqual([
-      {
-        kind: WorkbenchTabKind.AgentSession,
-        id: "agent_session:as_1",
-        agentSessionId: "as_1",
-      },
+      { kind: WorkbenchTabKind.File, id: "file:a.ts", path: "a.ts" },
     ]);
-    expect(view.activeTabIdByWorktreeId[WORKTREE_ID]).toBe("agent_session:as_1");
+    expect(view.activeTabIdByWorktreeId[WORKTREE_ID]).toBe("file:a.ts");
   });
 
   test("focuses an already open tab rather than adding a second", () => {
-    const view = openAll(["as_1", "as_2"]);
-    const refocused = reduceWorkbenchTabs(view, toOpenAction("as_1"));
+    const view = openAll(["a.ts", "b.ts"]);
+    const refocused = reduceWorkbenchTabs(view, toOpenFileAction("a.ts"));
 
     expect(refocused.tabsByWorktreeId[WORKTREE_ID]).toHaveLength(2);
-    expect(refocused.activeTabIdByWorktreeId[WORKTREE_ID]).toBe(
-      "agent_session:as_1",
-    );
+    expect(refocused.activeTabIdByWorktreeId[WORKTREE_ID]).toBe("file:a.ts");
   });
 
   test("returns the same view when the open tab is already active", () => {
-    const view = openAll(["as_1"]);
+    const view = openAll(["a.ts"]);
 
-    expect(reduceWorkbenchTabs(view, toOpenAction("as_1"))).toBe(view);
+    expect(reduceWorkbenchTabs(view, toOpenFileAction("a.ts"))).toBe(view);
   });
 
   test("ignores activating a tab that is not in the strip", () => {
-    const view = openAll(["as_1"]);
+    const view = openAll(["a.ts"]);
 
     expect(
       reduceWorkbenchTabs(view, {
@@ -111,19 +84,19 @@ describe("reduceWorkbenchTabs", () => {
         action: {
           kind: WorkbenchTabsDispatchKind.Activated,
           worktreeId: WORKTREE_ID,
-          tabId: "agent_session:as_9",
+          tabId: "file:z.ts",
         },
       }),
     ).toBe(view);
   });
 
   test("activates the right neighbour when the active tab closes", () => {
-    const view = reduceWorkbenchTabs(openAll(["as_1", "as_2", "as_3"]), {
+    const view = reduceWorkbenchTabs(openAll(["a.ts", "b.ts", "c.ts"]), {
       kind: WorkbenchDispatchKind.Tabs,
       action: {
         kind: WorkbenchTabsDispatchKind.Activated,
         worktreeId: WORKTREE_ID,
-        tabId: "agent_session:as_2",
+        tabId: "file:b.ts",
       },
     });
 
@@ -132,100 +105,44 @@ describe("reduceWorkbenchTabs", () => {
       action: {
         kind: WorkbenchTabsDispatchKind.Closed,
         worktreeId: WORKTREE_ID,
-        tabId: "agent_session:as_2",
+        tabId: "file:b.ts",
       },
     });
 
-    expect(closed.activeTabIdByWorktreeId[WORKTREE_ID]).toBe(
-      "agent_session:as_3",
-    );
+    expect(closed.activeTabIdByWorktreeId[WORKTREE_ID]).toBe("file:c.ts");
   });
 
   test("falls back to the left neighbour when the last tab closes", () => {
-    const closed = reduceWorkbenchTabs(openAll(["as_1", "as_2"]), {
+    const closed = reduceWorkbenchTabs(openAll(["a.ts", "b.ts"]), {
       kind: WorkbenchDispatchKind.Tabs,
       action: {
         kind: WorkbenchTabsDispatchKind.Closed,
         worktreeId: WORKTREE_ID,
-        tabId: "agent_session:as_2",
+        tabId: "file:b.ts",
       },
     });
 
-    expect(closed.activeTabIdByWorktreeId[WORKTREE_ID]).toBe(
-      "agent_session:as_1",
-    );
+    expect(closed.activeTabIdByWorktreeId[WORKTREE_ID]).toBe("file:a.ts");
   });
 
   test("leaves the active tab alone when a background tab closes", () => {
-    const closed = reduceWorkbenchTabs(openAll(["as_1", "as_2"]), {
+    const closed = reduceWorkbenchTabs(openAll(["a.ts", "b.ts"]), {
       kind: WorkbenchDispatchKind.Tabs,
       action: {
         kind: WorkbenchTabsDispatchKind.Closed,
         worktreeId: WORKTREE_ID,
-        tabId: "agent_session:as_1",
+        tabId: "file:a.ts",
       },
     });
 
-    expect(closed.activeTabIdByWorktreeId[WORKTREE_ID]).toBe(
-      "agent_session:as_2",
-    );
-  });
-
-  test("rekeys a pending tab in place, keeping its index and its focus", () => {
-    const view = openAll(["pending:0", "as_2"]);
-    const focused = reduceWorkbenchTabs(view, {
-      kind: WorkbenchDispatchKind.Tabs,
-      action: {
-        kind: WorkbenchTabsDispatchKind.Activated,
-        worktreeId: WORKTREE_ID,
-        tabId: "agent_session:pending:0",
-      },
-    });
-
-    const rekeyed = reduceWorkbenchTabs(focused, {
-      kind: WorkbenchDispatchKind.Tabs,
-      action: {
-        kind: WorkbenchTabsDispatchKind.Rekeyed,
-        worktreeId: WORKTREE_ID,
-        pendingSessionId: "pending:0",
-        agentSessionId: "as_1",
-      },
-    });
-
-    expect(rekeyed.tabsByWorktreeId[WORKTREE_ID]?.[0]).toEqual({
-      kind: WorkbenchTabKind.AgentSession,
-      id: "agent_session:as_1",
-      agentSessionId: "as_1",
-    });
-    expect(rekeyed.activeTabIdByWorktreeId[WORKTREE_ID]).toBe(
-      "agent_session:as_1",
-    );
-  });
-
-  test("hydrates the loader's sessions without clobbering an open tab", () => {
-    const view = openAll(["as_9"]);
-    const hydrated = reduceWorkbenchTabs(view, {
-      kind: WorkbenchDispatchKind.Tabs,
-      action: {
-        kind: WorkbenchTabsDispatchKind.Hydrated,
-        sessions: [SESSION],
-      },
-    });
-
-    expect(
-      hydrated.tabsByWorktreeId[WORKTREE_ID]?.map((tab) => tab.id),
-    ).toEqual(["agent_session:as_9", "agent_session:as_1"]);
+    expect(closed.activeTabIdByWorktreeId[WORKTREE_ID]).toBe("file:b.ts");
   });
 
   test("opens a diff tab beside the same file's editor tab", () => {
-    const withFile = reduceWorkbenchTabs(EMPTY_VIEW, {
-      kind: WorkbenchDispatchKind.Tabs,
-      action: {
-        kind: WorkbenchTabsDispatchKind.FileOpened,
-        worktreeId: WORKTREE_ID,
-        path: "src/api.ts",
-      },
-    });
+    const withFile = reduceWorkbenchTabs(
+      EMPTY_VIEW,
+      toOpenFileAction("src/api.ts"),
+    );
     const withDiff = reduceWorkbenchTabs(withFile, {
       kind: WorkbenchDispatchKind.Tabs,
       action: {
@@ -236,8 +153,16 @@ describe("reduceWorkbenchTabs", () => {
     });
 
     expect(withDiff.tabsByWorktreeId[WORKTREE_ID]).toEqual([
-      { kind: WorkbenchTabKind.File, id: "file:src/api.ts", path: "src/api.ts" },
-      { kind: WorkbenchTabKind.Diff, id: "diff:src/api.ts", path: "src/api.ts" },
+      {
+        kind: WorkbenchTabKind.File,
+        id: "file:src/api.ts",
+        path: "src/api.ts",
+      },
+      {
+        kind: WorkbenchTabKind.Diff,
+        id: "diff:src/api.ts",
+        path: "src/api.ts",
+      },
     ]);
     expect(withDiff.activeTabIdByWorktreeId[WORKTREE_ID]).toBe(
       "diff:src/api.ts",
@@ -254,15 +179,15 @@ describe("reduceWorkbenchTabs", () => {
       },
     };
     const once = reduceWorkbenchTabs(EMPTY_VIEW, openDiff);
-    const withSession = reduceWorkbenchTabs(once, toOpenAction("as_1"));
-    const again = reduceWorkbenchTabs(withSession, openDiff);
+    const withFile = reduceWorkbenchTabs(once, toOpenFileAction("b.ts"));
+    const again = reduceWorkbenchTabs(withFile, openDiff);
 
     expect(again.tabsByWorktreeId[WORKTREE_ID]).toHaveLength(2);
     expect(again.activeTabIdByWorktreeId[WORKTREE_ID]).toBe("diff:src/api.ts");
   });
 
   test("drops the strip of a worktree that no longer exists", () => {
-    const view = openAll(["as_1"]);
+    const view = openAll(["a.ts"]);
     const pruned = reduceWorkbenchTabs(view, {
       kind: WorkbenchDispatchKind.ServerFrame,
       frame: {

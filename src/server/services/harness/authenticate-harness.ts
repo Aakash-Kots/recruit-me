@@ -20,7 +20,7 @@ import {
   assessmentRepository,
   captureScope,
 } from "@/server/db/schema";
-import { deriveAssessmentPushSecret } from "@/server/services/workbench/helpers";
+import { deriveAssessmentPushSecret } from "@/server/services/harness/derive-assessment-secrets";
 
 // /////////////////////////////////////////////
 /* Types */

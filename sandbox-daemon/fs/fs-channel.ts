@@ -1,7 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { WORKBENCH_PROTOCOL_VERSION } from "@/lib/constants/workbench";
 import {
-  AssessmentSessionEventKind,
   ControlServerFrameKind,
   FileChangeReason,
   FsClientFrameKind,
@@ -12,13 +11,11 @@ import {
 import { AppError } from "@/lib/errors/common";
 import type { WorkbenchClientFrame, WorkbenchWorktree } from "@/lib/schemas";
 import type { WorkbenchChannelRef } from "@/lib/types/workbench";
-import type { AgentSessionSupervisor } from "../agent/agent-session-supervisor.ts";
-import type { TelemetryForwarder } from "../telemetry/telemetry-forwarder.ts";
 import { CONTROL_CHANNEL_REF, type Broadcaster } from "../ws/broadcast.ts";
 import type { WorkbenchSocket } from "../ws/connection.ts";
 import { sha256Hex } from "./content-hash.ts";
 import { summarizeDiff } from "./diff-summary.ts";
-import { createFileWatcher, type FileWatcher } from "./file-watcher.ts";
+import { createFileWatcher } from "./file-watcher.ts";
 import { toSafeWorktreePath } from "./git-safety.ts";
 import { listWorktreeFiles } from "./list-files.ts";
 import { readFileAtRef } from "./read-file-at-ref.ts";
@@ -41,8 +38,6 @@ type HandleClientFrameInput = {
 
 type CreateFsChannelInput = {
   broadcaster: Broadcaster;
-  forwarder: TelemetryForwarder;
-  supervisor: AgentSessionSupervisor;
   /** The repository baseline every diff is taken against, known once bootstrap settles. */
   readBaselineSha: () => string | null;
   /** Whether a socket holds the page-driver seat, since only the driver may write. */
@@ -53,8 +48,6 @@ type CreateFsChannelInput = {
 export type FsChannel = {
   handleClientFrame: (input: HandleClientFrameInput) => void;
   adoptWorktrees: (worktrees: readonly WorkbenchWorktree[]) => void;
-  /** Stop watching a removed worktree, whose path no longer exists on disk. */
-  close: (worktreeId: string) => void;
 };
 
 // /////////////////////////////////////////////
@@ -75,18 +68,20 @@ function toChannelRef(worktreeId: string): WorkbenchChannelRef {
 /** Wire one daemon's worktree filesystem to the socket fan-out that serves it. */
 export function createFsChannel({
   broadcaster,
-  forwarder,
-  supervisor,
   readBaselineSha,
   isDriver,
 }: CreateFsChannelInput): FsChannel {
   const worktreesById = new Map<string, WorkbenchWorktree>();
-  const watchers = new Map<string, FileWatcher>();
+  const watchedWorktreeIds = new Set<string>();
   // Per worktree, the hash of each file the daemon last wrote, so the watcher can
   // drop its own echo rather than reload the editor onto the bytes it just saved.
   const writtenHashes = new Map<string, Map<string, string>>();
 
-  function publishError(requestId: string, code: string, message: string): void {
+  function publishError(
+    requestId: string,
+    code: string,
+    message: string,
+  ): void {
     broadcaster.publish(CONTROL_CHANNEL_REF, (seq) => ({
       v: WORKBENCH_PROTOCOL_VERSION,
       channel: WorkbenchChannel.Control,
@@ -137,7 +132,10 @@ export function createFsChannel({
       written?.delete(path);
       try {
         const bytes = await readFile(
-          toSafeWorktreePath({ worktreePath: worktree.path, relativePath: path }),
+          toSafeWorktreePath({
+            worktreePath: worktree.path,
+            relativePath: path,
+          }),
         );
         if (sha256Hex(bytes) === expected) continue;
       } catch {
@@ -148,33 +146,27 @@ export function createFsChannel({
 
     if (survivors.length === 0) return;
 
-    const reason = supervisor.hasRunningTurnInWorktree(worktree.id)
-      ? FileChangeReason.AgentEdit
-      : FileChangeReason.TerminalOrOther;
-
     broadcaster.publish(toChannelRef(worktree.id), (seq) => ({
       v: WORKBENCH_PROTOCOL_VERSION,
       channel: WorkbenchChannel.Fs,
       channelId: worktree.id,
       seq,
       kind: FsServerFrameKind.FilesChanged,
-      payload: { paths: survivors, reason },
+      payload: { paths: survivors, reason: FileChangeReason.TerminalOrOther },
     }));
   }
 
   function startWatcher(worktree: WorkbenchWorktree): void {
-    if (watchers.has(worktree.id)) return;
-    watchers.set(
-      worktree.id,
-      createFileWatcher({
-        worktreePath: worktree.path,
-        onPaths: (paths) => {
-          void handleWatchedPaths(worktree, paths).catch((error: unknown) => {
-            console.error("[fs] change announce failed", error);
-          });
-        },
-      }),
-    );
+    if (watchedWorktreeIds.has(worktree.id)) return;
+    watchedWorktreeIds.add(worktree.id);
+    createFileWatcher({
+      worktreePath: worktree.path,
+      onPaths: (paths) => {
+        void handleWatchedPaths(worktree, paths).catch((error: unknown) => {
+          console.error("[fs] change announce failed", error);
+        });
+      },
+    });
   }
 
   async function handleFrame(
@@ -249,19 +241,6 @@ export function createFsChannel({
             linesRemoved: result.linesRemoved,
           },
         }));
-
-        // The daemon's own write is the authoritative save event: the browser
-        // never emits `file_saved`, so a conflict that never wrote leaves no row.
-        forwarder.track({
-          kind: AssessmentSessionEventKind.FileSaved,
-          worktreeId,
-          agentSessionId: null,
-          payload: {
-            path,
-            linesAdded: result.linesAdded,
-            linesRemoved: result.linesRemoved,
-          },
-        });
         return;
       }
 
@@ -312,13 +291,6 @@ export function createFsChannel({
         worktreesById.set(worktree.id, worktree);
         startWatcher(worktree);
       }
-    },
-
-    close: (worktreeId) => {
-      watchers.get(worktreeId)?.close();
-      watchers.delete(worktreeId);
-      worktreesById.delete(worktreeId);
-      writtenHashes.delete(worktreeId);
     },
 
     handleClientFrame: ({ socket, frame }) => {

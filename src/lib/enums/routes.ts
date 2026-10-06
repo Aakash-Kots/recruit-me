@@ -46,9 +46,6 @@ export enum AppRoute {
   // host-scoped to the web app, and EventSource cannot carry a bearer token.
   /** Server-Sent Events endpoint the search terminal streams a run from. */
   SearchStream = "/api/search/stream",
-  // A Next route handler for the same reason: sendBeacon cannot carry a bearer token.
-  /** Where the workbench posts the candidate's browser session events. */
-  WorkbenchTelemetry = "/api/workbench/telemetry",
   // A Next route handler for the same reason as SearchStream: the session cookie.
   /** Prefix of the per-assessment endpoints, such as the provisioning progress stream. */
   AssessmentsApi = "/api/assessments",

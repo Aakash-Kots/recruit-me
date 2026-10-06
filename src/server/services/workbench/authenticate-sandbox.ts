@@ -1,7 +1,6 @@
 import { eq } from "drizzle-orm";
 import { DAEMON_AUTHENTICATED_SANDBOX_STATUSES } from "@/lib/constants/workbench";
 import { SandboxNotAuthenticatedError } from "@/lib/errors/workbench";
-import { toSandboxPurpose } from "@/lib/helpers/workbench/to-sandbox-purpose";
 import { toWorkbenchSandboxStatus } from "@/lib/helpers/workbench/to-workbench-sandbox-status";
 import type { AuthenticatedSandbox } from "@/lib/types/workbench";
 import { db, type DbOrTransaction } from "@/server/db/client";
@@ -62,6 +61,5 @@ export async function authenticateSandbox({
     assessmentId: row.assessmentId,
     providerSandboxId: row.providerSandboxId,
     status,
-    purpose: toSandboxPurpose(row.purpose),
   };
 }

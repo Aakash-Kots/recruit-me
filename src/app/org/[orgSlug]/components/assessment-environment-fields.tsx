@@ -1,6 +1,6 @@
 "use client";
 
-import { Browser, GitBranch, type Icon, Laptop } from "@phosphor-icons/react";
+import { GitBranch, type Icon, Laptop } from "@phosphor-icons/react";
 import { useId } from "react";
 import {
   ASSESSMENT_ENVIRONMENT_LABELS,
@@ -43,17 +43,14 @@ const ENVIRONMENT_OPTIONS: readonly EnvironmentOption[] = [
   {
     environment: AssessmentEnvironment.OwnHarness,
     icon: Laptop,
-    description: "Their own editor and AI tools. A hook records their AI activity.",
-  },
-  {
-    environment: AssessmentEnvironment.Workbench,
-    icon: Browser,
-    description: "A sandbox in the browser, using their own Claude subscription.",
+    description:
+      "Their own editor and AI tools. A hook records their AI activity.",
   },
   {
     environment: AssessmentEnvironment.Local,
     icon: GitBranch,
-    description: "They clone the repository and work in their editor. Nothing is recorded.",
+    description:
+      "They clone the repository and work in their editor. Nothing is recorded.",
   },
 ];
 
@@ -61,7 +58,11 @@ const ENVIRONMENT_OPTIONS: readonly EnvironmentOption[] = [
 /* Sub-components */
 // /////////////////////////////////////////////
 
-function EnvironmentCard({ idPrefix, option, isAvailable }: EnvironmentCardProps) {
+function EnvironmentCard({
+  idPrefix,
+  option,
+  isAvailable,
+}: EnvironmentCardProps) {
   const itemId = `${idPrefix}-environment-${option.environment}`;
   const EnvironmentIcon = option.icon;
 
@@ -70,7 +71,9 @@ function EnvironmentCard({ idPrefix, option, isAvailable }: EnvironmentCardProps
       htmlFor={itemId}
       className={cn(
         "border-border has-data-[state=checked]:border-primary has-data-[state=checked]:bg-accent/40 flex flex-col items-stretch gap-3 rounded-xl border p-4 font-normal transition-colors",
-        isAvailable ? "hover:border-primary cursor-pointer" : "cursor-not-allowed",
+        isAvailable
+          ? "hover:border-primary cursor-pointer"
+          : "cursor-not-allowed",
       )}
     >
       <span className="flex items-center justify-between gap-2">
@@ -83,7 +86,11 @@ function EnvironmentCard({ idPrefix, option, isAvailable }: EnvironmentCardProps
           <EnvironmentIcon aria-hidden className="size-5" />
         </span>
         {isAvailable ? (
-          <RadioGroupItem id={itemId} value={option.environment} className="cursor-pointer" />
+          <RadioGroupItem
+            id={itemId}
+            value={option.environment}
+            className="cursor-pointer"
+          />
         ) : (
           <span className="flex items-center gap-2">
             <Badge variant="outline">Coming soon</Badge>
@@ -95,7 +102,9 @@ function EnvironmentCard({ idPrefix, option, isAvailable }: EnvironmentCardProps
         <span className="text-sm font-medium">
           {ASSESSMENT_ENVIRONMENT_LABELS[option.environment]}
         </span>
-        <span className="text-muted-foreground text-xs text-pretty">{option.description}</span>
+        <span className="text-muted-foreground text-xs text-pretty">
+          {option.description}
+        </span>
       </span>
     </Label>
   );
@@ -106,14 +115,17 @@ function EnvironmentCard({ idPrefix, option, isAvailable }: EnvironmentCardProps
 // /////////////////////////////////////////////
 
 /** Where the candidate works, as a row of cards; environments not yet offered are shown as coming soon. */
-export function AssessmentEnvironmentFields({ value, onChange }: AssessmentEnvironmentFieldsProps) {
+export function AssessmentEnvironmentFields({
+  value,
+  onChange,
+}: AssessmentEnvironmentFieldsProps) {
   const idPrefix = useId();
 
   return (
     <RadioGroup
       aria-label="Where do they work?"
       value={value.environment}
-      className="grid gap-3 sm:grid-cols-3"
+      className="grid gap-3 sm:grid-cols-2"
       onValueChange={(selected) =>
         onChange({ ...value, environment: toAssessmentEnvironment(selected) })
       }
@@ -123,7 +135,9 @@ export function AssessmentEnvironmentFields({ value, onChange }: AssessmentEnvir
           key={option.environment}
           idPrefix={idPrefix}
           option={option}
-          isAvailable={ASSESSMENT_ENVIRONMENTS_AVAILABLE.includes(option.environment)}
+          isAvailable={ASSESSMENT_ENVIRONMENTS_AVAILABLE.includes(
+            option.environment,
+          )}
         />
       ))}
     </RadioGroup>

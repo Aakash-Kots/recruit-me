@@ -1,7 +1,7 @@
 import { HarnessTokenPurpose } from "@/lib/enums/harness";
 import { signHmacToken } from "@/lib/helpers/common/hmac-token";
 import type { HarnessPushTokenPayload } from "@/lib/schemas";
-import { deriveAssessmentPushSecret } from "@/server/services/workbench/helpers";
+import { deriveAssessmentPushSecret } from "@/server/services/harness/derive-assessment-secrets";
 
 // /////////////////////////////////////////////
 /* Types */

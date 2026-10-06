@@ -1,9 +1,6 @@
 import { eq } from "drizzle-orm";
 import { FOLLOW_UP_FINAL_DIFF_CONTENT_TYPE } from "@/lib/constants/assessment-follow-ups";
-import {
-  SandboxPurpose,
-  WorkbenchSandboxStatus,
-} from "@/lib/enums/workbench";
+import { WorkbenchSandboxStatus } from "@/lib/enums/workbench";
 import { toWorkbenchSandboxStatus } from "@/lib/helpers/workbench/to-workbench-sandbox-status";
 import { db, type DbOrTransaction } from "@/server/db/client";
 import { assessmentFollowUp } from "@/server/db/schema";
@@ -40,13 +37,10 @@ export async function captureFollowUpFinalDiff({
 }: CaptureFollowUpFinalDiffInput): Promise<string | null> {
   const followUp = await findFollowUpByAssessmentId({ assessmentId, database });
   if (!followUp) return null;
-  if (followUp.finalDiffStorageKey !== null) return followUp.finalDiffStorageKey;
+  if (followUp.finalDiffStorageKey !== null)
+    return followUp.finalDiffStorageKey;
 
-  const sandbox = await findLiveSandbox({
-    assessmentId,
-    purpose: SandboxPurpose.FollowUp,
-    database,
-  });
+  const sandbox = await findLiveSandbox({ assessmentId, database });
   if (!sandbox) return null;
 
   const status = toWorkbenchSandboxStatus(sandbox.status);

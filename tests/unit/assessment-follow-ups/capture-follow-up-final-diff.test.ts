@@ -1,9 +1,6 @@
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import { FOLLOW_UP_FINAL_DIFF_CONTENT_TYPE } from "@/lib/constants/assessment-follow-ups";
-import {
-  SandboxPurpose,
-  WorkbenchSandboxStatus,
-} from "@/lib/enums/workbench";
+import { WorkbenchSandboxStatus } from "@/lib/enums/workbench";
 import {
   createRecordingDatabase,
   RecordedOperation,
@@ -25,10 +22,13 @@ const {
 
 vi.mock("@/server/db/client", () => ({ db: {}, dbRead: {} }));
 vi.mock("@/server/storage", () => ({ uploadObject: uploadObjectMock }));
-vi.mock("@/server/services/assessment-follow-ups/helpers", async (importOriginal) => ({
-  ...(await importOriginal<object>()),
-  findFollowUpByAssessmentId: findFollowUpByAssessmentIdMock,
-}));
+vi.mock(
+  "@/server/services/assessment-follow-ups/helpers",
+  async (importOriginal) => ({
+    ...(await importOriginal<object>()),
+    findFollowUpByAssessmentId: findFollowUpByAssessmentIdMock,
+  }),
+);
 vi.mock("@/server/services/workbench/helpers", () => ({
   findLiveSandbox: findLiveSandboxMock,
   requestDaemonFinalDiff: requestDaemonFinalDiffMock,
@@ -63,7 +63,9 @@ const RUNNING_SANDBOX = {
 
 describe("captureFollowUpFinalDiff", () => {
   beforeEach(() => {
-    findFollowUpByAssessmentIdMock.mockReset().mockResolvedValue(OPEN_FOLLOW_UP);
+    findFollowUpByAssessmentIdMock
+      .mockReset()
+      .mockResolvedValue(OPEN_FOLLOW_UP);
     findLiveSandboxMock.mockReset().mockResolvedValue(RUNNING_SANDBOX);
     requestDaemonFinalDiffMock
       .mockReset()
@@ -79,11 +81,14 @@ describe("captureFollowUpFinalDiff", () => {
   test("uploads the patch and stamps its key on the follow-up", async () => {
     const { database, queries } = createRecordingDatabase(() => []);
 
-    const key = await captureFollowUpFinalDiff({ assessmentId: ASSESSMENT_ID, database });
+    const key = await captureFollowUpFinalDiff({
+      assessmentId: ASSESSMENT_ID,
+      database,
+    });
 
     expect(key).toBe(EXPECTED_KEY);
     expect(findLiveSandboxMock).toHaveBeenCalledWith(
-      expect.objectContaining({ purpose: SandboxPurpose.FollowUp }),
+      expect.objectContaining({ assessmentId: "asm_1" }),
     );
     expect(uploadObjectMock).toHaveBeenCalledWith({
       key: EXPECTED_KEY,

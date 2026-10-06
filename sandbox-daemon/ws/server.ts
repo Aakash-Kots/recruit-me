@@ -1,19 +1,13 @@
 import {
   WORKBENCH_FINAL_DIFF_PATH,
-  WORKBENCH_PREPARE_PAUSE_PATH,
   WORKBENCH_WS_CLOSE_HEARTBEAT_TIMEOUT,
   WORKBENCH_WS_PING_INTERVAL_MS,
   WORKBENCH_WS_PONG_TIMEOUT_MS,
 } from "@/lib/constants/workbench";
-import type { SandboxPurpose } from "@/lib/enums/workbench";
 import type { Server } from "bun";
-import type { AgentChannel } from "../agent/agent-channel.ts";
-import type { SetupTokenFlow } from "../agent-credential/setup-token-flow.ts";
 import type { DaemonEnv } from "../daemon-env.ts";
 import type { FsChannel } from "../fs/fs-channel.ts";
 import { handleFinalDiff } from "../http/final-diff.ts";
-import { handlePreparePause } from "../http/prepare-pause.ts";
-import type { PortWatcher } from "../preview/port-watcher.ts";
 import type { TerminalChannel } from "../pty/terminal-channel.ts";
 import type { WorktreeManager } from "../worktree/worktree-manager.ts";
 import { DAEMON_VERSION } from "../version.ts";
@@ -30,13 +24,8 @@ type StartWorkbenchServerInput = {
   env: DaemonEnv;
   broadcaster: Broadcaster;
   terminals: TerminalChannel;
-  agents: AgentChannel;
   worktrees: WorktreeManager;
-  portWatcher: PortWatcher;
-  setupToken: SetupTokenFlow;
   fs: FsChannel;
-  /** Work until bootstrap learns otherwise; a follow-up box refuses what it lacks. */
-  readMode: () => SandboxPurpose;
   readCheckoutSha: () => string | null;
 };
 
@@ -58,12 +47,8 @@ export function startWorkbenchServer({
   env,
   broadcaster,
   terminals,
-  agents,
   worktrees,
-  portWatcher,
-  setupToken,
   fs,
-  readMode,
   readCheckoutSha,
 }: StartWorkbenchServerInput): Server<WorkbenchSocketData> {
   const server = Bun.serve<WorkbenchSocketData>({
@@ -76,16 +61,15 @@ export function startWorkbenchServer({
         return Response.json({ data: { daemonVersion: DAEMON_VERSION } });
       }
 
-      if (request.method === "POST" && pathname === WORKBENCH_PREPARE_PAUSE_PATH) {
-        return handlePreparePause({ request, env, worktrees, readMode });
-      }
-
       if (request.method === "POST" && pathname === WORKBENCH_FINAL_DIFF_PATH) {
         return handleFinalDiff({ request, env, readCheckoutSha });
       }
 
       if (pathname !== SOCKET_PATH) {
-        return Response.json({ error: { message: "Not found" } }, { status: 404 });
+        return Response.json(
+          { error: { message: "Not found" } },
+          { status: 404 },
+        );
       }
 
       // Upgraded even when the token is bad: a refused upgrade reaches the
@@ -117,12 +101,8 @@ export function startWorkbenchServer({
           raw: typeof message === "string" ? message : message.toString(),
           broadcaster,
           terminals,
-          agents,
           worktrees,
-          portWatcher,
-          setupToken,
           fs,
-          readMode,
         });
       },
 

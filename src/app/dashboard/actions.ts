@@ -34,26 +34,16 @@ import {
   argumentlessActionSchema,
   beginAssessmentRecordingSchema,
   candidateProfileDetailsSchema,
-  closeAgentSessionSchema,
   confirmAssessmentCollaboratorSchema,
   confirmRecordingSegmentSchema,
-  confirmWorktreeMaterializedSchema,
   consentToFollowUpSchema,
-  createAgentSessionSchema,
-  createWorktreeSchema,
   declineAssessmentSchema,
-  deleteWorktreeSchema,
-  disconnectAgentCredentialSchema,
   endAssessmentRecordingSchema,
   finishFollowUpSchema,
-  listCandidateWorkbenchTerminalCommandsSchema,
-  loadAgentTranscriptPageSchema,
   mintAssessmentActivityStreamTokenSchema,
   mintHarnessPushTokenSchema,
   openFollowUpWorkbenchSchema,
-  openWorkbenchSchema,
   refreshWorkbenchAccessSchema,
-  renameWorktreeSchema,
   requestRecordingSegmentUploadSchema,
   resumeRevisionDraftSaveSchema,
   resumeRevisionIdSchema,
@@ -94,18 +84,8 @@ import { startAssessment } from "@/server/services/assessments/start-assessment"
 import { submitAssessment } from "@/server/services/assessments/submit-assessment";
 import { mintSimulationCallAccess } from "@/server/services/simulations/mint-simulation-call-access";
 import { mintSimulationPreflightAccess } from "@/server/services/simulations/mint-simulation-preflight-access";
-import { closeAgentSession } from "@/server/services/workbench/close-agent-session";
-import { confirmWorktreeMaterialized } from "@/server/services/workbench/confirm-worktree-materialized";
-import { createAgentSession } from "@/server/services/workbench/create-agent-session";
-import { createWorktree } from "@/server/services/workbench/create-worktree";
-import { deleteWorktree } from "@/server/services/workbench/delete-worktree";
-import { listCandidateWorkbenchTerminalCommands } from "@/server/services/workbench/list-candidate-workbench-terminal-commands";
-import { loadAgentTranscript } from "@/server/services/workbench/load-agent-transcript";
 import { openFollowUpWorkbench } from "@/server/services/workbench/open-follow-up-workbench";
-import { openWorkbench } from "@/server/services/workbench/open-workbench";
 import { refreshWorkbenchAccess } from "@/server/services/workbench/refresh-workbench-access";
-import { renameWorktree } from "@/server/services/workbench/rename-worktree";
-import { revokeAgentCredential } from "@/server/services/workbench/revoke-agent-credential";
 import { setCandidateProfileDetails } from "@/server/services/candidate-profile/set-candidate-profile-details";
 import { setProfileSearchability } from "@/server/services/candidate-profile/set-profile-searchability";
 import { createResumeUpload } from "@/server/services/resume/create-resume-upload";
@@ -630,17 +610,8 @@ export const endAssessmentRecording = createAuthenticatedAction({
     }),
 });
 
-// Returns the sandbox's status rather than waiting for it: a box that is still
-// coming up answers `creating`, and the shell polls until it is running.
-/** Bring up the candidate's workbench sandbox, creating or resuming it. */
-export const openAssessmentWorkbench = createAuthenticatedAction({
-  schema: openWorkbenchSchema,
-  handler: ({ input, user }) =>
-    openWorkbench({ userId: user.id, assessmentId: input.assessmentId }),
-});
-
-// A second box beside the frozen work, checked out at the submitted commit; like
-// the workbench it answers `creating` while the box comes up and the shell polls.
+// A box beside the frozen work, checked out at the submitted commit; it answers
+// `creating` while the box comes up and the shell polls.
 /** Bring up the candidate's follow-up sandbox, creating or resuming it. */
 export const openAssessmentFollowUpWorkbench = createAuthenticatedAction({
   schema: openFollowUpWorkbenchSchema,
@@ -683,18 +654,7 @@ export const refreshAssessmentWorkbenchAccess = createAuthenticatedAction({
     refreshWorkbenchAccess({
       userId: user.id,
       assessmentId: input.assessmentId,
-      purpose: input.purpose,
     }),
-});
-
-// No connect action: a token is only ever captured by the daemon and escrowed
-// over its own HTTPS call, so it never passes through the web app. Revoking is
-// the one credential mutation the browser owns; the live drop is a control frame.
-/** Destroy the candidate's sealed Claude token and mark the credential revoked. */
-export const disconnectAgentCredential = createAuthenticatedAction({
-  schema: disconnectAgentCredentialSchema,
-  handler: ({ input, user }) =>
-    revokeAgentCredential({ userId: user.id, provider: input.provider }),
 });
 
 /** Run repository provisioning again for an assessment whose first run failed. */
@@ -706,99 +666,3 @@ export const retryAssessmentProvisioningWork = createAuthenticatedAction({
       assessmentId: input.assessmentId,
     }),
 });
-
-// Postgres owns the record: the row exists before the daemon hears of it, so the
-// candidate never picks a providerSessionId, cwd, or ordinal base — the box does.
-/** Start a new agent session on one of the assessment's worktrees. */
-export const createAssessmentAgentSession = createAuthenticatedAction({
-  schema: createAgentSessionSchema,
-  handler: ({ input, user }) =>
-    createAgentSession({
-      userId: user.id,
-      assessmentId: input.assessmentId,
-      worktreeId: input.worktreeId,
-    }),
-});
-
-/** Close an agent session; closed is terminal and the daemon disposes its runtime. */
-export const closeAssessmentAgentSession = createAuthenticatedAction({
-  schema: closeAgentSessionSchema,
-  handler: ({ input, user }) =>
-    closeAgentSession({
-      userId: user.id,
-      agentSessionId: input.agentSessionId,
-    }),
-});
-
-/** Load one newest-first page of an agent session's persisted transcript. */
-export const loadAssessmentAgentTranscriptPage = createAuthenticatedAction({
-  schema: loadAgentTranscriptPageSchema,
-  handler: ({ input, user }) =>
-    loadAgentTranscript({
-      userId: user.id,
-      agentSessionId: input.agentSessionId,
-      beforeOrdinal: input.beforeOrdinal,
-    }),
-});
-
-/** Load one newest-first page of the candidate's own terminal commands, once released. */
-export const listAssessmentWorkbenchTerminalCommands =
-  createAuthenticatedAction({
-    schema: listCandidateWorkbenchTerminalCommandsSchema,
-    handler: ({ input, user }) =>
-      listCandidateWorkbenchTerminalCommands({
-        userId: user.id,
-        assessmentId: input.assessmentId,
-        page: input.page,
-      }),
-  });
-
-// Postgres owns the record before the daemon materializes it, so the candidate
-// never picks the slug, branch, or path; the returned baseRef tells the daemon
-// where to cut the new branch from.
-/** Create a new worktree on the assessment, from another worktree or the default branch. */
-export const createAssessmentWorktree = createAuthenticatedAction({
-  schema: createWorktreeSchema,
-  handler: ({ input, user }) =>
-    createWorktree({
-      userId: user.id,
-      assessmentId: input.assessmentId,
-      name: input.name,
-      base: input.base,
-    }),
-});
-
-/** Soft-delete a worktree; the daemon disposes its runtime and the remote branch survives. */
-export const deleteAssessmentWorktree = createAuthenticatedAction({
-  schema: deleteWorktreeSchema,
-  handler: ({ input, user }) =>
-    deleteWorktree({
-      userId: user.id,
-      assessmentId: input.assessmentId,
-      worktreeId: input.worktreeId,
-    }),
-});
-
-/** Rename a worktree's display name; its slug and branch stay immutable. */
-export const renameAssessmentWorktree = createAuthenticatedAction({
-  schema: renameWorktreeSchema,
-  handler: ({ input, user }) =>
-    renameWorktree({
-      userId: user.id,
-      assessmentId: input.assessmentId,
-      worktreeId: input.worktreeId,
-      name: input.name,
-    }),
-});
-
-/** Stamp a worktree's starting commit once the daemon reports it materialized. */
-export const confirmAssessmentWorktreeMaterialized = createAuthenticatedAction({
-  schema: confirmWorktreeMaterializedSchema,
-  handler: ({ input, user }) =>
-    confirmWorktreeMaterialized({
-      userId: user.id,
-      worktreeId: input.worktreeId,
-      headSha: input.headSha,
-    }),
-});
-

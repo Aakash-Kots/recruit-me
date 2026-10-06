@@ -53,79 +53,14 @@ export class WorkbenchAccessDeniedError extends AppError {
   }
 }
 
-/** No agent credential exists for the candidate and provider. */
-export class AgentCredentialNotFoundError extends AppError {
-  constructor(message = "No agent credential is connected") {
-    super("AGENT_CREDENTIAL_NOT_FOUND", message);
-  }
-}
-
-/** The agent credential could not be sealed or persisted. */
-export class AgentCredentialSaveError extends AppError {
-  constructor(message = "The agent credential could not be saved") {
-    super("AGENT_CREDENTIAL_SAVE_FAILED", message);
-  }
-}
-
-/** No agent session matches the id, or it belongs to another candidate. */
-export class AgentSessionNotFoundError extends AppError {
-  constructor(message = "This agent session was not found") {
-    super("AGENT_SESSION_NOT_FOUND", message);
-  }
-}
-
-/** The agent session is closed and can no longer take turns. */
-export class AgentSessionClosedError extends AppError {
-  constructor(message = "This agent session is closed") {
-    super("AGENT_SESSION_CLOSED", message);
-  }
-}
-
-/** A prompt arrived while the session already had an open turn. */
-export class AgentSessionBusyError extends AppError {
-  constructor(message = "This agent session is already running a turn") {
-    super("AGENT_SESSION_BUSY", message);
-  }
-}
-
-// Distinct from AgentCredentialNotFoundError (save/find): this is the
-// session-time signal the composer keys off to show the reconnect flow.
-/** A turn was attempted with no active Claude credential. */
-export class AgentCredentialMissingError extends AppError {
-  constructor(message = "Connect a Claude credential to start a turn") {
-    super("AGENT_CREDENTIAL_MISSING", message);
-  }
-}
-
-/** A prompt/interrupt/close arrived from a socket that does not drive the session. */
+/** A file write arrived from a socket that does not hold the page-driver seat. */
 export class WorkbenchNotDriverError extends AppError {
   constructor(message = "This tab is observing; take over to send") {
     super("WORKBENCH_NOT_DRIVER", message);
   }
 }
 
-/** The assessment already holds the most worktrees it may. */
-export class WorktreeLimitError extends AppError {
-  constructor(message = "This assessment has reached its worktree limit") {
-    super("WORKTREE_LIMIT_REACHED", message);
-  }
-}
-
-/** The default worktree is the primary checkout and cannot be deleted. */
-export class WorktreeDefaultProtectedError extends AppError {
-  constructor(message = "The default worktree cannot be deleted") {
-    super("WORKTREE_DEFAULT_PROTECTED", message);
-  }
-}
-
-/** No worktree matches the id, or it belongs to another candidate. */
-export class WorktreeNotFoundError extends AppError {
-  constructor(message = "This worktree was not found") {
-    super("WORKTREE_NOT_FOUND", message);
-  }
-}
-
-/** A session or tab was attached to a worktree the daemon has not materialized. */
+/** A tab was attached to a worktree the daemon has not materialized. */
 export class WorktreeNotMaterializedError extends AppError {
   constructor(message = "This worktree is not ready yet") {
     super("WORKTREE_NOT_MATERIALIZED", message);
@@ -161,7 +96,7 @@ export class FsFileNotFoundError extends AppError {
 }
 
 // The write carries the hash the editor last read; a newer on-disk hash means
-// the terminal or agent wrote underneath it, so the save must not clobber.
+// the terminal wrote underneath it, so the save must not clobber.
 /** A write's base hash no longer matches the file on disk. */
 export class FsWriteConflictError extends AppError {
   constructor(message = "This file changed on disk since you opened it") {
@@ -169,16 +104,11 @@ export class FsWriteConflictError extends AppError {
   }
 }
 
-/** A worktree, agent or credential command reached a follow-up sandbox, which has none. */
-export class FollowUpUnsupportedError extends AppError {
-  constructor(message = "The follow-up workbench has no agent or extra worktrees") {
-    super("FOLLOW_UP_UNSUPPORTED", message);
-  }
-}
-
 /** A follow-up sandbox's daemon did not hand back the candidate's edits. */
 export class FollowUpFinalDiffError extends AppError {
-  constructor(message = "The follow-up edits could not be read from the sandbox") {
+  constructor(
+    message = "The follow-up edits could not be read from the sandbox",
+  ) {
     super("FOLLOW_UP_FINAL_DIFF_FAILED", message);
   }
 }

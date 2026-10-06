@@ -54,8 +54,6 @@ export type PtyManager = {
   open: (input: PtySizeInput) => TerminalClosedReason | null;
   write: (worktreeId: string, data: string) => void;
   resize: (input: PtySizeInput) => void;
-  /** Kill this worktree's shell and forget it, for a worktree being removed. */
-  close: (worktreeId: string) => void;
 };
 
 type PtySlot = {
@@ -70,7 +68,7 @@ type PtySlot = {
 // /////////////////////////////////////////////
 
 // `-i`, not `-l`: an interactive shell sources `~/.bashrc` unconditionally,
-// which is where the bun installer's PATH block and the command hook live.
+// which is where the bun installer's PATH block lives.
 const SHELL_PATH = "/bin/bash";
 const SHELL_ARGS = ["-i"];
 
@@ -98,7 +96,9 @@ export function createPtyManager({
     slot.flushTimer = null;
     if (slot.pending.pending === "" && slot.pending.droppedChars === 0) return;
 
-    if (readBufferedAmount(worktreeId) > WORKBENCH_TERMINAL_BACKPRESSURE_MAX_BYTES) {
+    if (
+      readBufferedAmount(worktreeId) > WORKBENCH_TERMINAL_BACKPRESSURE_MAX_BYTES
+    ) {
       arm(worktreeId, slot);
       return;
     }
@@ -117,7 +117,11 @@ export function createPtyManager({
     while (slot.pending.pending !== "" || slot.pending.droppedChars !== 0) {
       const take = takeTerminalOutputFrame(slot.pending);
       slot.pending = take.rest;
-      onOutput({ worktreeId, data: take.data, droppedChars: take.droppedChars });
+      onOutput({
+        worktreeId,
+        data: take.data,
+        droppedChars: take.droppedChars,
+      });
     }
   }
 
@@ -145,7 +149,8 @@ export function createPtyManager({
 
   return {
     adoptWorktrees: (worktrees) => {
-      for (const worktree of worktrees) worktreesById.set(worktree.id, worktree);
+      for (const worktree of worktrees)
+        worktreesById.set(worktree.id, worktree);
     },
 
     open: ({ worktreeId, cols, rows }) => {
@@ -171,7 +176,7 @@ export function createPtyManager({
           cols,
           rows,
           cwd: worktree.path,
-          env: buildTerminalShellEnv({ worktreeId, processEnv: process.env }),
+          env: buildTerminalShellEnv({ processEnv: process.env }),
         });
 
         const slot: PtySlot = {
@@ -219,18 +224,6 @@ export function createPtyManager({
       if (slot === undefined || slot.isExited) return;
 
       slot.pty.resize(cols, rows);
-    },
-
-    // The worktree is being deleted, so the shell goes with it: a detach would
-    // leave the process alive with no path left on disk to run in.
-    close: (worktreeId) => {
-      const slot = slots.get(worktreeId);
-      if (slot !== undefined) {
-        if (slot.flushTimer !== null) clearTimeout(slot.flushTimer);
-        if (!slot.isExited) slot.pty.kill();
-        slots.delete(worktreeId);
-      }
-      worktreesById.delete(worktreeId);
     },
   };
 }

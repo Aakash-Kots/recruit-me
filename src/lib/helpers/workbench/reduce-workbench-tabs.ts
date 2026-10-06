@@ -5,7 +5,6 @@ import {
   WorkbenchTabKind,
   WorkbenchTabsDispatchKind,
 } from "@/lib/enums/workbench";
-import { toAgentSessionTabId } from "@/lib/helpers/workbench/to-agent-session-tab-id";
 import type {
   WorkbenchDispatch,
   WorkbenchTab,
@@ -41,8 +40,7 @@ function withWorktreeTabs(
   };
 }
 
-// Opening a tab that is already there focuses it rather than adding a second:
-// two tabs onto one session would race each other for the driver seat.
+// Opening a tab that is already there focuses it rather than adding a second.
 function openTab({ view, worktreeId, tab }: OpenTabInput): WorkbenchTabsView {
   const tabs = view.tabsByWorktreeId[worktreeId] ?? [];
   const existing = tabs.find((candidate) => candidate.id === tab.id);
@@ -76,17 +74,6 @@ function reduceTabsAction(
   >["action"],
 ): WorkbenchTabsView {
   switch (action.kind) {
-    case WorkbenchTabsDispatchKind.Opened:
-      return openTab({
-        view,
-        worktreeId: action.worktreeId,
-        tab: {
-          kind: WorkbenchTabKind.AgentSession,
-          id: toAgentSessionTabId(action.agentSessionId),
-          agentSessionId: action.agentSessionId,
-        },
-      });
-
     case WorkbenchTabsDispatchKind.Activated: {
       const tabs = view.tabsByWorktreeId[action.worktreeId] ?? [];
       if (!tabs.some((tab) => tab.id === action.tabId)) return view;
@@ -115,36 +102,8 @@ function reduceTabsAction(
       );
     }
 
-    // In place at the same index: the tab the candidate is typing into must not
-    // move, or jump to the end, the moment the create answer lands.
-    case WorkbenchTabsDispatchKind.Rekeyed: {
-      const tabs = view.tabsByWorktreeId[action.worktreeId] ?? [];
-      const pendingTabId = toAgentSessionTabId(action.pendingSessionId);
-      const pendingIndex = tabs.findIndex((tab) => tab.id === pendingTabId);
-      if (pendingIndex === -1) return view;
-
-      const tabId = toAgentSessionTabId(action.agentSessionId);
-
-      return withWorktreeTabs(
-        view,
-        action.worktreeId,
-        tabs.map((tab, index) =>
-          index === pendingIndex
-            ? {
-                kind: WorkbenchTabKind.AgentSession,
-                id: tabId,
-                agentSessionId: action.agentSessionId,
-              }
-            : tab,
-        ),
-        view.activeTabIdByWorktreeId[action.worktreeId] === pendingTabId
-          ? tabId
-          : (view.activeTabIdByWorktreeId[action.worktreeId] ?? null),
-      );
-    }
-
     // A file tab is keyed by its path within the worktree; opening one already
-    // open focuses it, the same way an agent session tab does.
+    // open focuses it.
     case WorkbenchTabsDispatchKind.FileOpened:
       return openTab({
         view,
@@ -168,23 +127,6 @@ function reduceTabsAction(
           path: action.path,
         },
       });
-
-    // Only ever additive: the loader's list is a snapshot from before the socket
-    // opened, so a tab already on screen is the newer of the two.
-    case WorkbenchTabsDispatchKind.Hydrated:
-      return action.sessions.reduce(
-        (hydrated, session) =>
-          openTab({
-            view: hydrated,
-            worktreeId: session.worktreeId,
-            tab: {
-              kind: WorkbenchTabKind.AgentSession,
-              id: toAgentSessionTabId(session.id),
-              agentSessionId: session.id,
-            },
-          }),
-        view,
-      );
   }
 }
 
@@ -198,24 +140,6 @@ export function reduceWorkbenchTabs(
   switch (action.kind) {
     case WorkbenchDispatchKind.Tabs:
       return reduceTabsAction(view, action.action);
-
-    // A deleted worktree takes its strip with it at once, rather than waiting for
-    // the daemon's next status frame to prune it as stale.
-    case WorkbenchDispatchKind.WorktreeRemoved: {
-      if (!(action.worktreeId in view.tabsByWorktreeId)) return view;
-      return {
-        tabsByWorktreeId: Object.fromEntries(
-          Object.entries(view.tabsByWorktreeId).filter(
-            ([worktreeId]) => worktreeId !== action.worktreeId,
-          ),
-        ),
-        activeTabIdByWorktreeId: Object.fromEntries(
-          Object.entries(view.activeTabIdByWorktreeId).filter(
-            ([worktreeId]) => worktreeId !== action.worktreeId,
-          ),
-        ),
-      };
-    }
 
     case WorkbenchDispatchKind.ServerFrame:
       switch (action.frame.channel) {
@@ -246,10 +170,9 @@ export function reduceWorkbenchTabs(
           };
         }
 
-        // Agent frames reshape sessions, fs frames reshape buffers and the diff;
-        // neither touches the tab strip, which only tracks a tab's existence.
+        // Fs frames reshape buffers and the diff, never the tab strip, which
+        // only tracks a tab's existence.
         case WorkbenchChannel.Terminal:
-        case WorkbenchChannel.Agent:
         case WorkbenchChannel.Fs:
           return view;
       }
@@ -257,11 +180,6 @@ export function reduceWorkbenchTabs(
     case WorkbenchDispatchKind.SocketConnecting:
     case WorkbenchDispatchKind.SocketOpened:
     case WorkbenchDispatchKind.SocketClosed:
-    case WorkbenchDispatchKind.WorktreeActivated:
-    case WorkbenchDispatchKind.WorktreeCreateRequested:
-    case WorkbenchDispatchKind.WorktreeCreateSucceeded:
-    case WorkbenchDispatchKind.WorktreeCreateFailed:
-    case WorkbenchDispatchKind.WorktreeRenamed:
     case WorkbenchDispatchKind.TerminalOpenSent:
     case WorkbenchDispatchKind.TerminalViewed:
     case WorkbenchDispatchKind.TerminalRestartRequested:

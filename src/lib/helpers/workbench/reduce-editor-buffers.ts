@@ -187,25 +187,10 @@ export function reduceEditorBuffers(
     case WorkbenchDispatchKind.EditorBuffers:
       return reduceBuffersAction(view, action.action);
 
-    // A removed worktree takes its buffers with it, the same moment its tabs go,
-    // rather than leaving orphaned text keyed to an id nothing can reopen.
-    case WorkbenchDispatchKind.WorktreeRemoved: {
-      const survivors = Object.entries(view).filter(
-        ([, buffer]) => buffer.worktreeId !== action.worktreeId,
-      );
-      if (survivors.length === Object.keys(view).length) return view;
-      return Object.fromEntries(survivors);
-    }
-
     case WorkbenchDispatchKind.SocketConnecting:
     case WorkbenchDispatchKind.SocketOpened:
     case WorkbenchDispatchKind.SocketClosed:
     case WorkbenchDispatchKind.ServerFrame:
-    case WorkbenchDispatchKind.WorktreeActivated:
-    case WorkbenchDispatchKind.WorktreeCreateRequested:
-    case WorkbenchDispatchKind.WorktreeCreateSucceeded:
-    case WorkbenchDispatchKind.WorktreeCreateFailed:
-    case WorkbenchDispatchKind.WorktreeRenamed:
     case WorkbenchDispatchKind.TerminalOpenSent:
     case WorkbenchDispatchKind.TerminalViewed:
     case WorkbenchDispatchKind.TerminalRestartRequested:

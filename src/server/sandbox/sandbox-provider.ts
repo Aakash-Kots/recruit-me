@@ -1,6 +1,8 @@
-import type { SandboxProviderKind, SandboxRuntimeState } from "@/lib/enums/workbench";
 import type {
-  BuildPortOriginTemplateInput,
+  SandboxProviderKind,
+  SandboxRuntimeState,
+} from "@/lib/enums/workbench";
+import type {
   CreateSandboxInput,
   RefreshSandboxTimeoutInput,
   SandboxHandle,
@@ -22,8 +24,4 @@ export type SandboxProvider = {
   refreshTimeout: (input: RefreshSandboxTimeoutInput) => Promise<void>;
   terminate: (providerSandboxId: string) => Promise<void>;
   readRuntimeState: (providerSandboxId: string) => Promise<SandboxRuntimeState>;
-  // Pure and synchronous on purpose: resolving a host must never resume a paused
-  // sandbox, so it is derived from the id rather than read from a live handle.
-  /** The `{port}` origin template the browser substitutes, or null if it drifts from `daemonUrl`. */
-  buildPortOriginTemplate: (input: BuildPortOriginTemplateInput) => string | null;
 };
