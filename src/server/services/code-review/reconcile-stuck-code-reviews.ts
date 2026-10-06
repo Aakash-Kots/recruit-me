@@ -9,6 +9,7 @@ import type { ReconciledStuckCodeReviews } from "@/lib/types/code-review";
 import { db, type DbOrTransaction } from "@/server/db/client";
 import { assessmentEvalRun } from "@/server/db/schema";
 import { killReviewSandbox } from "@/server/sandbox/e2b-review-sandbox";
+import { announceEvalRunFinished } from "@/server/services/assessment-evals/helpers";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -79,7 +80,15 @@ export async function reconcileStuckCodeReviews({
         ),
       ),
     )
-    .returning({ id: assessmentEvalRun.id });
+    .returning({
+      id: assessmentEvalRun.id,
+      attempt: assessmentEvalRun.attempt,
+    });
+  await Promise.all(
+    failed.map(({ id, attempt }) =>
+      announceEvalRunFinished({ runId: id, attempt, database }),
+    ),
+  );
 
   return { failedRuns: failed.length, killedSandboxes: sandboxIds.length };
 }

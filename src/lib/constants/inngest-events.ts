@@ -70,6 +70,10 @@ export const INNGEST_EVENT_ASSESSMENT_EVALS_REQUESTED =
 export const INNGEST_EVENT_ASSESSMENT_EVAL_RUN_REQUESTED =
   "assessment/eval-run.requested";
 
+/** Fired when an eval run reaches a terminal status, to request the runs that were waiting on it. */
+export const INNGEST_EVENT_ASSESSMENT_EVAL_RUN_FINISHED =
+  "assessment/eval-run.finished";
+
 /** Fired once per confirmed upload or changed pulled document, to normalize and version it. */
 export const INNGEST_EVENT_COMPANY_DOCUMENT_INGEST =
   "company-context/document.ingest";

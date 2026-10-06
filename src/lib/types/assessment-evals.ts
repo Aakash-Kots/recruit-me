@@ -148,17 +148,40 @@ export type EvalOrchestrationContext = {
   baselineSha: string | null;
 };
 
-/** One run waiting for its per-eval function. */
-export type PendingEvalRun = {
+/** One run of a submitted head, as the chain order reads it. */
+export type EvalChainRun = {
   runId: string;
   eval: AssessmentEval;
+  status: AssessmentEvalRunStatus;
   attempt: number;
 };
 
-/** Every pending run for one submission, and the org the run events are keyed on. */
+/** Every run of one submitted head, and the org the run events are keyed on. */
 export type CreatedEvalRuns = {
   organizationId: string;
-  pendingRuns: PendingEvalRun[];
+  runs: EvalChainRun[];
+};
+
+/** A submitted head's pinned evals and runs, read when one of its runs finishes. */
+export type EvalChainState = {
+  organizationId: string;
+  /** The evals pinned onto the assessment at issue. */
+  evals: AssessmentEval[];
+  runs: EvalChainRun[];
+};
+
+/** Input to the upstream gate for one eval of a submitted head. */
+export type AreEvalUpstreamsSettledInput = {
+  eval: AssessmentEval;
+  /** The evals pinned onto the assessment; an upstream not pinned is not waited on. */
+  enabledEvals: readonly AssessmentEval[];
+  runs: readonly EvalChainRun[];
+};
+
+/** Input to listing a submitted head's runs that can be requested now. */
+export type ListRequestableEvalRunsInput = {
+  evals: readonly AssessmentEval[];
+  runs: readonly EvalChainRun[];
 };
 
 /** A run a per-eval function now owns, moved from pending to running. */

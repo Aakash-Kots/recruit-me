@@ -1,4 +1,5 @@
 import type { InngestFunction } from "inngest";
+import { assessmentEvalsAfterRunFunction } from "./assessment-evals/after-run";
 import { evaluateSteeringFunction } from "./assessment-evals/evaluate-steering";
 import { reconcileStuckCodeReviewsFunction } from "./assessment-evals/reconcile-stuck-code-reviews";
 import { reviewCodeBatchFunction } from "./assessment-evals/review-code-batch";
@@ -40,6 +41,7 @@ export const functions: InngestFunction.Any[] = [
   reviewCodeBatchFunction,
   reconcileStuckCodeReviewsFunction,
   runEvalsFunction,
+  assessmentEvalsAfterRunFunction,
   reconcileAssessmentActivityFunction,
   finalizeAssessmentRecordingFunction,
   purgeExpiredRecordingsFunction,

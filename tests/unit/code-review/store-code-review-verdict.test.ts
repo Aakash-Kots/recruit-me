@@ -11,6 +11,7 @@ const recordCodeReviewScope = vi.fn();
 const storeEvalRunResult = vi.fn();
 const settleEvalRun = vi.fn();
 const failEvalRun = vi.fn();
+const announceEvalRunFinished = vi.fn();
 
 vi.mock("@/server/db/client", () => ({ db: {}, dbRead: {} }));
 vi.mock("@/server/services/code-review/record-code-review-scope", () => ({
@@ -21,6 +22,9 @@ vi.mock("@/server/services/assessment-evals/store-eval-run-result", () => ({
 }));
 vi.mock("@/server/services/assessment-evals/settle-eval-run", () => ({ settleEvalRun }));
 vi.mock("@/server/services/assessment-evals/fail-eval-run", () => ({ failEvalRun }));
+vi.mock("@/server/services/assessment-evals/helpers", () => ({
+  announceEvalRunFinished,
+}));
 
 const { storeCodeReviewVerdict } = await import(
   "@/server/services/code-review/store-code-review-verdict"
@@ -33,6 +37,9 @@ const { storeCodeReviewVerdict } = await import(
 const TRANSACTION = { name: "transaction" } as unknown as DbOrTransaction;
 
 const transaction = vi.fn();
+
+/** Whether the mocked transaction's callback has resolved, read when the announce runs. */
+const transactionState = { isCommitted: false };
 
 const DATABASE = { transaction } as unknown as DbOrTransaction;
 
@@ -49,9 +56,16 @@ const JUDGED = {
 beforeEach(() => {
   transaction
     .mockReset()
-    .mockImplementation(async (run: (tx: DbOrTransaction) => Promise<void>) =>
-      run(TRANSACTION),
-    );
+    .mockImplementation(async (run: (tx: DbOrTransaction) => Promise<void>) => {
+      await run(TRANSACTION);
+      transactionState.isCommitted = true;
+    });
+  transactionState.isCommitted = false;
+  announceEvalRunFinished
+    .mockReset()
+    .mockImplementation(async () => {
+      expect(transactionState.isCommitted).toBe(true);
+    });
   for (const writer of [recordCodeReviewScope, storeEvalRunResult, settleEvalRun, failEvalRun]) {
     writer.mockReset().mockResolvedValue(undefined);
   }
@@ -82,6 +96,35 @@ describe("storeCodeReviewVerdict", () => {
     expect(recordCodeReviewScope.mock.invocationCallOrder[0]).toBeLessThan(
       storeEvalRunResult.mock.invocationCallOrder[0] ?? 0,
     );
+  });
+
+  test("a judged verdict is announced once its transaction commits, outside it", async () => {
+    await storeCodeReviewVerdict({
+      runId: "run_1",
+      attempt: 2,
+      verdict: JUDGED,
+      database: DATABASE,
+    });
+
+    expect(announceEvalRunFinished).toHaveBeenCalledExactlyOnceWith({
+      runId: "run_1",
+      attempt: 2,
+      database: DATABASE,
+    });
+  });
+
+  test("a judged verdict whose transaction fails is never announced", async () => {
+    storeEvalRunResult.mockRejectedValue(new Error("connection reset"));
+
+    await expect(
+      storeCodeReviewVerdict({
+        runId: "run_1",
+        attempt: 2,
+        verdict: JUDGED,
+        database: DATABASE,
+      }),
+    ).rejects.toThrow("connection reset");
+    expect(announceEvalRunFinished).not.toHaveBeenCalled();
   });
 
   test("a settled verdict settles the run with its reason", async () => {

@@ -41,6 +41,17 @@ export const ASSESSMENT_EVAL_CATALOG: Record<
 /* Run lifecycle */
 // /////////////////////////////////////////////
 
+// A downstream eval reads what its upstreams found, so its run is requested only
+// once every enabled upstream's run on the same head is terminal.
+/** The evals each eval waits on before it is requested. */
+export const ASSESSMENT_EVAL_UPSTREAMS: Record<
+  AssessmentEval,
+  readonly AssessmentEval[]
+> = {
+  [AssessmentEval.Code]: [],
+  [AssessmentEval.Steering]: [AssessmentEval.Code],
+};
+
 /** The statuses a run never leaves on its own; only pending and running are in flight. */
 export const ASSESSMENT_EVAL_TERMINAL_STATUSES: readonly AssessmentEvalRunStatus[] =
   [

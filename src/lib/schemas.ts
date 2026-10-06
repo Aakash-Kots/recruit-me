@@ -137,6 +137,7 @@ import {
 } from "@/lib/enums/assessments";
 import {
   AssessmentEval,
+  AssessmentEvalRunStatus,
   CodeDimension,
   EvalRunEventKind,
 } from "@/lib/enums/assessment-evals";
@@ -5104,6 +5105,19 @@ export const assessmentEvalRunRequestedEventSchema = z.object({
 });
 export type AssessmentEvalRunRequestedEvent = z.infer<
   typeof assessmentEvalRunRequestedEventSchema
+>;
+
+/** Payload announcing that one eval run reached a terminal status. */
+export const assessmentEvalRunFinishedEventSchema = z.object({
+  runId: z.string(),
+  assessmentId: z.string(),
+  eval: z.enum(AssessmentEval),
+  headSha: z.string(),
+  attempt: z.number().int(),
+  status: z.enum(AssessmentEvalRunStatus),
+});
+export type AssessmentEvalRunFinishedEvent = z.infer<
+  typeof assessmentEvalRunFinishedEventSchema
 >;
 
 // /////////////////////////////////////////////

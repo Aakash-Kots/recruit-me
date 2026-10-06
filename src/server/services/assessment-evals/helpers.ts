@@ -1,4 +1,6 @@
 import { and, eq, inArray } from "drizzle-orm";
+import { ASSESSMENT_EVAL_TERMINAL_STATUSES } from "@/lib/constants/assessment-evals";
+import { INNGEST_EVENT_ASSESSMENT_EVAL_RUN_FINISHED } from "@/lib/constants/inngest-events";
 import {
   toAssessmentEval,
   toAssessmentEvalRunStatus,
@@ -7,6 +9,7 @@ import { toCodeTaskType } from "@/lib/helpers/assessments/to-code-task-type";
 import type { EvalRunLevelRecord } from "@/lib/types/assessment-evals";
 import type { DbOrTransaction } from "@/server/db/client";
 import { assessment, assessmentEvalRun } from "@/server/db/schema";
+import { inngest } from "@/server/inngest";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -14,6 +17,12 @@ import { assessment, assessmentEvalRun } from "@/server/db/schema";
 
 type ReadLatestEvalRunsByAssessmentIdInput = {
   assessmentIds: readonly string[];
+  database: DbOrTransaction;
+};
+
+type AnnounceEvalRunFinishedInput = {
+  runId: string;
+  attempt: number;
   database: DbOrTransaction;
 };
 
@@ -68,4 +77,42 @@ export async function readLatestEvalRunsByAssessmentId({
       ),
     ]),
   );
+}
+
+// Reads the row back, so a retried writer whose guarded update matched nothing
+// still re-announces, deduped by the event id. Call it only once the write commits.
+/** Announce that a run reached a terminal status, if it still stands terminal at this attempt. */
+export async function announceEvalRunFinished({
+  runId,
+  attempt,
+  database,
+}: AnnounceEvalRunFinishedInput): Promise<void> {
+  const [row] = await database
+    .select({
+      assessmentId: assessmentEvalRun.assessmentId,
+      eval: assessmentEvalRun.eval,
+      headSha: assessmentEvalRun.headSha,
+      attempt: assessmentEvalRun.attempt,
+      status: assessmentEvalRun.status,
+    })
+    .from(assessmentEvalRun)
+    .where(eq(assessmentEvalRun.id, runId))
+    .limit(1);
+  if (row === undefined || row.attempt !== attempt) return;
+
+  const status = toAssessmentEvalRunStatus(row.status);
+  if (!ASSESSMENT_EVAL_TERMINAL_STATUSES.includes(status)) return;
+
+  await inngest.send({
+    id: `eval-run-finished-${runId}-${attempt}`,
+    name: INNGEST_EVENT_ASSESSMENT_EVAL_RUN_FINISHED,
+    data: {
+      runId,
+      assessmentId: row.assessmentId,
+      eval: toAssessmentEval(row.eval),
+      headSha: row.headSha,
+      attempt,
+      status,
+    },
+  });
 }
