@@ -72,8 +72,8 @@ Where a doc and this README disagree, the doc wins. Where a doc and evals-v2 dis
 |---|---|---|
 | [1](pr1-success-criteria.md) | Success criteria end to end, judged by the reviewer; the Outcomes card | Merged (#191) |
 | [2](pr2-suggest-and-lint.md) | Suggest criteria and the lint | Merged (#194) |
-| 3 | Task types and the reference (01); the wizard gate `CODE_TASK_TYPES_AVAILABLE` | Next |
-| 4 | Eval profiles, the computed level, profile starters (02, the profile half of 04, the Code-tab line in 05) | After 3 |
+| [3](pr3-task-types.md) | Task types and the reference (01); the wizard gate `CODE_TASK_TYPES_AVAILABLE`; starter chips (03) | Merged (#200) |
+| [4](pr4-eval-profiles.md) | Eval profiles and the computed level (02, the profile half of 04, the Code-tab line in 05) | Next |
 
 Everything after PR 4 is evals-v2's [build order](../evals-v2/README.md#build-order).
 
