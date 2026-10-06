@@ -22,6 +22,7 @@ import type {
   CopilotTabKind,
   CopilotThreadAccess,
   CopilotToolName,
+  CopilotTurnFailure,
 } from "@/lib/enums/copilot";
 import type {
   CaptureCapability,
@@ -216,6 +217,8 @@ export type CopilotTextMessageView = {
   text: string;
   /** Wall time from the turn's prompt to this round completing; null until it has. */
   durationMs: number | null;
+  /** Why the round ended without an answer; null unless it failed. */
+  failure: CopilotTurnFailure | null;
 };
 
 /** A rendered tool row: one call and its truncated result, shown as a card. */
@@ -255,12 +258,8 @@ export type CopilotTurnView = {
   status: CopilotMessageStatus;
   /** Set only on a completed turn. */
   durationMs: number | null;
-};
-
-/** The failure a retryable turn shows, and how to ask its question again. */
-export type CopilotTurnRetry = {
-  error: string | null;
-  onRetry: () => void;
+  /** Why the turn ended without an answer; null unless it failed. */
+  failure: CopilotTurnFailure | null;
 };
 
 /** The author of a listed copilot thread. */
@@ -353,8 +352,6 @@ export type CopilotState = {
   closure: CopilotConnectionClosure | null;
   /** True while an assistant turn is streaming, so the composer shows Stop. */
   isTurnActive: boolean;
-  /** A turn-level failure message, cleared when the next turn starts. */
-  error: string | null;
   /** Decisions sent and not yet settled, keyed by action id, so their cards show a spinner. */
   actionDecisions: Readonly<Record<string, CopilotActionDecision>>;
   /** Every record this thread has seen an id for, keyed by `toCopilotEntityKey`, so answers may link it. */
@@ -463,7 +460,7 @@ export type CopilotDispatch =
     }
   // The client watchdog fired: a turn went silent with no terminal frame, so the
   // streaming row is failed locally and the recruiter is offered a retry.
-  | { kind: CopilotDispatchKind.TurnTimedOut; message: string }
+  | { kind: CopilotDispatchKind.TurnTimedOut }
   | {
       kind: CopilotDispatchKind.ActionDecisionSent;
       actionId: string;

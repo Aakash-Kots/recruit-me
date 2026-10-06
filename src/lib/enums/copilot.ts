@@ -110,6 +110,16 @@ export enum CopilotStepFailure {
   Domain = "domain",
 }
 
+// TS-only: a failed frame carries it, and a reload derives it from the stored row's
+// `canceled` flag. Rate-limit refusals leave no row, so they only ever arrive live.
+/** Why a copilot turn ended without an answer, as its failure notice tells the recruiter. */
+export enum CopilotTurnFailure {
+  Errored = "errored",
+  Canceled = "canceled",
+  UserRateLimited = "user_rate_limited",
+  WorkspaceRateLimited = "workspace_rate_limited",
+}
+
 // DB-backed: mirror of the `copilot_message_role` pgEnum in schema.ts.
 /** Who authored a persisted copilot message. */
 export enum CopilotMessageRole {

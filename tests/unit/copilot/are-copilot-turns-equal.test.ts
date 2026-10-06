@@ -33,6 +33,7 @@ function text(ordinal: number, body: string): CopilotTextMessageView {
     status: CopilotMessageStatus.Streaming,
     text: body,
     durationMs: null,
+    failure: null,
   };
 }
 

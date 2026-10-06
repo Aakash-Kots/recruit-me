@@ -30,7 +30,7 @@ Out of scope: suggested follow-up chips under an answer (raised in the same revi
 | 2 | [Activity log for tool calls](#2-activity-log-for-tool-calls) | M | No | — |
 | 3 | [Quiet step failures](#3-quiet-step-failures) | S | Shared constants only | 2 |
 | 4 | [One live status line](#4-one-live-status-line) | S | No | 2 |
-| 5 | [Failed-turn notice](#5-failed-turn-notice) | S | No | — |
+| 5 | [Failed-turn notice](#5-failed-turn-notice) | S | Frame + payload field | — |
 | 6 | [Streaming caret](#6-streaming-caret) | S | No | — |
 | 7 | [Answer actions row](#7-answer-actions-row) | S | No | — |
 | 8 | [Styled answer tables](#8-styled-answer-tables) | S | No | — |
@@ -195,7 +195,13 @@ The turn has to work out which one shows (`isThinking` in `copilot-turn.tsx`).
 - `retry.error` is no longer rendered. If a specific error is genuinely useful to the recruiter (rate limits are the likely one), map it to copy in a small `Record` keyed by an error enum. Never print the raw string.
 - `AssistantMessage`'s two failure lines ("Copilot could not answer…", "The answer was interrupted.") fold into this one notice, so a failed turn shows its problem once.
 
-**Changes.** `copilot-turn.tsx` (`RetryNotice`), `copilot-message.tsx` (drop the failed-text lines), and possibly `CopilotTurnRetry` if a cancel flag is needed to pick the copy.
+**Changes.**
+- A TS-only `CopilotTurnFailure` enum (`Errored`, `Canceled`, `UserRateLimited`, `WorkspaceRateLimited`), keyed to fixed copy in `COPILOT_TURN_FAILURE_COPY`.
+- The `Failed` frame carries a `reason`, defaulted to `Errored` so an older server's frames still parse. The rate limiters send their own reasons.
+- A stopped round writes `canceled: true` into its text row's jsonb payload (no migration), so a reload still says "You stopped this answer."
+- Each failed text row and each turn view carries `failure`. `CopilotTurnRetry` and `CopilotState.error` are gone.
+- `TurnFailureNotice` replaces `RetryNotice` in `copilot-turn.tsx`. Every failed turn shows it; only the author's last turn gets Retry.
+- `copilot-message.tsx` drops its failed-text lines.
 
 ---
 

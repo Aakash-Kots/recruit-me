@@ -12,15 +12,17 @@ import {
   CopilotServerFrameKind,
   CopilotThreadAccess,
   CopilotToolName,
+  CopilotTurnFailure,
 } from "@/lib/enums/copilot";
 import {
   EMPTY_COPILOT_STATE,
   reduceCopilot,
 } from "@/lib/helpers/copilot/reduce-copilot";
-import type {
-  CopilotActionView,
-  CopilotEntity,
-  CopilotServerFrame,
+import {
+  type CopilotActionView,
+  type CopilotEntity,
+  type CopilotServerFrame,
+  copilotServerFrameSchema,
 } from "@/lib/schemas";
 import type {
   CopilotDispatch,
@@ -79,10 +81,7 @@ function serverFrame(frame: CopilotServerFrame): CopilotDispatch {
   return { kind: CopilotDispatchKind.ServerFrames, frames: [frame] };
 }
 
-function textAt(
-  state: CopilotState,
-  ordinal: number,
-): CopilotTextMessageView {
+function textAt(state: CopilotState, ordinal: number): CopilotTextMessageView {
   const row = state.messages.find((message) => message.ordinal === ordinal);
   if (row?.kind !== CopilotMessagePayloadKind.Text) {
     throw new Error(`expected a text row at ordinal ${ordinal}`);
@@ -90,10 +89,7 @@ function textAt(
   return row;
 }
 
-function userAt(
-  state: CopilotState,
-  ordinal: number,
-): CopilotUserMessageView {
+function userAt(state: CopilotState, ordinal: number): CopilotUserMessageView {
   const row = state.messages.find((message) => message.ordinal === ordinal);
   if (row?.kind !== CopilotMessagePayloadKind.User) {
     throw new Error(`expected a user row at ordinal ${ordinal}`);
@@ -101,10 +97,7 @@ function userAt(
   return row;
 }
 
-function toolAt(
-  state: CopilotState,
-  ordinal: number,
-): CopilotToolMessageView {
+function toolAt(state: CopilotState, ordinal: number): CopilotToolMessageView {
   const row = state.messages.find((message) => message.ordinal === ordinal);
   if (row?.kind !== CopilotMessagePayloadKind.Tool) {
     throw new Error(`expected a tool row at ordinal ${ordinal}`);
@@ -122,7 +115,10 @@ function proposedAndDeciding(): CopilotState {
       ordinal: 2,
       callId: "call_note",
       name: CopilotToolName.AddRoleCandidateNote,
-      args: { roleCandidateId: "role_candidate_1", body: "Strong on systems design." },
+      args: {
+        roleCandidateId: "role_candidate_1",
+        body: "Strong on systems design.",
+      },
     },
     {
       v: V,
@@ -181,7 +177,7 @@ describe("reduceCopilot", () => {
       focus: [PINNED_ASSESSMENT, { ...PINNED_ASSESSMENT, id: "foreign" }],
     });
     const accepted = reduceCopilot(
-      { ...optimistic, error: "stale" },
+      optimistic,
       serverFrame({
         v: V,
         seq: 1,
@@ -197,7 +193,6 @@ describe("reduceCopilot", () => {
     expect(row.status).toBe(CopilotMessageStatus.Completed);
     expect(row.focus).toEqual([PINNED_ASSESSMENT]);
     expect(accepted.isTurnActive).toBe(true);
-    expect(accepted.error).toBeNull();
   });
 
   test("user_accepted inserts the prompt for a tab that never sent it", () => {
@@ -358,26 +353,30 @@ describe("reduceCopilot", () => {
       kind: CopilotServerFrameKind.Failed,
       ordinal: 3,
       message: "overloaded",
+      reason: CopilotTurnFailure.Errored,
     },
     { v: V, seq: 2, kind: CopilotServerFrameKind.Canceled, ordinal: 3 },
-  ])("a $kind frame fails a tool card still waiting on its result", (endFrame) => {
-    const called = reduceCopilot(
-      EMPTY_COPILOT_STATE,
-      serverFrame({
-        v: V,
-        seq: 1,
-        kind: CopilotServerFrameKind.ToolCall,
-        ordinal: 2,
-        callId: "call_a",
-        name: CopilotToolName.ListCommits,
-        args: {},
-      }),
-    );
-    const ended = reduceCopilot(called, serverFrame(endFrame));
+  ])(
+    "a $kind frame fails a tool card still waiting on its result",
+    (endFrame) => {
+      const called = reduceCopilot(
+        EMPTY_COPILOT_STATE,
+        serverFrame({
+          v: V,
+          seq: 1,
+          kind: CopilotServerFrameKind.ToolCall,
+          ordinal: 2,
+          callId: "call_a",
+          name: CopilotToolName.ListCommits,
+          args: {},
+        }),
+      );
+      const ended = reduceCopilot(called, serverFrame(endFrame));
 
-    expect(toolAt(ended, 2).status).toBe(CopilotMessageStatus.Failed);
-    expect(toolAt(ended, 2).result).toBeNull();
-  });
+      expect(toolAt(ended, 2).status).toBe(CopilotMessageStatus.Failed);
+      expect(toolAt(ended, 2).result).toBeNull();
+    },
+  );
 
   test("a turn timeout fails a tool card still waiting on its result", () => {
     const called = reduceCopilot(
@@ -398,7 +397,6 @@ describe("reduceCopilot", () => {
     );
     const timedOut = reduceCopilot(called, {
       kind: CopilotDispatchKind.TurnTimedOut,
-      message: "timed out",
     });
 
     expect(toolAt(timedOut, 1).status).toBe(CopilotMessageStatus.Failed);
@@ -468,7 +466,7 @@ describe("reduceCopilot", () => {
     });
   });
 
-  test("surfaces the message and fails the row on a failed frame", () => {
+  test("fails the row with the failed frame's reason", () => {
     const failed = reduceCopilot(
       EMPTY_COPILOT_STATE,
       serverFrame({
@@ -476,13 +474,69 @@ describe("reduceCopilot", () => {
         seq: 1,
         kind: CopilotServerFrameKind.Failed,
         ordinal: 1,
-        message: "rate limited",
+        message: "user rate limited",
+        reason: CopilotTurnFailure.UserRateLimited,
       }),
     );
 
-    expect(failed.error).toBe("rate limited");
-    expect(textAt(failed, 1).status).toBe(CopilotMessageStatus.Failed);
+    expect(textAt(failed, 1)).toMatchObject({
+      status: CopilotMessageStatus.Failed,
+      failure: CopilotTurnFailure.UserRateLimited,
+    });
     expect(failed.isTurnActive).toBe(false);
+  });
+
+  test("a canceled frame fails the streaming row as stopped", () => {
+    const frames: CopilotServerFrame[] = [
+      {
+        v: V,
+        seq: 1,
+        kind: CopilotServerFrameKind.Delta,
+        ordinal: 1,
+        text: "Sum",
+      },
+      { v: V, seq: 2, kind: CopilotServerFrameKind.Canceled, ordinal: 1 },
+    ];
+    const canceled = frames.reduce(
+      (state, frame) => reduceCopilot(state, serverFrame(frame)),
+      EMPTY_COPILOT_STATE,
+    );
+
+    expect(textAt(canceled, 1)).toMatchObject({
+      status: CopilotMessageStatus.Failed,
+      text: "Sum",
+      failure: CopilotTurnFailure.Canceled,
+    });
+  });
+
+  test("a turn timeout fails the streaming row as errored", () => {
+    const streaming = reduceCopilot(
+      EMPTY_COPILOT_STATE,
+      serverFrame({
+        v: V,
+        seq: 1,
+        kind: CopilotServerFrameKind.Delta,
+        ordinal: 1,
+        text: "Sum",
+      }),
+    );
+    const timedOut = reduceCopilot(streaming, {
+      kind: CopilotDispatchKind.TurnTimedOut,
+    });
+
+    expect(textAt(timedOut, 1).failure).toBe(CopilotTurnFailure.Errored);
+  });
+
+  test("a failed frame from a server without reasons parses as errored", () => {
+    const frame = copilotServerFrameSchema.parse({
+      v: V,
+      seq: 1,
+      kind: CopilotServerFrameKind.Failed,
+      ordinal: 1,
+      message: "overloaded",
+    });
+
+    expect(frame).toMatchObject({ reason: CopilotTurnFailure.Errored });
   });
 
   test("reasoning opens the round's row but never grows the message list", () => {
@@ -759,6 +813,7 @@ describe("reduceCopilot", () => {
         kind: CopilotServerFrameKind.Failed,
         ordinal: 3,
         message: "overloaded",
+        reason: CopilotTurnFailure.Errored,
       },
     ];
     const failed = frames.reduce(
@@ -791,6 +846,7 @@ describe("reduceCopilot", () => {
             status: CopilotMessageStatus.Completed,
             text: "answer",
             durationMs: null,
+            failure: null,
           },
           {
             kind: CopilotMessagePayloadKind.User,
@@ -811,7 +867,10 @@ describe("reduceCopilot", () => {
 
   test("a closed connection fails the optimistic prompt and records why", () => {
     const optimistic = reduceCopilot(
-      { ...EMPTY_COPILOT_STATE, connection: CopilotConnectionStatus.Connecting },
+      {
+        ...EMPTY_COPILOT_STATE,
+        connection: CopilotConnectionStatus.Connecting,
+      },
       {
         kind: CopilotDispatchKind.UserMessageSent,
         text: "hello",
@@ -895,7 +954,6 @@ describe("reduceCopilot", () => {
 
     expect(toolAt(refused, 2).action).toEqual(PENDING_NOTE);
     expect(refused.actionDecisions).toEqual({});
-    expect(refused.error).toBeNull();
   });
 
   test("a closed connection or a reload drops every decision in flight", () => {
@@ -953,9 +1011,9 @@ describe("reduceCopilot entity link targets", () => {
   }
 
   test("a loaded thread seeds the targets its reads named", () => {
-    expect([...loadThread("thread_1", [ROLE_READ]).entityTargets.keys()]).toEqual([
-      "role:role_1",
-    ]);
+    expect([
+      ...loadThread("thread_1", [ROLE_READ]).entityTargets.keys(),
+    ]).toEqual(["role:role_1"]);
   });
 
   test("a tool result adds the records it names", () => {

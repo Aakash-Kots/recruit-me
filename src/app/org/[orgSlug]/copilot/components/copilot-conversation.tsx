@@ -23,7 +23,6 @@ import {
 import { REDUCED_MOTION_TRANSITION } from "@/lib/constants/motion";
 import {
   CopilotMessagePayloadKind,
-  CopilotMessageStatus,
   CopilotTabKind,
   CopilotThreadAccess,
 } from "@/lib/enums/copilot";
@@ -44,7 +43,6 @@ import type {
   CopilotCurrentTab,
   CopilotEntityLinks,
   CopilotThreadSummary,
-  CopilotTurnRetry,
   CopilotTurnView,
   CopilotUserMessageView,
   LoadedCopilotThread,
@@ -80,8 +78,8 @@ type CopilotSessionProps = CopilotConversationProps & {
 type CopilotMessageListProps = {
   turns: CopilotTurnView[];
   isTurnActive: boolean;
-  /** Set only while the thread's last turn failed and its author may resend. */
-  retry: CopilotTurnRetry | null;
+  /** Set while the author may ask the thread's last question again. */
+  onResend: (() => void) | null;
   viewer: CopilotActionViewer;
   /** Turns on screen when the session opened; only later ones animate in. */
   mountedTurnCount: number;
@@ -129,7 +127,7 @@ const SKELETON_TURNS: readonly SkeletonTurn[] = [
 function CopilotMessageList({
   turns,
   isTurnActive,
-  retry,
+  onResend,
   viewer,
   mountedTurnCount,
   scrollRef,
@@ -150,7 +148,7 @@ function CopilotMessageList({
             <CopilotTurn
               key={index}
               turn={turn}
-              retry={index === lastIndex ? retry : null}
+              onResend={index === lastIndex ? onResend : null}
               isLive={isTurnActive && index === lastIndex}
               viewer={viewer}
               animateEntrance={index >= mountedTurnCount}
@@ -276,7 +274,7 @@ function CopilotSession({
   const { scrollRef, contentRef, scrollToBottom, isAtBottom } =
     useStickToBottom({ initial: "instant", resize: "smooth" });
 
-  const { threadId, messages, isTurnActive, closure, error } = state;
+  const { threadId, messages, isTurnActive, closure } = state;
   const turns = useMemo(() => groupCopilotTurns(messages), [messages]);
   const [mountedTurnCount] = useState(turns.length);
   const isReader = initialThread?.access === CopilotThreadAccess.Reader;
@@ -310,27 +308,20 @@ function CopilotSession({
     limit: COPILOT_TAB_LIMIT,
     switchingToThreadId,
   });
-  const canRetry =
-    !isReader &&
-    !isTurnActive &&
-    closure === null &&
-    messages.at(-1)?.status === CopilotMessageStatus.Failed;
+  const canResend = !isReader && !isTurnActive && closure === null;
 
-  const handleRetry = useCallback((): void => {
+  // Stable across streamed frames, so the memoised settled turns skip them.
+  const handleResend = useCallback((): void => {
     if (lastUserMessage === undefined) return;
     sendMessage(lastUserMessage.text, lastUserMessage.focus);
-  }, [lastUserMessage, sendMessage]);
+    void scrollToBottom();
+  }, [lastUserMessage, sendMessage, scrollToBottom]);
 
   const handleAskAgain = useCallback((preview: CopilotActionPreview): void => {
     setDraft(buildCopilotActionRetryPrompt(preview));
     composerRef.current?.focus();
   }, []);
 
-  // Stable across streamed frames, so the memoised settled turns skip them.
-  const retry = useMemo(
-    () => (canRetry ? { error, onRetry: handleRetry } : null),
-    [canRetry, error, handleRetry],
-  );
   const entityLinks = useMemo(
     (): CopilotEntityLinks => ({ orgSlug, targets: state.entityTargets }),
     [orgSlug, state.entityTargets],
@@ -456,7 +447,7 @@ function CopilotSession({
               <CopilotMessageList
                 turns={turns}
                 isTurnActive={isTurnActive}
-                retry={retry}
+                onResend={canResend ? handleResend : null}
                 viewer={viewer}
                 mountedTurnCount={mountedTurnCount}
                 scrollRef={scrollRef}

@@ -44,6 +44,7 @@ function segment(
     status,
     text,
     durationMs: null,
+    failure: null,
   };
 }
 

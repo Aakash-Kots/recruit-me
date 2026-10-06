@@ -1,24 +1,24 @@
 "use client";
 
 import { memo } from "react";
-import { Copy } from "@phosphor-icons/react";
+import { ArrowClockwise, Copy, WarningCircle } from "@phosphor-icons/react";
 import { motion, useReducedMotion, type Transition } from "motion/react";
 import { toast } from "sonner";
 import { CopilotActionCard } from "@/app/org/[orgSlug]/copilot/components/copilot-action-card";
 import { CopilotLiveStatus } from "@/app/org/[orgSlug]/copilot/components/copilot-live-status";
 import { CopilotMessage } from "@/app/org/[orgSlug]/copilot/components/copilot-message";
 import { CopilotStepsSummary } from "@/app/org/[orgSlug]/copilot/components/copilot-steps-summary";
+import { COPILOT_TURN_FAILURE_COPY } from "@/lib/constants/copilot";
 import { REDUCED_MOTION_TRANSITION } from "@/lib/constants/motion";
-import { CopilotMessageStatus } from "@/lib/enums/copilot";
+import {
+  CopilotMessageStatus,
+  type CopilotTurnFailure,
+} from "@/lib/enums/copilot";
 import { buildCompanyCitationLinks } from "@/lib/helpers/company-context/build-company-citation-links";
 import { areCopilotTurnsEqual } from "@/lib/helpers/copilot/are-copilot-turns-equal";
 import { stripCopilotEntityLinks } from "@/lib/helpers/copilot/strip-copilot-entity-links";
 import { toCopilotLiveStatus } from "@/lib/helpers/copilot/to-copilot-live-status";
-import type {
-  CopilotActionViewer,
-  CopilotTurnRetry,
-  CopilotTurnView,
-} from "@/lib/types/copilot";
+import type { CopilotActionViewer, CopilotTurnView } from "@/lib/types/copilot";
 import { Button } from "@/shadcn-components/button";
 
 // /////////////////////////////////////////////
@@ -27,8 +27,8 @@ import { Button } from "@/shadcn-components/button";
 
 type CopilotTurnProps = {
   turn: CopilotTurnView;
-  /** Set only on the thread's last turn, when it failed and the author may resend. */
-  retry: CopilotTurnRetry | null;
+  /** Set only on the thread's last turn, when its author may ask it again. */
+  onResend: (() => void) | null;
   /** Set only on the thread's last turn while the copilot is still answering it. */
   isLive: boolean;
   viewer: CopilotActionViewer;
@@ -40,8 +40,9 @@ type AnswerFooterProps = {
   answerText: string;
 };
 
-type RetryNoticeProps = {
-  retry: CopilotTurnRetry;
+type TurnFailureNoticeProps = {
+  failure: CopilotTurnFailure;
+  onResend: (() => void) | null;
 };
 
 // /////////////////////////////////////////////
@@ -72,7 +73,7 @@ function areTurnPropsEqual(
 ): boolean {
   return (
     areCopilotTurnsEqual(previous.turn, next.turn) &&
-    previous.retry === next.retry &&
+    previous.onResend === next.onResend &&
     previous.isLive === next.isLive &&
     previous.viewer === next.viewer &&
     previous.animateEntrance === next.animateEntrance
@@ -107,21 +108,26 @@ function AnswerFooter({ answerText }: AnswerFooterProps) {
   );
 }
 
-/** Why the turn failed, with the button that asks the same question again. */
-function RetryNotice({ retry }: RetryNoticeProps) {
+// Fixed copy only: the raw error is model-chain diagnostics, not something to read.
+/** Why the turn ended without an answer, with Retry when its author may ask again. */
+function TurnFailureNotice({ failure, onResend }: TurnFailureNoticeProps) {
   return (
-    <div className="flex flex-col items-start gap-2">
-      {retry.error !== null && (
-        <p className="text-xs text-destructive">{retry.error}</p>
+    <div className="flex items-center gap-3 rounded-xl border bg-muted/50 px-4 py-3">
+      <WarningCircle className="size-4 shrink-0 text-muted-foreground" />
+      <p className="flex-1 text-sm text-muted-foreground">
+        {COPILOT_TURN_FAILURE_COPY[failure]}
+      </p>
+      {onResend !== null && (
+        <Button
+          variant="outline"
+          size="sm"
+          className="cursor-pointer"
+          onClick={onResend}
+        >
+          <ArrowClockwise />
+          Retry
+        </Button>
       )}
-      <Button
-        variant="outline"
-        size="sm"
-        className="cursor-pointer"
-        onClick={retry.onRetry}
-      >
-        Try again
-      </Button>
     </div>
   );
 }
@@ -139,12 +145,12 @@ function RetryNotice({ retry }: RetryNoticeProps) {
 /** One question and its answer: the prompt, the folded steps, the prose, its cards and footer. */
 export const CopilotTurn = memo(function CopilotTurn({
   turn,
-  retry,
+  onResend,
   isLive,
   viewer,
   animateEntrance,
 }: CopilotTurnProps) {
-  const { user, steps, actions, segments, status, durationMs } = turn;
+  const { user, steps, actions, segments, status, durationMs, failure } = turn;
   const prefersReducedMotion = useReducedMotion();
   const hasAnswer =
     steps.length > 0 || actions.length > 0 || segments.length > 0;
@@ -202,6 +208,10 @@ export const CopilotTurn = memo(function CopilotTurn({
               ),
           )}
           {liveStatus !== null && <CopilotLiveStatus label={liveStatus} />}
+          {/* A turn failed by a closed socket has no rows, so "Not sent." covers it. */}
+          {failure !== null && (
+            <TurnFailureNotice failure={failure} onResend={onResend} />
+          )}
           {!isLive &&
             status === CopilotMessageStatus.Completed &&
             answerText !== "" && (
@@ -219,7 +229,6 @@ export const CopilotTurn = memo(function CopilotTurn({
             )}
         </motion.div>
       )}
-      {retry !== null && <RetryNotice retry={retry} />}
     </div>
   );
 }, areTurnPropsEqual);

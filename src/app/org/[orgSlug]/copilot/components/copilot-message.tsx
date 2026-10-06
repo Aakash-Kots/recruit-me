@@ -70,42 +70,28 @@ function UserMessage({ message }: UserMessageProps) {
 }
 
 // One row per model round: a round with no prose yet renders nothing, so the
-// thread shows no blank gap between tool cards; the turn owns "Thinking…".
-/** One round's Markdown answer, typed out while it streams, with its failed affordances. */
+// thread shows no blank gap between tool cards; the turn owns the live status
+// line and the failure notice.
+/** One round's Markdown answer, typed out while it streams. */
 function AssistantMessage({ message, citationLinks }: AssistantMessageProps) {
   const { text, status } = message;
   const isStreaming = status === CopilotMessageStatus.Streaming;
-  const isFailed = status === CopilotMessageStatus.Failed;
   const visibleText = useSmoothReveal({ text, isStreaming });
   const isRevealing = isStreaming || visibleText.length < text.length;
 
-  if (!isFailed && text === "") return null;
+  if (visibleText === "") return null;
 
+  // Live and settled prose share this renderer, so nothing reflows at the end.
   return (
-    <div className="flex flex-col gap-2">
-      {/* Live and settled prose share this renderer, so nothing reflows at the end. */}
-      {visibleText !== "" && (
-        <Streamdown
-          className="flex flex-col gap-3 space-y-0 text-sm"
-          components={COPILOT_MARKDOWN_COMPONENTS}
-          rehypePlugins={NO_REHYPE_PLUGINS}
-          parseIncompleteMarkdown={isRevealing}
-          controls={false}
-        >
-          {linkCompanyCitations(visibleText, citationLinks)}
-        </Streamdown>
-      )}
-      {isFailed && text === "" && (
-        <p className="text-sm text-muted-foreground">
-          Copilot could not answer. Try asking again.
-        </p>
-      )}
-      {isFailed && text !== "" && (
-        <p className="text-xs text-muted-foreground">
-          The answer was interrupted.
-        </p>
-      )}
-    </div>
+    <Streamdown
+      className="flex flex-col gap-3 space-y-0 text-sm"
+      components={COPILOT_MARKDOWN_COMPONENTS}
+      rehypePlugins={NO_REHYPE_PLUGINS}
+      parseIncompleteMarkdown={isRevealing}
+      controls={false}
+    >
+      {linkCompanyCitations(visibleText, citationLinks)}
+    </Streamdown>
   );
 }
 

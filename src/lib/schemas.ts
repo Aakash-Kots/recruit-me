@@ -230,6 +230,7 @@ import {
   CopilotServerFrameKind,
   CopilotThreadAccess,
   CopilotToolName,
+  CopilotTurnFailure,
 } from "@/lib/enums/copilot";
 import {
   COPILOT_ACCESS_TOKEN_AUDIENCE,
@@ -5865,6 +5866,8 @@ export const copilotMessagePayloadSchema = z.discriminatedUnion("kind", [
     kind: z.literal(CopilotMessagePayloadKind.Text),
     text: z.string(),
     reasoning: z.string(),
+    /** Set when the recruiter stopped the turn mid-round; absent otherwise. */
+    canceled: z.boolean().optional(),
   }),
   z.object({
     kind: z.literal(CopilotMessagePayloadKind.Tool),
@@ -6338,7 +6341,10 @@ export const copilotServerFrameSchema = z.discriminatedUnion("kind", [
     seq: z.number().int().nonnegative(),
     kind: z.literal(CopilotServerFrameKind.Failed),
     ordinal: z.number().int().nonnegative(),
+    /** Diagnostics for the logs; the recruiter only ever sees the copy for `reason`. */
     message: z.string(),
+    /** Defaulted, so a frame from a server that predates it still parses. */
+    reason: z.enum(CopilotTurnFailure).default(CopilotTurnFailure.Errored),
   }),
   // No `ordinal`: the gap means the client's last `seq` fell out of the ring, so it
   // must reload the whole thread from the DB rather than fold this frame.

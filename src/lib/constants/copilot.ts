@@ -9,6 +9,7 @@ import {
   CopilotSearchHitKind,
   CopilotToolEffect,
   CopilotToolName,
+  CopilotTurnFailure,
 } from "@/lib/enums/copilot";
 import { OrganizationRole } from "@/lib/enums/organizations";
 import type { CopilotMentionKind } from "@/lib/types/copilot";
@@ -443,6 +444,18 @@ export const COPILOT_TOOL_FAILED_LABELS: Record<CopilotToolName, string> = {
   [CopilotToolName.SetRoleAssessmentStatus]:
     "Couldn't propose publishing or archiving an assessment",
   [CopilotToolName.SearchCompanyContext]: "Couldn't search company docs",
+};
+
+// Fixed copy, never the error text: a failed frame's message carries model-chain
+// diagnostics meant for the logs.
+/** The line a failed turn's notice shows for each way a turn can end without an answer. */
+export const COPILOT_TURN_FAILURE_COPY: Record<CopilotTurnFailure, string> = {
+  [CopilotTurnFailure.Errored]: "Copilot hit a snag answering this.",
+  [CopilotTurnFailure.Canceled]: "You stopped this answer.",
+  [CopilotTurnFailure.UserRateLimited]:
+    "You've reached your hourly Copilot limit. Try again later.",
+  [CopilotTurnFailure.WorkspaceRateLimited]:
+    "This workspace has reached its hourly Copilot limit. Try again later.",
 };
 
 // Exhaustive so a new tool must decide whether it writes: a proposal renders as an
