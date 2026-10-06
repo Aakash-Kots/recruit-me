@@ -1,4 +1,6 @@
 import type {
+  CaptureQueryResultKind,
+  CaptureQueryUnavailableReason,
   CaptureViewSourceKind,
   CaptureWindowRangeKind,
   CaptureWindowRowKind,
@@ -8,6 +10,7 @@ import type {
   AgentTurnRow,
   CaptureAnnotationRow,
   CaptureCommitRow,
+  CaptureModelAnnotationKind,
   CaptureRowSet,
   CodeChangeRow,
   HumanActionRow,
@@ -23,12 +26,19 @@ import type {
 /* Types */
 // /////////////////////////////////////////////
 
+// The kind is carried so a reader can tell a run that labelled nothing from no run.
+/** One completed model run a capture view sees the rows of. */
+export type CaptureViewAnnotationRun = {
+  id: string;
+  kind: CaptureModelAnnotationKind;
+};
+
 /** Which rows a capture view is loaded from. */
 export type CaptureViewSource = {
   kind: CaptureViewSourceKind.Record;
   sessionRecordId: string;
   /** The model runs whose rows the view sees; a reader passes exactly the runs it stores. */
-  annotationRunIds: readonly string[];
+  annotationRuns: readonly CaptureViewAnnotationRun[];
 };
 
 /** Where a loaded capture view's rows came from. */
@@ -44,8 +54,21 @@ export type CaptureView = {
   sources: SessionRecordStreamSource[];
   rows: CaptureRowSet;
   annotations: StoredCaptureRow<CaptureAnnotationRow>[];
+  annotationRuns: readonly CaptureViewAnnotationRun[];
   origin: CaptureViewOrigin;
 };
+
+/** Why a capture query could not answer, with the sentence the reader relays. */
+export type CaptureQueryUnavailable = {
+  kind: CaptureQueryResultKind.Unavailable;
+  reason: CaptureQueryUnavailableReason;
+  sentence: string;
+};
+
+/** A capture query's answer, or why the record can't give one. */
+export type CaptureQueryResult<Value> =
+  | { kind: CaptureQueryResultKind.Available; value: Value }
+  | CaptureQueryUnavailable;
 
 /** A stretch of wall-clock time a capture window covers, both ends included. */
 export type CaptureTimeRange = {

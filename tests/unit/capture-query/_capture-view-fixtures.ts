@@ -18,11 +18,16 @@ import type {
   AgentTurnRow,
   CaptureCommitRow,
   CaptureRowSet,
+  CaptureAnnotationRow,
   CodeChangeRow,
   HumanActionRow,
   MediaCoverageRow,
+  StoredCaptureRow,
 } from "@/lib/types/capture";
-import type { CaptureView } from "@/lib/types/capture-query";
+import type {
+  CaptureView,
+  CaptureViewAnnotationRun,
+} from "@/lib/types/capture-query";
 import { TEST_SCOPE_ID } from "../capture-projector/_capture-fixtures";
 import { toSessionRecordInputs } from "../session-record/_session-record-fixtures";
 
@@ -68,6 +73,11 @@ type CommitInput = {
   sha: string;
   at: number;
   message?: string;
+};
+
+type CaptureViewLabels = {
+  annotations?: StoredCaptureRow<CaptureAnnotationRow>[];
+  annotationRuns?: readonly CaptureViewAnnotationRun[];
 };
 
 type CoverageInput = TimedRowInput & {
@@ -296,9 +306,10 @@ export function coverage({
   };
 }
 
-/** The scenario record's view with its L1 rows swapped for a hand-built set. */
+/** The scenario record's view with its L1 rows, and optionally its labels, swapped for hand-built ones. */
 export async function toCaptureView(
   rows: Partial<CaptureRowSet>,
+  { annotations = [], annotationRuns = [] }: CaptureViewLabels = {},
 ): Promise<CaptureView> {
   const record = toSessionRecord(
     await freezeSessionRecord(await toSessionRecordInputs()),
@@ -308,7 +319,8 @@ export async function toCaptureView(
     meta: record.meta,
     sources: record.sources.streams,
     rows: { ...EMPTY_ROWS, ...rows },
-    annotations: [],
+    annotations,
+    annotationRuns,
     origin: {
       kind: CaptureViewSourceKind.Record,
       sessionRecordId: "record-1",

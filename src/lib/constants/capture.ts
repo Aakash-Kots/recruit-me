@@ -5,6 +5,7 @@ import {
   CodeChangeStatus,
   VerificationCategory,
 } from "@/lib/enums/capture";
+import { CaptureQueryUnavailableReason } from "@/lib/enums/capture-query";
 import type { CaptureModelAnnotationKind } from "@/lib/types/capture";
 
 // /////////////////////////////////////////////
@@ -215,3 +216,18 @@ export const CAPTURE_QUERY_PREVIEW_CHARS = 300;
 
 /** Most rows one rendered capture window prints before it reports truncation. */
 export const CAPTURE_QUERY_WINDOW_MAX_ROWS = 60;
+
+// Each says what the record can't show yet, so the reader never reports an absence.
+/** The sentence a capture query relays for each reason it has no answer. */
+export const CAPTURE_QUERY_UNAVAILABLE_SENTENCES: Readonly<
+  Record<CaptureQueryUnavailableReason, string>
+> = {
+  [CaptureQueryUnavailableReason.NotSubmitted]:
+    "The attempt is still in progress; its session can be read once it is submitted.",
+  [CaptureQueryUnavailableReason.NoCaptureScope]:
+    "This attempt predates session capture, so its session record does not exist.",
+  [CaptureQueryUnavailableReason.RecordNotReady]:
+    "The session record is still being built; it is usually ready about 15 minutes after submission.",
+  [CaptureQueryUnavailableReason.NoIntentLabels]:
+    "The prompts have not been labelled by intent yet, so they can't be filtered by it.",
+};

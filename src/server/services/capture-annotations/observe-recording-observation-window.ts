@@ -45,7 +45,7 @@ export async function observeRecordingObservationWindow({
   const view = await loadCaptureView({
     kind: CaptureViewSourceKind.Record,
     sessionRecordId,
-    annotationRunIds: [],
+    annotationRuns: [],
     database,
   });
   const { assessmentId } = view.meta;
