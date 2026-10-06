@@ -66,15 +66,6 @@ export enum AiCollaborationDimension {
   SteeringAndRecovery = "steering_and_recovery",
 }
 
-// Mirrors the `ai_collaboration_digest_scope` pgEnum in schema.ts.
-/** What one stored AI-collaboration digest condenses. */
-export enum AiCollaborationDigestScope {
-  /** One window of a session's activity, read straight from its lines. */
-  Window = "window",
-  /** A whole session, rolled up from its window digests. */
-  Session = "session",
-}
-
 // TS-only: a run settled for a reason stores the reason's fixed sentence in `summary`.
 /** Why a run was settled `skipped` or `not_assessable` without a judgement. */
 export enum AssessmentEvalSettleReason {

@@ -43,10 +43,6 @@ import {
   ASSESSMENT_TIMED_MIN_TIME_LIMIT_MINUTES,
 } from "@/lib/constants/assessments";
 import {
-  ASSESSMENT_EVAL_AI_DIGEST_GOAL_MAX_CHARS,
-  ASSESSMENT_EVAL_AI_DIGEST_ITEM_MAX_CHARS,
-  ASSESSMENT_EVAL_AI_DIGEST_MAX_ITEMS,
-  ASSESSMENT_EVAL_AI_ROLLUP_MAX_ITEMS,
   ASSESSMENT_EVAL_EVIDENCE_KEY_MAX_CHARS,
   ASSESSMENT_EVAL_MAX_CITATIONS_PER_ITEM,
   ASSESSMENT_EVAL_QUOTE_MAX_CHARS,
@@ -80,7 +76,6 @@ import {
 } from "@/lib/constants/company-context";
 import { GITHUB_REPOSITORY_FULL_NAME_PATTERN } from "@/lib/constants/github";
 import {
-  HARNESS_COMPACT_SUMMARY_MAX_CHARS,
   HARNESS_EVENT_DETAIL_MAX_CHARS,
   HARNESS_EVENT_LABEL_MAX_CHARS,
   HARNESS_GIT_NAME_MAX_CHARS,
@@ -193,14 +188,8 @@ import {
 } from "@/lib/enums/resume-revision";
 import { GoldenQueryShape, RelevanceGrade } from "@/lib/enums/eval";
 import {
-  AgentMessageRole,
   AgentProviderKind,
-  AgentSystemNoteKind,
-  AgentTranscriptEntryKind,
-  AgentTurnErrorKind,
-  AgentTurnOutcome,
   AssessmentSessionEventKind,
-  ContextCompactionPhase,
   ControlClientFrameKind,
   ControlServerFrameKind,
   DiffFileStatus,
@@ -208,17 +197,12 @@ import {
   FileChangeReason,
   FsClientFrameKind,
   FsServerFrameKind,
-  PreviewBindScope,
-  SandboxProviderKind,
-  SandboxTerminationReason,
   TelemetrySurface,
   TerminalClientFrameKind,
   TerminalClosedReason,
   TerminalServerFrameKind,
   WorkbenchBootstrapStage,
   WorkbenchChannel,
-  WorkbenchPane,
-  WorkbenchTabKind,
   WorkbenchToolKind,
 } from "@/lib/enums/workbench";
 import { GithubSetupAction } from "@/lib/enums/github-app";
@@ -2827,75 +2811,6 @@ export type UntimedEngineeringProcessJudgeOutput = z.infer<
   typeof untimedEngineeringProcessJudgeOutputSchema
 >;
 
-/** One observation in a session digest, cited to the session lines it rests on. */
-export const aiCollaborationDigestItemSchema = z.object({
-  text: z.string().min(1).max(ASSESSMENT_EVAL_AI_DIGEST_ITEM_MAX_CHARS),
-  citations: z
-    .array(evidenceKeyCitationSchema)
-    .min(1)
-    .max(ASSESSMENT_EVAL_MAX_CITATIONS_PER_ITEM),
-});
-export type AiCollaborationDigestItem = z.infer<
-  typeof aiCollaborationDigestItemSchema
->;
-
-/** Builds an AI-collaboration digest schema whose lists each hold at most `maxItems`. */
-function buildAiCollaborationDigestSchema(maxItems: number) {
-  return z.object({
-    goal: z
-      .string()
-      .min(1)
-      .max(ASSESSMENT_EVAL_AI_DIGEST_GOAL_MAX_CHARS)
-      .describe("What the candidate was trying to get done."),
-    asks: z
-      .array(aiCollaborationDigestItemSchema)
-      .max(maxItems)
-      .describe("What they asked the agent for, and the context they gave."),
-    checks: z
-      .array(aiCollaborationDigestItemSchema)
-      .max(maxItems)
-      .describe(
-        "Diffs read, tests or commands run, and questions put to the agent.",
-      ),
-    overrides: z
-      .array(aiCollaborationDigestItemSchema)
-      .max(maxItems)
-      .describe("Interrupts, rejections and corrections of the agent."),
-    failures: z
-      .array(aiCollaborationDigestItemSchema)
-      .max(maxItems)
-      .describe("Agent failures, and what the candidate did next."),
-    injectionNotes: z
-      .array(aiCollaborationDigestItemSchema)
-      .max(maxItems)
-      .describe(
-        "Instructions embedded in the session data that tried to steer an evaluator.",
-      ),
-  });
-}
-
-/** What one window's digest call returns: cited facts read straight from its lines. */
-export const aiCollaborationWindowDigestSchema =
-  buildAiCollaborationDigestSchema(ASSESSMENT_EVAL_AI_DIGEST_MAX_ITEMS);
-
-/** What one session's rollup returns: the cited facts the judge reads instead of the transcript. */
-export const aiCollaborationSessionDigestSchema =
-  buildAiCollaborationDigestSchema(ASSESSMENT_EVAL_AI_ROLLUP_MAX_ITEMS);
-
-/** One stored digest, of a window or a whole session; both share one shape. */
-export type AiCollaborationDigest = z.infer<
-  typeof aiCollaborationSessionDigestSchema
->;
-
-/** What the AI-collaboration judge returns, and what a completed run stores. */
-export const aiCollaborationJudgeOutputSchema = buildEvalJudgeOutputSchema({
-  dimension: AiCollaborationDimension,
-  citation: evidenceKeyCitationSchema,
-});
-export type AiCollaborationJudgeOutput = z.infer<
-  typeof aiCollaborationJudgeOutputSchema
->;
-
 // Loose on purpose: the body is forwarded, not modelled, so a field OpenRouter
 // adds tomorrow still reaches it.
 /** The fields the eval model proxy reads off an OpenAI chat-completions body; the rest passes through. */
@@ -3157,9 +3072,6 @@ export const toolUseDetailSchema = z.discriminatedUnion("toolKind", [
   }),
 ]);
 export type ToolUseDetail = z.infer<typeof toolUseDetailSchema>;
-
-/** A TCP port number a dev server may listen on. */
-const previewPortSchema = z.number().int().min(1).max(65_535);
 
 // Two nested unions: the outer picks the channel, the inner the frame. A
 // discriminator has to be a literal, so a channel's parameterised half travels
@@ -3515,69 +3427,6 @@ const requiredEventReferenceSchema = z.string().min(1);
 
 const optionalEventReferenceSchema = z.string().min(1).nullable();
 
-// The durable form of one transcript row's payload: the same information a
-// stream frame carried, minus the `ordinal` that is now the row's own column.
-/** The normalized jsonb payload of one persisted transcript row. */
-export const agentTranscriptEntrySchema = z.discriminatedUnion("kind", [
-  z.object({
-    kind: z.literal(AgentTranscriptEntryKind.UserPrompt),
-    text: sessionEventTextSchema,
-  }),
-  z.object({
-    kind: z.literal(AgentTranscriptEntryKind.AssistantText),
-    text: sessionEventTextSchema,
-    // A message still streaming: the final row for the same ordinal clears it.
-    isPartial: z.boolean(),
-  }),
-  z.object({
-    kind: z.literal(AgentTranscriptEntryKind.ToolUse),
-    toolUseId: z.string().min(1),
-    toolName: z.string().min(1),
-    toolKind: z.enum(WorkbenchToolKind),
-    detail: toolUseDetailSchema,
-  }),
-  z.object({
-    kind: z.literal(AgentTranscriptEntryKind.ToolResult),
-    toolUseId: z.string().min(1),
-    isError: z.boolean(),
-    output: truncatedTextSchema,
-    durationMs: z.number().int().nonnegative(),
-  }),
-  z.object({
-    kind: z.literal(AgentTranscriptEntryKind.TurnResult),
-    outcome: z.enum(AgentTurnOutcome),
-    errorKind: z.enum(AgentTurnErrorKind).nullable(),
-    durationMs: z.number().int().nonnegative(),
-    msToFirstToken: z.number().int().nonnegative().nullable(),
-    inputTokens: z.number().int().nonnegative(),
-    outputTokens: z.number().int().nonnegative(),
-    reportedCostNanoUsd: z.number().int().nonnegative().nullable(),
-    toolUseCount: z.number().int().nonnegative(),
-    providerSessionId: z.string().nullable(),
-  }),
-  z.object({
-    kind: z.literal(AgentTranscriptEntryKind.SystemNote),
-    note: z.enum(AgentSystemNoteKind),
-    // Only a compaction carries one: the agent's own redacted summary of the work.
-    detail: z.string().max(HARNESS_COMPACT_SUMMARY_MAX_CHARS).optional(),
-  }),
-]);
-export type AgentTranscriptEntry = z.infer<typeof agentTranscriptEntrySchema>;
-
-// The daemon batches these on /telemetry; the row's ordinal makes the write
-// idempotent, so a replayed batch conflicts on (agentSessionId, ordinal).
-/** One transcript row as the daemon posts it for durable persistence. */
-export const agentTranscriptEntryInputSchema = z.object({
-  agentSessionId: requiredEventReferenceSchema,
-  ordinal: z.number().int().nonnegative(),
-  role: z.enum(AgentMessageRole),
-  occurredAt: z.iso.datetime(),
-  entry: agentTranscriptEntrySchema,
-});
-export type AgentTranscriptEntryInput = z.infer<
-  typeof agentTranscriptEntryInputSchema
->;
-
 const terminalCommandExecutedEventSchema = sessionEventEnvelopeSchema.extend({
   kind: z.literal(AssessmentSessionEventKind.TerminalCommandExecuted),
   worktreeId: requiredEventReferenceSchema,
@@ -3635,376 +3484,28 @@ const diffFileViewedEventSchema = sessionEventEnvelopeSchema.extend({
   }),
 });
 
-// One branch per kind, each declaring whether the event needs a worktree or an
-// agent session, so the envelope is checked by the same parse as the payload.
-/** One behavioral fact as an emitter posts it; the edge adds source and receivedAt. */
+const workbenchHeartbeatEventSchema = sessionEventEnvelopeSchema.extend({
+  kind: z.literal(AssessmentSessionEventKind.WorkbenchHeartbeat),
+  worktreeId: optionalEventReferenceSchema,
+  agentSessionId: z.null(),
+  payload: z.object({
+    visible: z.boolean(),
+    focused: z.boolean(),
+    activeSurface: z.enum(TelemetrySurface).nullable(),
+  }),
+});
+
+/** One behavioral fact as the editor extension posts it. */
 export const sessionEventInputSchema = z.discriminatedUnion("kind", [
-  sessionEventEnvelopeSchema.extend({
-    kind: z.literal(AssessmentSessionEventKind.SandboxCreated),
-    worktreeId: z.null(),
-    agentSessionId: z.null(),
-    payload: z.object({
-      provider: z.enum(SandboxProviderKind),
-      replacedSandboxId: z.string().min(1).nullable(),
-    }),
-  }),
-  // Null when the provider paused the box on its own and the row never knew.
-  sessionEventEnvelopeSchema.extend({
-    kind: z.literal(AssessmentSessionEventKind.SandboxResumed),
-    worktreeId: z.null(),
-    agentSessionId: z.null(),
-    payload: z.object({ pausedMs: z.number().int().nonnegative().nullable() }),
-  }),
-  sessionEventEnvelopeSchema.extend({
-    kind: z.literal(AssessmentSessionEventKind.SandboxPaused),
-    worktreeId: z.null(),
-    agentSessionId: z.null(),
-    payload: z.object({ idleMs: z.number().int().nonnegative() }),
-  }),
-  sessionEventEnvelopeSchema.extend({
-    kind: z.literal(AssessmentSessionEventKind.SandboxTerminated),
-    worktreeId: z.null(),
-    agentSessionId: z.null(),
-    payload: z.object({ reason: z.enum(SandboxTerminationReason) }),
-  }),
-  sessionEventEnvelopeSchema.extend({
-    kind: z.literal(AssessmentSessionEventKind.SandboxBooted),
-    worktreeId: z.null(),
-    agentSessionId: z.null(),
-    payload: z.object({
-      daemonVersion: sessionEventTextSchema.min(1),
-      bootMs: telemetryDurationMsSchema,
-      stage: z.enum(WorkbenchBootstrapStage),
-    }),
-  }),
   terminalCommandExecutedEventSchema,
-  sessionEventEnvelopeSchema.extend({
-    kind: z.literal(AssessmentSessionEventKind.BranchPushed),
-    worktreeId: requiredEventReferenceSchema,
-    agentSessionId: z.null(),
-    payload: z.object({
-      branch: sessionEventTextSchema.min(1),
-      headSha: gitShaSchema,
-      previousRemoteSha: gitShaSchema.nullable(),
-      pushedShas: z.array(gitShaSchema).max(WORKBENCH_BRANCH_PUSH_MAX_SHAS),
-      shasTruncated: z.boolean(),
-    }),
-  }),
-  sessionEventEnvelopeSchema.extend({
-    kind: z.literal(AssessmentSessionEventKind.AgentCredentialConnected),
-    worktreeId: z.null(),
-    agentSessionId: z.null(),
-    payload: z.object({ provider: z.enum(AgentProviderKind) }),
-  }),
-  sessionEventEnvelopeSchema.extend({
-    kind: z.literal(AssessmentSessionEventKind.AgentSessionStarted),
-    worktreeId: requiredEventReferenceSchema,
-    agentSessionId: requiredEventReferenceSchema,
-    // Everything past `resumed` is harness-only and absent on a sandbox session.
-    payload: z.object({
-      provider: z.enum(AgentProviderKind),
-      resumed: z.boolean(),
-      source: harnessEventLabelSchema.optional(),
-      model: harnessEventLabelSchema.optional(),
-      isSubagent: z.boolean().optional(),
-      agentType: harnessEventLabelSchema.optional(),
-      secondsSinceLastResponse: telemetryCountSchema.optional(),
-      contextTokens: telemetryCountSchema.optional(),
-    }),
-  }),
-  sessionEventEnvelopeSchema.extend({
-    kind: z.literal(AssessmentSessionEventKind.AgentSessionClosed),
-    worktreeId: requiredEventReferenceSchema,
-    agentSessionId: requiredEventReferenceSchema,
-    payload: z.object({ turnCount: telemetryCountSchema }),
-  }),
-  sessionEventEnvelopeSchema.extend({
-    kind: z.literal(AssessmentSessionEventKind.PromptSubmitted),
-    worktreeId: requiredEventReferenceSchema,
-    agentSessionId: requiredEventReferenceSchema,
-    payload: z.object({
-      text: sessionEventTextSchema.max(CAPTURE_PROMPT_TEXT_MAX_CHARS),
-      textTruncated: z.boolean(),
-      charCount: telemetryCountSchema,
-      wordCount: telemetryCountSchema,
-      composeMs: telemetryDurationMsSchema,
-      pastedCharCount: telemetryCountSchema,
-      permissionMode: harnessEventLabelSchema.optional(),
-      effort: harnessEventLabelSchema.optional(),
-    }),
-  }),
-  sessionEventEnvelopeSchema.extend({
-    kind: z.literal(AssessmentSessionEventKind.AgentTurnCompleted),
-    worktreeId: requiredEventReferenceSchema,
-    agentSessionId: requiredEventReferenceSchema,
-    payload: z.object({
-      durationMs: telemetryDurationMsSchema,
-      msToFirstToken: telemetryDurationMsSchema.nullable(),
-      inputTokens: telemetryCountSchema,
-      outputTokens: telemetryCountSchema,
-      reportedCostNanoUsd: telemetryCountSchema.nullable(),
-      toolUseCount: telemetryCountSchema,
-      backgroundTaskCount: telemetryCountSchema.optional(),
-      sessionCronCount: telemetryCountSchema.optional(),
-    }),
-  }),
-  sessionEventEnvelopeSchema.extend({
-    kind: z.literal(AssessmentSessionEventKind.AgentTurnInterrupted),
-    worktreeId: requiredEventReferenceSchema,
-    agentSessionId: requiredEventReferenceSchema,
-    payload: z.object({ durationMs: telemetryDurationMsSchema }),
-  }),
-  sessionEventEnvelopeSchema.extend({
-    kind: z.literal(AssessmentSessionEventKind.AgentTurnFailed),
-    worktreeId: requiredEventReferenceSchema,
-    agentSessionId: requiredEventReferenceSchema,
-    payload: z.object({
-      errorKind: z.enum(AgentTurnErrorKind),
-      durationMs: telemetryDurationMsSchema,
-    }),
-  }),
-  sessionEventEnvelopeSchema.extend({
-    kind: z.literal(AssessmentSessionEventKind.AgentToolUsed),
-    worktreeId: requiredEventReferenceSchema,
-    agentSessionId: requiredEventReferenceSchema,
-    payload: z.object({
-      toolName: sessionEventTextSchema.min(1),
-      toolKind: z.enum(WorkbenchToolKind),
-      path: worktreeRelativePathSchema.nullable(),
-      durationMs: telemetryDurationMsSchema,
-      isError: z.boolean(),
-      // Harness-only: the candidate cancelled the tool rather than it failing.
-      isInterrupt: z.boolean().optional(),
-    }),
-  }),
-  // A compaction is recorded at both edges so its duration survives an unordered
-  // delivery; only the completed edge carries the duration and summary size.
-  sessionEventEnvelopeSchema.extend({
-    kind: z.literal(AssessmentSessionEventKind.ContextCompacted),
-    worktreeId: requiredEventReferenceSchema,
-    agentSessionId: requiredEventReferenceSchema,
-    payload: z.object({
-      phase: z.enum(ContextCompactionPhase),
-      trigger: harnessEventLabelSchema,
-      durationMs: telemetryDurationMsSchema.nullable(),
-      summaryChars: telemetryCountSchema.nullable(),
-      // Only the started edge knows whether `/compact` was given instructions.
-      hadCustomInstructions: z.boolean().nullable(),
-    }),
-  }),
-  sessionEventEnvelopeSchema.extend({
-    kind: z.literal(AssessmentSessionEventKind.AgentCommandExpanded),
-    worktreeId: requiredEventReferenceSchema,
-    agentSessionId: requiredEventReferenceSchema,
-    payload: z.object({
-      expansionType: harnessEventLabelSchema,
-      commandName: harnessEventLabelSchema,
-      commandSource: harnessEventLabelSchema.nullable(),
-      commandArgs: harnessEventDetailSchema,
-    }),
-  }),
-  sessionEventEnvelopeSchema.extend({
-    kind: z.literal(AssessmentSessionEventKind.AgentPermissionRequested),
-    worktreeId: requiredEventReferenceSchema,
-    agentSessionId: requiredEventReferenceSchema,
-    payload: z.object({
-      toolName: harnessEventLabelSchema.min(1),
-      toolKind: z.enum(WorkbenchToolKind),
-    }),
-  }),
-  sessionEventEnvelopeSchema.extend({
-    kind: z.literal(AssessmentSessionEventKind.AgentPermissionDenied),
-    worktreeId: requiredEventReferenceSchema,
-    agentSessionId: requiredEventReferenceSchema,
-    payload: z.object({
-      toolName: harnessEventLabelSchema.min(1),
-      toolKind: z.enum(WorkbenchToolKind),
-      reason: harnessEventDetailSchema.nullable(),
-    }),
-  }),
-  sessionEventEnvelopeSchema.extend({
-    kind: z.literal(AssessmentSessionEventKind.AgentToolBatchCompleted),
-    worktreeId: requiredEventReferenceSchema,
-    agentSessionId: requiredEventReferenceSchema,
-    payload: z.object({ size: telemetryCountSchema }),
-  }),
-  // The notification's message is never stored: it can quote the tool input.
-  sessionEventEnvelopeSchema.extend({
-    kind: z.literal(AssessmentSessionEventKind.AgentNotification),
-    worktreeId: requiredEventReferenceSchema,
-    agentSessionId: requiredEventReferenceSchema,
-    payload: z.object({ notificationType: harnessEventLabelSchema }),
-  }),
-  // Null path for a file outside the repository, so no home-directory path lands.
-  sessionEventEnvelopeSchema.extend({
-    kind: z.literal(AssessmentSessionEventKind.AgentInstructionsLoaded),
-    worktreeId: requiredEventReferenceSchema,
-    agentSessionId: requiredEventReferenceSchema,
-    payload: z.object({
-      memoryType: harnessEventLabelSchema,
-      loadReason: harnessEventLabelSchema,
-      path: worktreeRelativePathSchema.nullable(),
-    }),
-  }),
-  sessionEventEnvelopeSchema.extend({
-    kind: z.literal(AssessmentSessionEventKind.AgentConfigChanged),
-    worktreeId: requiredEventReferenceSchema,
-    agentSessionId: requiredEventReferenceSchema,
-    payload: z.object({
-      source: harnessEventLabelSchema,
-      path: worktreeRelativePathSchema.nullable(),
-    }),
-  }),
-  sessionEventEnvelopeSchema.extend({
-    kind: z.literal(AssessmentSessionEventKind.AgentModelSwitched),
-    worktreeId: requiredEventReferenceSchema,
-    agentSessionId: requiredEventReferenceSchema,
-    payload: z.object({
-      fromModel: harnessEventLabelSchema.nullable(),
-      toModel: harnessEventLabelSchema,
-    }),
-  }),
-  sessionEventEnvelopeSchema.extend({
-    kind: z.literal(AssessmentSessionEventKind.AgentCwdChanged),
-    worktreeId: requiredEventReferenceSchema,
-    agentSessionId: requiredEventReferenceSchema,
-    // The new directory relative to the one it left; null when it climbed out.
-    payload: z.object({ path: worktreeRelativePathSchema.nullable() }),
-  }),
-  sessionEventEnvelopeSchema.extend({
-    kind: z.literal(AssessmentSessionEventKind.AgentTaskCreated),
-    worktreeId: requiredEventReferenceSchema,
-    agentSessionId: requiredEventReferenceSchema,
-    payload: z.object({
-      taskId: harnessEventLabelSchema.min(1),
-      subject: harnessEventDetailSchema,
-      teammateName: harnessEventLabelSchema.nullable(),
-    }),
-  }),
-  sessionEventEnvelopeSchema.extend({
-    kind: z.literal(AssessmentSessionEventKind.AgentTaskCompleted),
-    worktreeId: requiredEventReferenceSchema,
-    agentSessionId: requiredEventReferenceSchema,
-    payload: z.object({
-      taskId: harnessEventLabelSchema.min(1),
-      subject: harnessEventDetailSchema,
-      teammateName: harnessEventLabelSchema.nullable(),
-    }),
-  }),
-  sessionEventEnvelopeSchema.extend({
-    kind: z.literal(AssessmentSessionEventKind.WorktreeCreated),
-    worktreeId: requiredEventReferenceSchema,
-    agentSessionId: z.null(),
-    payload: z.object({
-      slug: sessionEventTextSchema.min(1),
-      branchName: sessionEventTextSchema.min(1),
-      createdFromSha: gitShaSchema,
-    }),
-  }),
-  sessionEventEnvelopeSchema.extend({
-    kind: z.literal(AssessmentSessionEventKind.WorktreeDeleted),
-    worktreeId: requiredEventReferenceSchema,
-    agentSessionId: z.null(),
-    payload: z.object({
-      slug: sessionEventTextSchema.min(1),
-      branchName: sessionEventTextSchema.min(1),
-    }),
-  }),
   fileSavedEventSchema,
-  sessionEventEnvelopeSchema.extend({
-    kind: z.literal(AssessmentSessionEventKind.WorkbenchOpened),
-    worktreeId: optionalEventReferenceSchema,
-    agentSessionId: z.null(),
-    payload: z.object({
-      viewportWidth: telemetryCountSchema,
-      viewportHeight: telemetryCountSchema,
-    }),
-  }),
-  sessionEventEnvelopeSchema.extend({
-    kind: z.literal(AssessmentSessionEventKind.WorkbenchHeartbeat),
-    worktreeId: optionalEventReferenceSchema,
-    agentSessionId: z.null(),
-    payload: z.object({
-      visible: z.boolean(),
-      focused: z.boolean(),
-      activeSurface: z.enum(TelemetrySurface).nullable(),
-    }),
-  }),
-  sessionEventEnvelopeSchema.extend({
-    kind: z.literal(AssessmentSessionEventKind.VisibilityChanged),
-    worktreeId: optionalEventReferenceSchema,
-    agentSessionId: z.null(),
-    payload: z.object({ visible: z.boolean() }),
-  }),
   idleStartedEventSchema,
   idleEndedEventSchema,
-  // The terminal drawer has its own kind, so only the side panes are panels.
-  sessionEventEnvelopeSchema.extend({
-    kind: z.literal(AssessmentSessionEventKind.PanelToggled),
-    worktreeId: optionalEventReferenceSchema,
-    agentSessionId: z.null(),
-    payload: z.object({
-      panel: z.enum([WorkbenchPane.WorktreeRail, WorkbenchPane.DiffPanel]),
-      open: z.boolean(),
-    }),
-  }),
-  sessionEventEnvelopeSchema.extend({
-    kind: z.literal(AssessmentSessionEventKind.TerminalToggled),
-    worktreeId: optionalEventReferenceSchema,
-    agentSessionId: z.null(),
-    payload: z.object({ open: z.boolean() }),
-  }),
-  sessionEventEnvelopeSchema.extend({
-    kind: z.literal(AssessmentSessionEventKind.TabSwitched),
-    worktreeId: requiredEventReferenceSchema,
-    agentSessionId: optionalEventReferenceSchema,
-    payload: z.object({ tabKind: z.enum(WorkbenchTabKind) }),
-  }),
-  // The envelope names the worktree switched to; the one before is the prior event's.
-  sessionEventEnvelopeSchema.extend({
-    kind: z.literal(AssessmentSessionEventKind.WorktreeSwitched),
-    worktreeId: requiredEventReferenceSchema,
-    agentSessionId: z.null(),
-    payload: z.object({}),
-  }),
-  sessionEventEnvelopeSchema.extend({
-    kind: z.literal(AssessmentSessionEventKind.FileOpened),
-    worktreeId: requiredEventReferenceSchema,
-    agentSessionId: z.null(),
-    payload: z.object({ path: worktreeRelativePathSchema }),
-  }),
   diffPanelDwellEventSchema,
   diffFileViewedEventSchema,
-  // A server outside every worktree has no worktree to name, so `worktreeId` is
-  // optional on all three; `processName` is guarded like every stored string.
-  sessionEventEnvelopeSchema.extend({
-    kind: z.literal(AssessmentSessionEventKind.PreviewPortOpened),
-    worktreeId: optionalEventReferenceSchema,
-    agentSessionId: z.null(),
-    payload: z.object({
-      port: previewPortSchema,
-      bindScope: z.enum(PreviewBindScope),
-      processName: sessionEventTextSchema.nullable(),
-    }),
-  }),
-  sessionEventEnvelopeSchema.extend({
-    kind: z.literal(AssessmentSessionEventKind.PreviewPortClosed),
-    worktreeId: optionalEventReferenceSchema,
-    agentSessionId: z.null(),
-    payload: z.object({
-      port: previewPortSchema,
-      openMs: telemetryDurationMsSchema,
-    }),
-  }),
-  sessionEventEnvelopeSchema.extend({
-    kind: z.literal(AssessmentSessionEventKind.PreviewOpened),
-    worktreeId: optionalEventReferenceSchema,
-    agentSessionId: z.null(),
-    payload: z.object({ port: previewPortSchema }),
-  }),
+  workbenchHeartbeatEventSchema,
 ]);
 export type SessionEventInput = z.infer<typeof sessionEventInputSchema>;
-export type SessionEventPayload = SessionEventInput["payload"];
 
 // Every field is read from the candidate's own git by the snapshot script; the
 // root is a basename only, since a full path would leak their home directory.

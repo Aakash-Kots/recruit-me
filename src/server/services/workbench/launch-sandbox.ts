@@ -3,7 +3,6 @@ import { WORKBENCH_SANDBOX_TIMEOUT_MS } from "@/lib/constants/workbench";
 import {
   OpenWorkbenchPlan,
   SandboxProviderKind,
-  SandboxPurpose,
   SandboxRuntimeState,
   SandboxTerminationReason,
   WorkbenchSandboxStatus,
@@ -99,7 +98,6 @@ async function toRunningResult({
   };
 }
 
-// The sandbox table still has a purpose column; every box is a follow-up now.
 async function insertFollowUpSandbox({
   assessmentId,
   database,
@@ -108,7 +106,6 @@ async function insertFollowUpSandbox({
     .insert(assessmentSandbox)
     .values({
       assessmentId,
-      purpose: SandboxPurpose.FollowUp,
       provider: SandboxProviderKind.E2b,
     })
     .returning();

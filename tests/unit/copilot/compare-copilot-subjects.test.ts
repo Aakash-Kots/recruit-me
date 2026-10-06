@@ -62,7 +62,7 @@ const DETAILS: Record<string, AssessmentBusinessDetail> = {
     candidateName: "Priya Shah",
     briefTitle: "Payments service",
     status: AssessmentStatus.Submitted,
-    environment: AssessmentEnvironment.Workbench,
+    environment: AssessmentEnvironment.OwnHarness,
     expectedHours: 4,
     milestones: { submittedAt: SUBMITTED_AT },
   } as unknown as AssessmentBusinessDetail,

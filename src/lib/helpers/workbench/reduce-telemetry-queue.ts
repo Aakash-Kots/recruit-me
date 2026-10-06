@@ -52,7 +52,9 @@ function trimOverflow(
 
   const droppedHeartbeats = new Set<SessionEventInput>(
     events
-      .filter((event) => event.kind === AssessmentSessionEventKind.WorkbenchHeartbeat)
+      .filter(
+        (event) => event.kind === AssessmentSessionEventKind.WorkbenchHeartbeat,
+      )
       .slice(0, excess),
   );
   const remaining = events.filter((event) => !droppedHeartbeats.has(event));
@@ -94,23 +96,16 @@ function sendNextBatch(
         )
       : config.maxBatchEvents;
   const rest = state.pending.slice(limit);
-  // Transcript rows ride the same request, capped at the batch size so one
-  // request never carries more than the ingest endpoint accepts.
-  const transcript = state.pendingTranscript.slice(0, config.maxBatchEvents);
-  const transcriptRest = state.pendingTranscript.slice(config.maxBatchEvents);
   const batch: TelemetryQueueBatch = {
     batchId: `batch-${state.nextBatchNumber}`,
     mode,
     events: state.pending.slice(0, limit),
-    transcript,
   };
 
   return {
     state: {
       ...state,
       pending: rest,
-      pendingTranscript: transcriptRest,
-      pendingTranscriptFlush: transcriptRest.length > 0 && state.pendingTranscriptFlush,
       inFlight: batch,
       nextBatchNumber: state.nextBatchNumber + 1,
       oldestPendingAt: rest.length > 0 ? state.oldestPendingAt : null,
@@ -129,9 +124,7 @@ function sendIfDue(
 ): TelemetryQueueStep {
   const idle = { state, effect: null, droppedCount: 0 };
   if (state.stopped || state.inFlight) return idle;
-  if (state.pending.length === 0 && state.pendingTranscript.length === 0) {
-    return idle;
-  }
+  if (state.pending.length === 0) return idle;
 
   if (state.nextAttemptAt !== null) {
     return at >= state.nextAttemptAt
@@ -144,9 +137,7 @@ function sendIfDue(
     state.oldestPendingAt !== null &&
     at - state.oldestPendingAt >= config.flushIntervalMs;
 
-  // A turn_result closes a turn, so its rows go out at once rather than waiting
-  // for the event interval, which a quiet session might never reach.
-  return isFull || isStale || state.pendingTranscriptFlush
+  return isFull || isStale
     ? sendNextBatch(state, TelemetrySendMode.Normal, config)
     : idle;
 }
@@ -174,7 +165,11 @@ function toBeaconBatches(
   }
 
   const chunks: SessionEventInput[][] = [];
-  for (let start = 0; start < newestFirst.length; start += config.maxBatchEvents) {
+  for (
+    let start = 0;
+    start < newestFirst.length;
+    start += config.maxBatchEvents
+  ) {
     chunks.push(
       newestFirst.slice(start, start + config.maxBatchEvents).toReversed(),
     );
@@ -212,22 +207,6 @@ export function reduceTelemetryQueue(
       return { ...step, droppedCount: trimmed.droppedCount };
     }
 
-    // A transcript row never trims: the daemon caps the pending list at its
-    // source, and losing durable rows to overflow is worse than the memory.
-    case TelemetryQueueActionKind.TranscriptEnqueued: {
-      if (state.stopped) return idle;
-
-      return sendIfDue(
-        {
-          ...state,
-          pendingTranscript: [...state.pendingTranscript, action.entry],
-          pendingTranscriptFlush: state.pendingTranscriptFlush || action.flush,
-        },
-        action.at,
-        config,
-      );
-    }
-
     case TelemetryQueueActionKind.Ticked:
       return sendIfDue(state, action.at, config);
 
@@ -257,8 +236,6 @@ export function reduceTelemetryQueue(
             state: {
               ...settled,
               pending: [],
-              pendingTranscript: [],
-              pendingTranscriptFlush: false,
               oldestPendingAt: null,
               stopped: true,
             },
@@ -274,7 +251,8 @@ export function reduceTelemetryQueue(
             WORKBENCH_TELEMETRY_RETRY_MAX_MS,
           );
           const jitteredMs = Math.round(
-            backoffMs * (1 + WORKBENCH_TELEMETRY_RETRY_JITTER_RATIO * action.jitter),
+            backoffMs *
+              (1 + WORKBENCH_TELEMETRY_RETRY_JITTER_RATIO * action.jitter),
           );
           const retryAfterMs = Math.min(
             action.outcome.retryAfterMs ?? 0,
@@ -289,11 +267,6 @@ export function reduceTelemetryQueue(
             state: {
               ...state,
               pending: trimmed.events,
-              // Transcript rows go back at the head, ahead of any that arrived
-              // while the batch was in flight, so their order on the wire holds.
-              pendingTranscript: [...batch.transcript, ...state.pendingTranscript],
-              pendingTranscriptFlush:
-                state.pendingTranscriptFlush || batch.transcript.length > 0,
               inFlight: null,
               retryAttempt: state.retryAttempt + 1,
               nextAttemptAt: action.at + Math.max(retryAfterMs, jitteredMs),
@@ -310,11 +283,7 @@ export function reduceTelemetryQueue(
     // Skips the interval and any backoff: this is the last moment the emitter
     // is sure to be around, and an early send costs nothing.
     case TelemetryQueueActionKind.FlushRequested:
-      if (
-        state.stopped ||
-        state.inFlight ||
-        (state.pending.length === 0 && state.pendingTranscript.length === 0)
-      ) {
+      if (state.stopped || state.inFlight || state.pending.length === 0) {
         return idle;
       }
       return sendNextBatch(state, action.mode, config);
@@ -325,23 +294,23 @@ export function reduceTelemetryQueue(
       if (state.stopped) return idle;
 
       const chunks = toBeaconBatches(state, config);
-      const sentCount = chunks.reduce((count, chunk) => count + chunk.length, 0);
-      const queuedCount = (state.inFlight?.events.length ?? 0) + state.pending.length;
+      const sentCount = chunks.reduce(
+        (count, chunk) => count + chunk.length,
+        0,
+      );
+      const queuedCount =
+        (state.inFlight?.events.length ?? 0) + state.pending.length;
 
       return {
         state: {
           ...state,
           pending: [],
-          pendingTranscript: [],
-          pendingTranscriptFlush: false,
           inFlight: null,
           retryAttempt: 0,
           nextAttemptAt: null,
           oldestPendingAt: null,
           nextBatchNumber: state.nextBatchNumber + chunks.length,
         },
-        // Beacons are the browser's path, which never carries transcript rows;
-        // the daemon drains on stop instead, so nothing durable is lost here.
         effect:
           chunks.length > 0
             ? {
@@ -350,7 +319,6 @@ export function reduceTelemetryQueue(
                   batchId: `batch-${state.nextBatchNumber + index}`,
                   mode: TelemetrySendMode.Beacon,
                   events,
-                  transcript: [],
                 })),
               }
             : null,

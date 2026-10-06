@@ -305,18 +305,6 @@ export const ENGINEERING_PROCESS_DIMENSIONS: readonly EvalDimensionDefinition<En
 /** Bumped when the AI-collaboration contract changes, so results stay comparable by version. */
 export const AI_COLLABORATION_PROMPT_VERSION = 2;
 
-/** The most items in each list of one window's digest. */
-export const ASSESSMENT_EVAL_AI_DIGEST_MAX_ITEMS = 6;
-
-/** The most items in each list of a session digest rolled up from its windows. */
-export const ASSESSMENT_EVAL_AI_ROLLUP_MAX_ITEMS = 8;
-
-/** The most characters of one session digest item. */
-export const ASSESSMENT_EVAL_AI_DIGEST_ITEM_MAX_CHARS = 300;
-
-/** The most characters of a session digest's goal. */
-export const ASSESSMENT_EVAL_AI_DIGEST_GOAL_MAX_CHARS = 200;
-
 // A level describes how the candidate worked with the agent, judged from the
 // session digests, never how much they used it.
 /** The four AI-collaboration dimensions and the anchored descriptor of each level. */

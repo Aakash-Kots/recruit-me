@@ -19,19 +19,10 @@ export enum WorkbenchSandboxStatus {
 }
 
 // Mirrors the `sandbox_termination_reason` pgEnum in schema.ts.
-/** Why a sandbox was terminated, for the row and for the session event that follows. */
+/** Why a follow-up sandbox was terminated. */
 export enum SandboxTerminationReason {
-  AssessmentFrozen = "assessment_frozen",
-  AssessmentClosed = "assessment_closed",
   ProviderGone = "provider_gone",
   FollowUpClosed = "follow_up_closed",
-}
-
-// Mirrors the `sandbox_purpose` pgEnum in schema.ts.
-/** What a sandbox is for: the assessment's work, or the agent-free follow-up pinned to the submission. */
-export enum SandboxPurpose {
-  Work = "work",
-  FollowUp = "follow_up",
 }
 
 // A runtime probe of the provider, distinct from the persisted status: the two
@@ -54,16 +45,7 @@ export enum OpenWorkbenchPlan {
 
 /** The collapsible panes of the workbench shell. */
 export enum WorkbenchPane {
-  WorktreeRail = "worktree_rail",
   Terminal = "terminal",
-  DiffPanel = "diff_panel",
-}
-
-// Mirrors the `worktree_status` pgEnum in schema.ts.
-/** Whether a worktree row is still one the daemon should materialize. */
-export enum WorktreeStatus {
-  Active = "active",
-  Deleted = "deleted",
 }
 
 // A literal, never a prefixed string: zod rejects a non-literal discriminator,
@@ -101,13 +83,6 @@ export enum ControlServerFrameKind {
   Status = "status",
   ReplayGap = "replay_gap",
   Error = "error",
-}
-
-// TS-only: validated inside a jsonb session-event payload, never stored as its own column, so it needs no pgEnum.
-/** Which interfaces a listening dev server bound, as the port watcher reads them. */
-export enum PreviewBindScope {
-  Loopback = "loopback",
-  AllInterfaces = "all_interfaces",
 }
 
 /** Browser-to-daemon request frames on the `fs` channel; each expects one response. */
@@ -214,67 +189,16 @@ export enum WorkbenchTerminalDrawerStatus {
   Ready = "ready",
 }
 
-// Mirrors the `assessment_session_event_kind` pgEnum in schema.ts.
-/** Everything a workbench session records, grouped by the edge that emits it. */
+// No longer DB-backed: capture translates each into its own event on ingest.
+/** Every behavioral event the editor extension emits. */
 export enum AssessmentSessionEventKind {
-  // server
-  SandboxCreated = "sandbox_created",
-  SandboxResumed = "sandbox_resumed",
-  SandboxPaused = "sandbox_paused",
-  SandboxTerminated = "sandbox_terminated",
-  // daemon
-  SandboxBooted = "sandbox_booted",
   TerminalCommandExecuted = "terminal_command_executed",
-  BranchPushed = "branch_pushed",
-  AgentCredentialConnected = "agent_credential_connected",
-  AgentSessionStarted = "agent_session_started",
-  AgentSessionClosed = "agent_session_closed",
-  PromptSubmitted = "prompt_submitted",
-  AgentTurnCompleted = "agent_turn_completed",
-  AgentTurnInterrupted = "agent_turn_interrupted",
-  AgentTurnFailed = "agent_turn_failed",
-  AgentToolUsed = "agent_tool_used",
-  WorktreeCreated = "worktree_created",
-  WorktreeDeleted = "worktree_deleted",
   FileSaved = "file_saved",
-  PreviewPortOpened = "preview_port_opened",
-  PreviewPortClosed = "preview_port_closed",
-  // harness
-  ContextCompacted = "context_compacted",
-  AgentCommandExpanded = "agent_command_expanded",
-  AgentPermissionRequested = "agent_permission_requested",
-  AgentPermissionDenied = "agent_permission_denied",
-  AgentToolBatchCompleted = "agent_tool_batch_completed",
-  AgentNotification = "agent_notification",
-  AgentInstructionsLoaded = "agent_instructions_loaded",
-  AgentConfigChanged = "agent_config_changed",
-  AgentModelSwitched = "agent_model_switched",
-  AgentCwdChanged = "agent_cwd_changed",
-  AgentTaskCreated = "agent_task_created",
-  AgentTaskCompleted = "agent_task_completed",
-  // browser
-  WorkbenchOpened = "workbench_opened",
   WorkbenchHeartbeat = "workbench_heartbeat",
-  VisibilityChanged = "visibility_changed",
   IdleStarted = "idle_started",
   IdleEnded = "idle_ended",
-  PanelToggled = "panel_toggled",
-  TerminalToggled = "terminal_toggled",
-  TabSwitched = "tab_switched",
-  WorktreeSwitched = "worktree_switched",
-  FileOpened = "file_opened",
   DiffPanelDwell = "diff_panel_dwell",
   DiffFileViewed = "diff_file_viewed",
-  PreviewOpened = "preview_opened",
-}
-
-// Mirrors the `session_event_source` pgEnum in schema.ts.
-/** Which edge a session event arrived through, stamped by that edge and never by the client. */
-export enum SessionEventSource {
-  Browser = "browser",
-  Daemon = "daemon",
-  Server = "server",
-  Harness = "harness",
 }
 
 // Mirrors the `agent_provider` pgEnum in schema.ts.
@@ -282,73 +206,6 @@ export enum SessionEventSource {
 export enum AgentProviderKind {
   ClaudeCode = "claude_code",
   Copilot = "copilot",
-}
-
-// Mirrors the `agent_credential_status` pgEnum in schema.ts.
-/** The lifecycle of a candidate's stored agent credential. */
-export enum AgentCredentialStatus {
-  Active = "active",
-  Revoked = "revoked",
-  Invalid = "invalid",
-}
-
-/** Why an agent turn ended without completing. */
-export enum AgentTurnErrorKind {
-  CredentialInvalid = "credential_invalid",
-  RateLimited = "rate_limited",
-  TurnLimit = "turn_limit",
-  ProviderCrashed = "provider_crashed",
-  ExecutionError = "execution_error",
-  Unknown = "unknown",
-}
-
-// Mirrors the `agent_session_status` pgEnum in schema.ts.
-/** The lifecycle of one agent conversation. */
-export enum AgentSessionStatus {
-  Idle = "idle",
-  Running = "running",
-  Interrupted = "interrupted",
-  Errored = "errored",
-  Closed = "closed",
-}
-
-// Mirrors the `agent_message_role` pgEnum in schema.ts.
-/** Who authored a persisted transcript row. */
-export enum AgentMessageRole {
-  User = "user",
-  Assistant = "assistant",
-  Tool = "tool",
-  System = "system",
-}
-
-/** The normalized kind of one durable transcript row. */
-export enum AgentTranscriptEntryKind {
-  UserPrompt = "user_prompt",
-  AssistantText = "assistant_text",
-  ToolUse = "tool_use",
-  ToolResult = "tool_result",
-  TurnResult = "turn_result",
-  SystemNote = "system_note",
-}
-
-/** How an agent turn resolved. */
-export enum AgentTurnOutcome {
-  Completed = "completed",
-  Interrupted = "interrupted",
-  Failed = "failed",
-}
-
-/** A persisted system note kind (render-only notes live in 06c's AgentSystemNoteView). */
-export enum AgentSystemNoteKind {
-  SandboxRecreated = "sandbox_recreated",
-  RedactedOnDevice = "redacted_on_device",
-  ContextCompacted = "context_compacted",
-}
-
-/** Which edge of a compaction a `context_compacted` event records. */
-export enum ContextCompactionPhase {
-  Started = "started",
-  Completed = "completed",
 }
 
 // Mirrors the codes of the matching AppError classes in `src/lib/errors/workbench.ts`;
@@ -468,7 +325,6 @@ export enum TelemetrySendOutcomeKind {
 /** Every transition the telemetry queue folds through its reducer. */
 export enum TelemetryQueueActionKind {
   Enqueued = "enqueued",
-  TranscriptEnqueued = "transcript_enqueued",
   Ticked = "ticked",
   SendSettled = "send_settled",
   FlushRequested = "flush_requested",

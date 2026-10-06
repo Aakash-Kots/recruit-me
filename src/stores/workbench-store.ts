@@ -73,11 +73,7 @@ export const useWorkbenchStore = create<WorkbenchStore>((set) => ({
   tabs: { tabsByWorktreeId: {}, activeTabIdByWorktreeId: {} },
   editorBuffers: {},
   diff: { byWorktreeId: {}, paths: {} },
-  paneLayout: {
-    isWorktreeRailOpen: true,
-    isTerminalOpen: true,
-    isDiffPanelOpen: true,
-  },
+  paneLayout: { isTerminalOpen: true },
   // Merged rather than replaced: opening reports the sandbox, the socket
   // reports itself, and neither may clobber the other's half of the slice.
   setSandbox: ({ sandboxStatus, daemonUrl }) =>
@@ -99,17 +95,9 @@ export const useWorkbenchStore = create<WorkbenchStore>((set) => ({
   setPaneOpen: ({ pane, isOpen }) =>
     set((state) => {
       switch (pane) {
-        case WorkbenchPane.WorktreeRail:
-          return {
-            paneLayout: { ...state.paneLayout, isWorktreeRailOpen: isOpen },
-          };
         case WorkbenchPane.Terminal:
           return {
             paneLayout: { ...state.paneLayout, isTerminalOpen: isOpen },
-          };
-        case WorkbenchPane.DiffPanel:
-          return {
-            paneLayout: { ...state.paneLayout, isDiffPanelOpen: isOpen },
           };
       }
     }),

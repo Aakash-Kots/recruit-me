@@ -911,7 +911,6 @@ export const ASSESSMENT_ENVIRONMENT_LABELS: Record<
   string
 > = {
   [AssessmentEnvironment.Local]: "Their own machine",
-  [AssessmentEnvironment.Workbench]: "Browser workbench",
   [AssessmentEnvironment.OwnHarness]: "Their own machine, instrumented",
 };
 
@@ -921,7 +920,6 @@ export const ASSESSMENT_ENVIRONMENT_CANDIDATE_LABELS: Record<
   string
 > = {
   [AssessmentEnvironment.Local]: "Your own machine, with your own tools",
-  [AssessmentEnvironment.Workbench]: "The browser workbench",
   [AssessmentEnvironment.OwnHarness]:
     "Your own machine, with your AI tools' activity recorded",
 };
@@ -938,15 +936,14 @@ export const ASSESSMENT_ENVIRONMENT_SHORT_LABELS: Record<
   string
 > = {
   [AssessmentEnvironment.Local]: "Own machine",
-  [AssessmentEnvironment.Workbench]: "Workbench",
   [AssessmentEnvironment.OwnHarness]: "Own harness",
 };
 
 // The array twin of `isInstrumentedEnvironment`, for `inArray` in SQL where a
 // helper call cannot go. Both must list the same environments.
-/** Environments whose behavioral telemetry flows through the workbench pipeline. */
+/** Environments whose behavioral telemetry flows through the capture pipeline. */
 export const INSTRUMENTED_ASSESSMENT_ENVIRONMENTS: readonly AssessmentEnvironment[] =
-  [AssessmentEnvironment.Workbench, AssessmentEnvironment.OwnHarness];
+  [AssessmentEnvironment.OwnHarness];
 
 /** Display copy for each section of the business assessment detail page. */
 export const ASSESSMENT_DETAIL_SECTION_LABELS: Record<

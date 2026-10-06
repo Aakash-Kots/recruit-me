@@ -36,11 +36,8 @@ import {
   GithubImportItemStatus,
 } from "@/lib/enums/imports";
 import { PlatformRole } from "@/lib/enums/platform";
-import { AgentCredentialStatus } from "@/lib/enums/workbench";
 import type {
   AgentSpanDetail,
-  AgentTranscriptEntry,
-  AiCollaborationDigest,
   CaptureBodyRefs,
   CopilotActionInput,
   CopilotActionOutcome,
@@ -53,12 +50,10 @@ import type {
   ResumeRevisionDraft,
   RoleAssessmentFollowUpQuestion,
   RoleAssessmentSuccessCriterion,
-  SessionEventPayload,
   SimulationConversationEvent,
   SimulationExercise,
   SourceSyncCursor,
   StoredCriterionVerdict,
-  SubagentTypeCounts,
   SuccessCriterionSnapshot,
 } from "@/lib/schemas";
 import type {
@@ -324,7 +319,6 @@ export const assessmentRepositoryStatusEnum = pgEnum(
 
 export const assessmentEnvironmentEnum = pgEnum("assessment_environment", [
   "local",
-  "workbench",
   "own_harness",
 ]);
 
@@ -421,11 +415,6 @@ export const assessmentEvalRunEventKindEnum = pgEnum(
   ],
 );
 
-export const aiCollaborationDigestScopeEnum = pgEnum(
-  "ai_collaboration_digest_scope",
-  ["window", "session"],
-);
-
 export const sandboxProviderEnum = pgEnum("sandbox_provider", ["e2b"]);
 
 export const workbenchSandboxStatusEnum = pgEnum("workbench_sandbox_status", [
@@ -438,105 +427,12 @@ export const workbenchSandboxStatusEnum = pgEnum("workbench_sandbox_status", [
 
 export const sandboxTerminationReasonEnum = pgEnum(
   "sandbox_termination_reason",
-  [
-    "assessment_frozen",
-    "assessment_closed",
-    "provider_gone",
-    "follow_up_closed",
-  ],
+  ["provider_gone", "follow_up_closed"],
 );
-
-export const sandboxPurposeEnum = pgEnum("sandbox_purpose", [
-  "work",
-  "follow_up",
-]);
-
-export const worktreeStatusEnum = pgEnum("worktree_status", [
-  "active",
-  "deleted",
-]);
-
-export const assessmentSessionEventKindEnum = pgEnum(
-  "assessment_session_event_kind",
-  [
-    "sandbox_created",
-    "sandbox_resumed",
-    "sandbox_paused",
-    "sandbox_terminated",
-    "sandbox_booted",
-    "terminal_command_executed",
-    "branch_pushed",
-    "agent_credential_connected",
-    "agent_session_started",
-    "agent_session_closed",
-    "prompt_submitted",
-    "agent_turn_completed",
-    "agent_turn_interrupted",
-    "agent_turn_failed",
-    "agent_tool_used",
-    "worktree_created",
-    "worktree_deleted",
-    "file_saved",
-    "preview_port_opened",
-    "preview_port_closed",
-    "context_compacted",
-    "agent_command_expanded",
-    "agent_permission_requested",
-    "agent_permission_denied",
-    "agent_tool_batch_completed",
-    "agent_notification",
-    "agent_instructions_loaded",
-    "agent_config_changed",
-    "agent_model_switched",
-    "agent_cwd_changed",
-    "agent_task_created",
-    "agent_task_completed",
-    "workbench_opened",
-    "workbench_heartbeat",
-    "visibility_changed",
-    "idle_started",
-    "idle_ended",
-    "panel_toggled",
-    "terminal_toggled",
-    "tab_switched",
-    "worktree_switched",
-    "file_opened",
-    "diff_panel_dwell",
-    "diff_file_viewed",
-    "preview_opened",
-  ],
-);
-
-export const sessionEventSourceEnum = pgEnum("session_event_source", [
-  "browser",
-  "daemon",
-  "server",
-  "harness",
-]);
 
 export const agentProviderEnum = pgEnum("agent_provider", [
   "claude_code",
   "copilot",
-]);
-
-export const codeEditOriginEnum = pgEnum("code_edit_origin", [
-  "agent_tool",
-  "agent_shell",
-  "human",
-]);
-
-export const codeEditStatusEnum = pgEnum("code_edit_status", [
-  "proposed",
-  "applied",
-  "modified",
-  "rejected",
-  "failed",
-]);
-
-export const agentCredentialStatusEnum = pgEnum("agent_credential_status", [
-  "active",
-  "revoked",
-  "invalid",
 ]);
 
 export const aiKeyProviderEnum = pgEnum("ai_key_provider", [
@@ -544,21 +440,6 @@ export const aiKeyProviderEnum = pgEnum("ai_key_provider", [
   "openai",
   "openrouter",
   "gemini",
-]);
-
-export const agentSessionStatusEnum = pgEnum("agent_session_status", [
-  "idle",
-  "running",
-  "interrupted",
-  "errored",
-  "closed",
-]);
-
-export const agentMessageRoleEnum = pgEnum("agent_message_role", [
-  "user",
-  "assistant",
-  "tool",
-  "system",
 ]);
 
 export const pullRequestStateEnum = pgEnum("pull_request_state", [
@@ -998,43 +879,6 @@ export const candidateProfile = pgTable("candidate_profile", {
     .defaultNow()
     .$onUpdate(() => new Date()),
 });
-
-// One agent credential per candidate per provider. Candidate-scoped, not
-// assessment-scoped: the subscription is the person's and outlives any freeze.
-export const candidateAgentCredential = pgTable(
-  "candidate_agent_credential",
-  {
-    id: text("id")
-      .primaryKey()
-      .$defaultFn(() => crypto.randomUUID()),
-    candidateProfileId: text("candidate_profile_id")
-      .notNull()
-      .references(() => candidateProfile.id, { onDelete: "cascade" }),
-    provider: agentProviderEnum("provider").notNull(),
-    // AES-256-GCM via src/server/lib/crypto/encrypt-secret.ts; nulled on revoke.
-    encryptedToken: text("encrypted_token"),
-    // Last 4 chars, for a "•••• 4a2f" display line. Never the token.
-    tokenHint: text("token_hint"),
-    status: agentCredentialStatusEnum("status")
-      .notNull()
-      .default(AgentCredentialStatus.Active),
-    connectedAt: timestamp("connected_at").notNull().defaultNow(),
-    lastVerifiedAt: timestamp("last_verified_at"),
-    revokedAt: timestamp("revoked_at"),
-    invalidatedAt: timestamp("invalidated_at"),
-    createdAt: timestamp("created_at").notNull().defaultNow(),
-    updatedAt: timestamp("updated_at")
-      .notNull()
-      .defaultNow()
-      .$onUpdate(() => new Date()),
-  },
-  (table) => [
-    uniqueIndex("candidate_agent_credential_profile_provider_idx").on(
-      table.candidateProfileId,
-      table.provider,
-    ),
-  ],
-);
 
 // Ours rather than the plugin's: its invitations are bound to one email, and a
 // link anyone can follow needs a token that outlives a single recipient.
@@ -1785,8 +1629,8 @@ export const assessmentRepository = pgTable("assessment_repository", {
     .$onUpdate(() => new Date()),
 });
 
-// One row per cloud sandbox a workbench assessment has had. Terminating never
-// deletes: the row is the history of where the work happened.
+// One row per follow-up sandbox an assessment has had. Terminating never
+// deletes: the row is the history of where the follow-up ran.
 export const assessmentSandbox = pgTable(
   "assessment_sandbox",
   {
@@ -1797,9 +1641,6 @@ export const assessmentSandbox = pgTable(
       .notNull()
       .references(() => assessment.id, { onDelete: "cascade" }),
     provider: sandboxProviderEnum("provider").notNull(),
-    // A follow-up box is a second, agent-free sandbox pinned to the submitted
-    // commit; it lives beside the work sandbox rather than replacing it.
-    purpose: sandboxPurposeEnum("purpose").notNull().default("work"),
     // Null in the brief `creating` window before the provider hands one back.
     providerSandboxId: text("provider_sandbox_id"),
     status: workbenchSandboxStatusEnum("status").notNull().default("creating"),
@@ -1820,10 +1661,10 @@ export const assessmentSandbox = pgTable(
       .$onUpdate(() => new Date()),
   },
   (table) => [
-    // At most one live sandbox per assessment and purpose, enforced here so two
-    // tabs racing each other fail loudly instead of both provisioning a box.
+    // At most one live sandbox per assessment, enforced here so two tabs racing
+    // each other fail loudly instead of both provisioning a box.
     uniqueIndex("assessment_sandbox_live_idx")
-      .on(table.assessmentId, table.purpose)
+      .on(table.assessmentId)
       .where(sql`status in ('creating', 'running', 'paused')`),
     // The idle-pause cron scans this.
     index("assessment_sandbox_status_active_idx").on(
@@ -1831,333 +1672,6 @@ export const assessmentSandbox = pgTable(
       table.lastActiveAt,
     ),
   ],
-);
-
-// Postgres holds the worktree record and the daemon materializes it from
-// /bootstrap, so a resumed sandbox rebuilds the same set it was paused with.
-export const assessmentWorktree = pgTable(
-  "assessment_worktree",
-  {
-    id: text("id")
-      .primaryKey()
-      .$defaultFn(() => crypto.randomUUID()),
-    assessmentId: text("assessment_id")
-      .notNull()
-      .references(() => assessment.id, { onDelete: "cascade" }),
-    name: text("name").notNull(),
-    slug: text("slug").notNull(),
-    branchName: text("branch_name").notNull(),
-    path: text("path").notNull(),
-    isDefault: boolean("is_default").notNull().default(false),
-    status: worktreeStatusEnum("status").notNull().default("active"),
-    // The commit the branch was cut from; null until the repository has a baseline.
-    createdFromSha: text("created_from_sha"),
-    // Only a harness worktree reports these, from the candidate's own git.
-    baseBranchName: text("base_branch_name"),
-    mergeBaseSha: text("merge_base_sha"),
-    headSha: text("head_sha"),
-    // sha256(git-common-dir | toplevel), hashed on device; null for workbench rows
-    // and for a harness row no working-tree snapshot has named yet.
-    gitWorktreeKey: text("git_worktree_key"),
-    deletedAt: timestamp("deleted_at"),
-    createdAt: timestamp("created_at").notNull().defaultNow(),
-    updatedAt: timestamp("updated_at")
-      .notNull()
-      .defaultNow()
-      .$onUpdate(() => new Date()),
-  },
-  (table) => [
-    // The slug is the branch and the directory name, so it has to be unique per
-    // assessment whatever the row's status says.
-    uniqueIndex("assessment_worktree_slug_idx").on(
-      table.assessmentId,
-      table.slug,
-    ),
-    // Two shells in one clone share a key and collapse to one row; a linked
-    // worktree or a second clone does not.
-    uniqueIndex("assessment_worktree_git_key_idx")
-      .on(table.assessmentId, table.gitWorktreeKey)
-      .where(sql`git_worktree_key is not null`),
-  ],
-);
-
-// Append-only: rows are never updated, so there is no updatedAt, and
-// receivedAt (server clock) is the creation time, as on webhook_delivery.
-export const assessmentSessionEvent = pgTable(
-  "assessment_session_event",
-  {
-    id: text("id")
-      .primaryKey()
-      .$defaultFn(() => crypto.randomUUID()),
-    assessmentId: text("assessment_id")
-      .notNull()
-      .references(() => assessment.id, { onDelete: "cascade" }),
-    sandboxId: text("sandbox_id").references(() => assessmentSandbox.id, {
-      onDelete: "set null",
-    }),
-    worktreeId: text("worktree_id").references(() => assessmentWorktree.id, {
-      onDelete: "set null",
-    }),
-    agentSessionId: text("agent_session_id").references(
-      () => assessmentAgentSession.id,
-      { onDelete: "set null" },
-    ),
-    kind: assessmentSessionEventKindEnum("kind").notNull(),
-    source: sessionEventSourceEnum("source").notNull(),
-    payload: jsonb("payload").$type<SessionEventPayload>().notNull(),
-    clientEventId: text("client_event_id").notNull(),
-    occurredAt: timestamp("occurred_at").notNull(),
-    receivedAt: timestamp("received_at").notNull().defaultNow(),
-  },
-  (table) => [
-    // What makes every retry safe: an emitter resends the same ids, and a
-    // replayed event matches this and is counted as a duplicate.
-    uniqueIndex("assessment_session_event_client_event_idx").on(
-      table.assessmentId,
-      table.clientEventId,
-    ),
-    index("assessment_session_event_occurred_idx").on(
-      table.assessmentId,
-      table.occurredAt,
-    ),
-    index("assessment_session_event_kind_occurred_idx").on(
-      table.assessmentId,
-      table.kind,
-      table.occurredAt,
-    ),
-  ],
-);
-
-// One Claude Agent SDK conversation, bound to one worktree and shown as one tab.
-// assessmentId is denormalized so the loaders and 09's rollups never join through
-// the worktree.
-export const assessmentAgentSession = pgTable(
-  "assessment_agent_session",
-  {
-    id: text("id")
-      .primaryKey()
-      .$defaultFn(() => crypto.randomUUID()),
-    assessmentId: text("assessment_id")
-      .notNull()
-      .references(() => assessment.id, { onDelete: "cascade" }),
-    worktreeId: text("worktree_id")
-      .notNull()
-      .references(() => assessmentWorktree.id, { onDelete: "cascade" }),
-    provider: agentProviderEnum("provider").notNull(),
-    providerSessionId: text("provider_session_id"),
-    // A harness sub-agent shares its parent's provider session id and is told
-    // apart by agent_id; top-level sessions leave all four null.
-    agentId: text("agent_id"),
-    agentType: text("agent_type"),
-    parentAgentSessionId: text("parent_agent_session_id").references(
-      (): AnyPgColumn => assessmentAgentSession.id,
-      { onDelete: "set null" },
-    ),
-    parentToolUseId: text("parent_tool_use_id"),
-    // Free text rather than enums: Claude Code adds models, modes and effort
-    // levels faster than a migration could follow.
-    model: text("model"),
-    permissionMode: text("permission_mode"),
-    effortLevel: text("effort_level"),
-    title: text("title").notNull(),
-    status: agentSessionStatusEnum("status").notNull().default("idle"),
-    turnCount: integer("turn_count").notNull().default(0),
-    inputTokens: bigint("input_tokens", { mode: "number" })
-      .notNull()
-      .default(0),
-    outputTokens: bigint("output_tokens", { mode: "number" })
-      .notNull()
-      .default(0),
-    // An SDK-side estimate in nano-dollars, reported even on a subscription; never billed.
-    reportedCostNanoUsd: bigint("reported_cost_nano_usd", { mode: "number" })
-      .notNull()
-      .default(0),
-    // Only a sub-agent's Agent tool result reports these, so they stay null elsewhere.
-    cacheReadTokens: bigint("cache_read_tokens", { mode: "number" }),
-    cacheCreationTokens: bigint("cache_creation_tokens", { mode: "number" }),
-    totalDurationMs: bigint("total_duration_ms", { mode: "number" }),
-    lastMessageAt: timestamp("last_message_at"),
-    closedAt: timestamp("closed_at"),
-    createdAt: timestamp("created_at").notNull().defaultNow(),
-    updatedAt: timestamp("updated_at")
-      .notNull()
-      .defaultNow()
-      .$onUpdate(() => new Date()),
-  },
-  (table) => [
-    index("assessment_agent_session_assessment_status_idx").on(
-      table.assessmentId,
-      table.status,
-    ),
-    index("assessment_agent_session_worktree_idx").on(table.worktreeId),
-    // Harness sessions upsert by provider session id plus agent id, coalesced so
-    // the top-level session (null agent id) is unique too; workbench rows are null.
-    uniqueIndex("assessment_agent_session_provider_session_idx")
-      .on(
-        table.assessmentId,
-        table.providerSessionId,
-        sql`coalesce(${table.agentId}, '')`,
-      )
-      .where(sql`provider_session_id is not null`),
-    index("assessment_agent_session_parent_idx").on(table.parentAgentSessionId),
-  ],
-);
-
-// Append-only transcript rows, keyed by a per-session ordinal the unique index
-// makes idempotent, so a replayed telemetry batch conflicts instead of doubling.
-export const assessmentAgentMessage = pgTable(
-  "assessment_agent_message",
-  {
-    id: text("id")
-      .primaryKey()
-      .$defaultFn(() => crypto.randomUUID()),
-    agentSessionId: text("agent_session_id")
-      .notNull()
-      .references(() => assessmentAgentSession.id, { onDelete: "cascade" }),
-    ordinal: integer("ordinal").notNull(),
-    role: agentMessageRoleEnum("role").notNull(),
-    payload: jsonb("payload").$type<AgentTranscriptEntry>().notNull(),
-    occurredAt: timestamp("occurred_at").notNull(),
-    createdAt: timestamp("created_at").notNull().defaultNow(),
-  },
-  (table) => [
-    uniqueIndex("assessment_agent_message_session_ordinal_idx").on(
-      table.agentSessionId,
-      table.ordinal,
-    ),
-  ],
-);
-
-// One row per file an agent edit touched, updated in place as the edit moves from
-// proposed to its outcome and never deleted, since commit attribution cites rows by id.
-export const assessmentCodeEdit = pgTable(
-  "assessment_code_edit",
-  {
-    id: text("id")
-      .primaryKey()
-      .$defaultFn(() => crypto.randomUUID()),
-    assessmentId: text("assessment_id")
-      .notNull()
-      .references(() => assessment.id, { onDelete: "cascade" }),
-    worktreeId: text("worktree_id")
-      .notNull()
-      .references(() => assessmentWorktree.id, { onDelete: "cascade" }),
-    // Null for a human or shell edit no single agent session produced.
-    agentSessionId: text("agent_session_id").references(
-      () => assessmentAgentSession.id,
-      { onDelete: "set null" },
-    ),
-    provider: agentProviderEnum("provider"),
-    origin: codeEditOriginEnum("origin").notNull(),
-    status: codeEditStatusEnum("status").notNull(),
-    // Derived from the session and tool use, so a redelivered hook finds its row.
-    clientEditId: text("client_edit_id").notNull(),
-    toolUseId: text("tool_use_id"),
-    promptId: text("prompt_id"),
-    toolName: text("tool_name"),
-    // Relative to the session's working directory, which is the repository root.
-    path: text("path").notNull(),
-    proposedAt: timestamp("proposed_at"),
-    resolvedAt: timestamp("resolved_at"),
-    // Null when the file was new, withheld as sensitive, or its content unreported.
-    beforeSha256: text("before_sha256"),
-    afterSha256: text("after_sha256"),
-    // What landed on disk; on a modified row, proposed_patch keeps what the agent
-    // asked for before the candidate changed it.
-    patch: text("patch").notNull().default(""),
-    proposedPatch: text("proposed_patch"),
-    patchTruncated: boolean("patch_truncated").notNull().default(false),
-    linesAdded: integer("lines_added").notNull().default(0),
-    linesRemoved: integer("lines_removed").notNull().default(0),
-    createdAt: timestamp("created_at").notNull().defaultNow(),
-    updatedAt: timestamp("updated_at")
-      .notNull()
-      .defaultNow()
-      .$onUpdate(() => new Date()),
-  },
-  (table) => [
-    uniqueIndex("assessment_code_edit_client_idx").on(
-      table.assessmentId,
-      table.clientEditId,
-    ),
-    index("assessment_code_edit_path_idx").on(table.assessmentId, table.path),
-    // Serves the turn-end sweep of a session's still-proposed edits.
-    index("assessment_code_edit_session_status_idx").on(
-      table.agentSessionId,
-      table.status,
-    ),
-  ],
-);
-
-// One row per assessment, rolled up from every capture source (harness, editor,
-// browser, git) and fully recomputed on every rollup rather than incremented.
-// Rates and medians are nullable: an empty denominator is "no data", not "did it badly".
-export const assessmentActivityMetrics = pgTable(
-  "assessment_activity_metrics",
-  {
-    id: text("id")
-      .primaryKey()
-      .$defaultFn(() => crypto.randomUUID()),
-    assessmentId: text("assessment_id")
-      .notNull()
-      .unique()
-      .references(() => assessment.id, { onDelete: "cascade" }),
-    promptCount: integer("prompt_count").notNull().default(0),
-    medianPromptGapMs: bigint("median_prompt_gap_ms", { mode: "number" }),
-    medianPromptChars: integer("median_prompt_chars"),
-    // Nullable: browser-derived, so null (not zero) when no browser reported,
-    // as with an own-harness assessment that never had a sandbox tab.
-    activeMs: bigint("active_ms", { mode: "number" }),
-    idleMs: bigint("idle_ms", { mode: "number" }),
-    agentTurnCount: integer("agent_turn_count").notNull().default(0),
-    interruptCount: integer("interrupt_count").notNull().default(0),
-    failedTurnCount: integer("failed_turn_count").notNull().default(0),
-    toolUseCount: integer("tool_use_count").notNull().default(0),
-    manualSaveCount: integer("manual_save_count").notNull().default(0),
-    manualLinesChanged: integer("manual_lines_changed").notNull().default(0),
-    terminalCommandCount: integer("terminal_command_count")
-      .notNull()
-      .default(0),
-    // Nullable for the same reason as active_ms: diff dwell is a browser signal.
-    diffReviewMs: bigint("diff_review_ms", { mode: "number" }),
-    diffReviewCount: integer("diff_review_count"),
-    reviewAfterTurnRate: numeric("review_after_turn_rate", {
-      precision: 5,
-      scale: 4,
-      mode: "number",
-    }),
-    worktreeCount: integer("worktree_count").notNull().default(0),
-    sessionCount: integer("session_count").notNull().default(0),
-    // Nullable: harness-derived and only disclosed from V5, so null (not zero)
-    // when no harness reported or the candidate accepted an earlier disclosure.
-    subagentCount: integer("subagent_count"),
-    subagentToolCallCount: integer("subagent_tool_call_count"),
-    subagentTypeCounts: jsonb(
-      "subagent_type_counts",
-    ).$type<SubagentTypeCounts>(),
-    permissionPromptCount: integer("permission_prompt_count"),
-    compactionCount: integer("compaction_count"),
-    planModePromptCount: integer("plan_mode_prompt_count"),
-    // Nullable like the V5 counts above, but only disclosed from V6.
-    rejectedEditCount: integer("rejected_edit_count"),
-    modifiedEditCount: integer("modified_edit_count"),
-    workbenchCommitShare: numeric("workbench_commit_share", {
-      precision: 5,
-      scale: 4,
-      mode: "number",
-    }),
-    firstActivityAt: timestamp("first_activity_at"),
-    lastActivityAt: timestamp("last_activity_at"),
-    // The max receivedAt folded into this recompute: the watermark a later
-    // rollup can compare against to know it has seen at least this much.
-    computedThroughReceivedAt: timestamp("computed_through_received_at"),
-    computedAt: timestamp("computed_at").notNull().defaultNow(),
-    createdAt: timestamp("created_at").notNull().defaultNow(),
-    updatedAt: timestamp("updated_at")
-      .notNull()
-      .defaultNow()
-      .$onUpdate(() => new Date()),
-  },
 );
 
 // One row per commit reachable from a walked ref. Every commit is stored and
@@ -2298,49 +1812,6 @@ export const assessmentEvalRunEvent = pgTable(
       table.runId,
       table.attempt,
       table.occurredAt,
-    ),
-  ],
-);
-
-// The AI-collaboration eval's map outputs: one row per window of a session and
-// one per session rolled up from them, kept per attempt so a re-run never reads a
-// stale digest. Session text is never stored, only the cited digest of it.
-export const assessmentAiCollaborationDigest = pgTable(
-  "assessment_ai_collaboration_digest",
-  {
-    id: text("id")
-      .primaryKey()
-      .$defaultFn(() => crypto.randomUUID()),
-    runId: text("run_id")
-      .notNull()
-      .references(() => assessmentEvalRun.id, { onDelete: "cascade" }),
-    attempt: integer("attempt").notNull(),
-    assessmentId: text("assessment_id")
-      .notNull()
-      .references(() => assessment.id, { onDelete: "cascade" }),
-    agentSessionId: text("agent_session_id")
-      .notNull()
-      .references(() => assessmentAgentSession.id, { onDelete: "cascade" }),
-    scope: aiCollaborationDigestScopeEnum("scope").notNull(),
-    // The key of the window's first line and its place in the session; null on a session row.
-    windowKey: text("window_key"),
-    windowOrdinal: integer("window_ordinal"),
-    promptVersion: integer("prompt_version").notNull(),
-    modelId: text("model_id").notNull(),
-    providerSlug: text("provider_slug"),
-    digest: jsonb("digest").$type<AiCollaborationDigest>().notNull(),
-    sourceCharCount: integer("source_char_count").notNull(),
-    createdAt: timestamp("created_at").notNull().defaultNow(),
-  },
-  (table) => [
-    uniqueIndex("assessment_ai_collaboration_digest_window_uq")
-      .on(table.runId, table.attempt, table.agentSessionId, table.windowKey)
-      .where(sql`scope = 'window'`),
-    uniqueIndex("assessment_ai_collaboration_digest_session_uq")
-      .on(table.runId, table.attempt, table.agentSessionId)
-      .where(sql`scope = 'session'`),
-    index("assessment_ai_collaboration_digest_assessment_idx").on(
-      table.assessmentId,
     ),
   ],
 );
@@ -2676,10 +2147,6 @@ export const assessmentRecordingCoverage = pgTable(
     coveredMs: integer("covered_ms").notNull(),
     coverageRatio: real("coverage_ratio").notNull(),
     gaps: jsonb("gaps").$type<StampedRecordingGap[]>().notNull(),
-    // Candidate prompts and landed agent edits inside the clock window but in a
-    // gap; null on a stamp written before they were counted.
-    unrecordedPromptCount: integer("unrecorded_prompt_count"),
-    unrecordedEditCount: integer("unrecorded_edit_count"),
     finalizedAt: timestamp("finalized_at").notNull(),
     footageDeletedAt: timestamp("footage_deleted_at"),
     createdAt: timestamp("created_at").notNull().defaultNow(),
@@ -4434,11 +3901,10 @@ export const captureAnnotation = pgTable(
     scopeId: text("scope_id")
       .notNull()
       .references(() => captureScope.id, { onDelete: "cascade" }),
-    // The record a frozen or model row belongs to; null for a live row.
-    sessionRecordId: text("session_record_id").references(
-      () => sessionRecord.id,
-      { onDelete: "cascade" },
-    ),
+    // The record a frozen or model row belongs to.
+    sessionRecordId: text("session_record_id")
+      .notNull()
+      .references(() => sessionRecord.id, { onDelete: "cascade" }),
     // The run a model row came from; null for a rule row.
     runId: text("run_id").references(() => captureAnnotationRun.id, {
       onDelete: "cascade",
@@ -4496,10 +3962,6 @@ export const captureAnnotation = pgTable(
     check(
       "capture_annotation_run_id_check",
       sql`(${table.runId} is not null) = (${table.producer} <> 'rule')`,
-    ),
-    check(
-      "capture_annotation_run_record_check",
-      sql`${table.runId} is null or ${table.sessionRecordId} is not null`,
     ),
   ],
 );

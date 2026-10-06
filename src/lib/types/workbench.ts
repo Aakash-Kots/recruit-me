@@ -31,7 +31,6 @@ import type {
   WorkingHabitStatKind,
 } from "@/lib/enums/workbench";
 import type {
-  AgentTranscriptEntryInput,
   DiffFileSummary,
   SessionEventInput,
   WorkbenchClientFrame,
@@ -142,9 +141,7 @@ export type WorkbenchDispatch =
 
 /** Which panes are open, written by the panes and read by pane toggles. */
 export type WorkbenchPaneLayout = {
-  isWorktreeRailOpen: boolean;
   isTerminalOpen: boolean;
-  isDiffPanelOpen: boolean;
 };
 
 /** What minting a workbench access token needs. */
@@ -654,24 +651,16 @@ export type TelemetryQueueConfig = {
   beaconMaxBytes: number | null;
 };
 
-// The transcript rides the same request as the behavioral events (daemon only);
-// a browser queue never enqueues one, so its transcript is always empty.
 /** One request's worth of events, identified so a late answer can be matched to it. */
 export type TelemetryQueueBatch = {
   batchId: string;
   mode: TelemetrySendMode;
   events: SessionEventInput[];
-  transcript: AgentTranscriptEntryInput[];
 };
 
 /** Everything a telemetry queue holds between sends. */
 export type TelemetryQueueState = {
   pending: SessionEventInput[];
-  // Durable transcript rows waiting for the next send; only the daemon fills it.
-  pendingTranscript: AgentTranscriptEntryInput[];
-  // Set when a turn_result row was enqueued: force the next batch out so a
-  // finished turn's rows land without waiting for the event flush interval.
-  pendingTranscriptFlush: boolean;
   inFlight: TelemetryQueueBatch | null;
   retryAttempt: number;
   nextAttemptAt: number | null;
@@ -687,13 +676,6 @@ export type TelemetryQueueAction =
   | {
       kind: TelemetryQueueActionKind.Enqueued;
       event: SessionEventInput;
-      at: number;
-    }
-  | {
-      kind: TelemetryQueueActionKind.TranscriptEnqueued;
-      entry: AgentTranscriptEntryInput;
-      /** True for a turn_result row, which flushes the batch immediately. */
-      flush: boolean;
       at: number;
     }
   | { kind: TelemetryQueueActionKind.Ticked; at: number }
@@ -745,8 +727,6 @@ export type CreateTelemetryQueueInput = {
 export type TelemetryQueue = {
   /** Stamp a draft's id and time and queue it; `occurredAt` defaults to now. */
   track: (draft: SessionEventDraft, occurredAt?: Date) => void;
-  /** Queue one durable transcript row to ride the next batch; a turn_result flushes at once. */
-  trackTranscript: (entry: AgentTranscriptEntryInput) => void;
   /** Send everything queued, batch by batch, until the edge stops accepting. */
   drain: () => Promise<void>;
   /** Send what is queued on a request that outlives the page, as it is hidden. */

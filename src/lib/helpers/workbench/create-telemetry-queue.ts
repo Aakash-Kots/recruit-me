@@ -1,13 +1,12 @@
 import { WORKBENCH_TELEMETRY_TICK_INTERVAL_MS } from "@/lib/constants/workbench";
 import {
-  AgentTranscriptEntryKind,
   TelemetryQueueActionKind,
   TelemetryQueueEffectKind,
   TelemetrySendMode,
   TelemetrySendOutcomeKind,
 } from "@/lib/enums/workbench";
 import { reduceTelemetryQueue } from "@/lib/helpers/workbench/reduce-telemetry-queue";
-import type { AgentTranscriptEntryInput, SessionEventInput } from "@/lib/schemas";
+import type { SessionEventInput } from "@/lib/schemas";
 import type {
   CreateTelemetryQueueInput,
   SessionEventDraft,
@@ -23,7 +22,7 @@ import type {
 // /////////////////////////////////////////////
 
 // Holds no reference to `fetch` or `navigator`: the transport is the only way
-// out, so the same queue runs in the browser and in the sandbox daemon.
+// out, so the queue runs in any extension host without a DOM.
 /** Start a telemetry queue that batches tracked events and sends them itself. */
 export function createTelemetryQueue({
   config,
@@ -32,8 +31,6 @@ export function createTelemetryQueue({
 }: CreateTelemetryQueueInput): TelemetryQueue {
   let state: TelemetryQueueState = {
     pending: [],
-    pendingTranscript: [],
-    pendingTranscriptFlush: false,
     inFlight: null,
     retryAttempt: 0,
     nextAttemptAt: null,
@@ -99,16 +96,9 @@ export function createTelemetryQueue({
         clientEventId: crypto.randomUUID(),
         occurredAt: occurredAt.toISOString(),
       };
-      dispatch({ kind: TelemetryQueueActionKind.Enqueued, event, at: Date.now() });
-    },
-
-    // A turn_result closes a turn, so it forces the batch out; every other row
-    // rides the next send the events trigger, one round trip for both.
-    trackTranscript: (entry: AgentTranscriptEntryInput) => {
       dispatch({
-        kind: TelemetryQueueActionKind.TranscriptEnqueued,
-        entry,
-        flush: entry.entry.kind === AgentTranscriptEntryKind.TurnResult,
+        kind: TelemetryQueueActionKind.Enqueued,
+        event,
         at: Date.now(),
       });
     },

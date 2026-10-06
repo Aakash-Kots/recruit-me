@@ -7,12 +7,10 @@ import { isInstrumentedEnvironment } from "@/lib/helpers/assessments/is-instrume
 // /////////////////////////////////////////////
 
 describe("isInstrumentedEnvironment", () => {
-  test("the workbench is instrumented", () => {
-    expect(isInstrumentedEnvironment(AssessmentEnvironment.Workbench)).toBe(true);
-  });
-
   test("an own harness is instrumented", () => {
-    expect(isInstrumentedEnvironment(AssessmentEnvironment.OwnHarness)).toBe(true);
+    expect(isInstrumentedEnvironment(AssessmentEnvironment.OwnHarness)).toBe(
+      true,
+    );
   });
 
   test("a local checkout is not instrumented", () => {

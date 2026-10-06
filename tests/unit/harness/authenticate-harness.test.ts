@@ -285,20 +285,6 @@ describe("authenticateHarness", () => {
     ).rejects.toBeInstanceOf(HarnessNotAuthenticatedError);
   });
 
-  test("a workbench assessment is rejected", async () => {
-    const pushToken = await mintPushToken();
-
-    await expect(
-      authenticateHarness({
-        pushToken,
-        receivedAt: new Date(),
-        database: fakeDatabase({
-          row: rowOf({ environment: AssessmentEnvironment.Workbench }),
-        }),
-      }),
-    ).rejects.toBeInstanceOf(HarnessNotAuthenticatedError);
-  });
-
   test("a committed repo token is authenticated as the repo channel", async () => {
     const repoToken = await mintHarnessRepoToken({
       assessmentId: ASSESSMENT_ID,

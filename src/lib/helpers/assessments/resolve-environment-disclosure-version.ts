@@ -19,8 +19,6 @@ export function resolveEnvironmentDisclosureVersion({
   switch (environment) {
     case AssessmentEnvironment.Local:
       return AssessmentDisclosureVersion.V1;
-    case AssessmentEnvironment.Workbench:
-      return AssessmentDisclosureVersion.V2;
     case AssessmentEnvironment.OwnHarness:
       return screenRecordingRequired
         ? AssessmentDisclosureVersion.V10

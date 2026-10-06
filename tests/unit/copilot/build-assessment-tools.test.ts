@@ -161,7 +161,7 @@ function assessmentRow(
     id: ASSESSMENT_ID,
     organizationId: ORGANIZATION_ID,
     kind: AssessmentKind.Code,
-    environment: AssessmentEnvironment.Workbench,
+    environment: AssessmentEnvironment.OwnHarness,
     status: AssessmentStatus.Submitted,
     disclosureVersion: AssessmentDisclosureVersion.V5,
     ...overrides,

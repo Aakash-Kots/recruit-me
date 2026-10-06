@@ -434,12 +434,12 @@ export type CaptureModelAnnotationKind =
   | CaptureAnnotationKind.PromptIntent
   | CaptureAnnotationKind.RecordingObservation;
 
-/** One rule value, live or frozen, or one model label; `created_at` is the database's, so a recompute never diffs on it. */
+/** One frozen rule value or one model label; `created_at` is the database's, so a recompute never diffs on it. */
 export type CaptureAnnotationRow = {
   id: string;
   scopeId: string;
-  /** The session record a frozen value or a label belongs to; null for a live one. */
-  sessionRecordId: string | null;
+  /** The session record a frozen value or a label belongs to. */
+  sessionRecordId: string;
   /** The labelling run a model row came from; null for a rule row. */
   runId: string | null;
   subjectKey: string | null;

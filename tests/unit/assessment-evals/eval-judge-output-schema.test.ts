@@ -1,10 +1,6 @@
 import { describe, expect, test } from "vitest";
+import { CodeDimension } from "@/lib/enums/assessment-evals";
 import {
-  AiCollaborationDimension,
-  CodeDimension,
-} from "@/lib/enums/assessment-evals";
-import {
-  aiCollaborationJudgeOutputSchema,
   type CodeEvalAgentOutput,
   codeEvalAgentOutputSchema,
 } from "@/lib/schemas";
@@ -140,46 +136,5 @@ describe("codeEvalAgentOutputSchema", () => {
         summary: "x".repeat(400),
       }).success,
     ).toBe(false);
-  });
-});
-
-describe("aiCollaborationJudgeOutputSchema", () => {
-  const judged = Object.values(AiCollaborationDimension).map((key) => ({
-    key,
-    level: 3,
-    rationale: "Some evidence.",
-    citations: ["E:evt_1"],
-  }));
-  const answer = {
-    level: 3,
-    summary: "Steady.",
-    dimensions: judged,
-    strengths: [],
-    concerns: [],
-  };
-
-  test("accepts one evidence-key judgement per dimension", () => {
-    expect(aiCollaborationJudgeOutputSchema.safeParse(answer).success).toBe(
-      true,
-    );
-  });
-
-  test("rejects a missing dimension", () => {
-    const missing = { ...answer, dimensions: judged.slice(1) };
-    expect(aiCollaborationJudgeOutputSchema.safeParse(missing).success).toBe(
-      false,
-    );
-  });
-
-  test("keeps the shared limits code review tightened for itself", () => {
-    const concern = { text: "Accepted edits unread.", citations: ["E:evt_1"] };
-    const roomy = {
-      ...answer,
-      summary: "x".repeat(800),
-      concerns: Array.from({ length: 6 }, () => concern),
-    };
-    expect(aiCollaborationJudgeOutputSchema.safeParse(roomy).success).toBe(
-      true,
-    );
   });
 });

@@ -4,7 +4,10 @@ import {
   ROLE_ASSESSMENT_SIMULATION_DEFAULT_SETTINGS,
 } from "@/lib/constants/assessments";
 import { AiKeyProvider } from "@/lib/enums/ai-keys";
-import { AssessmentEnvironment, AssessmentFormat } from "@/lib/enums/assessments";
+import {
+  AssessmentEnvironment,
+  AssessmentFormat,
+} from "@/lib/enums/assessments";
 import {
   describeAssessmentSettings,
   describeAssessmentTimeBudget,
@@ -19,7 +22,7 @@ const TAKE_HOME: RoleAssessmentSettings = {
   ...ROLE_ASSESSMENT_DEFAULT_SETTINGS,
   expectedHours: 6,
   deadlineDays: 7,
-  environment: AssessmentEnvironment.Workbench,
+  environment: AssessmentEnvironment.OwnHarness,
 };
 
 // /////////////////////////////////////////////
@@ -31,7 +34,7 @@ describe("describeAssessmentSettings", () => {
     expect(describeAssessmentSettings(TAKE_HOME)).toEqual([
       "~6h",
       "7 days",
-      "Browser workbench",
+      "Their own machine, instrumented",
     ]);
   });
 
@@ -57,7 +60,12 @@ describe("describeAssessmentSettings", () => {
           ],
         },
       }),
-    ).toEqual(["~6h", "7 days", "Browser workbench", "follow-up · 2 questions"]);
+    ).toEqual([
+      "~6h",
+      "7 days",
+      "Their own machine, instrumented",
+      "follow-up · 2 questions",
+    ]);
   });
 
   test("notes the AI key budget before the follow-up when keys are on", () => {
@@ -67,7 +75,12 @@ describe("describeAssessmentSettings", () => {
         aiKeyProviders: [AiKeyProvider.Anthropic],
         aiBudgetUsd: 10,
       }),
-    ).toEqual(["~6h", "7 days", "Browser workbench", "$10.00 AI key"]);
+    ).toEqual([
+      "~6h",
+      "7 days",
+      "Their own machine, instrumented",
+      "$10.00 AI key",
+    ]);
   });
 
   test("notes the recording on every timed coding assessment", () => {
@@ -78,7 +91,12 @@ describe("describeAssessmentSettings", () => {
         timeLimitMinutes: 90,
         startWindowHours: 72,
       }),
-    ).toEqual(["90 min timed", "start within 3 days", "screen + audio recorded", "Browser workbench"]);
+    ).toEqual([
+      "90 min timed",
+      "start within 3 days",
+      "screen + audio recorded",
+      "Their own machine, instrumented",
+    ]);
   });
 
   test("leaves the screen recording out of a simulation, which records its call", () => {
@@ -88,16 +106,17 @@ describe("describeAssessmentSettings", () => {
   });
 
   test("leaves the recording out of a take-home", () => {
-    expect(describeAssessmentSettings(TAKE_HOME)).not.toContain("screen + audio recorded");
+    expect(describeAssessmentSettings(TAKE_HOME)).not.toContain(
+      "screen + audio recorded",
+    );
   });
 });
 
 describe("describeAssessmentTimeBudget", () => {
   test("uses the singular for one day", () => {
-    expect(describeAssessmentTimeBudget({ ...TAKE_HOME, deadlineDays: 1 })).toEqual([
-      "~6h",
-      "1 day",
-    ]);
+    expect(
+      describeAssessmentTimeBudget({ ...TAKE_HOME, deadlineDays: 1 }),
+    ).toEqual(["~6h", "1 day"]);
   });
 
   test("states a timed limit and start window in place of hours and days", () => {

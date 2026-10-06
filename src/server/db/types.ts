@@ -4,9 +4,6 @@ import type {
   agentSpan,
   agentTurn,
   assessment,
-  assessmentActivityMetrics,
-  assessmentAgentMessage,
-  assessmentAgentSession,
   assessmentCheckRun,
   assessmentCommit,
   assessmentEvalRun,
@@ -20,13 +17,11 @@ import type {
   assessmentRecording,
   assessmentRecordingCoverage,
   assessmentRecordingSegment,
-  assessmentWorktree,
   captureAnnotation,
   captureCommit,
   captureEvent,
   captureScope,
   captureStream,
-  candidateAgentCredential,
   candidateProfile,
   claimEvidence,
   codeChange,
@@ -80,9 +75,6 @@ export type OrganizationJoinLink = InferSelectModel<
 >;
 
 export type CandidateProfile = InferSelectModel<typeof candidateProfile>;
-export type CandidateAgentCredential = InferSelectModel<
-  typeof candidateAgentCredential
->;
 
 export type GithubAccount = InferSelectModel<typeof githubAccount>;
 
@@ -109,20 +101,6 @@ export type AssessmentRepository = InferSelectModel<
 >;
 
 export type AssessmentSandbox = InferSelectModel<typeof assessmentSandbox>;
-
-export type AssessmentWorktree = InferSelectModel<typeof assessmentWorktree>;
-
-export type AssessmentActivityMetrics = InferSelectModel<
-  typeof assessmentActivityMetrics
->;
-
-export type AssessmentAgentSession = InferSelectModel<
-  typeof assessmentAgentSession
->;
-
-export type AssessmentAgentMessage = InferSelectModel<
-  typeof assessmentAgentMessage
->;
 
 export type CopilotThread = InferSelectModel<typeof copilotThread>;
 

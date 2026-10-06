@@ -19,15 +19,6 @@ describe("resolveEnvironmentDisclosureVersion", () => {
     ).toBe(AssessmentDisclosureVersion.V1);
   });
 
-  test("a workbench assessment is accepted under the workbench disclosure", () => {
-    expect(
-      resolveEnvironmentDisclosureVersion({
-        environment: AssessmentEnvironment.Workbench,
-        screenRecordingRequired: false,
-      }),
-    ).toBe(AssessmentDisclosureVersion.V2);
-  });
-
   test("an own-harness assessment is accepted under the own-harness disclosure", () => {
     expect(
       resolveEnvironmentDisclosureVersion({

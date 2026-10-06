@@ -95,7 +95,6 @@ export const TIMED_ASSESSMENT_DEMO_ENVIRONMENT_LABELS: Record<
 > = {
   [AssessmentEnvironment.OwnHarness]: "Own harness",
   [AssessmentEnvironment.Local]: "Local",
-  [AssessmentEnvironment.Workbench]: "Workbench",
 };
 
 /** The demo attempt's working time from Start. */
