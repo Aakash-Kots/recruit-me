@@ -1,9 +1,7 @@
 import { ASSESSMENT_EVAL_RETRIES } from "@/lib/constants/assessment-evals";
-import {
-  INNGEST_EVENT_ASSESSMENT_EVAL_RUN_FINISHED,
-  INNGEST_EVENT_ASSESSMENT_EVAL_RUN_REQUESTED,
-} from "@/lib/constants/inngest-events";
+import { INNGEST_EVENT_ASSESSMENT_EVAL_RUN_FINISHED } from "@/lib/constants/inngest-events";
 import { listRequestableEvalRuns } from "@/lib/helpers/assessment-evals/list-requestable-eval-runs";
+import { toEvalRunRequestedEvent } from "@/lib/helpers/assessment-evals/to-eval-run-requested-event";
 import { executeLoadEvalChainStateActivity } from "../../activities/assessment-evals/load-eval-chain-state";
 import { inngest } from "../inngest-client";
 
@@ -36,16 +34,12 @@ export const assessmentEvalsAfterRunFunction = inngest.createFunction(
 
     await step.sendEvent(
       "request-runs",
-      requestable.map((run) => ({
-        id: `eval-run-${run.runId}-${run.attempt}`,
-        name: INNGEST_EVENT_ASSESSMENT_EVAL_RUN_REQUESTED,
-        data: {
-          runId: run.runId,
-          eval: run.eval,
+      requestable.map((run) =>
+        toEvalRunRequestedEvent({
+          run,
           organizationId: state.organizationId,
-          attempt: run.attempt,
-        },
-      })),
+        }),
+      ),
     );
   },
 );

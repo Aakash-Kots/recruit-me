@@ -1,10 +1,10 @@
 import { RerunEvalButton } from "@/app/org/[orgSlug]/assessments/[assessmentId]/components/eval-rerun-controls";
-import { ASSESSMENT_EVAL_LEVEL_LABELS } from "@/lib/constants/assessment-evals";
-import { CODE_TASK_TYPE_POLICIES } from "@/lib/constants/code-task-types";
 import {
-  AssessmentEval,
-  AssessmentEvalRunStatus,
-} from "@/lib/enums/assessment-evals";
+  ASSESSMENT_EVAL_LEVEL_LABELS,
+  ASSESSMENT_EVAL_RUN_STATUS_LABELS,
+} from "@/lib/constants/assessment-evals";
+import { CODE_TASK_TYPE_POLICIES } from "@/lib/constants/code-task-types";
+import { AssessmentEval } from "@/lib/enums/assessment-evals";
 import { isEvalRerunOffered } from "@/lib/helpers/assessment-evals/is-eval-rerun-offered";
 import { formatDateTime } from "@/lib/helpers/common/format-date-time";
 import type {
@@ -36,21 +36,6 @@ type EarlierRunsProps = {
 };
 
 // /////////////////////////////////////////////
-/* Constants */
-// /////////////////////////////////////////////
-
-// What an attempt left when it has no level to show.
-const ATTEMPT_STATUS_LABELS: Record<AssessmentEvalRunStatus, string> = {
-  [AssessmentEvalRunStatus.Pending]: "Queued",
-  [AssessmentEvalRunStatus.Running]: "Running",
-  [AssessmentEvalRunStatus.Completed]: "Completed",
-  [AssessmentEvalRunStatus.CitationFailed]: "Citations incomplete",
-  [AssessmentEvalRunStatus.Failed]: "Failed",
-  [AssessmentEvalRunStatus.Skipped]: "Skipped",
-  [AssessmentEvalRunStatus.NotAssessable]: "Not assessable",
-};
-
-// /////////////////////////////////////////////
 /* Helpers */
 // /////////////////////////////////////////////
 
@@ -63,7 +48,7 @@ function describeAttempt(
     (attempt.level === null
       ? undefined
       : ASSESSMENT_EVAL_LEVEL_LABELS[attempt.level - 1]) ??
-    ATTEMPT_STATUS_LABELS[attempt.status];
+    ASSESSMENT_EVAL_RUN_STATUS_LABELS[attempt.status];
   return [
     `Attempt ${attempt.attempt}`,
     outcome,

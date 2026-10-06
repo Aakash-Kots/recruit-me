@@ -8,12 +8,10 @@ import {
   ASSESSMENT_EVAL_RERUNNABLE_STATUSES,
   ASSESSMENT_EVAL_TERMINAL_STATUSES,
 } from "@/lib/constants/assessment-evals";
-import {
-  INNGEST_EVENT_ASSESSMENT_EVAL_RUN_REQUESTED,
-  INNGEST_EVENT_ASSESSMENT_EVALS_REQUESTED,
-} from "@/lib/constants/inngest-events";
+import { INNGEST_EVENT_ASSESSMENT_EVALS_REQUESTED } from "@/lib/constants/inngest-events";
 import { AssessmentEval } from "@/lib/enums/assessment-evals";
 import { listRequestableEvalRuns } from "@/lib/helpers/assessment-evals/list-requestable-eval-runs";
+import { toEvalRunRequestedEvent } from "@/lib/helpers/assessment-evals/to-eval-run-requested-event";
 import { toAssessmentEvalRunStatus } from "@/lib/helpers/assessment-evals/to-assessment-eval";
 import { db } from "@/server/db/client";
 import { assessment, assessmentEvalRun } from "@/server/db/schema";
@@ -123,16 +121,9 @@ if (existing.length === 0) {
   const requestable = listRequestableEvalRuns({ evals: context.evals, runs: created.runs });
   if (requestable.length > 0) {
     await inngest.send(
-      requestable.map((run) => ({
-        id: `eval-run-${run.runId}-${run.attempt}`,
-        name: INNGEST_EVENT_ASSESSMENT_EVAL_RUN_REQUESTED,
-        data: {
-          runId: run.runId,
-          eval: run.eval,
-          organizationId: created.organizationId,
-          attempt: run.attempt,
-        },
-      })),
+      requestable.map((run) =>
+        toEvalRunRequestedEvent({ run, organizationId: created.organizationId }),
+      ),
     );
   }
 

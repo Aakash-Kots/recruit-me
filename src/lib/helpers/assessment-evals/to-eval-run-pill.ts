@@ -1,3 +1,4 @@
+import { ASSESSMENT_EVAL_RUN_STATUS_LABELS } from "@/lib/constants/assessment-evals";
 import {
   AssessmentEval,
   AssessmentEvalRunStatus,
@@ -29,23 +30,40 @@ export function toEvalRunPill({
   if (run === null) return { tone: StatusTone.Gray, label: "Not run" };
   switch (run.status) {
     case AssessmentEvalRunStatus.Pending:
-      return { tone: StatusTone.Gray, label: "Queued" };
+      return {
+        tone: StatusTone.Gray,
+        label: ASSESSMENT_EVAL_RUN_STATUS_LABELS[run.status],
+      };
     case AssessmentEvalRunStatus.Running:
       return {
         tone: StatusTone.Gray,
-        label: RUNNING_LABELS[assessmentEval] ?? "Running",
+        label:
+          RUNNING_LABELS[assessmentEval] ??
+          ASSESSMENT_EVAL_RUN_STATUS_LABELS[run.status],
       };
     case AssessmentEvalRunStatus.Completed:
       return run.isPromptStale
         ? { tone: StatusTone.Amber, label: "Older prompt" }
         : null;
     case AssessmentEvalRunStatus.CitationFailed:
-      return { tone: StatusTone.Amber, label: "Citations incomplete" };
+      return {
+        tone: StatusTone.Amber,
+        label: ASSESSMENT_EVAL_RUN_STATUS_LABELS[run.status],
+      };
     case AssessmentEvalRunStatus.Failed:
-      return { tone: StatusTone.Red, label: "Failed" };
+      return {
+        tone: StatusTone.Red,
+        label: ASSESSMENT_EVAL_RUN_STATUS_LABELS[run.status],
+      };
     case AssessmentEvalRunStatus.Skipped:
-      return { tone: StatusTone.Gray, label: "Skipped" };
+      return {
+        tone: StatusTone.Gray,
+        label: ASSESSMENT_EVAL_RUN_STATUS_LABELS[run.status],
+      };
     case AssessmentEvalRunStatus.NotAssessable:
-      return { tone: StatusTone.Gray, label: "Not assessable" };
+      return {
+        tone: StatusTone.Gray,
+        label: ASSESSMENT_EVAL_RUN_STATUS_LABELS[run.status],
+      };
   }
 }

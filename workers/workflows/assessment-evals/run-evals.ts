@@ -1,9 +1,7 @@
 import { ASSESSMENT_EVAL_RETRIES } from "@/lib/constants/assessment-evals";
-import {
-  INNGEST_EVENT_ASSESSMENT_EVAL_RUN_REQUESTED,
-  INNGEST_EVENT_ASSESSMENT_EVALS_REQUESTED,
-} from "@/lib/constants/inngest-events";
+import { INNGEST_EVENT_ASSESSMENT_EVALS_REQUESTED } from "@/lib/constants/inngest-events";
 import { listRequestableEvalRuns } from "@/lib/helpers/assessment-evals/list-requestable-eval-runs";
+import { toEvalRunRequestedEvent } from "@/lib/helpers/assessment-evals/to-eval-run-requested-event";
 import { executeCreateEvalRunsActivity } from "../../activities/assessment-evals/create-eval-runs";
 import { executeLoadEvalOrchestrationContextActivity } from "../../activities/assessment-evals/load-eval-orchestration-context";
 import { inngest } from "../inngest-client";
@@ -42,16 +40,12 @@ export const runEvalsFunction = inngest.createFunction(
 
     await step.sendEvent(
       "request-runs",
-      requestable.map((run) => ({
-        id: `eval-run-${run.runId}-${run.attempt}`,
-        name: INNGEST_EVENT_ASSESSMENT_EVAL_RUN_REQUESTED,
-        data: {
-          runId: run.runId,
-          eval: run.eval,
+      requestable.map((run) =>
+        toEvalRunRequestedEvent({
+          run,
           organizationId: created.organizationId,
-          attempt: run.attempt,
-        },
-      })),
+        }),
+      ),
     );
   },
 );

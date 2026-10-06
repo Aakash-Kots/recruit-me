@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import type { z } from "zod/v4";
+import type { INNGEST_EVENT_ASSESSMENT_EVAL_RUN_REQUESTED } from "@/lib/constants/inngest-events";
 import type { AiKeyProvider } from "@/lib/enums/ai-keys";
 import type {
   AssessmentCollectionReason,
@@ -21,6 +22,7 @@ import type {
 } from "@/lib/enums/assessment-evals";
 import type { CriterionVerdict } from "@/lib/enums/success-criteria";
 import type {
+  AssessmentEvalRunRequestedEvent,
   CodeCitation,
   CodeCriterionAnswer,
   CodeLineCitation,
@@ -182,6 +184,19 @@ export type AreEvalUpstreamsSettledInput = {
 export type ListRequestableEvalRunsInput = {
   evals: readonly AssessmentEval[];
   runs: readonly EvalChainRun[];
+};
+
+/** Input to building the event that requests one eval run. */
+export type ToEvalRunRequestedEventInput = {
+  run: Pick<EvalChainRun, "runId" | "eval" | "attempt">;
+  organizationId: string;
+};
+
+/** The Inngest message that requests one eval run. */
+export type EvalRunRequestedMessage = {
+  id: string;
+  name: typeof INNGEST_EVENT_ASSESSMENT_EVAL_RUN_REQUESTED;
+  data: AssessmentEvalRunRequestedEvent;
 };
 
 /** A run a per-eval function now owns, moved from pending to running. */

@@ -72,6 +72,20 @@ export const ASSESSMENT_EVAL_RERUNNABLE_STATUSES: readonly AssessmentEvalRunStat
     AssessmentEvalRunStatus.Failed,
   ];
 
+/** What a run's status reads as wherever there is no level to show. */
+export const ASSESSMENT_EVAL_RUN_STATUS_LABELS: Record<
+  AssessmentEvalRunStatus,
+  string
+> = {
+  [AssessmentEvalRunStatus.Pending]: "Queued",
+  [AssessmentEvalRunStatus.Running]: "Running",
+  [AssessmentEvalRunStatus.Completed]: "Completed",
+  [AssessmentEvalRunStatus.CitationFailed]: "Citations incomplete",
+  [AssessmentEvalRunStatus.Failed]: "Failed",
+  [AssessmentEvalRunStatus.Skipped]: "Skipped",
+  [AssessmentEvalRunStatus.NotAssessable]: "Not assessable",
+};
+
 /** The fixed sentence a settled run stores in `summary`, one per reason. */
 export const ASSESSMENT_EVAL_SETTLE_SUMMARIES: Record<
   AssessmentEvalSettleReason,

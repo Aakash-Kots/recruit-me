@@ -1,6 +1,5 @@
 import { and, eq, inArray } from "drizzle-orm";
 import { ASSESSMENT_EVAL_RERUNNABLE_STATUSES } from "@/lib/constants/assessment-evals";
-import { INNGEST_EVENT_ASSESSMENT_EVAL_RUN_REQUESTED } from "@/lib/constants/inngest-events";
 import {
   type AssessmentEval,
   AssessmentEvalRunStatus,
@@ -14,6 +13,7 @@ import {
   toAssessmentEval,
   toAssessmentEvalRunStatus,
 } from "@/lib/helpers/assessment-evals/to-assessment-eval";
+import { toEvalRunRequestedEvent } from "@/lib/helpers/assessment-evals/to-eval-run-requested-event";
 import type { RerunEvalRun } from "@/lib/types/assessment-evals";
 import { db, type DbOrTransaction } from "@/server/db/client";
 import {
@@ -178,16 +178,12 @@ export async function rerunEvalRun({
     return { runId, attempt: reset.attempt };
   }
 
-  await inngest.send({
-    id: `eval-run-${runId}-${reset.attempt}`,
-    name: INNGEST_EVENT_ASSESSMENT_EVAL_RUN_REQUESTED,
-    data: {
-      runId,
-      eval: reset.eval,
+  await inngest.send(
+    toEvalRunRequestedEvent({
+      run: { runId, eval: reset.eval, attempt: reset.attempt },
       organizationId: reset.organizationId,
-      attempt: reset.attempt,
-    },
-  });
+    }),
+  );
 
   return { runId, attempt: reset.attempt };
 }
