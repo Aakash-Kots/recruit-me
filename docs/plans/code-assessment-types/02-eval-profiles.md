@@ -2,13 +2,13 @@
 
 Part of [README](README.md). Depends on [01](01-task-types.md). [04](04-grading.md) assembles the reviewer prompt from a profile.
 
-An **eval profile** is how the Code eval grades one task type: which dimensions, how the reviewer works through the submission, how it calibrates, and which automatic checks run. Profiles are written by us, versioned, and validated on fixtures ([07](07-validation.md)). Companies pick a type; they never see or edit a profile.
+An **eval profile** is how the Code eval grades one task type: which dimensions, how the reviewer works through the submission, and how it calibrates. Profiles are written by us, versioned, and validated on fixtures (evals-v2 [Validation](../evals-v2/README.md#validation)). Companies pick a type; they never see or edit a profile.
 
 ## Why platform-authored
 
 - **Calibration.** A dimension's five level descriptors only mean something if they're the same across hundreds of submissions and checked against fixtures. A company-written scale can't be.
 - **Comparability.** Every submission graded with the Bug fix profile v2 was graded the same way, so a role's distribution and a candidate comparison are fair.
-- **Alignment is the criteria's job.** What a specific company cares about goes in success criteria ([03](03-success-criteria.md)), which are checks, not scales.
+- **Alignment is the criteria's job.** What a specific company cares about goes in success criteria ([03](03-success-criteria.md)), which are a checklist, not scales.
 
 ## The shape
 
@@ -23,7 +23,6 @@ export type CodeEvalProfile = {
   procedure: readonly string[];                  // how to work through the submission
   calibration: readonly string[];                // type-specific fairness rules
   referenceGuide: readonly string[];             // how to use the <reference> block
-  checks: readonly CodeProfileCheck[];           // platform checks the runner adds (06)
 };
 
 /** Every task type's profile. */
@@ -71,7 +70,7 @@ Every profile grades **exactly four** dimensions. The tile radar, the tile grid 
 | `refactor` | behaviour_preservation (.4), design_improvement (.35), readability (.15), testing (.1) |
 | `performance` | measured_improvement (.4), performance_tradeoffs (.25), behaviour_preservation (.25), readability (.1) |
 
-Weights are a starting guess; [07](07-validation.md) tunes them.
+Weights are a starting guess; evals-v2 [Validation](../evals-v2/README.md#validation) tunes them.
 
 ### Procedure and calibration, per type
 
@@ -84,7 +83,7 @@ The procedure lines replace the one-size instruction "start from the diff, then 
 | `extend_codebase` | Read the existing code around each touched area first, then the diff. Note conventions before judging | Following an existing convention the reviewer dislikes is fit, not a flaw |
 | `bug_fix` | Read each reference bug's location first. Then find where the diff changes behaviour on that path. Then look for the regression test | A fix elsewhere that still removes the root cause counts. A fix that hides the symptom (catch, special case, retry) is a patch |
 | `refactor` | Read the baseline version of each changed file beside the head version. List behaviours the old code had, then check each survives | Renames and moves alone are not design improvement. Never reward a larger diff |
-| `performance` | Read the hot path the reference names, then the diff, then the benchmark result from the checks | An improvement the checks didn't measure is a claim, not a result |
+| `performance` | Read the hot path the reference names, then the diff, then Outcome's benchmark result, once evals-v2 lands | An improvement no benchmark measured is a claim, not a result |
 
 The reviewer runs read-only (no shell), so "read the baseline version" means reading the scope diff plus the baseline copy the runner writes beside it ([04](04-grading.md)).
 

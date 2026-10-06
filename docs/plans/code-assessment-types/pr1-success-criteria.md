@@ -11,7 +11,7 @@ PR 1 ships success criteria end to end, **judged only**, on today's General grad
 - the code reviewer judges each one;
 - an Outcomes card reports them.
 
-Task types, profiles, the computed level and the check runner all come later (see Out of scope). None of them are needed to answer "did the submission do what we asked?".
+Task types, profiles and the computed level come later (see Out of scope). None of them are needed to answer "did the submission do what we asked?".
 
 ## Corrections to 03, 04 and 05
 
@@ -19,7 +19,7 @@ Read these before building.
 
 1. **A PR 1 criterion has no `check`, `command` or `visibility` (03).**
    - Every criterion is judged. Under 03's fairness rule a judged criterion is always shown to the candidate, so `visibility` has only one value and isn't stored.
-   - The check-runner PR adds the three fields. Criteria live in jsonb, so that PR needs no migration for them.
+   - The three fields are never added: [evals-v2](../evals-v2/README.md) drops checked and hidden criteria, and its Outcome eval QAs every criterion by running the submission.
 2. **Templated repos never get the brief README (03).**
    - `write-brief-readme.ts:68` writes `` `# ${briefTitle}\n\n${briefBody}\n` ``, and `provision-repository.ts:81-89` skips it when `repository.wasTemplated`.
    - So for a templated repo the candidate page is the only place criteria show. That's fine: the page is where the candidate reads the brief anyway.
@@ -76,7 +76,7 @@ Read these before building.
 - `roleAssessmentSuccessCriterionSchema = { text: trimmed 1..240, priority: z.enum(SuccessCriterionPriority) }`.
 - `roleAssessmentSuccessCriteriaSchema = z.array(...).max(SUCCESS_CRITERIA_MAX)`.
 - `successCriterionSnapshotSchema`: the pinned list, `{ id, text, priority }[]`. Ids are `C1…Cn` in authored order.
-- `storedCriterionVerdictSchema = { id, verdict: z.enum(CriterionVerdict), rationale, citations: EvalCitation[] }`. No `source` field: the check runner adds it.
+- `storedCriterionVerdictSchema = { id, verdict: z.enum(CriterionVerdict), rationale, citations: EvalCitation[] }`. No `source` field: every criterion is judged.
 - Types derived with `z.infer`: `RoleAssessmentSuccessCriterion`, `SuccessCriterionSnapshot`, `StoredCriterionVerdict`.
 
 Simulation must-dos stay as they are (`simulationMustDoSchema`, `schemas.ts:1462-1466`). They're `{ id, text }` with no priority or verdict, and folding them in is not this PR.
@@ -389,10 +389,10 @@ Until it's rebuilt, runs still complete, but every criterion stores `unverified`
 | 2 | Suggest criteria from the brief, and the "quality statement" lint (03) | — |
 | 3 | Task types and the reference (01); the wizard is locked to General | — |
 | 4 | Eval profiles, the computed level, profile starters (02) | coordinating with the code-quality overhaul on `aakashqqnr6`, which rewrites `build-code-review-agent-prompt.ts` and `codeEvalAgentOutputSchema` |
-| 5 | The check runner (06): checked and hidden criteria, `visibility`, "Test checks", the `source` field on verdicts | — |
-| 6 | Role-level Outcomes column, the Insights hint, the person-page line, the copilot's `get_assessment_outcomes`, the inspector additions (05) | — |
-| — | A missed must-have raised as an eval-chain issue | eval-chain PR 3's `issues` column |
-| 7+ | Fixtures and per-type availability (07) | — |
+| — | The check runner, checked and hidden criteria, `visibility`, "Test checks" | Replaced by evals-v2 [Outcome](../evals-v2/README.md#outcome--did-they-get-it-working) |
+| — | Role-level Outcomes column, the Insights hint, the person-page line, the copilot's `get_assessment_outcomes` | Replaced by evals-v2 [Ranking](../evals-v2/README.md#ranking) and the [Candidate report](../evals-v2/README.md#candidate-report) |
+| — | A missed must-have raised as an eval-chain issue | Replaced by Outcome-fed Steering incidents (evals-v2) |
+| — | Fixtures and per-type availability | evals-v2 [Validation](../evals-v2/README.md#validation) |
 
 Also out:
 

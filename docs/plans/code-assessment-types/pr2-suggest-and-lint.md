@@ -16,7 +16,7 @@ Nothing about grading, the candidate view or the Outcomes card changes. Suggesti
 Read these before building.
 
 1. **No task type, reference or checks yet (03).**
-   - 03 has Suggest read "the brief, the task type, the reference and company context" and return "priority and check". Task types and the reference arrive in PR 3, and checked criteria in PR 5.
+   - 03 has Suggest read "the brief, the task type, the reference and company context" and return "priority and check". Task types and the reference arrive in PR 3. Checked criteria are never built ([evals-v2](../evals-v2/README.md)).
    - A PR 2 suggestion is `{ text, priority }`, every criterion is judged, and the service input leaves room for PR 3 to add the type and reference without a reshape.
 2. **No starter chips (03).**
    - `SUCCESS_CRITERIA_STARTERS` is keyed by `CodeTaskType`, which doesn't exist yet, and General has no starters anyway. They land with PR 3 or PR 4.
@@ -234,7 +234,6 @@ Input object: `{ organizationId, actorUserId, roleId, title, body, stackTags, cr
 | --- | --- | --- |
 | 3 | Task types and the reference (01); Suggest gains `codeTaskType` and `reference` inputs | — |
 | 3/4 | Starter chips per task type (03) | `CodeTaskType` |
-| 5 | Suggesting checked and grader-only criteria; linting commands | the check runner (06) |
 
 Also out:
 

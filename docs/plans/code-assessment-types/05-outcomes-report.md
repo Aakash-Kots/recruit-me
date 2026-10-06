@@ -1,8 +1,10 @@
 # 05 — Outcomes report
 
-Part of [README](README.md). Depends on [04](04-grading.md). Reads [06](06-check-runner.md)'s results for checked criteria.
+Part of [README](README.md). Depends on [04](04-grading.md).
 
 Where a recruiter sees whether the submission hit the company's goal, and which profile its Code level came from.
+
+**Status.** The Outcomes card and sheet shipped in PR 1. PR 4 adds the profile line on the Code tab and the inspector additions. Role-level columns, cohort views, the person page and copilot reads are planned in [evals-v2](../evals-v2/README.md) as ranking and the candidate report, where the Outcomes card becomes the Outcome eval's report.
 
 ## Assessment detail page
 
@@ -23,49 +25,37 @@ A new answer card on the overview board, first in order. `AssessmentDetailSectio
 - **Grouped by priority**, in authored order.
 - **Each row:**
   - the criterion text;
-  - a visibility mark when grader-only ("Hidden from the candidate");
-  - a check kind chip: "Judged by the reviewer" or "Checked by a command";
   - the verdict pill;
   - the rationale;
-  - citation chips, using the existing code-line citation renderer;
-  - for checked criteria: the command, the outcome, the duration, and the output tail (collapsed, rendered as untrusted text in a monospace block).
-- **"How this happened"**, once the eval chain links a missed must-have to an incident ([04](04-grading.md)): a link to it.
+  - citation chips, using the existing code-line citation renderer.
 - The renderer is generic over verdict rows, so simulation must-dos can use it later.
 
 ### Code tab
 
 - A line under the tile title: **Graded as Bug fix**, with the profile version in the inspector.
 - Dimensions, radar axes and descriptors come from the run's stored profile ([02](02-eval-profiles.md)).
-- A small **Checks** strip when a check run exists: "5 passed · 1 failed", linking to the Outcomes sheet.
 
 ### Eval inspector
 
-`eval-inspector.tsx` shows the profile key and version, the rendered `<reference>` and `<success_criteria>` blocks, the raw criteria verdicts before verification, and the check run's raw results.
+`eval-inspector.tsx` shows the profile key and version, the rendered `<reference>` and `<success_criteria>` blocks, and the raw criteria verdicts before verification.
 
 Every page touched keeps a page-shaped `loading.tsx`. The Outcomes sheet gets a skeleton of grouped rows.
 
-## Role level
+## Moved to evals-v2
 
-- **Candidates tab** on the assessment page, and the role candidates list: an **Outcomes** column, `must 4/5`, sortable through the existing `?sort=` (a new `RoleCandidateSort` member).
-- **Insights tab** (A2 brief insights): per-criterion results across submitted candidates as a stacked met / partly / missed bar. A criterion missed by ≥ 90% or met by ≥ 95% of at least 5 candidates gets a hint: "Almost no one meets this. It may be unclear in the brief, or too large for the time limit." This is how companies learn to write better criteria.
+Not built in this series:
 
-## Person page
-
-The candidate's current assessment block gains the Outcomes line beside the Code level, with the task type label.
-
-## Copilot
-
-- New read tool `get_assessment_outcomes({ assessmentId })` in `build-assessment-tools.ts`: the criteria, verdicts, rationales and check outcomes, with entity pills.
-- `compare` includes the Outcomes line, and notes when the compared assessments have different task types ([02](02-eval-profiles.md)).
+- the Outcomes column on the Candidates tab and role candidates list, and the Insights per-criterion hint: replaced by evals-v2 [Ranking](../evals-v2/README.md#ranking)'s cohort view;
+- the Outcomes line on the person page: replaced by the [Candidate report](../evals-v2/README.md#candidate-report);
+- the copilot's `get_assessment_outcomes`: the copilot reads Outcome eval results once that eval exists;
+- check output in the sheet: Outcome's evidence (the commands it ran and their output) replaces it.
 
 ## What the candidate sees
 
-Only the candidate-visible criteria text, before and during the attempt ([03](03-success-criteria.md)). Never verdicts, grader-only criteria or check output.
+Only the criteria text, before and during the attempt ([03](03-success-criteria.md)). Never verdicts.
 
 ## Done when
 
-- A completed review with criteria shows the card, sheet, Code-tab profile line and Candidates column; every citation chip opens the cited lines.
+- A completed review with criteria shows the card, sheet and Code-tab profile line; every citation chip opens the cited lines.
 - A no-criteria assessment shows the empty variant, and the manager link opens the Criteria step.
-- The Insights hint appears on a seeded role with a criterion nobody met.
-- `get_assessment_outcomes` returns the same verdicts the sheet shows.
 - Visual QA in light and dark mode.
