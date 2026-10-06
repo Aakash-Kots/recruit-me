@@ -16,6 +16,8 @@ type AssessmentBriefStepProps = {
   /** The name given earlier in setup, which the readiness checklist counts. */
   title: string;
   value: AssessmentSetupBriefDraft;
+  /** Why the task type needs a template repository; null when a blank one is fine. */
+  requiredRepositoryReason: string | null;
   onChange: (update: Partial<AssessmentSetupBriefDraft>) => void;
 };
 
@@ -29,6 +31,7 @@ export function AssessmentBriefStep({
   organizationId,
   title,
   value,
+  requiredRepositoryReason,
   onChange,
 }: AssessmentBriefStepProps) {
   return (
@@ -52,6 +55,7 @@ export function AssessmentBriefStep({
         <TemplateRepositoryField
           organizationId={organizationId}
           value={value.templateRepositoryFullName}
+          requiredReason={requiredRepositoryReason}
           onChange={(templateRepositoryFullName) =>
             onChange({ templateRepositoryFullName })
           }

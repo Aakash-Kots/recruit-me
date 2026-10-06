@@ -1,6 +1,10 @@
 import { and, asc, count, eq, inArray, max, ne, sql } from "drizzle-orm";
 import { SIMULATION_KIND_ENABLED } from "@/lib/constants/assessment-kinds";
-import { AssessmentKind, RoleAssessmentStatus } from "@/lib/enums/assessments";
+import {
+  AssessmentKind,
+  CodeTaskType,
+  RoleAssessmentStatus,
+} from "@/lib/enums/assessments";
 import { OrganizationAiKeyMissingError } from "@/lib/errors/ai-keys";
 import {
   AssessmentKindMismatchError,
@@ -8,7 +12,10 @@ import {
 } from "@/lib/errors/assessments";
 import { toAiKeyProviders } from "@/lib/helpers/ai-key/to-ai-key-providers";
 import { toAssessmentEvals } from "@/lib/helpers/assessment-evals/to-assessment-eval";
+import { assertCodeTaskReferenceMatches } from "@/lib/helpers/assessments/assert-code-task-reference-matches";
 import { findRoleAssessmentContentPublishBlocker } from "@/lib/helpers/assessments/find-role-assessment-content-publish-blocker";
+import { resolveCodeTaskType } from "@/lib/helpers/assessments/resolve-code-task-type";
+import { toCodeTaskType } from "@/lib/helpers/assessments/to-code-task-type";
 import { toAssessmentKindFields } from "@/lib/helpers/assessments/to-assessment-kind-fields";
 import { toAssessmentFormat } from "@/lib/helpers/assessments/to-assessment-format";
 import { toRoleAssessmentStatus } from "@/lib/helpers/assessments/to-role-assessment-status";
@@ -17,6 +24,7 @@ import { RoleNotFoundError } from "@/lib/errors/roles";
 import { toRoleCategory } from "@/lib/helpers/roles/to-role-category";
 import { toRoleStatus } from "@/lib/helpers/roles/to-role-status";
 import type {
+  CodeTaskReference,
   RoleAssessmentFollowUp,
   RoleAssessmentSettings,
   RoleAssessmentSuccessCriterion,
@@ -74,14 +82,18 @@ type AppendRoleAssessmentInput = {
   templateRepositoryFullName: string | null;
   /** A code assessment's success criteria; empty for a simulation. */
   successCriteria: RoleAssessmentSuccessCriterion[];
+  /** The grader-only facts the task type needs; null for General or a simulation. */
+  codeTaskReference: CodeTaskReference | null;
   status: RoleAssessmentStatus;
   transaction: DbOrTransaction;
 };
 
 type AssertRoleAssessmentKindInput = {
   kind: AssessmentKind;
+  codeTaskType: CodeTaskType | null;
   exercises: SimulationExercise[] | null;
   successCriteria: RoleAssessmentSuccessCriterion[];
+  codeTaskReference: CodeTaskReference | null;
 };
 
 type AssertOrganizationHoldsAiKeysInput = {
@@ -232,6 +244,9 @@ export function findRoleAssessmentPublishBlocker(
     body: row.body,
     exercises: row.exercises,
     timeLimitMinutes: row.timeLimitMinutes,
+    codeTaskType: toCodeTaskType(row.codeTaskType),
+    codeTaskReference: row.codeTaskReference,
+    templateRepositoryFullName: row.templateRepositoryFullName,
   });
 }
 
@@ -251,6 +266,7 @@ export function toRoleAssessmentSummary(
     firstIssuedAt: row.firstIssuedAt,
     settings: {
       kind,
+      codeTaskType: toCodeTaskType(row.codeTaskType),
       format: toAssessmentFormat(row.format),
       expectedHours: row.expectedHours,
       deadlineDays: row.deadlineDays,
@@ -265,7 +281,8 @@ export function toRoleAssessmentSummary(
     exercises: row.exercises,
     exercisesLastTestedHash: row.exercisesLastTestedHash,
     successCriteria: row.successCriteria,
-    hasBrief: findRoleAssessmentPublishBlocker(row) === null,
+    codeTaskReference: row.codeTaskReference,
+    publishBlocker: findRoleAssessmentPublishBlocker(row),
     updatedAt: row.updatedAt,
   };
 }
@@ -343,11 +360,13 @@ export async function assertOrganizationHoldsAiKeys({
 
 // The table checks refuse the same mismatch, but as a constraint violation
 // rather than an error a manager can read.
-/** Throw when a simulation is switched off here, or exercises do not match the kind. */
+/** Throw when a simulation is switched off here, or content does not match the kind and task type. */
 export function assertRoleAssessmentKind({
   kind,
+  codeTaskType,
   exercises,
   successCriteria,
+  codeTaskReference,
 }: AssertRoleAssessmentKindInput): void {
   if (kind === AssessmentKind.Simulation && !SIMULATION_KIND_ENABLED) {
     throw new SimulationUnavailableError();
@@ -364,6 +383,7 @@ export function assertRoleAssessmentKind({
       "Only a code assessment has success criteria",
     );
   }
+  assertCodeTaskReferenceMatches({ kind, codeTaskType, codeTaskReference });
 }
 
 /** Put a new assessment at the end of a role's assessments with the given settings and content, inside the caller's transaction. */
@@ -378,10 +398,17 @@ export async function appendRoleAssessment({
   stackTags,
   templateRepositoryFullName,
   successCriteria,
+  codeTaskReference,
   status,
   transaction,
 }: AppendRoleAssessmentInput): Promise<RoleAssessment> {
-  assertRoleAssessmentKind({ kind: settings.kind, exercises, successCriteria });
+  assertRoleAssessmentKind({
+    kind: settings.kind,
+    codeTaskType: settings.codeTaskType,
+    exercises,
+    successCriteria,
+    codeTaskReference,
+  });
   await lockRoleForOrganization({
     organizationId,
     roleId,
@@ -398,6 +425,11 @@ export async function appendRoleAssessment({
     .insert(roleAssessment)
     .values({
       ...toRoleAssessmentColumns(settings),
+      // Stored resolved, so only rows from before task types ever read null.
+      codeTaskType:
+        settings.kind === AssessmentKind.Code
+          ? resolveCodeTaskType(settings.codeTaskType)
+          : null,
       exercises,
       organizationId,
       roleId,
@@ -406,6 +438,7 @@ export async function appendRoleAssessment({
       stackTags,
       templateRepositoryFullName,
       successCriteria,
+      codeTaskReference,
       status,
       position,
       createdByUserId: actorUserId,

@@ -35,10 +35,12 @@ export const ASSESSMENT_KIND_POLICIES: Record<
     workSessionStreams: [AssessmentRecordingStream.Screen],
     setupSteps: [
       AssessmentSetupStep.Type,
+      AssessmentSetupStep.TaskType,
       AssessmentSetupStep.Name,
       AssessmentSetupStep.Format,
       AssessmentSetupStep.Timing,
       AssessmentSetupStep.Brief,
+      AssessmentSetupStep.Reference,
       AssessmentSetupStep.Criteria,
       AssessmentSetupStep.Environment,
       AssessmentSetupStep.Evals,

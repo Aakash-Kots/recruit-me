@@ -1,11 +1,18 @@
+import { CODE_TASK_TYPES_AVAILABLE } from "@/lib/constants/code-task-types";
 import { ORGANIZATION_MANAGER_ROLES } from "@/lib/constants/organizations";
 import {
+  AssessmentKind,
   RoleAssessmentCreateIntent,
   RoleAssessmentStatus,
 } from "@/lib/enums/assessments";
-import { RoleAssessmentNotActiveError } from "@/lib/errors/assessments";
+import {
+  CodeTaskTypeUnavailableError,
+  RoleAssessmentNotActiveError,
+} from "@/lib/errors/assessments";
 import { findRoleAssessmentContentPublishBlocker } from "@/lib/helpers/assessments/find-role-assessment-content-publish-blocker";
+import { resolveCodeTaskType } from "@/lib/helpers/assessments/resolve-code-task-type";
 import type {
+  CodeTaskReference,
   RoleAssessmentSettings,
   RoleAssessmentSuccessCriterion,
   SimulationExercise,
@@ -34,6 +41,7 @@ type AddRoleAssessmentServiceInput = {
   stackTags: string[];
   templateRepositoryFullName: string | null;
   successCriteria: RoleAssessmentSuccessCriterion[];
+  codeTaskReference: CodeTaskReference | null;
   intent: RoleAssessmentCreateIntent;
   database?: DbOrTransaction;
 };
@@ -57,6 +65,7 @@ export async function addRoleAssessment({
   stackTags,
   templateRepositoryFullName,
   successCriteria,
+  codeTaskReference,
   intent,
   database = db,
 }: AddRoleAssessmentServiceInput): Promise<RoleAssessmentSummary> {
@@ -67,6 +76,14 @@ export async function addRoleAssessment({
     database,
   });
 
+  if (
+    settings.kind === AssessmentKind.Code &&
+    !CODE_TASK_TYPES_AVAILABLE.includes(
+      resolveCodeTaskType(settings.codeTaskType),
+    )
+  ) {
+    throw new CodeTaskTypeUnavailableError();
+  }
   const isPublishing = intent === RoleAssessmentCreateIntent.Publish;
   const publishBlocker = isPublishing
     ? findRoleAssessmentContentPublishBlocker({
@@ -74,6 +91,9 @@ export async function addRoleAssessment({
         body,
         exercises,
         timeLimitMinutes: settings.timeLimitMinutes,
+        codeTaskType: settings.codeTaskType,
+        codeTaskReference,
+        templateRepositoryFullName,
       })
     : null;
   if (publishBlocker !== null)
@@ -105,6 +125,7 @@ export async function addRoleAssessment({
       stackTags,
       templateRepositoryFullName: checkedTemplateRepositoryFullName,
       successCriteria,
+      codeTaskReference,
       status: isPublishing
         ? RoleAssessmentStatus.Active
         : RoleAssessmentStatus.Draft,

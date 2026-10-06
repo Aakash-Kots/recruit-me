@@ -7,6 +7,7 @@ import type {
   AssessmentFormat,
   CheckRunConclusion,
   CheckRunStatus,
+  CodeTaskType,
   PullRequestState,
 } from "@/lib/enums/assessments";
 import type {
@@ -29,6 +30,7 @@ import type {
   CodeCriterionAnswer,
   CodeLineCitation,
   CodeEvalAgentOutput,
+  CodeTaskReferenceSnapshot,
   EvidenceKeyCitation,
   StoredCriterionVerdict,
   SuccessCriterionSnapshot,
@@ -331,6 +333,10 @@ export type BuildCodeReviewAgentPromptInput = {
   assessment: CodeReviewAssessmentContext;
   /** The attempt's pinned criteria, or null when none were set. */
   successCriteria: SuccessCriterionSnapshot | null;
+  /** The attempt's pinned task type; null on an attempt issued before task types, read as General. */
+  codeTaskType: CodeTaskType | null;
+  /** The attempt's pinned grader-only reference, or null when none was written. */
+  codeTaskReference: CodeTaskReferenceSnapshot | null;
 };
 
 /** The agent reviewer's system prompt and its trusted opening user turn. */

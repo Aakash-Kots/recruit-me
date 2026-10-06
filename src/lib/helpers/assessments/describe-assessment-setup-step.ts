@@ -4,10 +4,12 @@ import {
   ASSESSMENT_ENVIRONMENT_SHORT_LABELS,
   ASSESSMENT_FORMAT_LABELS,
 } from "@/lib/constants/assessments";
+import { CODE_TASK_TYPE_POLICIES } from "@/lib/constants/code-task-types";
 import { AssessmentSetupStep } from "@/lib/enums/assessments";
 import { SuccessCriterionPriority } from "@/lib/enums/success-criteria";
 import { toAssessmentEvals } from "@/lib/helpers/assessment-evals/to-assessment-eval";
 import { describeAssessmentTimeBudget } from "@/lib/helpers/assessments/describe-assessment-settings";
+import { resolveCodeTaskType } from "@/lib/helpers/assessments/resolve-code-task-type";
 import { describeStartWindow } from "@/lib/helpers/assessments/describe-timed-format";
 import { formatUsd } from "@/lib/helpers/common/format-usd";
 import { pluralize } from "@/lib/helpers/common/pluralize";
@@ -52,6 +54,9 @@ export function describeAssessmentSetupStep({
     }
     case AssessmentSetupStep.Type:
       return ASSESSMENT_KIND_POLICIES[settings.kind].label;
+    case AssessmentSetupStep.TaskType:
+      return CODE_TASK_TYPE_POLICIES[resolveCodeTaskType(settings.codeTaskType)]
+        .label;
     case AssessmentSetupStep.Scenario: {
       if (exercise === null) return null;
       const callerName = exercise.persona.name.trim();
@@ -98,6 +103,7 @@ export function describeAssessmentSetupStep({
       return mustCount === 0 ? total : `${total} · ${mustCount} must`;
     }
     case AssessmentSetupStep.Brief:
+    case AssessmentSetupStep.Reference:
     case AssessmentSetupStep.Review:
       return null;
   }

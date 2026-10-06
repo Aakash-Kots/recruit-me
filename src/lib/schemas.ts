@@ -108,6 +108,13 @@ import {
   SUCCESS_CRITERION_TEXT_MAX_CHARS,
 } from "@/lib/constants/success-criteria";
 import {
+  CODE_TASK_MAX_BUGS,
+  CODE_TASK_REFERENCE_COMMAND_MAX_CHARS,
+  CODE_TASK_REFERENCE_ITEM_MAX_CHARS,
+  CODE_TASK_REFERENCE_LIST_MAX,
+  CODE_TASK_REFERENCE_TEXT_MAX_CHARS,
+} from "@/lib/constants/code-task-types";
+import {
   CriterionVerdict,
   SuccessCriterionLintKind,
   SuccessCriterionPriority,
@@ -122,6 +129,7 @@ import {
   AssessmentProvisioningStep,
   AssessmentProvisioningStreamEvent,
   AssessmentStatus,
+  CodeTaskType,
 } from "@/lib/enums/assessments";
 import {
   AssessmentEval,
@@ -1485,6 +1493,104 @@ export type SuccessCriterionSnapshot = z.infer<
   typeof successCriterionSnapshotSchema
 >;
 
+// Blank text parses so a half-written draft saves; the publish blocker, not the
+// schema, decides what a type still needs before it can go active.
+/** One free-text field of a grader reference. */
+const codeTaskReferenceTextSchema = z
+  .string()
+  .trim()
+  .max(
+    CODE_TASK_REFERENCE_TEXT_MAX_CHARS,
+    `Keep it under ${CODE_TASK_REFERENCE_TEXT_MAX_CHARS} characters`,
+  );
+
+/** A command in a grader reference; blank means none was given. */
+const codeTaskReferenceCommandSchema = z
+  .string()
+  .trim()
+  .max(
+    CODE_TASK_REFERENCE_COMMAND_MAX_CHARS,
+    `A command can be at most ${CODE_TASK_REFERENCE_COMMAND_MAX_CHARS} characters`,
+  );
+
+/** A short list in a grader reference, such as design points. */
+const codeTaskReferenceListSchema = z
+  .array(z.string().trim().min(1).max(CODE_TASK_REFERENCE_ITEM_MAX_CHARS))
+  .max(
+    CODE_TASK_REFERENCE_LIST_MAX,
+    `List at most ${CODE_TASK_REFERENCE_LIST_MAX}`,
+  );
+
+/** One planted bug a bug-fix reference describes. */
+export const codeTaskBugSchema = z.object({
+  symptom: codeTaskReferenceTextSchema,
+  rootCause: codeTaskReferenceTextSchema,
+  location: codeTaskReferenceTextSchema,
+  reproCommand: codeTaskReferenceCommandSchema,
+});
+export type CodeTaskBug = z.infer<typeof codeTaskBugSchema>;
+
+const codeTaskBugsSchema = z
+  .array(codeTaskBugSchema)
+  .max(CODE_TASK_MAX_BUGS, `Describe at most ${CODE_TASK_MAX_BUGS} bugs`);
+
+const refactorReferenceSchema = z.object({
+  type: z.literal(CodeTaskType.Refactor),
+  preserve: codeTaskReferenceTextSchema,
+  smell: codeTaskReferenceTextSchema,
+  testCommand: codeTaskReferenceCommandSchema,
+});
+
+const performanceReferenceSchema = z.object({
+  type: z.literal(CodeTaskType.Performance),
+  metric: codeTaskReferenceTextSchema,
+  baseline: codeTaskReferenceTextSchema,
+  target: codeTaskReferenceTextSchema,
+  benchmarkCommand: codeTaskReferenceCommandSchema,
+});
+
+const extendCodebaseReferenceSchema = z.object({
+  type: z.literal(CodeTaskType.ExtendCodebase),
+  conventions: codeTaskReferenceTextSchema,
+  expectedAreas: codeTaskReferenceListSchema,
+});
+
+const greenfieldReferenceSchema = z.object({
+  type: z.literal(CodeTaskType.Greenfield),
+  designPoints: codeTaskReferenceListSchema,
+});
+
+// General has no variant: it carries no reference at all.
+/** The grader-only facts a code task type needs, which the candidate never sees. */
+export const codeTaskReferenceSchema = z.discriminatedUnion("type", [
+  z.object({
+    type: z.literal(CodeTaskType.BugFix),
+    bugs: codeTaskBugsSchema,
+  }),
+  refactorReferenceSchema,
+  performanceReferenceSchema,
+  extendCodebaseReferenceSchema,
+  greenfieldReferenceSchema,
+]);
+export type CodeTaskReference = z.infer<typeof codeTaskReferenceSchema>;
+
+// Bugs get short ids (`B1`) for the same reason criteria do: they travel
+// through the review prompt.
+/** The grader reference pinned onto an attempt when it is issued. */
+export const codeTaskReferenceSnapshotSchema = z.discriminatedUnion("type", [
+  z.object({
+    type: z.literal(CodeTaskType.BugFix),
+    bugs: z.array(codeTaskBugSchema.extend({ id: z.string().min(1) })),
+  }),
+  refactorReferenceSchema,
+  performanceReferenceSchema,
+  extendCodebaseReferenceSchema,
+  greenfieldReferenceSchema,
+]);
+export type CodeTaskReferenceSnapshot = z.infer<
+  typeof codeTaskReferenceSnapshotSchema
+>;
+
 /** One line a voice call's caller knows but only says when asked the right way. */
 export const simulationHiddenFactSchema = z.object({
   id: z.string().min(1),
@@ -1590,6 +1696,9 @@ export const roleAssessmentSettingsSchema = z
   .object({
     // Defaulted so settings proposed before simulations existed still parse.
     kind: z.enum(AssessmentKind).default(AssessmentKind.Code),
+    // Null on a simulation, and on a code assessment from before task types,
+    // which reads as General. Fixed at creation like the kind.
+    codeTaskType: z.enum(CodeTaskType).nullable().default(null),
     format: z.enum(AssessmentFormat),
     expectedHours: z
       .int()
@@ -1722,6 +1831,13 @@ export const roleAssessmentSettingsSchema = z
             message: "A job simulation has no coding environment",
           });
         }
+        if (input.codeTaskType !== null) {
+          context.addIssue({
+            code: "custom",
+            path: ["codeTaskType"],
+            message: "A job simulation has no task type",
+          });
+        }
         if (input.followUp.enabled) {
           context.addIssue({
             code: "custom",
@@ -1792,6 +1908,8 @@ export const addRoleAssessmentSchema = z
     templateRepositoryFullName: roleAssessmentTemplateRepositorySchema,
     /** What a good submission delivers; a code assessment's only. */
     successCriteria: roleAssessmentSuccessCriteriaSchema.default([]),
+    /** The grader-only facts the task type needs; null for General or a simulation. */
+    codeTaskReference: codeTaskReferenceSchema.nullable().default(null),
     intent: z.enum(RoleAssessmentCreateIntent),
   })
   .refine(
@@ -1822,6 +1940,10 @@ export const suggestSuccessCriteriaSchema = z.object({
   stackTags: roleAssessmentStackTagsSchema,
   /** The criteria as they would save, with blank rows already dropped. */
   criteria: roleAssessmentSuccessCriteriaSchema,
+  /** The draft's task type, so suggestions fit the work; null reads as General. */
+  codeTaskType: z.enum(CodeTaskType).nullable().default(null),
+  /** The draft's grader reference, which suggestions must never give away. */
+  codeTaskReference: codeTaskReferenceSchema.nullable().default(null),
 });
 export type SuggestSuccessCriteriaInput = z.infer<
   typeof suggestSuccessCriteriaSchema
@@ -2074,6 +2196,8 @@ export const updateRoleAssessmentContentSchema = z.object({
   exercises: simulationExercisesSchema.optional(),
   /** A code assessment's success criteria; left out to keep the saved ones. */
   successCriteria: roleAssessmentSuccessCriteriaSchema.optional(),
+  /** A code assessment's grader reference; left out to keep the saved one. */
+  codeTaskReference: codeTaskReferenceSchema.nullable().optional(),
 });
 export type UpdateRoleAssessmentContentInput = z.infer<
   typeof updateRoleAssessmentContentSchema
@@ -5494,6 +5618,24 @@ export const addRoleAssessmentInputSchema = z
       .describe(
         'What a good submission must do, in order; the code reviewer judges each and the candidate sees the text. Write each as an outcome ("Adds rate limiting to the login route"), not a quality ("Code is clean"). Code assessments only; null or empty for none.',
       ),
+    codeTaskType: z
+      .enum(CodeTaskType)
+      .nullable()
+      .describe(
+        "The kind of coding work: greenfield, extend_codebase, bug_fix, refactor or performance; null for general. It can't be changed later.",
+      ),
+    templateRepositoryFullName: z
+      .string()
+      .max(200)
+      .nullable()
+      .describe(
+        "owner/name of a GitHub template repository candidates start from; null or empty for a blank repository. extend_codebase, bug_fix, refactor and performance need one to go active.",
+      ),
+    codeTaskReference: codeTaskReferenceSchema
+      .nullable()
+      .describe(
+        "Facts only the code reviewer sees, never the candidate: for bug_fix the planted bugs' symptom, root cause and location; for refactor the behaviour to preserve and what to improve; for performance the metric, baseline and target. Its type must equal codeTaskType; null for general.",
+      ),
     activate: z
       .boolean()
       .describe(
@@ -5607,6 +5749,11 @@ export const updateRoleAssessmentInputSchema = copilotRoleAssessmentInputSchema
       .nullable()
       .describe(
         'The full new list. Null keeps the current criteria. A change makes a new version once the assessment has been sent. Write each as an outcome ("Adds rate limiting to the login route"), not a quality ("Code is clean"). Code assessments only.',
+      ),
+    codeTaskReference: codeTaskReferenceSchema
+      .nullable()
+      .describe(
+        "The whole new grader-only reference, which the candidate never sees; its type must be the assessment's task type. Null keeps it. A change makes a new version once it has been sent.",
       ),
   })
   .superRefine((input, context) => {
@@ -5732,6 +5879,10 @@ export const copilotActionInputSchema = z.discriminatedUnion("kind", [
     settings: roleAssessmentSettingsSchema,
     /** Absent on rows proposed before criteria existed. */
     successCriteria: roleAssessmentSuccessCriteriaSchema.default([]),
+    /** Absent on rows proposed before task types; null is a blank repository. */
+    templateRepositoryFullName: z.string().nullable().default(null),
+    /** Absent on rows proposed before task types. */
+    codeTaskReference: codeTaskReferenceSchema.nullable().default(null),
     activate: z.boolean(),
   }),
   z.object({
@@ -5750,6 +5901,7 @@ export const copilotActionInputSchema = z.discriminatedUnion("kind", [
     templateRepositoryFullName: z.string().nullable().optional(),
     settings: roleAssessmentSettingsSchema.optional(),
     successCriteria: roleAssessmentSuccessCriteriaSchema.optional(),
+    codeTaskReference: codeTaskReferenceSchema.nullable().optional(),
   }),
   z.object({
     kind: z.literal(CopilotActionKind.SetRoleAssessmentStatus),
@@ -5858,6 +6010,10 @@ export const copilotActionPreviewSchema = z.discriminatedUnion("kind", [
     settings: roleAssessmentSettingsSchema,
     /** Absent on rows proposed before criteria existed. */
     successCriteria: roleAssessmentSuccessCriteriaSchema.default([]),
+    /** Absent on rows proposed before task types; null is a blank repository. */
+    templateRepositoryFullName: z.string().nullable().default(null),
+    /** Absent on rows proposed before task types. */
+    codeTaskReference: codeTaskReferenceSchema.nullable().default(null),
     activate: z.boolean(),
   }),
   z.object({
@@ -5894,6 +6050,14 @@ export const copilotActionPreviewSchema = z.discriminatedUnion("kind", [
       .object({
         from: roleAssessmentSuccessCriteriaSchema,
         to: roleAssessmentSuccessCriteriaSchema,
+      })
+      .nullable()
+      .default(null),
+    /** Absent on rows proposed before task types. */
+    codeTaskReference: z
+      .object({
+        from: codeTaskReferenceSchema.nullable(),
+        to: codeTaskReferenceSchema.nullable(),
       })
       .nullable()
       .default(null),

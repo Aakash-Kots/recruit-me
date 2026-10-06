@@ -175,7 +175,7 @@ describe("issueAssessment on a job simulation", () => {
       .mockResolvedValue([{ id: "asm_new" }]);
   });
 
-  test("pins a timed, screen-recorded simulation with no environment, follow-up or AI keys", async () => {
+  test("pins a timed, screen-recorded simulation with no environment, follow-up, AI keys or task type", async () => {
     const { result, queries } = issue();
 
     await expect(result).resolves.toEqual({ id: "asm_new" });
@@ -195,6 +195,8 @@ describe("issueAssessment on a job simulation", () => {
         aiBudgetUsd: null,
         followUpQuestions: null,
         followUpWindowHours: null,
+        codeTaskType: null,
+        codeTaskReference: null,
         dueAt: null,
       }),
     ]);

@@ -189,7 +189,7 @@ describe("saveRoleAssessment for a job simulation", () => {
     expect(published.roleAssessment).toMatchObject({
       status: RoleAssessmentStatus.Active,
       exercises: [COMPLETE_VOICE_CALL_EXERCISE],
-      hasBrief: true,
+      publishBlocker: null,
     });
   });
 

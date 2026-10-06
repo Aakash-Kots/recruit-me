@@ -248,6 +248,8 @@ async function assertRoleAssessmentUnchanged({
         row.templateRepositoryFullName !== preview.templateRepository.from) ||
       (preview.successCriteria !== null &&
         !dequal(row.successCriteria, preview.successCriteria.from)) ||
+      (preview.codeTaskReference !== null &&
+        !dequal(row.codeTaskReference, preview.codeTaskReference.from)) ||
       isSettingsStale;
     if (isStale) {
       throw new CopilotActionStaleError(
@@ -456,7 +458,8 @@ async function executeCopilotAction({
         successCriteria: input.successCriteria,
         body: input.body,
         stackTags: input.stackTags,
-        templateRepositoryFullName: null,
+        templateRepositoryFullName: input.templateRepositoryFullName,
+        codeTaskReference: input.codeTaskReference,
         intent: input.activate
           ? RoleAssessmentCreateIntent.Publish
           : RoleAssessmentCreateIntent.SaveDraft,
@@ -501,7 +504,8 @@ async function executeCopilotAction({
         input.body !== undefined ||
         input.stackTags !== undefined ||
         input.templateRepositoryFullName !== undefined ||
-        input.successCriteria !== undefined;
+        input.successCriteria !== undefined ||
+        input.codeTaskReference !== undefined;
       // New follow-up questions ride along with a content save, so the two
       // version once; the settings write after it then finds them already saved.
       const saved = changesContent
@@ -518,6 +522,7 @@ async function executeCopilotAction({
                 : input.templateRepositoryFullName,
             followUpQuestions: input.settings?.followUp.questions,
             successCriteria: input.successCriteria,
+            codeTaskReference: input.codeTaskReference,
             database,
           })
         : null;

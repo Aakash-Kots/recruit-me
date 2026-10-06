@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import { AssessmentEval } from "@/lib/enums/assessment-evals";
+import { CodeTaskType } from "@/lib/enums/assessments";
 import { SuccessCriterionPriority } from "@/lib/enums/success-criteria";
 import {
   CodeReviewBaselineMissingError,
@@ -7,7 +8,10 @@ import {
   ReviewSandboxError,
 } from "@/lib/errors/code-review";
 import { buildCodeReviewSlotPaths } from "@/lib/helpers/code-review/build-code-review-slot-paths";
-import type { SuccessCriterionSnapshot } from "@/lib/schemas";
+import type {
+  CodeTaskReferenceSnapshot,
+  SuccessCriterionSnapshot,
+} from "@/lib/schemas";
 import type { ClaimedEvalRun } from "@/lib/types/assessment-evals";
 import type {
   ReviewSandbox,
@@ -44,6 +48,11 @@ const { startCodeReviewSlot } = await import(
 /* Types */
 // /////////////////////////////////////////////
 
+type PinnedCodeTask = {
+  codeTaskType: CodeTaskType | null;
+  codeTaskReference: CodeTaskReferenceSnapshot | null;
+};
+
 type RecordingSandbox = {
   sandbox: ReviewSandbox;
   runs: ReviewSandboxCommand[];
@@ -66,6 +75,11 @@ const RUN: ClaimedEvalRun = {
   eval: AssessmentEval.Code,
   headSha: "b".repeat(40),
   attempt: 2,
+};
+
+const UNTYPED_TASK: PinnedCodeTask = {
+  codeTaskType: null,
+  codeTaskReference: null,
 };
 
 const OK: ReviewSandboxCommandResult = { exitCode: 0, stdout: "", stderr: "" };
@@ -97,6 +111,7 @@ function recordingSandbox(
 
 function briefDatabase(
   successCriteria: SuccessCriterionSnapshot | null = null,
+  pinnedCodeTask: PinnedCodeTask = UNTYPED_TASK,
 ) {
   return createRecordingDatabase((query) =>
     query.operation === RecordedOperation.Select
@@ -116,6 +131,7 @@ function briefDatabase(
             kind: "code",
             environment: "local",
             aiKeyProviders: ["anthropic"],
+            ...pinnedCodeTask,
           },
         ]
       : [],
@@ -249,6 +265,53 @@ describe("startCodeReviewSlot", () => {
         "{}",
     );
     expect(job).toHaveProperty("criterionIds", []);
+  });
+
+  test("the prompt carries the pinned task type and its grader reference", async () => {
+    const recording = recordingSandbox();
+
+    await startCodeReviewSlot({
+      sandbox: recording.sandbox,
+      run: RUN,
+      slotIndex: 0,
+      database: briefDatabase(null, {
+        codeTaskType: CodeTaskType.BugFix,
+        codeTaskReference: {
+          type: CodeTaskType.BugFix,
+          bugs: [
+            {
+              id: "B1",
+              symptom: "Jobs run twice",
+              rootCause: "The ack happens after the handler",
+              location: "src/queue.ts",
+              reproCommand: "",
+            },
+          ],
+        },
+      }).database,
+    });
+
+    const system = recording.writes.find(
+      (write) => write.path === buildCodeReviewSlotPaths(0).systemFile,
+    )?.content;
+    expect(system).toContain("<reference>");
+    expect(system).toContain("The ack happens after the handler");
+  });
+
+  test("an untyped attempt's prompt has no reference", async () => {
+    const recording = recordingSandbox();
+
+    await startCodeReviewSlot({
+      sandbox: recording.sandbox,
+      run: RUN,
+      slotIndex: 0,
+      database: briefDatabase().database,
+    });
+
+    const system = recording.writes.find(
+      (write) => write.path === buildCodeReviewSlotPaths(0).systemFile,
+    )?.content;
+    expect(system).not.toContain("<reference>");
   });
 
   test("the GitHub token rides only the clone's env", async () => {

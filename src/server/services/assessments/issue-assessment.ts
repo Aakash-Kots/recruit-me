@@ -27,10 +27,13 @@ import {
 } from "@/lib/errors/roles";
 import { toAssessmentEvals } from "@/lib/helpers/assessment-evals/to-assessment-eval";
 import { assertTimedBriefIssuable } from "@/lib/helpers/assessments/assert-timed-brief-issuable";
+import { resolveCodeTaskType } from "@/lib/helpers/assessments/resolve-code-task-type";
 import { normalizeEmailAddress } from "@/lib/helpers/auth/normalize-email-address";
 import { resolveInvitationDeadlines } from "@/lib/helpers/assessments/resolve-invitation-deadlines";
 import { toAssessmentFormat } from "@/lib/helpers/assessments/to-assessment-format";
 import { toAssessmentKindFields } from "@/lib/helpers/assessments/to-assessment-kind-fields";
+import { toCodeTaskType } from "@/lib/helpers/assessments/to-code-task-type";
+import { toPinnedCodeTaskReference } from "@/lib/helpers/assessments/to-pinned-code-task-reference";
 import { toPinnedFollowUp } from "@/lib/helpers/assessments/to-pinned-follow-up";
 import { toPinnedSuccessCriteria } from "@/lib/helpers/assessments/to-pinned-success-criteria";
 import { assertSimulationExercisesIssuable } from "@/lib/helpers/simulations/assert-simulation-exercises-issuable";
@@ -93,6 +96,8 @@ type PinnedAttemptColumns = Pick<
   | "followUpQuestions"
   | "followUpWindowHours"
   | "successCriteria"
+  | "codeTaskType"
+  | "codeTaskReference"
 >;
 
 // /////////////////////////////////////////////
@@ -126,6 +131,9 @@ function pinAttemptColumns({
         exercises: null,
         ...toPinnedFollowUp(toRoleAssessmentFollowUp(hosted)),
         successCriteria: toPinnedSuccessCriteria(hosted.successCriteria),
+        // Resolved, so the reviewer never has to guess what a null meant.
+        codeTaskType: resolveCodeTaskType(toCodeTaskType(hosted.codeTaskType)),
+        codeTaskReference: toPinnedCodeTaskReference(hosted.codeTaskReference),
       };
     }
     case AssessmentKind.Simulation: {
@@ -157,6 +165,8 @@ function pinAttemptColumns({
         followUpQuestions: null,
         followUpWindowHours: null,
         successCriteria: null,
+        codeTaskType: null,
+        codeTaskReference: null,
       };
     }
   }

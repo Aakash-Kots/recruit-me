@@ -68,6 +68,15 @@ export class SimulationUnavailableError extends AppError {
   }
 }
 
+// Held per type until its fixtures pass, so an unvalidated type can't be created
+// through the copilot either.
+/** This code task type can't be created here yet. */
+export class CodeTaskTypeUnavailableError extends AppError {
+  constructor(message = "That task type isn't available yet") {
+    super("CODE_TASK_TYPE_UNAVAILABLE", message);
+  }
+}
+
 /** The candidate must link a GitHub account before an assessment can provision. */
 export class AssessmentGithubNotLinkedError extends AppError {
   constructor(message = "Link your GitHub account before accepting") {

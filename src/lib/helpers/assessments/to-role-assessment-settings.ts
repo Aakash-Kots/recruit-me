@@ -15,17 +15,23 @@ export function toRoleAssessmentSettings(
 ): RoleAssessmentSettings {
   return normalizeRoleAssessmentSettings({
     kind: draft.kind,
+    codeTaskType: draft.codeTaskType,
     format: draft.format,
     expectedHours: Number(draft.expectedHours),
     deadlineDays: Number(draft.deadlineDays),
     timeLimitMinutes:
-      draft.timeLimitMinutes.trim() === "" ? null : Number(draft.timeLimitMinutes),
+      draft.timeLimitMinutes.trim() === ""
+        ? null
+        : Number(draft.timeLimitMinutes),
     startWindowHours:
-      draft.startWindowHours.trim() === "" ? null : Number(draft.startWindowHours),
+      draft.startWindowHours.trim() === ""
+        ? null
+        : Number(draft.startWindowHours),
     environment: draft.environment,
     enabledEvals: [...draft.enabledEvals],
     aiKeyProviders: [...draft.aiKeyProviders],
-    aiBudgetUsd: draft.aiBudgetUsd.trim() === "" ? null : Number(draft.aiBudgetUsd),
+    aiBudgetUsd:
+      draft.aiBudgetUsd.trim() === "" ? null : Number(draft.aiBudgetUsd),
     followUp: {
       enabled: draft.followUpEnabled,
       windowHours: Number(draft.followUpWindowHours),

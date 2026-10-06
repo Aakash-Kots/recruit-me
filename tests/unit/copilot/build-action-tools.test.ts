@@ -16,6 +16,7 @@ import {
   AssessmentFormat,
   AssessmentKind,
   AssessmentStatus,
+  CodeTaskType,
 } from "@/lib/enums/assessments";
 import {
   CopilotActionKind,
@@ -31,6 +32,7 @@ import {
   AssessmentAlreadyOpenError,
   AssessmentDueBeforeInvitationExpiryError,
   AssessmentInvalidTransitionError,
+  AssessmentKindMismatchError,
   AssessmentTimedDueAtNotAllowedError,
   RoleAssessmentNotActiveError,
   RoleAssessmentNotOnRoleError,
@@ -55,6 +57,7 @@ import {
 import type { ToolDefinition, ToolExecutionContext } from "@/lib/types/ai";
 import type { AssessmentBusinessDetail } from "@/lib/types/assessments";
 import type {
+  CodeTaskReference,
   RoleAssessmentSettings,
   UpdateRoleAssessmentToolInput,
 } from "@/lib/schemas";
@@ -215,6 +218,7 @@ const OPEN_ROLE: RoleRow = {
 
 const HOSTED_SETTINGS: RoleAssessmentSettings = {
   kind: AssessmentKind.Code,
+  codeTaskType: null,
   format: AssessmentFormat.TakeHome,
   expectedHours: 4,
   deadlineDays: 5,
@@ -243,6 +247,7 @@ const HOSTED_ROLE_ASSESSMENT: RoleAssessment = {
   exercises: null,
   exercisesLastTestedHash: null,
   successCriteria: [],
+  codeTaskReference: null,
   createdByUserId: ACTOR_ID,
   createdAt: NOW,
   updatedAt: NOW,
@@ -279,7 +284,22 @@ const ADD_ROLE_ASSESSMENT_INPUT = {
   followUpQuestions: null,
   followUpWindowHours: null,
   successCriteria: null,
+  codeTaskType: null,
+  templateRepositoryFullName: null,
+  codeTaskReference: null,
   activate: false,
+};
+
+const BUG_FIX_REFERENCE: CodeTaskReference = {
+  type: CodeTaskType.BugFix,
+  bugs: [
+    {
+      symptom: "Refunds are applied twice",
+      rootCause: "The retry path skips the idempotency key",
+      location: "src/refunds.ts",
+      reproCommand: "",
+    },
+  ],
 };
 
 const SUCCESS_CRITERIA = [
@@ -316,6 +336,7 @@ const ROLE_ASSESSMENT_EDIT_INPUT: UpdateRoleAssessmentToolInput = {
   followUpWindowHours: null,
   followUpQuestions: null,
   successCriteria: null,
+  codeTaskReference: null,
 };
 
 const ROLE_SUMMARY: RoleSummary = {
@@ -1255,7 +1276,9 @@ describe("buildActionTools", () => {
           expectedHours: 6,
           deadlineDays: 7,
         },
+        templateRepositoryFullName: null,
         successCriteria: [],
+        codeTaskReference: null,
         activate: false,
       };
       const values = expectOnePendingAction(fake);
@@ -1361,6 +1384,61 @@ describe("buildActionTools", () => {
       expect(parsed.success).toBe(false);
     });
 
+    test("carries a bug fix's type, checked repository and grader reference onto the card", async () => {
+      validateTemplateRepositoryMock.mockResolvedValue({
+        fullName: "Acme/Payments-Starter",
+      });
+      const { fake, result } = runTool({}, CopilotToolName.AddRoleAssessment, {
+        ...ADD_ROLE_ASSESSMENT_INPUT,
+        codeTaskType: CodeTaskType.BugFix,
+        templateRepositoryFullName: "acme/payments-starter",
+        codeTaskReference: BUG_FIX_REFERENCE,
+        activate: true,
+      });
+
+      await expect(result).resolves.toEqual(
+        proposalResult(
+          "Add and activate Rate limiter on Backend Engineer as ~4h, 7 days, with task type Fix a bug",
+        ),
+      );
+      const values = expectOnePendingAction(fake);
+      const typed = {
+        settings: expect.objectContaining({
+          codeTaskType: CodeTaskType.BugFix,
+        }),
+        templateRepositoryFullName: "Acme/Payments-Starter",
+        codeTaskReference: BUG_FIX_REFERENCE,
+      };
+      expect(values.input).toMatchObject(typed);
+      expect(values.preview).toMatchObject(typed);
+    });
+
+    test("refuses to go live as a bug fix with no grader reference", async () => {
+      validateTemplateRepositoryMock.mockResolvedValue({
+        fullName: "acme/payments-starter",
+      });
+      await expectRefusal(
+        runTool({}, CopilotToolName.AddRoleAssessment, {
+          ...ADD_ROLE_ASSESSMENT_INPUT,
+          codeTaskType: CodeTaskType.BugFix,
+          templateRepositoryFullName: "acme/payments-starter",
+          activate: true,
+        }),
+        RoleAssessmentNotActiveError,
+      );
+    });
+
+    test("refuses a grader reference for another task type", async () => {
+      await expectRefusal(
+        runTool({}, CopilotToolName.AddRoleAssessment, {
+          ...ADD_ROLE_ASSESSMENT_INPUT,
+          codeTaskType: CodeTaskType.Refactor,
+          codeTaskReference: BUG_FIX_REFERENCE,
+        }),
+        AssessmentKindMismatchError,
+      );
+    });
+
     test("refuses a role the workspace does not own", async () => {
       await expectRefusal(
         runTool(
@@ -1429,6 +1507,7 @@ describe("buildActionTools", () => {
         templateRepository: null,
         settings: { from: HOSTED_SETTINGS, to: next },
         successCriteria: null,
+        codeTaskReference: null,
       });
     });
 
@@ -1455,6 +1534,63 @@ describe("buildActionTools", () => {
         settings: null,
         successCriteria: { from: [], to: SUCCESS_CRITERIA },
       });
+    });
+
+    test("stores a grader reference edit as content, with the whole before and after", async () => {
+      const { fake, result } = runTool(
+        {
+          roleAssessmentTargets: hostedWith({
+            codeTaskType: CodeTaskType.BugFix,
+          }),
+        },
+        CopilotToolName.UpdateRoleAssessment,
+        { ...ROLE_ASSESSMENT_EDIT_INPUT, codeTaskReference: BUG_FIX_REFERENCE },
+      );
+
+      await expect(result).resolves.toEqual(
+        proposalResult(
+          "On Backend Engineer's Payments service assessment: rewrite its grader reference",
+        ),
+      );
+      const values = expectOnePendingAction(fake);
+      expect(values.input).toEqual({
+        kind: CopilotActionKind.UpdateRoleAssessment,
+        roleAssessmentId: ROLE_ASSESSMENT_ID,
+        codeTaskReference: BUG_FIX_REFERENCE,
+      });
+      expect(values.preview).toMatchObject({
+        bumpsVersion: true,
+        codeTaskReference: { from: null, to: BUG_FIX_REFERENCE },
+      });
+    });
+
+    test("refuses a grader reference that already reads that way", async () => {
+      await expectRefusal(
+        runTool(
+          {
+            roleAssessmentTargets: hostedWith({
+              codeTaskType: CodeTaskType.BugFix,
+              codeTaskReference: BUG_FIX_REFERENCE,
+            }),
+          },
+          CopilotToolName.UpdateRoleAssessment,
+          {
+            ...ROLE_ASSESSMENT_EDIT_INPUT,
+            codeTaskReference: structuredClone(BUG_FIX_REFERENCE),
+          },
+        ),
+        CopilotActionNoChangeError,
+      );
+    });
+
+    test("refuses a grader reference on a general task", async () => {
+      await expectRefusal(
+        runTool({}, CopilotToolName.UpdateRoleAssessment, {
+          ...ROLE_ASSESSMENT_EDIT_INPUT,
+          codeTaskReference: BUG_FIX_REFERENCE,
+        }),
+        AssessmentKindMismatchError,
+      );
     });
 
     test("refuses criteria that already read that way", async () => {

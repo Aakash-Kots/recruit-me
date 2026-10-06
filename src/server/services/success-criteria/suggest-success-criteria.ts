@@ -9,11 +9,14 @@ import {
   SUCCESS_CRITERIA_SUGGESTIONS_MAX,
 } from "@/lib/constants/success-criteria";
 import { LlmCallStage, ReasoningEffort } from "@/lib/enums/ai";
+import type { CodeTaskType } from "@/lib/enums/assessments";
 import { StructuredCompletionTimeoutError } from "@/lib/errors/ai";
 import { RoleNotFoundError } from "@/lib/errors/roles";
 import { buildSuccessCriteriaSuggestionMessages } from "@/lib/helpers/assessments/build-success-criteria-suggestion-messages";
+import { resolveCodeTaskType } from "@/lib/helpers/assessments/resolve-code-task-type";
 import { resolveSuccessCriteriaSuggestions } from "@/lib/helpers/assessments/resolve-success-criteria-suggestions";
 import {
+  type CodeTaskReference,
   type RoleAssessmentSuccessCriterion,
   successCriteriaSuggestionOutputSchema,
 } from "@/lib/schemas";
@@ -38,6 +41,10 @@ type SuggestSuccessCriteriaServiceInput = {
   stackTags: readonly string[];
   /** The criteria as they would save, with blank rows already dropped. */
   criteria: readonly RoleAssessmentSuccessCriterion[];
+  /** The draft's task type; null reads as General. */
+  codeTaskType: CodeTaskType | null;
+  /** The draft's grader reference, which no suggestion may give away. */
+  codeTaskReference: CodeTaskReference | null;
 };
 
 type FindSuggestionContextInput = {
@@ -92,6 +99,8 @@ export async function suggestSuccessCriteria({
   body,
   stackTags,
   criteria,
+  codeTaskType,
+  codeTaskReference,
 }: SuggestSuccessCriteriaServiceInput): Promise<SuccessCriteriaSuggestions> {
   await assertOrganizationRole({
     organizationId,
@@ -140,6 +149,8 @@ export async function suggestSuccessCriteria({
         contextHits,
         criteria,
         count,
+        codeTaskType: resolveCodeTaskType(codeTaskType),
+        codeTaskReference,
       }),
     });
 

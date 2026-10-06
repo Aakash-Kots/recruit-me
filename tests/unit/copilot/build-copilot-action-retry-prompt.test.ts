@@ -4,12 +4,14 @@ import { AssessmentEval } from "@/lib/enums/assessment-evals";
 import {
   AssessmentFormat,
   AssessmentStatus,
+  CodeTaskType,
   RoleAssessmentStatus,
 } from "@/lib/enums/assessments";
 import { CopilotActionKind } from "@/lib/enums/copilot";
 import { RoleCandidateStatus } from "@/lib/enums/role-candidates";
 import { RoleCategory, RoleStatus } from "@/lib/enums/roles";
 import { buildCopilotActionRetryPrompt } from "@/lib/helpers/copilot/build-copilot-action-retry-prompt";
+import type { CodeTaskReference } from "@/lib/schemas";
 
 // /////////////////////////////////////////////
 /* Constants */
@@ -17,6 +19,18 @@ import { buildCopilotActionRetryPrompt } from "@/lib/helpers/copilot/build-copil
 
 const CANDIDATE_NAME = "Priya Shah";
 const ROLE_NAME = "Backend Engineer";
+
+const BUG_FIX_REFERENCE: CodeTaskReference = {
+  type: CodeTaskType.BugFix,
+  bugs: [
+    {
+      symptom: "Refunds are applied twice",
+      rootCause: "The retry path skips the idempotency key",
+      location: "src/refunds.ts",
+      reproCommand: "",
+    },
+  ],
+};
 
 // /////////////////////////////////////////////
 /* Tests */
@@ -153,6 +167,7 @@ describe("buildCopilotActionRetryPrompt", () => {
         stackTags: null,
         templateRepository: null,
         successCriteria: null,
+        codeTaskReference: null,
         settings: {
           from: ROLE_ASSESSMENT_DEFAULT_SETTINGS,
           to: {
@@ -181,6 +196,7 @@ describe("buildCopilotActionRetryPrompt", () => {
         stackTags: { from: ["Go"], to: ["TypeScript", "Redis"] },
         templateRepository: { from: "acme/starter", to: null },
         successCriteria: null,
+        codeTaskReference: null,
         settings: null,
       }),
     ).toBe(
@@ -196,16 +212,63 @@ describe("buildCopilotActionRetryPrompt", () => {
         title: "Rate limiter",
         body: "Build a rate limiter.",
         stackTags: [],
+        templateRepositoryFullName: null,
         successCriteria: [],
         settings: {
           ...ROLE_ASSESSMENT_DEFAULT_SETTINGS,
           expectedHours: 3,
           deadlineDays: 5,
         },
+        codeTaskReference: null,
         activate: true,
       }),
     ).toBe(
       "Write the Rate limiter assessment again for the Backend Engineer role, given out as ~3h, 5 days, and make it live",
+    );
+  });
+
+  test("a new typed role assessment names its task type and starting repository", () => {
+    expect(
+      buildCopilotActionRetryPrompt({
+        kind: CopilotActionKind.AddRoleAssessment,
+        roleName: ROLE_NAME,
+        title: "Refund bug",
+        body: "Fix the double refund.",
+        stackTags: [],
+        templateRepositoryFullName: "acme/payments-starter",
+        successCriteria: [],
+        settings: {
+          ...ROLE_ASSESSMENT_DEFAULT_SETTINGS,
+          codeTaskType: CodeTaskType.BugFix,
+          expectedHours: 3,
+          deadlineDays: 5,
+        },
+        codeTaskReference: BUG_FIX_REFERENCE,
+        activate: false,
+      }),
+    ).toBe(
+      "Write the Refund bug assessment again for the Backend Engineer role with task type Fix a bug, starting from acme/payments-starter, given out as ~3h, 5 days",
+    );
+  });
+
+  test("a role assessment edit that rewrites the grader reference says so", () => {
+    expect(
+      buildCopilotActionRetryPrompt({
+        kind: CopilotActionKind.UpdateRoleAssessment,
+        roleName: ROLE_NAME,
+        assessmentTitle: "Refund bug",
+        version: 1,
+        bumpsVersion: false,
+        title: null,
+        body: null,
+        stackTags: null,
+        templateRepository: null,
+        successCriteria: null,
+        codeTaskReference: { from: null, to: BUG_FIX_REFERENCE },
+        settings: null,
+      }),
+    ).toBe(
+      "On the Backend Engineer role's Refund bug assessment: rewrite its grader reference the same way",
     );
   });
 

@@ -2,26 +2,18 @@ import { and, count, eq } from "drizzle-orm";
 import { NANO_USD_PER_USD } from "@/lib/constants/ai-keys";
 import { ASSESSMENT_LEGACY_TIME_ZONE } from "@/lib/constants/assessments";
 import { AssessmentRecordingKind } from "@/lib/enums/assessment-recordings";
-import { AssessmentKind, AssessmentStatus } from "@/lib/enums/assessments";
-import {
-  AssessmentKindMismatchError,
-  AssessmentNotFoundError,
-} from "@/lib/errors/assessments";
+import { AssessmentStatus } from "@/lib/enums/assessments";
+import { AssessmentNotFoundError } from "@/lib/errors/assessments";
 import { toAiKeyProviders } from "@/lib/helpers/ai-key/to-ai-key-providers";
 import { resolveFollowUpDisclosure } from "@/lib/helpers/assessment-follow-ups/resolve-follow-up-disclosure";
 import { summarizePinnedFollowUp } from "@/lib/helpers/assessment-follow-ups/summarize-pinned-follow-up";
 import { isAssessmentOverdue } from "@/lib/helpers/assessments/is-assessment-overdue";
+import { toCodeTaskType } from "@/lib/helpers/assessments/to-code-task-type";
 import { isEmptySubmission } from "@/lib/helpers/assessments/is-empty-submission";
 import { resolveStartEligibility } from "@/lib/helpers/assessments/resolve-start-eligibility";
-import { resolveRecordingConsent } from "@/lib/helpers/assessment-recordings/resolve-recording-consent";
-import { resolveEnvironmentDisclosureVersion } from "@/lib/helpers/assessments/resolve-environment-disclosure-version";
-import { resolveVisibilityDisclosure } from "@/lib/helpers/assessments/resolve-visibility-disclosure";
 import { toAssessmentKindFields } from "@/lib/helpers/assessments/to-assessment-kind-fields";
 import { toAssessmentFormat } from "@/lib/helpers/assessments/to-assessment-format";
-import { toCandidateSuccessCriteria } from "@/lib/helpers/assessments/to-candidate-success-criteria";
-import { resolveSimulationCallRecordingConsent } from "@/lib/helpers/simulations/resolve-simulation-call-recording-consent";
-import { resolveSimulationDisclosure } from "@/lib/helpers/simulations/resolve-simulation-disclosure";
-import { toCandidateSimulationExercise } from "@/lib/helpers/simulations/to-candidate-simulation-exercise";
+import { toCandidateKindFields } from "@/lib/helpers/assessments/to-candidate-kind-fields";
 import {
   toAssessmentRepositoryStatus,
   toAssessmentStatus,
@@ -29,11 +21,8 @@ import {
 import type {
   AssessmentBusinessDetail,
   AssessmentCandidateDetail,
-  CodeCandidateAssessmentFields,
-  SimulationCandidateAssessmentFields,
 } from "@/lib/types/assessments";
 import { dbRead, type DbOrTransaction } from "@/server/db/client";
-import type { Assessment } from "@/server/db/types";
 import {
   assessmentCommit,
   candidateProfile,
@@ -74,58 +63,6 @@ type LoadCandidateAssessmentInput = {
   assessmentId: string;
   database?: DbOrTransaction;
 };
-
-// /////////////////////////////////////////////
-/* Helpers */
-// /////////////////////////////////////////////
-
-// Each kind reads the shared disclosure and consent columns against its own
-// versions. A simulation sends only the candidate projection of its exercise.
-/** The candidate fields that differ by kind. */
-function toCandidateKindFields(
-  row: Assessment,
-): CodeCandidateAssessmentFields | SimulationCandidateAssessmentFields {
-  const kindFields = toAssessmentKindFields(row);
-  switch (kindFields.kind) {
-    case AssessmentKind.Code:
-      return {
-        ...kindFields,
-        // Before acceptance nothing is stamped, so the preview falls back to the
-        // version this environment will be accepted under.
-        disclosure: resolveVisibilityDisclosure(
-          row.disclosureVersion ??
-            resolveEnvironmentDisclosureVersion({
-              environment: kindFields.environment,
-              screenRecordingRequired: row.screenRecordingRequired,
-            }),
-        ),
-        recordingConsent: row.screenRecordingRequired
-          ? resolveRecordingConsent(row.recordingConsentVersion)
-          : null,
-        successCriteria: toCandidateSuccessCriteria(row.successCriteria),
-      };
-    case AssessmentKind.Simulation: {
-      const [exercise] = row.exercises ?? [];
-      if (!exercise) {
-        throw new AssessmentKindMismatchError(
-          "A job simulation must carry its exercise",
-        );
-      }
-      return {
-        ...kindFields,
-        disclosure: resolveSimulationDisclosure(row.disclosureVersion),
-        recordingConsent: resolveSimulationCallRecordingConsent(
-          row.recordingConsentVersion,
-        ),
-        simulation: toCandidateSimulationExercise(exercise),
-      };
-    }
-    default: {
-      const unhandled: never = kindFields;
-      throw new Error(`Unhandled assessment kind: ${String(unhandled)}`);
-    }
-  }
-}
 
 // /////////////////////////////////////////////
 /* Service */
@@ -243,6 +180,7 @@ export async function loadBusinessAssessment({
             spentUsd: row.aiSpentNanoUsd / NANO_USD_PER_USD,
           },
     successCriteria: row.successCriteria,
+    codeTaskType: toCodeTaskType(row.codeTaskType),
   };
 }
 

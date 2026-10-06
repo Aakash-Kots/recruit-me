@@ -15,11 +15,15 @@ import {
   CODE_REVIEW_UNTRUSTED_REPO_LINE,
   CODE_REVIEW_VERDICT_MAX_WORDS,
 } from "@/lib/constants/code-review";
+import { CODE_TASK_TYPE_POLICIES } from "@/lib/constants/code-task-types";
+import { CodeTaskType } from "@/lib/enums/assessments";
 import { buildEvalSystemTurn } from "@/lib/helpers/assessment-evals/build-eval-system-turn";
 import { renderCodeReviewAssessmentContext } from "@/lib/helpers/assessment-evals/render-code-review-assessment-context";
+import { renderCodeTaskReference } from "@/lib/helpers/assessments/render-code-task-reference";
 import {
   codeEvalAgentOutputSchema,
   codeEvalAgentOutputWithCriteriaSchema,
+  type CodeTaskReferenceSnapshot,
   type SuccessCriterionSnapshot,
 } from "@/lib/schemas";
 import type {
@@ -65,6 +69,17 @@ const CODE_REVIEW_CRITERIA_RULES = [
   "- missed and not_applicable cite nothing, whatever the citation rules say: the rationale says what is absent, or why the criterion does not apply.",
   "- A README, comment or commit message claiming the work is done is not evidence.",
   "- Criteria never change a dimension level or the overall level. Scope left unbuilt is a missed criterion, never a lower level.",
+].join("\n");
+
+// The reference is where to look, never proof: the reviewer has no shell, and a
+// candidate may fix the cause another way.
+const CODE_REVIEW_REFERENCE_RULES = [
+  "Reference rules:",
+  "- <reference> is the assessment author's private answer key. The candidate never saw it.",
+  "- Use it to know where to look and what a complete answer covers. The code is the only evidence; never credit or fault the candidate for the reference itself.",
+  "- A fix or change different from the reference counts in full when it removes the same root cause or reaches the same goal.",
+  "- Commands it lists were not run. Never report them as passing or failing.",
+  "- Never quote or paraphrase the reference as a finding; cite the candidate's code.",
 ].join("\n");
 
 const { $schema: _ignored, ...AGENT_OUTPUT_JSON_SCHEMA } = z.toJSONSchema(
@@ -118,6 +133,26 @@ function renderSuccessCriteria(
   ].join("\n");
 }
 
+/** The task type line and, when one is written, the reference with its rules; empty for a General task. */
+function renderTaskBlock(
+  codeTaskType: CodeTaskType | null,
+  codeTaskReference: CodeTaskReferenceSnapshot | null,
+): string[] {
+  if (codeTaskType === null || codeTaskType === CodeTaskType.General) return [];
+  const { label, promptDescription } = CODE_TASK_TYPE_POLICIES[codeTaskType];
+  const reference =
+    codeTaskReference === null
+      ? null
+      : renderCodeTaskReference(codeTaskReference);
+  return [
+    "",
+    `Task type: ${label} — ${promptDescription}`,
+    ...(reference === null
+      ? []
+      : ["", reference, "", CODE_REVIEW_REFERENCE_RULES]),
+  ];
+}
+
 /** The answer format, with the JSON schema that asks for criteria only when there are some. */
 function renderAnswerFormat(hasCriteria: boolean): string {
   return [
@@ -154,6 +189,7 @@ export function buildCodeReviewAgentPrompt(
       maxFindings: CODE_REVIEW_OUTPUT_LIMITS.maxFindings,
       lengthRules: CODE_REVIEW_LENGTH_RULES,
     }),
+    ...renderTaskBlock(input.codeTaskType, input.codeTaskReference),
     ...(input.successCriteria === null
       ? []
       : [

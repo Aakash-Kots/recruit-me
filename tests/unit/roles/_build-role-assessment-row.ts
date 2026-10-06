@@ -44,6 +44,7 @@ export function buildRoleAssessmentRow(
     exercises: null,
     exercisesLastTestedHash: null,
     successCriteria: [],
+    codeTaskReference: null,
     createdByUserId: "usr_manager",
     createdAt: new Date("2026-09-01T00:00:00Z"),
     updatedAt: new Date("2026-09-01T00:00:00Z"),

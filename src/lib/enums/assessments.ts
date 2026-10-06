@@ -112,6 +112,17 @@ export enum AssessmentKind {
   Simulation = "simulation",
 }
 
+// Mirrors the `code_task_type` pgEnum in schema.ts.
+/** What kind of coding work a code assessment asks for; null on a row reads as General. */
+export enum CodeTaskType {
+  Greenfield = "greenfield",
+  ExtendCodebase = "extend_codebase",
+  BugFix = "bug_fix",
+  Refactor = "refactor",
+  Performance = "performance",
+  General = "general",
+}
+
 // Mirrors the `assessment_environment` pgEnum in schema.ts.
 /** Where a candidate does the work: their own machine, or their own instrumented harness. */
 export enum AssessmentEnvironment {
@@ -131,10 +142,12 @@ export enum AssessmentFormat {
 export enum AssessmentSetupStep {
   Name = "name",
   Type = "type",
+  TaskType = "task_type",
   Scenario = "scenario",
   Format = "format",
   Timing = "timing",
   Brief = "brief",
+  Reference = "reference",
   Criteria = "criteria",
   Environment = "environment",
   Evals = "evals",
@@ -147,6 +160,7 @@ export enum AssessmentSetupStep {
 /** The pages of the assessment setup flow, each holding one or more setup steps. */
 export enum AssessmentSetupChapter {
   Type = "type",
+  Task = "task",
   Basics = "basics",
   Brief = "brief",
   Setup = "setup",

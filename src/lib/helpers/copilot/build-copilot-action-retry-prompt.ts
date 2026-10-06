@@ -1,8 +1,9 @@
 import { ROLE_ASSESSMENT_STATUS_LABELS } from "@/lib/constants/assessments";
+import { CODE_TASK_TYPE_POLICIES } from "@/lib/constants/code-task-types";
 import { ROLE_CANDIDATE_STATUS_LABELS } from "@/lib/constants/role-candidates";
 import { ROLE_CATEGORY_LABELS } from "@/lib/constants/roles";
 import { SUCCESS_CRITERION_PRIORITY_LABELS } from "@/lib/constants/success-criteria";
-import { RoleAssessmentStatus } from "@/lib/enums/assessments";
+import { CodeTaskType, RoleAssessmentStatus } from "@/lib/enums/assessments";
 import { CopilotActionKind } from "@/lib/enums/copilot";
 import { RoleCandidateStatus } from "@/lib/enums/role-candidates";
 import { RoleStatus } from "@/lib/enums/roles";
@@ -22,6 +23,11 @@ type RoleUpdatePreview = Extract<
 type RoleAssessmentUpdatePreview = Extract<
   CopilotActionPreview,
   { kind: CopilotActionKind.UpdateRoleAssessment }
+>;
+
+type RoleAssessmentAddPreview = Extract<
+  CopilotActionPreview,
+  { kind: CopilotActionKind.AddRoleAssessment }
 >;
 
 // /////////////////////////////////////////////
@@ -47,6 +53,22 @@ function describeRoleChanges(preview: RoleUpdatePreview): string {
         : "reopen it",
   ].filter((change) => change !== null);
   return changes.join(", ");
+}
+
+/** A new role assessment's task type and starting repository, as trailing clauses; empty for a General task from a blank repo. */
+function describeRoleAssessmentStart(
+  preview: RoleAssessmentAddPreview,
+): string {
+  const { codeTaskType } = preview.settings;
+  const taskType =
+    codeTaskType === null || codeTaskType === CodeTaskType.General
+      ? ""
+      : ` with task type ${CODE_TASK_TYPE_POLICIES[codeTaskType].label}`;
+  const repository =
+    preview.templateRepositoryFullName === null
+      ? ""
+      : `, starting from ${preview.templateRepositoryFullName}`;
+  return `${taskType}${repository}`;
 }
 
 // The body is not repeated: the earlier proposal is in the thread, and the model
@@ -76,6 +98,9 @@ function describeRoleAssessmentEdit(
                 `"${criterion.text}" (${SUCCESS_CRITERION_PRIORITY_LABELS[criterion.priority].toLowerCase()})`,
             )
             .join("; ")}`,
+    preview.codeTaskReference === null
+      ? null
+      : "rewrite its grader reference the same way",
     ...(preview.settings === null
       ? []
       : describeRoleAssessmentChanges(preview.settings)),
@@ -109,7 +134,7 @@ export function buildCopilotActionRetryPrompt(
     case CopilotActionKind.CompleteAssessment:
       return `Mark ${preview.candidateName}'s ${preview.assessmentTitle} assessment for ${preview.roleName} complete`;
     case CopilotActionKind.AddRoleAssessment:
-      return `Write the ${preview.title} assessment again for the ${preview.roleName} role, given out as ${describeAssessmentTimeBudget(preview.settings).join(", ")}${preview.activate ? ", and make it live" : ""}`;
+      return `Write the ${preview.title} assessment again for the ${preview.roleName} role${describeRoleAssessmentStart(preview)}, given out as ${describeAssessmentTimeBudget(preview.settings).join(", ")}${preview.activate ? ", and make it live" : ""}`;
     case CopilotActionKind.UpdateRoleAssessment:
       return `On the ${preview.roleName} role's ${preview.assessmentTitle} assessment: ${describeRoleAssessmentEdit(preview)}`;
     case CopilotActionKind.RemoveRoleAssessment:

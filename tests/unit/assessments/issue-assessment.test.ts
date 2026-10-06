@@ -6,6 +6,7 @@ import {
   AssessmentEnvironment,
   AssessmentFormat,
   AssessmentKind,
+  CodeTaskType,
 } from "@/lib/enums/assessments";
 import { RoleStatus } from "@/lib/enums/roles";
 import { SuccessCriterionPriority } from "@/lib/enums/success-criteria";
@@ -86,6 +87,10 @@ const HOSTED_TIMED = {
   followUpWindowHours: 72,
   followUpQuestions: [],
   successCriteria: [],
+  aiKeyProviders: [],
+  aiBudgetUsd: null,
+  codeTaskType: null,
+  codeTaskReference: null,
 };
 
 const FOLLOW_UP_QUESTIONS = [
@@ -195,6 +200,8 @@ describe("issueAssessment", () => {
         followUpQuestions: null,
         followUpWindowHours: null,
         successCriteria: null,
+        codeTaskType: CodeTaskType.General,
+        codeTaskReference: null,
         dueAt: null,
       }),
     ]);
@@ -282,6 +289,43 @@ describe("issueAssessment", () => {
           priority: SuccessCriterionPriority.Nice,
         },
       ],
+    });
+  });
+
+  test("pins the task type and its reference, numbering the bugs", async () => {
+    lockRoleAssessmentForOrganizationMock.mockResolvedValue({
+      ...HOSTED_TIMED,
+      codeTaskType: CodeTaskType.BugFix,
+      codeTaskReference: {
+        type: CodeTaskType.BugFix,
+        bugs: [
+          {
+            symptom: "Refunds are applied twice",
+            rootCause: "The retry path skips the idempotency key",
+            location: "src/refunds.ts",
+            reproCommand: "",
+          },
+          {
+            symptom: "Totals drift by a cent",
+            rootCause: "Floats sum the line items",
+            location: "src/totals.ts",
+            reproCommand: "bun test totals",
+          },
+        ],
+      },
+    });
+    const { result, queries } = issue({ dueAt: null });
+
+    await result;
+    expect(insertsOf(queries())[0]?.values[0]).toMatchObject({
+      codeTaskType: CodeTaskType.BugFix,
+      codeTaskReference: {
+        type: CodeTaskType.BugFix,
+        bugs: [
+          expect.objectContaining({ id: "B1", location: "src/refunds.ts" }),
+          expect.objectContaining({ id: "B2", location: "src/totals.ts" }),
+        ],
+      },
     });
   });
 

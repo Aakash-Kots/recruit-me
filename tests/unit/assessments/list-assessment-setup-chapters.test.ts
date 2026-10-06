@@ -4,6 +4,7 @@ import {
   AssessmentSetupChapter,
   AssessmentSetupMode,
   AssessmentSetupStep,
+  CodeTaskType,
 } from "@/lib/enums/assessments";
 import { listAssessmentSetupChapters } from "@/lib/helpers/assessments/list-assessment-setup-chapters";
 import { listAssessmentSetupSteps } from "@/lib/helpers/assessments/list-assessment-setup-steps";
@@ -13,16 +14,21 @@ import { listAssessmentSetupSteps } from "@/lib/helpers/assessments/list-assessm
 // /////////////////////////////////////////////
 
 describe("listAssessmentSetupChapters", () => {
-  test("walks a new coding task through basics, its brief and criteria, setup and review", () => {
+  test("walks a new coding task through its task type, basics, its brief and criteria, setup and review", () => {
     expect(
       listAssessmentSetupChapters({
         kind: AssessmentKind.Code,
         mode: AssessmentSetupMode.Create,
+        codeTaskType: null,
       }),
     ).toEqual([
       {
         chapter: AssessmentSetupChapter.Type,
         steps: [AssessmentSetupStep.Type],
+      },
+      {
+        chapter: AssessmentSetupChapter.Task,
+        steps: [AssessmentSetupStep.TaskType],
       },
       {
         chapter: AssessmentSetupChapter.Basics,
@@ -57,6 +63,7 @@ describe("listAssessmentSetupChapters", () => {
       listAssessmentSetupChapters({
         kind: AssessmentKind.Simulation,
         mode: AssessmentSetupMode.Create,
+        codeTaskType: null,
       }),
     ).toEqual([
       {
@@ -83,6 +90,7 @@ describe("listAssessmentSetupChapters", () => {
       listAssessmentSetupChapters({
         kind: AssessmentKind.Code,
         mode: AssessmentSetupMode.Edit,
+        codeTaskType: null,
       }).map((layout) => layout.chapter),
     ).toEqual([
       AssessmentSetupChapter.Basics,
@@ -97,6 +105,7 @@ describe("listAssessmentSetupChapters", () => {
       listAssessmentSetupChapters({
         kind: AssessmentKind.Simulation,
         mode: AssessmentSetupMode.Edit,
+        codeTaskType: null,
       }),
     ).toEqual([
       {
@@ -114,18 +123,39 @@ describe("listAssessmentSetupChapters", () => {
     ]);
   });
 
+  test("puts a typed task's reference on the brief page, between brief and criteria", () => {
+    expect(
+      listAssessmentSetupChapters({
+        kind: AssessmentKind.Code,
+        mode: AssessmentSetupMode.Edit,
+        codeTaskType: CodeTaskType.BugFix,
+      }).find((layout) => layout.chapter === AssessmentSetupChapter.Brief),
+    ).toEqual({
+      chapter: AssessmentSetupChapter.Brief,
+      steps: [
+        AssessmentSetupStep.Brief,
+        AssessmentSetupStep.Reference,
+        AssessmentSetupStep.Criteria,
+      ],
+    });
+  });
+
   test.each(
     Object.values(AssessmentKind).flatMap((kind) =>
-      Object.values(AssessmentSetupMode).map((mode) => ({ kind, mode })),
+      Object.values(AssessmentSetupMode).flatMap((mode) =>
+        [null, CodeTaskType.BugFix].map((codeTaskType) => ({
+          kind,
+          mode,
+          codeTaskType,
+        })),
+      ),
     ),
   )(
-    "keeps every step, in order, for a $kind in $mode mode",
-    ({ kind, mode }) => {
+    "keeps every step, in order, for a $kind ($codeTaskType) in $mode mode",
+    (input) => {
       expect(
-        listAssessmentSetupChapters({ kind, mode }).flatMap(
-          (layout) => layout.steps,
-        ),
-      ).toEqual(listAssessmentSetupSteps({ kind, mode }));
+        listAssessmentSetupChapters(input).flatMap((layout) => layout.steps),
+      ).toEqual(listAssessmentSetupSteps(input));
     },
   );
 });

@@ -14,6 +14,7 @@ export default function NewRoleAssessmentLoading() {
         listAssessmentSetupChapters({
           kind: AssessmentKind.Code,
           mode: AssessmentSetupMode.Create,
+          codeTaskType: null,
         }).length
       }
     />

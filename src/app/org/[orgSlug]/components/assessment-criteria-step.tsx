@@ -12,6 +12,10 @@ import {
 import { Reorder, useDragControls } from "motion/react";
 import { type KeyboardEvent, useState } from "react";
 import { suggestSuccessCriteriaAction } from "@/app/org/[orgSlug]/actions";
+import {
+  CODE_TASK_TYPE_POLICIES,
+  SUCCESS_CRITERIA_STARTERS,
+} from "@/lib/constants/code-task-types";
 import { WORKSPACE_ACTION_NETWORK_ERROR_MESSAGE } from "@/lib/constants/organizations";
 import {
   SUCCESS_CRITERIA_MAX,
@@ -20,12 +24,16 @@ import {
   SUCCESS_CRITERION_PRIORITY_LABELS,
   SUCCESS_CRITERION_TEXT_MAX_CHARS,
 } from "@/lib/constants/success-criteria";
+import type { CodeTaskType } from "@/lib/enums/assessments";
 import { SuccessCriterionPriority } from "@/lib/enums/success-criteria";
 import { createSuccessCriterionDraft } from "@/lib/helpers/assessments/create-success-criterion-draft";
 import { pickCriterionLintHint } from "@/lib/helpers/assessments/pick-criterion-lint-hint";
 import { cn } from "@/lib/helpers/common/cn";
 import { swapArrayItems } from "@/lib/helpers/common/swap-array-items";
-import type { RoleAssessmentSuccessCriterion } from "@/lib/schemas";
+import type {
+  CodeTaskReference,
+  RoleAssessmentSuccessCriterion,
+} from "@/lib/schemas";
 import type {
   AssessmentSetupBriefDraft,
   CriterionLintHint,
@@ -52,10 +60,22 @@ type AssessmentCriteriaStepProps = {
   roleId: string;
   title: string;
   brief: AssessmentSetupBriefDraft;
+  /** The task type, resolved so a legacy null reads as General; picks the starters. */
+  codeTaskType: CodeTaskType;
+  /** The grader reference, which Suggest is told never to give away. */
+  codeTaskReference: CodeTaskReference | null;
   criteria: readonly SuccessCriterionDraft[];
   /** The criteria as they would save, with blank rows dropped; what Suggest sends. */
   successCriteria: RoleAssessmentSuccessCriterion[];
   onChange: (next: SuccessCriterionDraft[]) => void;
+};
+
+type StarterChipsProps = {
+  codeTaskType: CodeTaskType;
+  /** The starters not already in the list. */
+  starters: readonly RoleAssessmentSuccessCriterion[];
+  isFull: boolean;
+  onAdd: (starter: RoleAssessmentSuccessCriterion) => void;
 };
 
 type CriterionRowProps = {
@@ -374,6 +394,36 @@ function SuggestButton({
   );
 }
 
+/** One-click criteria that suit the task type, each gone once it is in the list. */
+function StarterChips({
+  codeTaskType,
+  starters,
+  isFull,
+  onAdd,
+}: StarterChipsProps) {
+  return (
+    <div className="flex flex-wrap items-center gap-1.5 pb-2">
+      <span className="text-muted-foreground text-xs">
+        Common for {CODE_TASK_TYPE_POLICIES[codeTaskType].label.toLowerCase()}:
+      </span>
+      {starters.map((starter) => (
+        <Button
+          key={starter.text}
+          type="button"
+          variant="outline"
+          size="xs"
+          disabled={isFull}
+          className="cursor-pointer"
+          onClick={() => onAdd(starter)}
+        >
+          <Plus aria-hidden />
+          {starter.text}
+        </Button>
+      ))}
+    </div>
+  );
+}
+
 /** The suggestions a Suggest returned, each addable on its own or all at once up to the cap. */
 function SuggestionTray({
   suggestions,
@@ -472,6 +522,8 @@ export function AssessmentCriteriaStep({
   roleId,
   title,
   brief,
+  codeTaskType,
+  codeTaskReference,
   criteria,
   successCriteria,
   onChange,
@@ -483,6 +535,9 @@ export function AssessmentCriteriaStep({
     ReadonlyMap<string, StoredCriterionLintFlag>
   >(new Map());
   const freeSlots = Math.max(0, SUCCESS_CRITERIA_MAX - criteria.length);
+  const starters = SUCCESS_CRITERIA_STARTERS[codeTaskType].filter(
+    (starter) => !criteria.some((draft) => draft.text.trim() === starter.text),
+  );
 
   // Flags come back by place in the list that was sent, so each is pinned to
   // that row's key and the text it had, and goes stale once the row changes.
@@ -501,6 +556,8 @@ export function AssessmentCriteriaStep({
         body: brief.body,
         stackTags: [...brief.stackTags],
         criteria: successCriteria,
+        codeTaskType,
+        codeTaskReference,
       });
       if (!result.ok) {
         setErrorMessage(
@@ -566,6 +623,16 @@ export function AssessmentCriteriaStep({
           <Warning aria-hidden className="mt-px size-3.5 shrink-0" />
           {errorMessage}
         </p>
+      )}
+      {starters.length === 0 ? null : (
+        <StarterChips
+          codeTaskType={codeTaskType}
+          starters={starters}
+          isFull={freeSlots === 0}
+          onAdd={(starter) =>
+            onChange([...criteria, createSuccessCriterionDraft(starter)])
+          }
+        />
       )}
       {criteria.length === 0 ? null : (
         <Reorder.Group

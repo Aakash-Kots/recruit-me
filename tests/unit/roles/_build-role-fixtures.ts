@@ -24,7 +24,8 @@ export function buildRoleAssessment(
     exercises: null,
     exercisesLastTestedHash: null,
     successCriteria: [],
-    hasBrief: true,
+    codeTaskReference: null,
+    publishBlocker: null,
     updatedAt: new Date("2026-09-01T00:00:00Z"),
     ...overrides,
   };
