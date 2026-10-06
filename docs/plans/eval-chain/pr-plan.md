@@ -224,13 +224,20 @@ The code-eval branch **writes** `issues` (reviewer output, verification, `headLi
 **Incidents**, all of [05](05-incidents.md):
 
 - the `assessment_eval_incident` table, with the `eval_incident_kind` pgEnum and `EvalIncidentKind`;
-- `attribute-head-lines.ts`, sharing the pool walk extracted from `summarize-agent-edit-retention.ts`;
+- `attribute-head-lines.ts`, sharing the projector's pool walk (`capture-projector/apply-edit-retention.ts`); agentic-data PR 6 deletes `summarize-agent-edit-retention.ts`;
 - the six finders and the caps;
 - `isTestFilePath` and the test patterns;
 - the computed `resolved` and `revertedLater` facts from [07](07-ai-collaboration-judge.md) also land here, because they're telemetry-only;
 - the finders read the session record from agentic-data PR 4. Permission pairing, verify checks (spans by `verification_category`) and the shared pool walk are already in L1.
 
-**In the AI-collaboration run:** add `load-code-issues` and `build-incidents` **before** the existing digest steps, after the session record is ready. The digest judge still sets the level. Incidents are stored and nothing reads them yet.
+**In the AI-collaboration run:** [agentic-data PR 6](../agentic-data/pr6-cut-over.md#21-ai-collaboration-paused) deleted the digest steps and left the run as claim → settle `BeingRebuilt`. Add `load-code-issues` and `build-incidents` before that settle, after the session record is ready. The run still settles `BeingRebuilt` until PR 4's judge. Incidents are stored and nothing reads them yet.
+
+**Lineage**, all of [agentic-data 06](../agentic-data/06-insight-lineage.md), moved here from agentic-data PR 6 because this is the first eval that reads the session record:
+
+- `assessment_eval_run.session_record_id` and `inputs_pinned` on `assessment_eval_run_event_kind`, with the `AssessmentEvalRunEventKind` TS mirror;
+- `pinEvalRunInputs`, called before the incident steps;
+- `resolveEvidence` against the pinned record, with the "since corrected" marker from live L1;
+- the inspector's Inputs line.
 
 **Inspector:** `eval-inspector.tsx` gets a raw incident list (kind, times, edit ids, evidence). This is the only way to check incidents on real sessions before PR 4 grades on them.
 
@@ -238,14 +245,15 @@ The code-eval branch **writes** `issues` (reviewer output, verification, `headLi
 
 Generated:
 
-- two columns on `assessment_eval_run`, plus `issues`;
+- two columns on `assessment_eval_run`, plus `issues` and `session_record_id`;
+- `inputs_pinned` added to `assessment_eval_run_event_kind` (`ADD VALUE`, unused in the migration);
 - the incident table and its enum.
 
 ### After merge
 
 - AI collaboration lands ~17–20 min after submit, once Code is terminal and the record is ready. That's about the same as today, because the telemetry grace was already the long pole.
 - Re-running Code re-runs AI collaboration.
-- Its level still comes from the digest judge.
+- It still settles `BeingRebuilt`; the level comes with PR 4's judge.
 - Incidents are visible in the inspector.
 
 ### Done when
@@ -284,7 +292,7 @@ It reuses the primitives PR 1 kept, and the finalize handshake moves into the AI
 - `X` and `O:X` keys in `resolve-eval-evidence-keys.ts`;
 - prompt version 3, storing both prompt versions.
 
-**Deleted:** everything in 07's "Deleted" list, including `assessment_ai_collaboration_digest`.
+**Deleted:** nothing left. Agentic-data PR 6 already deleted 07's "Deleted" list, including `assessment_ai_collaboration_digest`.
 
 **The flag:** `AI_COLLABORATION_LEVEL_RELEASED = false` in `src/lib/constants/eval-chain.ts`. No flag mechanism exists today, and a constant is enough for one switch PR 6 flips.
 
@@ -295,7 +303,7 @@ It reuses the primitives PR 1 kept, and the finalize handshake moves into the AI
 
 ### Migration
 
-Generated: the digest table drop.
+Generated, if the judge adds anything. The digest table drop already shipped in agentic-data PR 6.
 
 ### After merge
 

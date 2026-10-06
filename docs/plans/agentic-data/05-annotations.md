@@ -23,7 +23,7 @@ This replaces `assessment_activity_metrics` and the `assessment_session_annotati
 |---|---|---|
 | `id` | text pk | Rule rows: derived from `(scope_id, session_record_id, metric_name, version, subject_key)`, so a recompute upserts in place. Model rows: random, since they're never rewritten |
 | `scope_id` | fk → `capture_scope`, cascade | |
-| `session_record_id` | fk → the L2 session record, cascade, nullable | Null for **live** rule rows. Set for **frozen** rule rows and for every model row: a label always names the frozen record it labelled |
+| `session_record_id` | fk → the L2 session record, cascade, `NOT NULL` from PR 6 | The record the row was computed from. Until PR 6 it was null for **live** rule rows, which PR 6 drops ([pr6](pr6-cut-over.md#decisions)) |
 | `run_id` | fk → `capture_annotation_run`, cascade, nullable | Set exactly when `producer = model` |
 | `subject_key` | text, nullable | An L1 evidence key (`E:…`, `D:…`, `S:…`). Null for a scope-level value |
 | `kind` | `capture_annotation_kind` pgEnum + TS enum `CaptureAnnotationKind` | `metric`, `prompt_intent`; `recording_observation` from PR 4b ([11](11-recording-observations.md)) |
@@ -84,12 +84,12 @@ A feature is a pure function in `src/lib/helpers/capture-features/`, declared as
 - `requires`: the stream capabilities ([01](README.md#l0--raw-capture)) it needs to see anything;
 - `compute(rows)`: L1 rows in, a value out.
 
-Because the session record's types are the L1 row types ([04](04-session-record.md)), the same function runs over live L1 and over a frozen record. It runs at two moments:
+Because the session record's types are the L1 row types ([04](04-session-record.md)), the same function runs over live L1 and over a frozen record. Until PR 6 it ran at two moments; PR 6 drops the live one, so only frozen rows exist:
 
-- **Live**, at the end of every projection run ([03](03-canonical-model.md#writing)): compute every feature over the scope's L1 rows, upsert them with `session_record_id = null`, and delete live rows the run didn't produce. It runs in the projector's transaction, so live metrics never trail L1. This replaces today's debounced rollup (`recompute-activity-metrics.ts`) and its call at freeze.
+- ~~**Live**~~ (removed in PR 6), at the end of every projection run ([03](03-canonical-model.md#writing)): compute every feature over the scope's L1 rows, upsert them with `session_record_id = null`, and delete live rows the run didn't produce. It runs in the projector's transaction, so live metrics never trail L1. This replaces today's debounced rollup (`recompute-activity-metrics.ts`) and its call at freeze.
 - **Frozen**, as the last step of the session record build: compute every feature over the record and insert the rows with `session_record_id` set. They're never recomputed for that record. A rule version bump writes new frozen rows the next time a record is built.
 
-Evals read frozen rows, so a re-run sees the same numbers. The UI reads live rows before a record exists, and frozen rows after. The copilot reads frozen rows only: it answers only about submitted attempts, from their record ([07](07-query-api.md#one-implementation-one-source)).
+Evals read frozen rows, so a re-run sees the same numbers. The UI reads frozen rows; before a record exists it shows live L1 counts, not metrics ([pr6, 1.1](pr6-cut-over.md#11-the-working-with-ai-loader)). The copilot reads frozen rows only: it answers only about submitted attempts, from their record ([07](07-query-api.md#one-implementation-one-source)).
 
 ### Seen nothing vs. couldn't see
 
@@ -210,7 +210,7 @@ Dropped from the kind list. Incidents and anything tagged onto them are L4 ([eva
 
 Service functions in `src/server/services/capture-annotations/`:
 
-- `loadScopeMetrics({ scopeId, sessionRecordId })`: a typed `CaptureMetricName` → value map. Missing names mean "couldn't see". With no `sessionRecordId`, it returns the live rows.
+- `loadRecordMetrics({ sessionRecordId })` (PR 6, in `capture-query/`): a typed `CaptureMetricName` → value map. Missing names mean "couldn't see". There's no live arm.
 - `loadAnnotationRun({ runId })`: the run and its rows, keyed by `subject_key`.
 
 **Lineage** ([06](06-insight-lineage.md)): an L4 row records its `session_record_id` (which pins every frozen metric it read, by version) and the `run_id` of each model kind it read.
@@ -223,14 +223,14 @@ Service functions in `src/server/services/capture-annotations/`:
 
 ## Open questions
 
-1. ~~**Live rule rows.** Their only readers are the Working with AI card and the copilot, in the ~15 min between submission and the frozen record, plus anything shown mid-session. If nothing needs metrics before the record exists, drop live rows and compute frozen ones only.~~ **Decided 2026-10-05: keep live rows**, frozen rows beside them. Revisit at PR 6, once every reader has switched ([pr4](pr4-session-record.md#decisions)). Since then the copilot stopped reading live rows (also 2026-10-05, [pr5](pr5-query-api.md#decisions)), which leaves the Working with AI card and anything shown mid-session.
+1. ~~**Live rule rows.** Their only readers are the Working with AI card and the copilot, in the ~15 min between submission and the frozen record, plus anything shown mid-session. If nothing needs metrics before the record exists, drop live rows and compute frozen ones only.~~ **Decided 2026-10-05: keep live rows**, frozen rows beside them. Revisit at PR 6, once every reader has switched ([pr4](pr4-session-record.md#decisions)). Since then the copilot stopped reading live rows (also 2026-10-05, [pr5](pr5-query-api.md#decisions)), which leaves the Working with AI card and anything shown mid-session. **Superseded at PR 6: live rows are dropped**; mid-session shows live L1 counts ([pr6](pr6-cut-over.md#decisions)).
 2. **Defer `prompt_intent`.** At the cut over its only reader is the copilot's `list_turns` intent filter ([07](07-query-api.md#listturns)). It affects no score, and every reader carries on without it. Approach ([eval-chain 11](../eval-chain/11-approach.md)) is the reader it's built for. Shipping L3 with rule metrics only, and adding `prompt_intent` with Approach, removes the only model call from the cut over.
 
 ## Done when
 
 - Every metric in the table reproduces today's value on a fixture scope, apart from `agent_turn_count` (absorbed) and the dropped metrics.
 - A fixture scope with no editor stream writes no `manual_save_count` row, and the Working with AI card shows "couldn't see" for it, not 0.
-- A projection run upserts live rows in place: ids are unchanged and no duplicates appear.
+- ~~A projection run upserts live rows in place: ids are unchanged and no duplicates appear.~~ From PR 6 a projection writes no annotation rows.
 - Building a session record writes frozen rows; rebuilding the same record version writes none.
 - Building a record triggers a `prompt_intent` run without any consumer asking.
 - Two consumers invoking `capture-annotation-label` at once, or one racing the eager run, produce one run.

@@ -6,7 +6,7 @@ Part of [pr-plan](pr-plan.md). Builds the rest of [07](07-query-api.md): the cop
 
 After this PR, the copilot answers questions about a submitted attempt from its session record: the L1 rows it froze, with L3's intent labels and recording observations. It finds what matters with `list_turns`, `list_changes` or `search_activity`, then reads only that with `get_window` or `resolve_evidence`, and cites `S:`, `E:`, `D:`, `R:` and `O:` keys. While an attempt is in progress, every tool that reads the candidate's session says so instead of answering, the old ones included. The workspace MCP server gets the same tools. **Nothing else switches.** Evals, the judges' citation check, the eval report, the answer board and every page still read today's tables, and today's copilot tools stay registered until PR 6 deletes them ([Out of scope](#out-of-scope)).
 
-**Status: built, unverified on dev.** All four checkpoints are on the branch and pass `bun run check`; the [dev-stack checks](#done-when) are still owed. [As built](#as-built) lists where the code differs from the plan below.
+**Status: merged to `main` via #197 (`cbd8c0d6`).** The [dev-stack checks](#done-when) are still owed. [As built](#as-built) lists where the code differs from the plan below.
 
 ## Decisions
 
@@ -401,14 +401,14 @@ Beyond the corrections above:
 
 ## Out of scope
 
-- **PR 6:**
+- **PR 6** ([pr6](pr6-cut-over.md)):
   - deleting `list_prompts`, `get_transcript_window`, `list_terminal_commands`, `transcriptSessions` and both legacy fallbacks;
-  - `resolveEvidence` against a run's pinned record with the "live differs" flag, and the judges' `resolveEvalEvidenceKeys` calling it;
-  - the eval report, the detail page snippets and citation chips switching from `resolveAssessmentEvidence`, including Watch hrefs built from `watchAt`;
-  - merging `parseEvalEvidenceKey` into the capture key parser;
+  - trimming `resolveAssessmentEvidence` to the GitHub keys (`resolveGithubEvidence`) and turning `Legacy` into a `Github` arm;
+  - deleting the old `E:`, `M:` and `O:<n>.<n>` keys instead of merging `parseEvalEvidenceKey` into the capture key parser: the two modules then own disjoint prefixes;
   - `workbenchMetrics` leaving the overview.
+- **Eval-chain PR 3:** `resolveEvidence` against a run's pinned record with the "since corrected" flag ([06](06-insight-lineage.md)). **Eval-chain PR 4:** capture-key citation chips and Watch hrefs built from `watchAt`. Both moved out of PR 6, which has no judge citing capture keys.
 - **Eval-chain 05, 06 and 11:** incidents' raw material via `getWindow` over a record, incident `O:X3:01` keys, and Approach.
 - Caching the revived record view across copilot turns for large scopes ([07, open question 1](07-query-api.md#open-questions)): measure first.
 - Copilot answers about an attempt in progress. A live view can come back behind the same functions if that's ever wanted ([Decisions](#decisions)).
 - Follow-up scopes, cross-scope queries, and any write path ([07, Not in this cut](07-query-api.md#not-in-this-cut)).
-- The workbench.
+- The workbench, which PR 6 removes.

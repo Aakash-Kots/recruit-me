@@ -97,7 +97,9 @@ A second call on the existing `runEvidenceKeyJudge`:
 
 ## Deleted
 
-These are digest-era code with no other callers. Each one's removal is confirmed by grep in the PR.
+**Already deleted by [agentic-data PR 6](../agentic-data/pr6-cut-over.md#21-ai-collaboration-paused)**, with the AI-collaboration pause; this PR only adds. The list is kept as the record of what went. `VERIFY_COMMAND_PATTERN` isn't carried over: verify checks are L1 spans by `verification_category`.
+
+These are digest-era code with no other callers.
 
 - **Tables:** `assessment_ai_collaboration_digest` (`schema.ts:2431`). Generated migration.
 - **Workflow steps:** `list-sessions`, `list-windows`, `digest-window-*`, `roll-up-session-*`, and their activities.
