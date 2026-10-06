@@ -20,6 +20,7 @@ import {
   findAssessmentForOrganization,
   findAssessmentRepository,
 } from "@/server/services/assessments/helpers";
+import { listEvalRunAttempts } from "@/server/services/assessment-evals/list-eval-run-attempts";
 import { resolveGithubEvidence } from "@/server/services/assessment-activity/resolve-github-evidence";
 import { assertOrganizationMember } from "@/server/services/organizations/assert-organization-member";
 
@@ -107,11 +108,10 @@ export async function loadAssessmentEvals({
       ),
     ),
   ];
-  const resolutions = await resolveGithubEvidence({
-    assessmentId,
-    keys: evidenceKeys,
-    database,
-  });
+  const [resolutions, attemptsByRun] = await Promise.all([
+    resolveGithubEvidence({ assessmentId, keys: evidenceKeys, database }),
+    listEvalRunAttempts({ runIds: runs.map((run) => run.id), database }),
+  ]);
   const resolutionsByKey = new Map(
     resolutions.map((resolution) => [resolution.key, resolution]),
   );
@@ -124,6 +124,7 @@ export async function loadAssessmentEvals({
         headSha,
         repositoryHtmlUrl: repository?.htmlUrl ?? null,
         resolutions: resolutionsByKey,
+        earlierAttempts: attemptsByRun.get(run.id) ?? [],
       }),
     ]),
   );

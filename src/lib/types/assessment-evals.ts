@@ -607,6 +607,18 @@ export type AssessmentEvalRunMeta = {
   wasTruncated: boolean;
   /** Code eval only: the paths left unread when the diff overflowed. */
   unreviewedPaths: AssessmentEvalPathView[];
+  /** The results earlier attempts left before a re-run replaced them, newest first. */
+  earlierAttempts: EvalRunAttemptSummary[];
+};
+
+/** One replaced attempt of a run, as its report lists it. */
+export type EvalRunAttemptSummary = {
+  attempt: number;
+  status: AssessmentEvalRunStatus;
+  level: number | null;
+  promptVersion: number | null;
+  modelId: string | null;
+  completedAt: Date | null;
 };
 
 /** A run queued or being judged. */
@@ -775,6 +787,7 @@ export type ToAssessmentEvalRunViewInput = {
   repositoryHtmlUrl: string | null;
   /** Every evidence key the run cites, by key. */
   resolutions: ReadonlyMap<string, AssessmentEvidenceResolution>;
+  earlierAttempts: EvalRunAttemptSummary[];
 };
 
 /** The visible evals, and the run each has on the submitted head. */

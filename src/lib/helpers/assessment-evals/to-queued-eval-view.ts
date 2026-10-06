@@ -18,13 +18,14 @@ export function toQueuedEvalView(view: AssessmentEvalView): AssessmentEvalView {
       attempt: run.attempt + 1,
       modelId: null,
       providerSlug: null,
-      promptVersion: run.promptVersion,
-      codeProfile: run.codeProfile,
+      promptVersion: null,
+      codeProfile: null,
       startedAt: null,
       completedAt: null,
       baseSha: null,
       wasTruncated: false,
       unreviewedPaths: [],
+      earlierAttempts: run.earlierAttempts,
     },
   };
 }

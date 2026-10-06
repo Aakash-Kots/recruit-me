@@ -100,6 +100,7 @@ const INPUT: ToAssessmentEvalRunViewInput = {
   headSha: HEAD_SHA,
   repositoryHtmlUrl: HTML_URL,
   resolutions: RESOLUTIONS,
+  earlierAttempts: [],
 };
 
 // /////////////////////////////////////////////

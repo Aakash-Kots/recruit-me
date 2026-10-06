@@ -1,9 +1,16 @@
 import { RerunEvalButton } from "@/app/org/[orgSlug]/assessments/[assessmentId]/components/eval-rerun-controls";
+import { ASSESSMENT_EVAL_LEVEL_LABELS } from "@/lib/constants/assessment-evals";
 import { CODE_TASK_TYPE_POLICIES } from "@/lib/constants/code-task-types";
-import { AssessmentEval } from "@/lib/enums/assessment-evals";
+import {
+  AssessmentEval,
+  AssessmentEvalRunStatus,
+} from "@/lib/enums/assessment-evals";
 import { isEvalRerunOffered } from "@/lib/helpers/assessment-evals/is-eval-rerun-offered";
 import { formatDateTime } from "@/lib/helpers/common/format-date-time";
-import type { CompletedEvalRunView } from "@/lib/types/assessment-evals";
+import type {
+  CompletedEvalRunView,
+  EvalRunAttemptSummary,
+} from "@/lib/types/assessment-evals";
 import { SectionDisclosure } from "@/shared-components/section-disclosure";
 
 // /////////////////////////////////////////////
@@ -23,6 +30,80 @@ type RunFact = {
   value: string;
 };
 
+type EarlierRunsProps = {
+  attempts: EvalRunAttemptSummary[];
+  displayTimeZone: string;
+};
+
+// /////////////////////////////////////////////
+/* Constants */
+// /////////////////////////////////////////////
+
+// What an attempt left when it has no level to show.
+const ATTEMPT_STATUS_LABELS: Record<AssessmentEvalRunStatus, string> = {
+  [AssessmentEvalRunStatus.Pending]: "Queued",
+  [AssessmentEvalRunStatus.Running]: "Running",
+  [AssessmentEvalRunStatus.Completed]: "Completed",
+  [AssessmentEvalRunStatus.CitationFailed]: "Citations incomplete",
+  [AssessmentEvalRunStatus.Failed]: "Failed",
+  [AssessmentEvalRunStatus.Skipped]: "Skipped",
+  [AssessmentEvalRunStatus.NotAssessable]: "Not assessable",
+};
+
+// /////////////////////////////////////////////
+/* Helpers */
+// /////////////////////////////////////////////
+
+/** One attempt's line: its outcome, prompt, model and finish time, skipping what it never had. */
+function describeAttempt(
+  attempt: EvalRunAttemptSummary,
+  displayTimeZone: string,
+): string {
+  const outcome =
+    (attempt.level === null
+      ? undefined
+      : ASSESSMENT_EVAL_LEVEL_LABELS[attempt.level - 1]) ??
+    ATTEMPT_STATUS_LABELS[attempt.status];
+  return [
+    `Attempt ${attempt.attempt}`,
+    outcome,
+    attempt.promptVersion === null ? null : `prompt v${attempt.promptVersion}`,
+    attempt.modelId,
+    attempt.completedAt === null
+      ? null
+      : formatDateTime({
+          value: attempt.completedAt,
+          timeZone: displayTimeZone,
+        }),
+  ]
+    .filter((part) => part !== null)
+    .join(" · ");
+}
+
+// /////////////////////////////////////////////
+/* Sub-components */
+// /////////////////////////////////////////////
+
+/** The results re-runs replaced, newest first, or nothing for a first attempt. */
+function EarlierRuns({ attempts, displayTimeZone }: EarlierRunsProps) {
+  if (attempts.length === 0) return null;
+  return (
+    <div className="mt-4 space-y-1.5 text-sm">
+      <p className="text-muted-foreground">Earlier runs</p>
+      <ul className="space-y-1">
+        {attempts.map((attempt) => (
+          <li
+            key={attempt.attempt}
+            className="font-mono text-xs leading-5 break-all"
+          >
+            {describeAttempt(attempt, displayTimeZone)}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
 // /////////////////////////////////////////////
 /* Component */
 // /////////////////////////////////////////////
@@ -30,7 +111,7 @@ type RunFact = {
 // Folded and last: how the run was made matters when auditing a level, not when
 // reading one. A Code run's task type is the profile it was graded with, which
 // runs from before profiles lack and were graded as General.
-/** How an eval run was made: its profile, model, prompt, attempt and finish time, with a manager's re-run. */
+/** How an eval run was made: its profile, model, prompt, attempt, finish time and earlier attempts, with a manager's re-run. */
 export function EvalReportAbout({
   eval: assessmentEval,
   run,
@@ -80,6 +161,10 @@ export function EvalReportAbout({
             </div>
           ))}
         </dl>
+        <EarlierRuns
+          attempts={run.earlierAttempts}
+          displayTimeZone={displayTimeZone}
+        />
         {isManager && isEvalRerunOffered(run) ? (
           <RerunEvalButton
             eval={assessmentEval}
