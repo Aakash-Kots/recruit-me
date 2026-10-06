@@ -84,3 +84,22 @@ export enum CaptureEvidenceKeyKind {
   /** `O:`, a recording observation. */
   Observation = "observation",
 }
+
+/** What one resolved capture evidence key turned out to name. */
+export enum CaptureEvidenceResolutionKind {
+  Session = "session",
+  Turn = "turn",
+  Span = "span",
+  HumanAction = "human_action",
+  CodeChange = "code_change",
+  Media = "media",
+  Observation = "observation",
+  /** A well-formed capture key the view holds no row for. */
+  Missing = "missing",
+}
+
+/** Which resolver answered an evidence key: the capture view or the pre-capture tables. */
+export enum ResolvedEvidenceKind {
+  Capture = "capture",
+  Legacy = "legacy",
+}

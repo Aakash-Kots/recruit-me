@@ -4,9 +4,11 @@ import type {
   CodeChangeOrigin,
   CodeChangeStatus,
   PromptIntent,
+  RecordingObservationItem,
 } from "@/lib/enums/capture";
 import type {
   CaptureEvidenceKeyKind,
+  CaptureEvidenceResolutionKind,
   CaptureNotWatchedReason,
   CaptureQueryResultKind,
   CaptureQueryUnavailableReason,
@@ -15,7 +17,10 @@ import type {
   CaptureViewSourceKind,
   CaptureWindowRangeKind,
   CaptureWindowRowKind,
+  ResolvedEvidenceKind,
 } from "@/lib/enums/capture-query";
+import type { AgentProviderKind } from "@/lib/enums/workbench";
+import type { AssessmentEvidenceResolution } from "@/lib/types/assessment-evals";
 import type {
   AgentSpanRow,
   AgentTurnRow,
@@ -198,6 +203,12 @@ export type CaptureKeyedWindowRow = Exclude<
   { kind: CaptureWindowRowKind.NotWatched }
 >;
 
+/** A keyed window row a capture evidence ref can name; a commit's `C:` key is the legacy resolver's. */
+export type CaptureResolvableWindowRow = Exclude<
+  CaptureKeyedWindowRow,
+  { kind: CaptureWindowRowKind.Commit }
+>;
+
 /** Capture window rows as prompt text, and whether any were left out to fit. */
 export type RenderedCaptureRows = {
   text: string;
@@ -313,3 +324,72 @@ export type CaptureSearchResults = {
   hits: CaptureSearchHit[];
   truncated: boolean;
 };
+
+/** The fields every found capture evidence key carries. */
+type CaptureFoundEvidenceFields = {
+  key: string;
+  foundIn: CaptureViewSourceKind;
+  startedAt: Date;
+  endedAt: Date | null;
+};
+
+/** An `S:` key: one agent session or sub-agent. */
+export type CaptureSessionEvidence = CaptureFoundEvidenceFields & {
+  kind: CaptureEvidenceResolutionKind.Session;
+  provider: AgentProviderKind;
+  subagentType: string | null;
+  /** The turn whose span launched this sub-agent, or null for a top-level session. */
+  parentTurnKey: string | null;
+  turnCount: number;
+};
+
+/** An `E:` or `R:` key, read as its window line. */
+export type CaptureRowEvidence = CaptureFoundEvidenceFields & {
+  kind:
+    | CaptureEvidenceResolutionKind.Turn
+    | CaptureEvidenceResolutionKind.Span
+    | CaptureEvidenceResolutionKind.HumanAction
+    | CaptureEvidenceResolutionKind.Media;
+  line: string;
+};
+
+/** A `D:` key, read as its window line, with the turn that made it. */
+export type CaptureCodeChangeEvidence = CaptureFoundEvidenceFields & {
+  kind: CaptureEvidenceResolutionKind.CodeChange;
+  line: string;
+  turnKey: string | null;
+};
+
+/** An `O:` key: one recording observation item. */
+export type CaptureObservationEvidence = CaptureFoundEvidenceFields & {
+  kind: CaptureEvidenceResolutionKind.Observation;
+  item: RecordingObservationItem;
+  line: string;
+  /** Where to watch the moment in the recording; null once the footage is deleted. */
+  watchAt: Date | null;
+};
+
+/** A well-formed capture key the view holds no row for. */
+export type CaptureMissingEvidence = {
+  kind: CaptureEvidenceResolutionKind.Missing;
+  key: string;
+};
+
+/** What one capture evidence key names in a capture view. */
+export type CaptureEvidenceResolution =
+  | CaptureSessionEvidence
+  | CaptureRowEvidence
+  | CaptureCodeChangeEvidence
+  | CaptureObservationEvidence
+  | CaptureMissingEvidence;
+
+/** One evidence key resolved by the capture view, or by the pre-capture resolver. */
+export type ResolvedEvidence =
+  | {
+      kind: ResolvedEvidenceKind.Capture;
+      resolution: CaptureEvidenceResolution;
+    }
+  | {
+      kind: ResolvedEvidenceKind.Legacy;
+      resolution: AssessmentEvidenceResolution;
+    };

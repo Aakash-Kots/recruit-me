@@ -13,6 +13,7 @@ import {
   CaptureWindowRowKind,
 } from "@/lib/enums/capture-query";
 import type { CaptureModelAnnotationKind } from "@/lib/types/capture";
+import type { CaptureRenderInclude } from "@/lib/types/capture-query";
 
 // /////////////////////////////////////////////
 /* Constants */
@@ -235,6 +236,13 @@ export const CAPTURE_QUERY_SEARCH_LIMIT_MAX = 50;
 
 /** The most evidence keys one resolve reads. */
 export const CAPTURE_QUERY_MAX_KEYS = 20;
+
+// A resolved key reads as one line, so it carries neither a patch nor check output.
+/** What a resolved evidence key's line renders, and so which bodies it loads. */
+export const CAPTURE_EVIDENCE_LINE_INCLUDE: CaptureRenderInclude = {
+  patches: false,
+  checkOutput: false,
+};
 
 /** How many characters of text a capture search hit shows around its match. */
 export const CAPTURE_QUERY_SNIPPET_CHARS = 160;
