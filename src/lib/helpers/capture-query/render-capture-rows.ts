@@ -1,24 +1,23 @@
-import {
-  CAPTURE_QUERY_PREVIEW_CHARS,
-  CAPTURE_QUERY_WINDOW_MAX_ROWS,
-} from "@/lib/constants/capture";
-import {
-  AgentSpanKind,
-  AgentTurnOutcome,
-  HumanActionKind,
-} from "@/lib/enums/capture";
+import { CAPTURE_QUERY_WINDOW_MAX_ROWS } from "@/lib/constants/capture";
 import { CaptureWindowRowKind } from "@/lib/enums/capture-query";
+import {
+  toCaptureQueryCursor,
+  toCaptureWindowRowPosition,
+} from "@/lib/helpers/capture-query/capture-query-cursor";
+import {
+  countLeadingFitting,
+  toFittedChars,
+} from "@/lib/helpers/capture-query/count-leading-fitting";
+import { toCaptureRowLines } from "@/lib/helpers/capture-query/to-capture-row-lines";
 import { toCaptureWindowRowKey } from "@/lib/helpers/capture-query/to-capture-window-row-key";
 import { escapeTagDelimiters } from "@/lib/helpers/common/escape-tag-delimiters";
-import { quoteUntrustedText } from "@/lib/helpers/common/quote-untrusted-text";
 import type {
-  AgentSpanRow,
-  AgentTurnRow,
   CaptureBodyContents,
   CodeChangeRow,
-  HumanActionRow,
+  PromptIntentLabel,
 } from "@/lib/types/capture";
 import type {
+  CaptureRenderInclude,
   CaptureWindowRow,
   RenderedCaptureRows,
 } from "@/lib/types/capture-query";
@@ -33,11 +32,27 @@ type RenderCaptureRowsInput = {
   bodies: CaptureBodyContents;
   budgetChars: number;
   toTimeLabel: (at: Date) => string;
+  include: CaptureRenderInclude;
+  /** Each labelled turn's intent by turn id; null when the view has no labels. */
+  intents: ReadonlyMap<string, PromptIntentLabel> | null;
 };
 
-type ToPreviewInput = {
-  sha256: string | null;
+type ToPatchLinesInput = {
+  change: CodeChangeRow;
   bodies: CaptureBodyContents;
+  indent: string;
+  budgetChars: number;
+};
+
+type RenderedBlock = {
+  text: string;
+  windowRow: CaptureWindowRow;
+};
+
+type PatchedTexts = {
+  texts: string[];
+  /** What the patches still to come may spend. */
+  budgetLeftChars: number;
 };
 
 // /////////////////////////////////////////////
@@ -46,144 +61,41 @@ type ToPreviewInput = {
 
 const INDENT = "  ";
 
-const UNAVAILABLE_TEXT = "(text unavailable)";
+const PATCH_CLIPPED_NOTE = "(patch clipped)";
 
-// A completed or still-open turn reads as the normal case, so it carries no note.
-const TURN_OUTCOME_NOTES: Readonly<Partial<Record<AgentTurnOutcome, string>>> =
-  {
-    [AgentTurnOutcome.Interrupted]: " (interrupted)",
-    [AgentTurnOutcome.Failed]: " (failed)",
-    [AgentTurnOutcome.Blocked]: " (blocked before the agent saw it)",
-  };
-
-const HUMAN_ACTION_LABELS: Readonly<Record<HumanActionKind, string>> = {
-  [HumanActionKind.FileSaved]: "candidate saved",
-  [HumanActionKind.TerminalCommand]: "candidate ran",
-  [HumanActionKind.DiffViewed]: "candidate viewed diff",
-  [HumanActionKind.Idle]: "candidate idle",
-};
+const PATCH_TRUNCATED_NOTE = "(patch truncated at capture)";
 
 // /////////////////////////////////////////////
 /* Helpers */
 // /////////////////////////////////////////////
 
-/** Untrusted free text as one quoted line, cut to the preview length. */
-function quoteClipped(text: string): string {
-  const flat = text.replace(/\s+/g, " ").trim();
-  return quoteUntrustedText(
-    flat.length <= CAPTURE_QUERY_PREVIEW_CHARS
-      ? flat
-      : `${flat.slice(0, CAPTURE_QUERY_PREVIEW_CHARS)}…`,
-  );
-}
+// A patch is the one text cut instead of dropped: it ends with a note when it was
+// clipped here, and is left out when not even its first line fits.
+/** A code change's patch as indented lines within a budget, or none. */
+function toPatchLines({
+  change,
+  bodies,
+  indent,
+  budgetChars,
+}: ToPatchLinesInput): string[] {
+  const patch = bodies.get(change.patchSha256);
+  if (patch === undefined) return [];
+  const lines = patch
+    .split("\n")
+    .map((line) => `${indent}${escapeTagDelimiters(line)}`);
+  const whole = change.patchTruncated
+    ? [...lines, `${indent}${PATCH_TRUNCATED_NOTE}`]
+    : lines;
+  const wholeChars = whole.reduce((sum, line) => sum + toFittedChars(line), 0);
+  if (wholeChars <= budgetChars) return whole;
 
-/** A path, tool or command name on one line, unable to open or close a tag. */
-function toLabel(text: string): string {
-  return escapeTagDelimiters(text.replace(/\s+/g, " ").trim());
-}
-
-/** A stored body as a clipped quote, or a note when the body wasn't loaded. */
-function toPreview({ sha256, bodies }: ToPreviewInput): string {
-  const text = sha256 === null ? undefined : bodies.get(sha256);
-  return text === undefined ? UNAVAILABLE_TEXT : quoteClipped(text);
-}
-
-/** A turn's prompt line, then its plan and final reply. */
-function toTurnLines(
-  turn: AgentTurnRow,
-  bodies: CaptureBodyContents,
-): string[] {
-  const note = TURN_OUTCOME_NOTES[turn.outcome] ?? "";
-  return [
-    `prompt ${toPreview({ sha256: turn.promptSha256, bodies })}${note}`,
-    ...(turn.planSha256 === null
-      ? []
-      : [`plan ${toPreview({ sha256: turn.planSha256, bodies })}`]),
-    ...(turn.finalReplySha256 === null
-      ? []
-      : [`reply ${toPreview({ sha256: turn.finalReplySha256, bodies })}`]),
-  ];
-}
-
-/** What one agent span did, on one line. */
-function toSpanLine(span: AgentSpanRow, bodies: CaptureBodyContents): string {
-  const tool = span.toolName === null ? "" : ` ${toLabel(span.toolName)}`;
-  const targets =
-    span.targetPaths.length === 0
-      ? ""
-      : ` ${span.targetPaths.map(toLabel).join(", ")}`;
-  const check =
-    span.verificationCategory === null ? "" : ` [${span.verificationCategory}]`;
-  const outcome = span.outcome === null ? "" : ` → ${span.outcome}`;
-  switch (span.detail.kind) {
-    case AgentSpanKind.AssistantMessage:
-      return `agent said ${toPreview({ sha256: span.detail.textSha256, bodies })}`;
-    case AgentSpanKind.Subagent:
-      return `agent started sub-agent ${toLabel(span.detail.agentType ?? span.detail.agentId)}`;
-    case AgentSpanKind.Permission:
-      return `agent asked permission${tool}${targets}${outcome}`;
-    case AgentSpanKind.ToolCall:
-      return `agent used${tool}${targets}${check}${outcome}`;
-    default:
-      return `agent ${span.kind.replaceAll("_", " ")}${tool}`;
-  }
-}
-
-/** One file change with its origin, status and size, on one line. */
-function toCodeChangeLine(change: CodeChangeRow): string {
-  return `change ${toLabel(change.path)} +${change.linesAdded} -${change.linesRemoved} (${change.origin}, ${change.status})`;
-}
-
-/** One thing the candidate did in their editor, on one line. */
-function toHumanActionLine(action: HumanActionRow): string {
-  const subject =
-    action.command !== null
-      ? ` ${quoteClipped(action.command)}`
-      : action.path !== null
-        ? ` ${toLabel(action.path)}`
-        : "";
-  const exit = action.exitCode === null ? "" : ` (exit ${action.exitCode})`;
-  return `${HUMAN_ACTION_LABELS[action.kind]}${subject}${exit}`;
-}
-
-/** What one window row says, as lines below its time and key. */
-function toRowLines(
-  windowRow: CaptureWindowRow,
-  bodies: CaptureBodyContents,
-): string[] {
-  switch (windowRow.kind) {
-    case CaptureWindowRowKind.Turn:
-      return toTurnLines(windowRow.row, bodies);
-    case CaptureWindowRowKind.Span:
-      return [toSpanLine(windowRow.row, bodies)];
-    case CaptureWindowRowKind.CodeChange:
-      return [toCodeChangeLine(windowRow.row)];
-    case CaptureWindowRowKind.HumanAction:
-      return [toHumanActionLine(windowRow.row)];
-    case CaptureWindowRowKind.Commit:
-      return [`commit ${quoteClipped(windowRow.row.message)}`];
-    case CaptureWindowRowKind.MediaCoverage: {
-      const { stream, covered, gapReason } = windowRow.row;
-      return [
-        covered
-          ? `${stream} recording covered`
-          : `${stream} recording gap${gapReason === null ? "" : ` (${gapReason})`}`,
-      ];
-    }
-  }
-}
-
-/** How many leading blocks fit a budget and the row cap, each counted with its newline. */
-function countLeadingFitting(
-  blocks: readonly string[],
-  budgetChars: number,
-): number {
-  let usedChars = 0;
-  const overflowAt = blocks.findIndex((block, index) => {
-    usedChars += block.length + 1;
-    return usedChars > budgetChars || index >= CAPTURE_QUERY_WINDOW_MAX_ROWS;
+  const clippedNote = `${indent}${PATCH_CLIPPED_NOTE}`;
+  const keptCount = countLeadingFitting({
+    blocks: lines,
+    budgetChars: budgetChars - toFittedChars(clippedNote),
+    maxCount: lines.length,
   });
-  return overflowAt === -1 ? blocks.length : overflowAt;
+  return keptCount === 0 ? [] : [...lines.slice(0, keptCount), clippedNote];
 }
 
 // /////////////////////////////////////////////
@@ -198,32 +110,86 @@ export function renderCaptureRows({
   bodies,
   budgetChars,
   toTimeLabel,
+  include,
+  intents,
 }: RenderCaptureRowsInput): RenderedCaptureRows {
-  const blocks = rows.map((windowRow) => {
+  const blocks = rows.map((windowRow): RenderedBlock => {
     const indent = INDENT.repeat(windowRow.depth);
-    const [first = "", ...rest] = toRowLines(windowRow, bodies);
-    return [
-      `${toTimeLabel(windowRow.startedAt)}  ${indent}${toCaptureWindowRowKey(windowRow)}  ${first}`,
-      ...rest.map((line) => `${indent}${INDENT}${INDENT}${line}`),
-    ].join("\n");
-  });
-
-  if (countLeadingFitting(blocks, budgetChars) === blocks.length) {
+    const [first = "", ...rest] = toCaptureRowLines({
+      windowRow,
+      bodies,
+      include,
+      intents,
+    });
+    const key =
+      windowRow.kind === CaptureWindowRowKind.NotWatched
+        ? ""
+        : `${toCaptureWindowRowKey(windowRow)}  `;
     return {
-      text: blocks.join("\n"),
-      truncated: false,
-      keptRowCount: blocks.length,
+      windowRow,
+      text: [
+        `${toTimeLabel(windowRow.startedAt)}  ${indent}${key}${first}`,
+        ...rest.map((line) => `${indent}${INDENT}${INDENT}${line}`),
+      ].join("\n"),
     };
-  }
+  });
+  const texts = blocks.map(({ text }) => text);
 
-  const noteChars = `(${blocks.length} later rows omitted)`.length + 1;
-  const keptCount = countLeadingFitting(blocks, budgetChars - noteChars);
+  const allFit =
+    countLeadingFitting({
+      blocks: texts,
+      budgetChars,
+      maxCount: CAPTURE_QUERY_WINDOW_MAX_ROWS,
+    }) === texts.length;
+  const note = allFit ? null : `(${texts.length} later rows omitted)`;
+  const noteChars = note === null ? 0 : toFittedChars(note);
+  const keptCount = allFit
+    ? texts.length
+    : countLeadingFitting({
+        blocks: texts,
+        budgetChars: budgetChars - noteChars,
+        maxCount: CAPTURE_QUERY_WINDOW_MAX_ROWS,
+      });
+  const kept = blocks.slice(0, keptCount);
+
+  const rowChars = kept.reduce((sum, { text }) => sum + toFittedChars(text), 0);
+  const withPatches = kept.reduce<PatchedTexts>(
+    ({ texts: done, budgetLeftChars }, { text, windowRow }) => {
+      if (
+        !include.patches ||
+        windowRow.kind !== CaptureWindowRowKind.CodeChange
+      ) {
+        return { texts: [...done, text], budgetLeftChars };
+      }
+      const patchLines = toPatchLines({
+        change: windowRow.row,
+        bodies,
+        indent: `${INDENT.repeat(windowRow.depth)}${INDENT}${INDENT}`,
+        budgetChars: budgetLeftChars,
+      });
+      return {
+        texts: [...done, [text, ...patchLines].join("\n")],
+        budgetLeftChars:
+          budgetLeftChars -
+          patchLines.reduce((sum, line) => sum + toFittedChars(line), 0),
+      };
+    },
+    { texts: [], budgetLeftChars: budgetChars - noteChars - rowChars },
+  );
+
+  const firstDropped = rows[keptCount];
+  const omittedNote =
+    note === null ? null : `(${texts.length - keptCount} later rows omitted)`;
   return {
     text: [
-      ...blocks.slice(0, keptCount),
-      `(${blocks.length - keptCount} later rows omitted)`,
+      ...withPatches.texts,
+      ...(omittedNote === null ? [] : [omittedNote]),
     ].join("\n"),
-    truncated: true,
+    truncated: note !== null,
     keptRowCount: keptCount,
+    nextCursor:
+      firstDropped === undefined
+        ? null
+        : toCaptureQueryCursor(toCaptureWindowRowPosition(firstDropped)),
   };
 }

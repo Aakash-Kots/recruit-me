@@ -1,23 +1,44 @@
-import { CaptureWindowRowKind } from "@/lib/enums/capture-query";
-import { toCaptureEvidenceKey } from "@/lib/helpers/capture/to-capture-evidence-key";
-import type { CaptureWindowRow } from "@/lib/types/capture-query";
+import {
+  CaptureEvidenceKeyKind,
+  CaptureWindowRowKind,
+} from "@/lib/enums/capture-query";
+import { toCaptureKey } from "@/lib/helpers/capture-query/capture-evidence-key";
+import type { CaptureKeyedWindowRow } from "@/lib/types/capture-query";
 
 // /////////////////////////////////////////////
 /* Helper */
 // /////////////////////////////////////////////
 
-/** The evidence key one capture window row is cited by: `E:`, `D:`, `C:<sha>` or `R:`. */
-export function toCaptureWindowRowKey(windowRow: CaptureWindowRow): string {
+/** The evidence key one capture window row is cited by: `E:`, `D:`, `C:<sha>`, `R:` or `O:`. */
+export function toCaptureWindowRowKey(
+  windowRow: CaptureKeyedWindowRow,
+): string {
   switch (windowRow.kind) {
     case CaptureWindowRowKind.Turn:
     case CaptureWindowRowKind.Span:
     case CaptureWindowRowKind.HumanAction:
-      return toCaptureEvidenceKey(windowRow.row.id);
+      return toCaptureKey({
+        kind: CaptureEvidenceKeyKind.Event,
+        id: windowRow.row.id,
+      });
     case CaptureWindowRowKind.CodeChange:
-      return `D:${windowRow.row.id}`;
+      return toCaptureKey({
+        kind: CaptureEvidenceKeyKind.Change,
+        id: windowRow.row.id,
+      });
     case CaptureWindowRowKind.Commit:
       return `C:${windowRow.row.sha}`;
     case CaptureWindowRowKind.MediaCoverage:
-      return `R:${windowRow.row.id}`;
+      return toCaptureKey({
+        kind: CaptureEvidenceKeyKind.Media,
+        id: windowRow.row.id,
+      });
+    case CaptureWindowRowKind.ObservationStep:
+    case CaptureWindowRowKind.ObservationUnhookedAgent:
+    case CaptureWindowRowKind.ObservationSaidAloud:
+      return toCaptureKey({
+        kind: CaptureEvidenceKeyKind.Observation,
+        id: windowRow.row.id,
+      });
   }
 }

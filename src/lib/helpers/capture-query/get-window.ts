@@ -1,14 +1,30 @@
-import { CaptureWindowRowKind } from "@/lib/enums/capture-query";
+import { CaptureAnnotationKind } from "@/lib/enums/capture";
+import {
+  CaptureEvidenceKeyKind,
+  CaptureWindowRangeKind,
+  CaptureWindowRowKind,
+} from "@/lib/enums/capture-query";
+import {
+  CaptureQueryKeyNotFoundError,
+  CaptureQueryRangeInvalidError,
+} from "@/lib/errors/capture";
+import { parseCaptureKey } from "@/lib/helpers/capture-query/capture-evidence-key";
+import {
+  compareCaptureQueryPositions,
+  parseCaptureQueryCursor,
+  toCaptureWindowRowPosition,
+} from "@/lib/helpers/capture-query/capture-query-cursor";
+import { listCaptureWindowRows } from "@/lib/helpers/capture-query/list-capture-window-rows";
+import { listNotWatchedStretches } from "@/lib/helpers/capture-query/list-not-watched-stretches";
+import { listObservationItems } from "@/lib/helpers/capture-query/list-observation-items";
+import type { AgentTurnRow } from "@/lib/types/capture";
 import type {
   CaptureTimeRange,
   CaptureView,
+  CaptureWindowInclude,
+  CaptureWindowRange,
   CaptureWindowRow,
 } from "@/lib/types/capture-query";
-import type {
-  AgentSpanRow,
-  AgentTurnRow,
-  AgentSessionRow,
-} from "@/lib/types/capture";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -16,150 +32,58 @@ import type {
 
 type GetWindowInput = {
   view: CaptureView;
-  range: CaptureTimeRange;
+  range: CaptureWindowRange;
+  include: CaptureWindowInclude;
+  /** The position of the first row to return; null starts at the range's start. */
+  cursor: string | null;
 };
 
-type TurnNesting = {
-  turnById: ReadonlyMap<string, AgentTurnRow>;
-  spanById: ReadonlyMap<string, AgentSpanRow>;
-  sessionById: ReadonlyMap<string, AgentSessionRow>;
-};
-
-type TurnDepthInput = {
-  turnId: string;
-  nesting: TurnNesting;
-  /** Guards a malformed launch cycle; no real session nests this deep. */
-  hopsLeft: number;
-};
-
-// /////////////////////////////////////////////
-/* Constants */
-// /////////////////////////////////////////////
-
-const MAX_SUBAGENT_DEPTH = 8;
-
-// A turn opens before the spans and changes it holds, so at one instant it comes first.
-const KIND_ORDER: Readonly<Record<CaptureWindowRowKind, number>> = {
-  [CaptureWindowRowKind.MediaCoverage]: 0,
-  [CaptureWindowRowKind.Turn]: 1,
-  [CaptureWindowRowKind.Span]: 2,
-  [CaptureWindowRowKind.CodeChange]: 3,
-  [CaptureWindowRowKind.HumanAction]: 4,
-  [CaptureWindowRowKind.Commit]: 5,
+type FindTurnInput = {
+  view: CaptureView;
+  turnKey: string;
 };
 
 // /////////////////////////////////////////////
 /* Helpers */
 // /////////////////////////////////////////////
 
-// A sub-agent's session names the span that launched it, and that span its turn.
-/** How many turns a turn sits inside: 0 for a top-level prompt. */
-function toTurnDepth({ turnId, nesting, hopsLeft }: TurnDepthInput): number {
-  const turn = nesting.turnById.get(turnId);
-  const parentSpanId =
-    turn === undefined
-      ? null
-      : (nesting.sessionById.get(turn.sessionId)?.parentSpanId ?? null);
-  const parentTurnId =
-    parentSpanId === null
-      ? null
-      : (nesting.spanById.get(parentSpanId)?.turnId ?? null);
-  if (parentTurnId === null || hopsLeft === 0) return 0;
-  return (
-    1 + toTurnDepth({ turnId: parentTurnId, nesting, hopsLeft: hopsLeft - 1 })
-  );
+/** The turn an `E:` key names; throws when the view holds no such turn. */
+function findTurn({ view, turnKey }: FindTurnInput): AgentTurnRow {
+  const ref = parseCaptureKey(turnKey);
+  const found =
+    ref?.kind === CaptureEvidenceKeyKind.Event
+      ? view.rows.turns.find(({ id }) => id === ref.id)
+      : undefined;
+  if (found === undefined) throw new CaptureQueryKeyNotFoundError();
+  return found;
 }
 
-/** Every L1 row of a view tagged and placed, before the range is applied. */
-function toWindowRows(view: CaptureView): CaptureWindowRow[] {
-  const { turns, spans, sessions, codeChanges, humanActions, commits } =
-    view.rows;
-  const nesting: TurnNesting = {
-    turnById: new Map(turns.map((turn) => [turn.id, turn])),
-    spanById: new Map(spans.map((span) => [span.id, span])),
-    sessionById: new Map(sessions.map((session) => [session.id, session])),
+// A turn range reads from the first turn's start to the last turn's end, or its
+// start while it's still open, as a time range does.
+/** The time range a window range covers; throws on unknown turns or ends out of order. */
+function toTimeRange(
+  view: CaptureView,
+  range: CaptureWindowRange,
+): CaptureTimeRange {
+  if (range.kind === CaptureWindowRangeKind.Time) {
+    if (range.from.getTime() > range.to.getTime()) {
+      throw new CaptureQueryRangeInvalidError();
+    }
+    return range;
+  }
+  const fromTurn = findTurn({ view, turnKey: range.fromTurnKey });
+  const toTurn =
+    range.toTurnKey === null
+      ? fromTurn
+      : findTurn({ view, turnKey: range.toTurnKey });
+  if (toTurn.startedAt.getTime() < fromTurn.startedAt.getTime()) {
+    throw new CaptureQueryRangeInvalidError();
+  }
+  return {
+    kind: CaptureWindowRangeKind.Time,
+    from: fromTurn.startedAt,
+    to: toTurn.endedAt ?? toTurn.startedAt,
   };
-  const depthUnder = (turnId: string | null) =>
-    turnId === null
-      ? 0
-      : 1 + toTurnDepth({ turnId, nesting, hopsLeft: MAX_SUBAGENT_DEPTH });
-
-  return [
-    ...turns.map(
-      (row): CaptureWindowRow => ({
-        kind: CaptureWindowRowKind.Turn,
-        row,
-        startedAt: row.startedAt,
-        endedAt: row.endedAt ?? row.startedAt,
-        depth: toTurnDepth({
-          turnId: row.id,
-          nesting,
-          hopsLeft: MAX_SUBAGENT_DEPTH,
-        }),
-      }),
-    ),
-    ...spans.map(
-      (row): CaptureWindowRow => ({
-        kind: CaptureWindowRowKind.Span,
-        row,
-        startedAt: row.startedAt,
-        endedAt: row.endedAt ?? row.startedAt,
-        depth: depthUnder(row.turnId),
-      }),
-    ),
-    ...codeChanges.flatMap((row): CaptureWindowRow[] => {
-      const startedAt = row.proposedAt ?? row.resolvedAt;
-      if (startedAt === null) return [];
-      return [
-        {
-          kind: CaptureWindowRowKind.CodeChange,
-          row,
-          startedAt,
-          endedAt: row.resolvedAt ?? startedAt,
-          depth: depthUnder(row.turnId),
-        },
-      ];
-    }),
-    ...humanActions.map(
-      (row): CaptureWindowRow => ({
-        kind: CaptureWindowRowKind.HumanAction,
-        row,
-        startedAt: row.startedAt,
-        endedAt: row.endedAt ?? row.startedAt,
-        depth: 0,
-      }),
-    ),
-    ...commits.map(
-      (row): CaptureWindowRow => ({
-        kind: CaptureWindowRowKind.Commit,
-        row,
-        startedAt: row.committedAt,
-        endedAt: row.committedAt,
-        depth: 0,
-      }),
-    ),
-    ...view.rows.mediaCoverage.map(
-      (row): CaptureWindowRow => ({
-        kind: CaptureWindowRowKind.MediaCoverage,
-        row,
-        startedAt: row.startedAt,
-        endedAt: row.endedAt,
-        depth: 0,
-      }),
-    ),
-  ];
-}
-
-/** Earlier start first, then a turn before what it holds, then id. */
-function compareWindowRows(
-  left: CaptureWindowRow,
-  right: CaptureWindowRow,
-): number {
-  return (
-    left.startedAt.getTime() - right.startedAt.getTime() ||
-    KIND_ORDER[left.kind] - KIND_ORDER[right.kind] ||
-    (left.row.id < right.row.id ? -1 : left.row.id > right.row.id ? 1 : 0)
-  );
 }
 
 // /////////////////////////////////////////////
@@ -167,14 +91,52 @@ function compareWindowRows(
 // /////////////////////////////////////////////
 
 // Overlap, not containment: a turn that began before the range still explains it.
-/** Every L1 row of a view that overlaps a time range, in time order, nested under its turn. */
-export function getWindow({ view, range }: GetWindowInput): CaptureWindowRow[] {
-  const fromMs = range.from.getTime();
-  const toMs = range.to.getTime();
-  return toWindowRows(view)
-    .filter(
+/** Every row of a view that overlaps a range, in time order, nested under its turn, from a cursor on. */
+export function getWindow({
+  view,
+  range,
+  include,
+  cursor,
+}: GetWindowInput): CaptureWindowRow[] {
+  const timeRange = toTimeRange(view, range);
+  const fromMs = timeRange.from.getTime();
+  const toMs = timeRange.to.getTime();
+  const notWatched = include.observations
+    ? listNotWatchedStretches({
+        range: timeRange,
+        items: listObservationItems(view),
+        hasRun: view.annotationRuns.some(
+          ({ kind }) => kind === CaptureAnnotationKind.RecordingObservation,
+        ),
+      }).map(
+        (row): CaptureWindowRow => ({
+          kind: CaptureWindowRowKind.NotWatched,
+          row,
+          startedAt: row.startedAt,
+          endedAt: row.endedAt,
+          depth: 0,
+        }),
+      )
+    : [];
+  const start = cursor === null ? null : parseCaptureQueryCursor(cursor);
+
+  return [
+    ...listCaptureWindowRows({ view, include }).filter(
       ({ startedAt, endedAt }) =>
         startedAt.getTime() <= toMs && endedAt.getTime() >= fromMs,
+    ),
+    ...notWatched,
+  ]
+    .map((windowRow) => ({
+      windowRow,
+      position: toCaptureWindowRowPosition(windowRow),
+    }))
+    .filter(
+      ({ position }) =>
+        start === null || compareCaptureQueryPositions(position, start) >= 0,
     )
-    .toSorted(compareWindowRows);
+    .toSorted((left, right) =>
+      compareCaptureQueryPositions(left.position, right.position),
+    )
+    .map(({ windowRow }) => windowRow);
 }

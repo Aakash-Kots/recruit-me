@@ -151,6 +151,7 @@ import {
   ObservationVisibility,
   ObservedActivity,
   ObservedApp,
+  RecordingObservationWindowOutcome,
 } from "@/lib/enums/recording-observations";
 import {
   AgentSpanKind,
@@ -159,6 +160,7 @@ import {
   CaptureEventKind,
   PromptIntent,
   PromptScope,
+  RecordingObservationItem,
 } from "@/lib/enums/capture";
 import {
   CodeReviewSlotOutcome,
@@ -319,6 +321,12 @@ import { toOrganizationSlug } from "@/lib/helpers/organizations/to-organization-
 import { normalizeSkillName } from "@/lib/helpers/resume/normalize-skill-name";
 import { readClaimEvidenceBundleDefect } from "@/lib/helpers/verification/read-claim-evidence-bundle-defect";
 import type { BuildEvalJudgeOutputSchemaInput } from "@/lib/types/assessment-evals";
+// Type-only, so the cycle with types/capture.ts (which imports span details from
+// here) is erased at compile time and never reaches the bundle.
+import type {
+  PromptIntentLabel,
+  RecordingObservationValue,
+} from "@/lib/types/capture";
 import type { ClaimEvidenceBundle, VerifiableClaim } from "@/lib/types/claims";
 // Type-only, so the cycle with types/role candidates.ts (which imports the terminal shapes
 // from here) is erased at compile time and never reaches the bundle.
@@ -5557,6 +5565,39 @@ export const promptIntentBatchSchema = z.object({
   ),
 });
 export type PromptIntentBatch = z.infer<typeof promptIntentBatchSchema>;
+
+/** A stored `prompt_intent` row's value, read back from jsonb. */
+export const promptIntentLabelSchema = z.object({
+  intent: z.enum(PromptIntent),
+  scope: z.enum(PromptScope),
+}) satisfies z.ZodType<PromptIntentLabel>;
+
+/** A stored `recording_observation` row's value, read back from jsonb. */
+export const recordingObservationValueSchema = z.discriminatedUnion("item", [
+  z.object({
+    item: z.literal(RecordingObservationItem.Window),
+    outcome: z.enum(RecordingObservationWindowOutcome),
+    visibility: z.enum(ObservationVisibility).nullable(),
+    segmentCount: z.number().int(),
+  }),
+  z.object({
+    item: z.literal(RecordingObservationItem.Step),
+    app: z.enum(ObservedApp),
+    activity: z.enum(ObservedActivity),
+    description: z.string(),
+  }),
+  z.object({
+    item: z.literal(RecordingObservationItem.UnhookedAgent),
+    tool: z.string(),
+    description: z.string(),
+  }),
+  z.object({ item: z.literal(RecordingObservationItem.SaidAloud) }),
+]) satisfies z.ZodType<RecordingObservationValue>;
+
+// Model annotation ids are random UUIDs, so an `O:` key with any other body is
+// a retired observation key and belongs to the older resolver.
+/** The id inside an `O:` capture key. */
+export const captureObservationIdSchema = z.uuid();
 
 // /////////////////////////////////////////////
 /* Evaluation harness */

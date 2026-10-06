@@ -5,7 +5,13 @@ import {
   CodeChangeStatus,
   VerificationCategory,
 } from "@/lib/enums/capture";
-import { CaptureQueryUnavailableReason } from "@/lib/enums/capture-query";
+import {
+  CaptureEvidenceKeyKind,
+  CaptureNotWatchedReason,
+  CaptureQueryUnavailableReason,
+  CaptureSearchField,
+  CaptureWindowRowKind,
+} from "@/lib/enums/capture-query";
 import type { CaptureModelAnnotationKind } from "@/lib/types/capture";
 
 // /////////////////////////////////////////////
@@ -216,6 +222,85 @@ export const CAPTURE_QUERY_PREVIEW_CHARS = 300;
 
 /** Most rows one rendered capture window prints before it reports truncation. */
 export const CAPTURE_QUERY_WINDOW_MAX_ROWS = 60;
+
+/** The items one capture list page holds when the caller names no limit. */
+export const CAPTURE_QUERY_LIST_LIMIT_DEFAULT = 20;
+/** The most items one capture list page holds, whatever the caller asks. */
+export const CAPTURE_QUERY_LIST_LIMIT_MAX = 50;
+
+/** The hits one capture search returns when the caller names no limit. */
+export const CAPTURE_QUERY_SEARCH_LIMIT_DEFAULT = 20;
+/** The most hits one capture search returns, whatever the caller asks. */
+export const CAPTURE_QUERY_SEARCH_LIMIT_MAX = 50;
+
+/** The most evidence keys one resolve reads. */
+export const CAPTURE_QUERY_MAX_KEYS = 20;
+
+/** How many characters of text a capture search hit shows around its match. */
+export const CAPTURE_QUERY_SNIPPET_CHARS = 160;
+
+// Observed windows meet at segment boundaries, so a sliver between two isn't news.
+/** The shortest stretch of a capture window reported as not watched. */
+export const CAPTURE_QUERY_NOT_WATCHED_MIN_MS = 30_000;
+
+// A turn opens before the spans and changes it holds, so at one instant it comes
+// first; a not-watched stretch comes before anything read inside it.
+/** Where each capture window row kind sorts among rows that start at one instant. */
+export const CAPTURE_WINDOW_ROW_KIND_ORDER: Readonly<
+  Record<CaptureWindowRowKind, number>
+> = {
+  [CaptureWindowRowKind.NotWatched]: 0,
+  [CaptureWindowRowKind.MediaCoverage]: 1,
+  [CaptureWindowRowKind.Turn]: 2,
+  [CaptureWindowRowKind.Span]: 3,
+  [CaptureWindowRowKind.CodeChange]: 4,
+  [CaptureWindowRowKind.HumanAction]: 5,
+  [CaptureWindowRowKind.Commit]: 6,
+  [CaptureWindowRowKind.ObservationStep]: 7,
+  [CaptureWindowRowKind.ObservationUnhookedAgent]: 8,
+  [CaptureWindowRowKind.ObservationSaidAloud]: 9,
+};
+
+/** Where each search field sorts among hits at one instant. */
+export const CAPTURE_SEARCH_FIELD_ORDER: Readonly<
+  Record<CaptureSearchField, number>
+> = {
+  [CaptureSearchField.Prompt]: 0,
+  [CaptureSearchField.Plan]: 1,
+  [CaptureSearchField.Reply]: 2,
+  [CaptureSearchField.AgentCommand]: 3,
+  [CaptureSearchField.TerminalCommand]: 4,
+  [CaptureSearchField.CommitMessage]: 5,
+  [CaptureSearchField.ScreenStep]: 6,
+  [CaptureSearchField.ScreenAi]: 7,
+  [CaptureSearchField.SaidAloud]: 8,
+};
+
+// Each says why the screen wasn't read, so a reader never takes the stretch for idle.
+/** The sentence a not-watched stretch carries for each reason it has no observation. */
+export const CAPTURE_QUERY_NOT_WATCHED_SENTENCES: Readonly<
+  Record<CaptureNotWatchedReason, string>
+> = {
+  [CaptureNotWatchedReason.NoObservationRun]:
+    "the recording hasn't been watched yet",
+  [CaptureNotWatchedReason.WindowUnreadable]:
+    "the recording here couldn't be read",
+  [CaptureNotWatchedReason.WindowFailed]:
+    "watching this stretch of the recording failed",
+  [CaptureNotWatchedReason.NotCovered]:
+    "no watched recording window covers this stretch",
+};
+
+/** The prefix each kind of capture evidence key is spelled with. */
+export const CAPTURE_EVIDENCE_KEY_PREFIXES: Readonly<
+  Record<CaptureEvidenceKeyKind, string>
+> = {
+  [CaptureEvidenceKeyKind.Session]: "S:",
+  [CaptureEvidenceKeyKind.Event]: "E:",
+  [CaptureEvidenceKeyKind.Change]: "D:",
+  [CaptureEvidenceKeyKind.Media]: "R:",
+  [CaptureEvidenceKeyKind.Observation]: "O:",
+};
 
 // Each says what the record can't show yet, so the reader never reports an absence.
 /** The sentence a capture query relays for each reason it has no answer. */

@@ -11,9 +11,10 @@ export enum CaptureViewSourceKind {
 /** How a capture window's range is given. */
 export enum CaptureWindowRangeKind {
   Time = "time",
+  Turns = "turns",
 }
 
-/** Which L1 table one row of a capture window comes from. */
+/** Which L1 table or observation lane one row of a capture window comes from. */
 export enum CaptureWindowRowKind {
   Turn = "turn",
   Span = "span",
@@ -21,6 +22,11 @@ export enum CaptureWindowRowKind {
   HumanAction = "human_action",
   Commit = "commit",
   MediaCoverage = "media_coverage",
+  ObservationStep = "observation_step",
+  ObservationUnhookedAgent = "observation_unhooked_agent",
+  ObservationSaidAloud = "observation_said_aloud",
+  /** A stretch of the window no observed recording window covers. */
+  NotWatched = "not_watched",
 }
 
 /** Whether a capture query could read the record it asked for. */
@@ -35,4 +41,46 @@ export enum CaptureQueryUnavailableReason {
   NoCaptureScope = "no_capture_scope",
   RecordNotReady = "record_not_ready",
   NoIntentLabels = "no_intent_labels",
+}
+
+/** Whether a turn ran checks, and whether any of them failed. */
+export enum CaptureTurnVerification {
+  None = "none",
+  Passed = "passed",
+  Failed = "failed",
+}
+
+/** Why a stretch of a capture window has no recording observation. */
+export enum CaptureNotWatchedReason {
+  NoObservationRun = "no_observation_run",
+  WindowUnreadable = "window_unreadable",
+  WindowFailed = "window_failed",
+  NotCovered = "not_covered",
+}
+
+/** Which text of a capture row a search hit matched. */
+export enum CaptureSearchField {
+  Prompt = "prompt",
+  Reply = "reply",
+  Plan = "plan",
+  AgentCommand = "agent_command",
+  TerminalCommand = "terminal_command",
+  CommitMessage = "commit_message",
+  ScreenStep = "screen_step",
+  ScreenAi = "screen_ai",
+  SaidAloud = "said_aloud",
+}
+
+/** What a capture evidence key points at, by its prefix. */
+export enum CaptureEvidenceKeyKind {
+  /** `S:`, an agent session or sub-agent. */
+  Session = "session",
+  /** `E:`, a turn, span or human action. */
+  Event = "event",
+  /** `D:`, a code change. */
+  Change = "change",
+  /** `R:`, a recording coverage stretch or gap. */
+  Media = "media",
+  /** `O:`, a recording observation. */
+  Observation = "observation",
 }
