@@ -75,7 +75,7 @@ Where a doc and this README disagree, the doc wins. Where a doc and evals-v2 dis
 | [3](pr3-task-types.md) | Task types and the reference (01); the wizard gate `CODE_TASK_TYPES_AVAILABLE`; starter chips (03) | Merged (#200) |
 | [4](pr4-eval-profiles.md) | Eval profiles and the computed level (02, the profile half of 04, the Code-tab line in 05) | Next |
 
-Everything after PR 4 is evals-v2's [build order](../evals-v2/README.md#build-order).
+Everything after PR 4 is evals-v2's [build order](../evals-v2/README.md#how-the-pieces-depend-on-each-other).
 
 ## Relationship to other work
 
@@ -96,7 +96,7 @@ Everything after PR 4 is evals-v2's [build order](../evals-v2/README.md#build-or
 | Success criteria are a checklist with verdicts, never a 1–5 scale, and never change the quality level | Shipped (PR 1) |
 | Every criterion is shown to the candidate; there are no grader-only criteria or hidden tests | Decided (evals-v2) |
 | Assessments created before types are graded by the **General** profile, which is today's prompt unchanged | Proposed |
-| A type is only offered in the wizard once its fixtures pass | Proposed (evals-v2 [Validation](../evals-v2/README.md#validation)) |
+| A type is only offered in the wizard once its fixtures pass | Proposed (evals-v2 [Validation](../evals-v2/09-validation.md)) |
 
 ## Open questions
 

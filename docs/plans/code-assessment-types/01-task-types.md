@@ -44,7 +44,7 @@ Facts the grader needs and the candidate must never see. It's what lets the revi
 ```
 
 - **Text limits** are constants in `src/lib/constants/code-task-types.ts` (`CODE_TASK_REFERENCE_TEXT_MAX`, `CODE_TASK_MAX_BUGS = 3`).
-- **Commands** in the reference (`reproCommand`, `testCommand`, `benchmarkCommand`) are run at baseline and head by evals-v2's [Outcome](../evals-v2/README.md#outcome--did-they-get-it-working) eval. They're optional for `bug_fix`; without one Outcome drafts a repro from the reference text, and the reviewer judges the fix by reading.
+- **Commands** in the reference (`reproCommand`, `testCommand`, `benchmarkCommand`) are run at baseline and head by evals-v2's [Outcome](../evals-v2/03-outcome.md) eval. They're optional for `bug_fix`; without one Outcome drafts a repro from the reference text, and the reviewer judges the fix by reading.
 - **Grader-only, always.** The reference is never rendered into the README (`write-brief-readme.ts`), the candidate brief page, or any candidate-facing payload. A unit test asserts the candidate projection carries no reference keys, the same way simulations test that case notes carry no persona or must-do keys.
 
 ## Storage
@@ -81,7 +81,7 @@ export const CODE_TASK_TYPE_POLICIES: Record<CodeTaskType, CodeTaskTypePolicy> =
 
 `assessment-setup-wizard.tsx`, Draft B chapters.
 
-- **Type chapter.** After choosing Coding task, a second row of cards picks the task type. Each card: label, one-line description, and what it needs ("Needs a starter repo with the bug planted in it"). Cards for types not yet in `CODE_TASK_TYPES_AVAILABLE` (evals-v2 [Validation](../evals-v2/README.md#validation)) are hidden. Chosen at creation and fixed afterwards, like `kind`; edit mode shows it read-only.
+- **Type chapter.** After choosing Coding task, a second row of cards picks the task type. Each card: label, one-line description, and what it needs ("Needs a starter repo with the bug planted in it"). Cards for types not yet in `CODE_TASK_TYPES_AVAILABLE` (evals-v2 [Validation](../evals-v2/09-validation.md)) are hidden. Chosen at creation and fixed afterwards, like `kind`; edit mode shows it read-only.
 - **Brief chapter** gains two steps, added to the code policy's `setupSteps`:
   - `AssessmentSetupStep.Reference` — the type's reference form, headed "For the grader only. The candidate never sees this." Hidden for `general`.
   - `AssessmentSetupStep.Criteria` — [03](03-success-criteria.md).

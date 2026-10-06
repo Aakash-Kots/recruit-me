@@ -45,8 +45,8 @@ Every page touched keeps a page-shaped `loading.tsx`. The Outcomes sheet gets a 
 
 Not built in this series:
 
-- the Outcomes column on the Candidates tab and role candidates list, and the Insights per-criterion hint: replaced by evals-v2 [Ranking](../evals-v2/README.md#ranking)'s cohort view;
-- the Outcomes line on the person page: replaced by the [Candidate report](../evals-v2/README.md#candidate-report);
+- the Outcomes column on the Candidates tab and role candidates list, and the Insights per-criterion hint: replaced by evals-v2 [Ranking](../evals-v2/07-ranking.md)'s cohort view;
+- the Outcomes line on the person page: replaced by the [Candidate report](../evals-v2/08-candidate-report.md);
 - the copilot's `get_assessment_outcomes`: the copilot reads Outcome eval results once that eval exists;
 - check output in the sheet: Outcome's evidence (the commands it ran and their output) replaces it.
 
