@@ -28,8 +28,8 @@ const STATUS_RANK: Record<CodeChangeStatus, number> = {
 /* Helper */
 // /////////////////////////////////////////////
 
-// Mirrors merge-code-edit.ts: PreToolUse may land after its own PostToolUse, so a
-// late proposal only fills what the outcome lacks and never moves the status back.
+// PreToolUse may land after its own PostToolUse, so a late proposal only fills
+// what the outcome lacks and never moves the status back.
 /** One tool use's edit change after folding in its next edit hook. */
 export function mergeEditChange({
   existing,

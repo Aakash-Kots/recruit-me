@@ -39,14 +39,6 @@ export const HARNESS_CLAUDE_BASH_TOOL_NAME = "Bash";
 /** The Claude Code tool the agent calls to present its plan and leave plan mode. */
 export const HARNESS_CLAUDE_EXIT_PLAN_MODE_TOOL_NAME = "ExitPlanMode";
 
-/** The most agent sessions one assessment may hold before new ones are rejected. */
-export const HARNESS_MAX_SESSIONS_PER_ASSESSMENT = 50;
-
-// Separate from the top-level cap so a sub-agent fan-out can never lock the
-// candidate out of starting a fresh session of their own.
-/** The most sub-agent sessions one top-level session may hold before new ones are rejected. */
-export const HARNESS_MAX_SUBAGENTS_PER_SESSION = 200;
-
 /** The longest name (a model, mode, command, type or source) a harness event stores. */
 export const HARNESS_EVENT_LABEL_MAX_CHARS = 200;
 
@@ -289,12 +281,6 @@ export const HARNESS_EVENT_NAMESPACE = "a7c1e6d2-9b34-4f88-8e21-0c5d3a9f7b62";
 /** The longest unified diff one edit-ledger row stores, per patch column. */
 export const HARNESS_CODE_EDIT_PATCH_MAX_CHARS = 262_144;
 
-// A fixed namespace, distinct from the event one, so an edit's id can never
-// collide with a session event id derived from the same tool use.
-/** The uuidv5 namespace that turns an edit's tool use into a stable client edit id. */
-export const HARNESS_CODE_EDIT_NAMESPACE =
-  "3e0b6f58-71c2-4d9a-b4e3-5a8c2f1d6e90";
-
 // Copilot posts through Claude Code's shared hook route, so it can only be told
 // apart by the request User-Agent, matched lowercased. PLACEHOLDER: verify these
 // against a captured Copilot User-Agent before trusting the provenance.
@@ -329,16 +315,6 @@ export const HARNESS_GIT_WORKTREE_KEY_PATTERN = /^[0-9a-f]{64}$/;
 
 /** The longest branch or directory name a snapshot's git context may carry. */
 export const HARNESS_GIT_NAME_MAX_CHARS = 255;
-
-/** The slug prefix of a harness worktree row after the first, followed by its key's head. */
-export const HARNESS_WORKTREE_SLUG_PREFIX = "w-";
-
-/** The branch a harness worktree row records while its HEAD is detached. */
-export const HARNESS_DETACHED_BRANCH_NAME = "(detached)";
-
-/** The first disclosure whose committed hooks record the agent's file edits in the edit ledger. */
-export const HARNESS_EDIT_LEDGER_SINCE_DISCLOSURE_VERSION =
-  AssessmentDisclosureVersion.V6;
 
 /** The first disclosure whose committed hooks snapshot the working tree at each turn edge. */
 export const HARNESS_SNAPSHOT_SINCE_DISCLOSURE_VERSION =

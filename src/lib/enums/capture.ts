@@ -312,10 +312,3 @@ export enum CaptureEventPageDirection {
   Older = "older",
   Newer = "newer",
 }
-
-/** How an L1 value compares with the one today's ingest wrote for the same thing. */
-export enum CaptureProjectionComparisonVerdict {
-  Match = "match",
-  Expected = "expected",
-  Unexpected = "UNEXPECTED",
-}

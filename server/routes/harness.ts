@@ -43,7 +43,6 @@ import { captureExtensionBatch } from "@/server/services/capture/capture-extensi
 import { captureSnapshotWindow } from "@/server/services/capture/capture-snapshot-window";
 import { captureTranscriptRange } from "@/server/services/capture/capture-transcript-range";
 import { findMissingFileVersions } from "@/server/services/capture/find-missing-file-versions";
-import { ingestClaudeHookEvent } from "@/server/services/harness/ingest-claude-hook-event";
 import { loadHarnessIdentity } from "@/server/services/harness/load-harness-identity";
 import { verifyHarnessSetupToken } from "@/server/services/harness/verify-harness-setup-token";
 import { rateLimitByAssessment } from "../lib/helpers/api/rate-limit-by-assessment";
@@ -169,8 +168,6 @@ export const harnessRoutes = new Hono<HarnessAuthEnv>()
         assessmentId,
         purpose,
         isCaptureCommitted,
-        disclosureVersion,
-        acceptedAt,
         isScreenRecorded,
         status,
       } = harness;
@@ -230,14 +227,6 @@ export const harnessRoutes = new Hono<HarnessAuthEnv>()
             provider,
             receivedAt,
             blocked: false,
-          }),
-          ingestClaudeHookEvent({
-            assessmentId,
-            event,
-            receivedAt,
-            provider,
-            disclosureVersion,
-            acceptedAt,
           }),
         ]),
       );

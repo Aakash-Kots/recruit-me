@@ -155,17 +155,6 @@ export enum SnapshotBoundary {
   None = "none",
 }
 
-// TS-only: the decision ensure-harness-worktree acts on, never stored.
-/** How a snapshot's git worktree key binds to an assessment worktree row. */
-export enum WorktreeBindingKind {
-  /** A row already carries this key. */
-  Keyed = "keyed",
-  /** The unkeyed default row, created or found, takes this key. */
-  AdoptDefault = "adopt_default",
-  /** The default row belongs to another worktree, so this one gets its own. */
-  InsertKeyed = "insert_keyed",
-}
-
 // The Claude Code transcript JSONL is internal and unstable; these are the line
 // shapes the parser recognises, and every other `type` is skipped.
 /** The transcript line types the parser reads. */
