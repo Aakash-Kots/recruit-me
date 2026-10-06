@@ -17,7 +17,6 @@ import { CopilotMessageStatus, CopilotStepFailure } from "@/lib/enums/copilot";
 import { summarizeCopilotSteps } from "@/lib/helpers/copilot/summarize-copilot-steps";
 import { toCopilotStepFailure } from "@/lib/helpers/copilot/to-copilot-step-failure";
 import type { CopilotToolMessageView } from "@/lib/types/copilot";
-import { AnimatedShinyText } from "@/shadcn-components/animated-shiny-text";
 import {
   Collapsible,
   CollapsibleContent,
@@ -32,11 +31,6 @@ type CopilotStepsSummaryProps = {
   steps: CopilotToolMessageView[];
   /** The turn's wall time; null while it streams or after it failed. */
   durationMs: number | null;
-  isStreaming: boolean;
-};
-
-type LiveStepsLabelProps = {
-  steps: CopilotToolMessageView[];
 };
 
 type StepLineProps = {
@@ -46,24 +40,6 @@ type StepLineProps = {
 // /////////////////////////////////////////////
 /* Sub-components */
 // /////////////////////////////////////////////
-
-/** "Working… · 3 lookups" beside the step the copilot is on now. */
-function LiveStepsLabel({ steps }: LiveStepsLabelProps) {
-  const newestStep = steps.at(-1);
-
-  return (
-    <span className="flex min-w-0 items-center gap-2">
-      <AnimatedShinyText className="mx-0 shrink-0">
-        Working… · {steps.length} {steps.length === 1 ? "lookup" : "lookups"}
-      </AnimatedShinyText>
-      {newestStep !== undefined && (
-        <span className="truncate text-muted-foreground/70">
-          {COPILOT_TOOL_LIVE_LABELS[newestStep.name]}
-        </span>
-      )}
-    </span>
-  );
-}
 
 // Tool output is untrusted record text the model read, and its arguments are ids,
 // so neither is shown: the line says what kind of thing the copilot looked at.
@@ -100,13 +76,12 @@ function StepLine({ step }: StepLineProps) {
 /* Component */
 // /////////////////////////////////////////////
 
-// Folded by default and never opened for the recruiter, so the prose leads. Calls
-// the model made with bad arguments are its own retries, so they leave no trace.
+// Folded by default and never opened for the recruiter, so the prose leads; while
+// live, the label counts up as calls return. Bad-argument calls leave no trace.
 /** A turn's tool calls as one collapsible line that expands to an activity log. */
 export function CopilotStepsSummary({
   steps,
   durationMs,
-  isStreaming,
 }: CopilotStepsSummaryProps) {
   const [isOpen, setIsOpen] = useState(false);
   const visibleSteps = steps.filter(
@@ -123,11 +98,7 @@ export function CopilotStepsSummary({
         ) : (
           <CaretRight className="shrink-0" />
         )}
-        {isStreaming ? (
-          <LiveStepsLabel steps={visibleSteps} />
-        ) : (
-          <span className="truncate">{label}</span>
-        )}
+        <span className="truncate">{label}</span>
       </CollapsibleTrigger>
       <CollapsibleContent>
         <ul className="mt-2 flex flex-col gap-1.5 pl-5 text-xs text-muted-foreground">

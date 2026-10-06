@@ -5,14 +5,15 @@ import { Copy } from "@phosphor-icons/react";
 import { motion, useReducedMotion, type Transition } from "motion/react";
 import { toast } from "sonner";
 import { CopilotActionCard } from "@/app/org/[orgSlug]/copilot/components/copilot-action-card";
+import { CopilotLiveStatus } from "@/app/org/[orgSlug]/copilot/components/copilot-live-status";
 import { CopilotMessage } from "@/app/org/[orgSlug]/copilot/components/copilot-message";
 import { CopilotStepsSummary } from "@/app/org/[orgSlug]/copilot/components/copilot-steps-summary";
-import { CopilotThinkingIndicator } from "@/app/org/[orgSlug]/copilot/components/copilot-thinking-indicator";
 import { REDUCED_MOTION_TRANSITION } from "@/lib/constants/motion";
 import { CopilotMessageStatus } from "@/lib/enums/copilot";
 import { buildCompanyCitationLinks } from "@/lib/helpers/company-context/build-company-citation-links";
 import { areCopilotTurnsEqual } from "@/lib/helpers/copilot/are-copilot-turns-equal";
 import { stripCopilotEntityLinks } from "@/lib/helpers/copilot/strip-copilot-entity-links";
+import { toCopilotLiveStatus } from "@/lib/helpers/copilot/to-copilot-live-status";
 import type {
   CopilotActionViewer,
   CopilotTurnRetry,
@@ -147,18 +148,8 @@ export const CopilotTurn = memo(function CopilotTurn({
   const prefersReducedMotion = useReducedMotion();
   const hasAnswer =
     steps.length > 0 || actions.length > 0 || segments.length > 0;
-  const isLookupRunning = steps.some(
-    (step) => step.status === CopilotMessageStatus.Streaming,
-  );
-  const newestSegment = segments.at(-1);
-  // One slot below the prose, so it never remounts as rows arrive; a running
-  // lookup already says "Working…" on the steps line.
-  const isThinking =
-    isLive &&
-    !isLookupRunning &&
-    (newestSegment === undefined ||
-      newestSegment.status !== CopilotMessageStatus.Streaming ||
-      newestSegment.text === "");
+  // One slot at the bottom of the answer, so it never remounts as rows arrive.
+  const liveStatus = isLive ? toCopilotLiveStatus({ steps, segments }) : null;
   const answerText = segments
     .map((segment) => segment.text)
     .filter((text) => text !== "")
@@ -191,11 +182,7 @@ export const CopilotTurn = memo(function CopilotTurn({
           }
         >
           {steps.length > 0 && (
-            <CopilotStepsSummary
-              steps={steps}
-              durationMs={durationMs}
-              isStreaming={isLive}
-            />
+            <CopilotStepsSummary steps={steps} durationMs={durationMs} />
           )}
           {segments.map((segment) => (
             <CopilotMessage
@@ -204,7 +191,6 @@ export const CopilotTurn = memo(function CopilotTurn({
               citationLinks={citationLinks}
             />
           ))}
-          {isThinking && <CopilotThinkingIndicator />}
           {actions.map(
             (row) =>
               row.action !== null && (
@@ -215,6 +201,7 @@ export const CopilotTurn = memo(function CopilotTurn({
                 />
               ),
           )}
+          {liveStatus !== null && <CopilotLiveStatus label={liveStatus} />}
           {!isLive &&
             status === CopilotMessageStatus.Completed &&
             answerText !== "" && (
