@@ -95,6 +95,9 @@ export async function computeCaptureFeatures({
           valueNumeric: typeof value === "number" ? value : null,
           value: typeof value === "object" ? value : null,
           quote: null,
+          rangeStart: null,
+          rangeEnd: null,
+          itemKey: null,
         };
       },
     ),

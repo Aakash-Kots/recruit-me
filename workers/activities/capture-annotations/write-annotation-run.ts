@@ -1,4 +1,4 @@
-import type { VerifiedPromptIntentLabel } from "@/lib/types/capture-annotations";
+import type { CaptureAnnotationRunAnswers } from "@/lib/types/capture-annotations";
 import { writeAnnotationRun } from "@/server/services/capture-annotations/write-annotation-run";
 import { toInngestError } from "./to-inngest-error";
 
@@ -6,9 +6,8 @@ import { toInngestError } from "./to-inngest-error";
 /* Types */
 // /////////////////////////////////////////////
 
-type WriteAnnotationRunActivityInput = {
+type WriteAnnotationRunActivityInput = CaptureAnnotationRunAnswers & {
   runId: string;
-  labels: VerifiedPromptIntentLabel[];
   modelId: string | null;
 };
 
@@ -16,7 +15,7 @@ type WriteAnnotationRunActivityInput = {
 /* Activity */
 // /////////////////////////////////////////////
 
-/** Complete a labelling run and write its labels. */
+/** Complete a labelling run and write its rows. */
 export async function executeWriteAnnotationRunActivity(
   input: WriteAnnotationRunActivityInput,
 ): Promise<void> {

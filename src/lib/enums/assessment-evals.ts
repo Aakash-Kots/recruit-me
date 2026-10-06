@@ -103,6 +103,8 @@ export enum AssessmentEvalSettleReason {
   FootageDeleted = "footage_deleted",
   LowRecordingCoverage = "low_recording_coverage",
   NoObservableFootage = "no_observable_footage",
+  /** The recording was still unfinalized when the session record froze. */
+  RecordingNotFinalized = "recording_not_finalized",
 }
 
 // TS-only: a verification outcome fed back to the agent on a retry, never stored.

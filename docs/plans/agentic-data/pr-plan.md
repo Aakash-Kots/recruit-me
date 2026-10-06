@@ -12,7 +12,7 @@ The area docs hold the detail: file lists, schemas, rules. This doc says what ea
 | 2 | Canonical model + live metrics | [03](03-canonical-model.md) for hooks, snapshots and the external inputs; [05](05-annotations.md)'s rule features, live; `capture/scope.appended` and the projector. Build doc: [pr2](pr2-canonical-model.md) | Generated, additive | 1 |
 | 3 | Transcript + editor extension | [10](10-claude-code-transcript.md); the extension's L0 mapping and its L1 projection; snapshots around each Bash call; V9/V10 disclose all three. Build doc: [pr3](pr3-transcript-and-extension.md) | Generated, `ADD VALUE` on PR 1's enums | 2 |
 | 4 | Session record + frozen metrics + `prompt_intent` | [04](04-session-record.md); [05](05-annotations.md)'s model labels. Build doc: [pr4](pr4-session-record.md). **Merged 2026-10-05** | Generated | 3 |
-| 4b | Recording observations | [11](11-recording-observations.md); 07's `CaptureView` record source, `getWindow` and `renderCaptureRows` | Generated, `ADD VALUE` + column adds | 4 |
+| 4b | Recording observations | [11](11-recording-observations.md); 07's `CaptureView` record source, `getWindow` and `renderCaptureRows`. Build doc: [pr4b](pr4b-recording-observations.md). **Merged 2026-10-05** | Generated, `ADD VALUE` + column adds | 4 |
 | 5 | Query API + copilot tools | [07](07-query-api.md), the rest | None expected | 4b |
 | 6 | Cut over | [08](08-migration.md): every reader switches, [06](06-insight-lineage.md) lineage, the AI-collaboration pause, drops, the purge | Generated; answer **create** at every rename prompt | 5 |
 
@@ -202,6 +202,10 @@ Generated. It appends `prompt_intent` and `model` to PR 2's `capture_annotation_
 
 `feat(capture): whole-session recording observations`
 
+Build doc: [pr4b-recording-observations.md](pr4b-recording-observations.md).
+
+**Merged 2026-10-05**, with migration `0101`, and verified on the dev stack ([pr4b, Verified](pr4b-recording-observations.md#verified)). Calibration on the scripted fixtures is still owed. PR 5 is next.
+
 ### Scope
 
 - All of [11](11-recording-observations.md):
@@ -218,7 +222,7 @@ Generated. It appends `prompt_intent` and `model` to PR 2's `capture_annotation_
 
 ### Migration
 
-Generated. It appends `recording_observation` to `capture_annotation_kind` with `ADD VALUE`, adds `range_start`, `range_end` and `item_key` to `capture_annotation`, adds the range check, and widens the model-row unique to `(run_id, subject_key, item_key)`, and the rule-row unique to include `item_key` too: every observation row has a null `subject_key`, so the rule key PR 4 widens would otherwise reject a run's second item ([pr4](pr4-session-record.md#corrections-to-04-05-and-the-pr-plan)). The check doesn't name the new enum value (both range columns set or both null, start not after end): `drizzle-kit migrate` applies pending migrations in one transaction, and Postgres rejects a new enum value used in the transaction that added it. That ranges appear only on `recording_observation` rows is enforced by the writer.
+Generated. It appends `recording_observation` to `capture_annotation_kind` with `ADD VALUE`, adds `range_start`, `range_end` and `item_key` to `capture_annotation`, adds the range check, replaces the model-row unique with two partial unique indexes, `(run_id, item_key) where item_key is not null` and `(run_id, subject_key) where run_id is not null and item_key is null` ([pr4b](pr4b-recording-observations.md#corrections-to-11-07-and-the-pr-plan)), and widens the rule-row unique to include `item_key`: an observation window row has a null `subject_key`, so the rule key PR 4 widens would otherwise reject a run's second one ([pr4](pr4-session-record.md#corrections-to-04-05-and-the-pr-plan)). The check doesn't name the new enum value (both range columns set or both null, start not after end): `drizzle-kit migrate` applies pending migrations in one transaction, and Postgres rejects a new enum value used in the transaction that added it. That ranges appear only on `recording_observation` rows is enforced by the writer.
 
 ### After merge
 
