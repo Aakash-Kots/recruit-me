@@ -272,7 +272,7 @@ export const COPILOT_TAB_LIMIT = 5;
 /** Threads the History popover loads per page. */
 export const COPILOT_HISTORY_PAGE_SIZE = 30;
 
-// Everyone lists their own threads; reading other members' is a manager's act.
+// Everyone lists their own threads, deleted ones included; reading other members' is a manager's act.
 /** The workspace roles allowed to list each History scope. */
 export const COPILOT_HISTORY_SCOPE_ROLES: Record<
   CopilotHistoryScope,
@@ -280,7 +280,22 @@ export const COPILOT_HISTORY_SCOPE_ROLES: Record<
 > = {
   [CopilotHistoryScope.Mine]: Object.values(OrganizationRole),
   [CopilotHistoryScope.AllMembers]: ORGANIZATION_MANAGER_ROLES,
+  [CopilotHistoryScope.Deleted]: Object.values(OrganizationRole),
 };
+
+/** Days a deleted thread stays restorable before the purge job removes it for good. */
+export const COPILOT_DELETED_THREAD_RETENTION_DAYS = 30;
+
+// Nightly: retention is measured in days, so a few hours' slack changes nothing.
+/** When the deleted-thread purge runs. */
+export const COPILOT_THREAD_PURGE_CRON = "0 4 * * *";
+
+/** How many times the deleted-thread purge retries before giving up. */
+export const COPILOT_THREAD_PURGE_RETRIES = 3;
+
+// A backlog drains over successive nights rather than in one unbounded delete.
+/** Most deleted threads one purge run removes. */
+export const COPILOT_THREAD_PURGE_BATCH_SIZE = 500;
 
 /** The empty-state greeting for each part of the viewer's local day. */
 export const COPILOT_GREETING_BY_DAYPART: Record<CopilotDaypart, string> = {

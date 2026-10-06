@@ -1,4 +1,13 @@
-import { and, desc, eq, isNotNull, lt, or } from "drizzle-orm";
+import {
+  and,
+  desc,
+  eq,
+  isNotNull,
+  isNull,
+  lt,
+  or,
+  type SQL,
+} from "drizzle-orm";
 import { COPILOT_HISTORY_SCOPE_ROLES } from "@/lib/constants/copilot";
 import { CopilotHistoryScope } from "@/lib/enums/copilot";
 import type { CopilotThreadCursor } from "@/lib/schemas";
@@ -23,13 +32,43 @@ type ListCopilotThreadsServiceInput = {
   database?: DbOrTransaction;
 };
 
+type ScopeConditionInput = {
+  scope: CopilotHistoryScope;
+  userId: string;
+};
+
+// /////////////////////////////////////////////
+/* Helpers */
+// /////////////////////////////////////////////
+
+/** Which authors and deletion state a History scope admits. */
+function toScopeCondition({
+  scope,
+  userId,
+}: ScopeConditionInput): SQL | undefined {
+  switch (scope) {
+    case CopilotHistoryScope.Mine:
+      return and(
+        eq(copilotThread.createdByUserId, userId),
+        isNull(copilotThread.deletedAt),
+      );
+    case CopilotHistoryScope.AllMembers:
+      return isNull(copilotThread.deletedAt);
+    case CopilotHistoryScope.Deleted:
+      return and(
+        eq(copilotThread.createdByUserId, userId),
+        isNotNull(copilotThread.deletedAt),
+      );
+  }
+}
+
 // /////////////////////////////////////////////
 /* Service */
 // /////////////////////////////////////////////
 
 // A thread that never got a message has no `lastMessageAt` and never lists. Reading
 // every member's threads is a manager's act, checked before the query runs.
-/** Workspace threads the viewer may open, newest activity first, one page at a time. */
+/** Workspace threads the scope admits, newest activity (or deletion) first, one page at a time. */
 export async function listCopilotThreads({
   organizationId,
   userId,
@@ -45,12 +84,18 @@ export async function listCopilotThreads({
     database,
   });
 
+  const isDeletedScope = scope === CopilotHistoryScope.Deleted;
+  const sortColumn = isDeletedScope
+    ? copilotThread.deletedAt
+    : copilotThread.lastMessageAt;
+
   // One extra row says whether another page exists without a count query.
   const rows = await database
     .select({
       id: copilotThread.id,
       title: copilotThread.title,
       lastMessageAt: copilotThread.lastMessageAt,
+      deletedAt: copilotThread.deletedAt,
       createdAt: copilotThread.createdAt,
       authorUserId: copilotThread.createdByUserId,
       authorName: user.name,
@@ -61,45 +106,44 @@ export async function listCopilotThreads({
       and(
         eq(copilotThread.organizationId, organizationId),
         isNotNull(copilotThread.lastMessageAt),
-        scope === CopilotHistoryScope.Mine
-          ? eq(copilotThread.createdByUserId, userId)
-          : undefined,
+        toScopeCondition({ scope, userId }),
         cursor === null
           ? undefined
           : or(
-              lt(copilotThread.lastMessageAt, cursor.lastMessageAt),
+              lt(sortColumn, cursor.sortedAt),
               and(
-                eq(copilotThread.lastMessageAt, cursor.lastMessageAt),
+                eq(sortColumn, cursor.sortedAt),
                 lt(copilotThread.id, cursor.id),
               ),
             ),
       ),
     )
-    .orderBy(desc(copilotThread.lastMessageAt), desc(copilotThread.id))
+    .orderBy(desc(sortColumn), desc(copilotThread.id))
     .limit(limit + 1);
 
-  const threads = rows
-    .slice(0, limit)
-    .flatMap<CopilotThreadSummary>((row) =>
-      row.lastMessageAt === null
-        ? []
-        : [
-            {
-              id: row.id,
-              title: row.title,
-              lastMessageAt: row.lastMessageAt,
-              createdAt: row.createdAt,
-              author: { userId: row.authorUserId, name: row.authorName },
-            },
-          ],
-    );
+  const threads = rows.slice(0, limit).flatMap<CopilotThreadSummary>((row) =>
+    row.lastMessageAt === null
+      ? []
+      : [
+          {
+            id: row.id,
+            title: row.title,
+            lastMessageAt: row.lastMessageAt,
+            createdAt: row.createdAt,
+            deletedAt: row.deletedAt,
+            author: { userId: row.authorUserId, name: row.authorName },
+          },
+        ],
+  );
   const last = threads.at(-1);
+  const lastSortedAt =
+    (isDeletedScope ? last?.deletedAt : last?.lastMessageAt) ?? null;
 
   return {
     threads,
     nextCursor:
-      rows.length > limit && last !== undefined
-        ? { lastMessageAt: last.lastMessageAt, id: last.id }
+      rows.length > limit && last !== undefined && lastSortedAt !== null
+        ? { sortedAt: lastSortedAt, id: last.id }
         : null,
   };
 }

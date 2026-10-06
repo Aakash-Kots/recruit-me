@@ -82,6 +82,7 @@ export async function CopilotPanel({
         recentThreads={recentThreads.threads}
         firstName={user.name.trim().split(/\s+/)[0] ?? user.name}
         canReadAllThreads={ORGANIZATION_MANAGER_ROLES.includes(workspace.role)}
+        viewerUserId={workspace.userId}
       />
     </div>
   );

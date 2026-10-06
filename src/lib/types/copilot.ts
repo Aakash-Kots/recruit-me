@@ -274,6 +274,8 @@ export type CopilotThreadSummary = {
   title: string;
   lastMessageAt: Date;
   createdAt: Date;
+  /** Set once the author deletes it; the thread is restorable until the purge. */
+  deletedAt: Date | null;
   author: CopilotThreadAuthor;
 };
 

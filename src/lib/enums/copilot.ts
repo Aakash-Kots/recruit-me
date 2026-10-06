@@ -235,10 +235,11 @@ export enum CopilotCloseCode {
   NotFound = 4404,
 }
 
-/** Whose threads the History popover lists: the viewer's own, or every member's. */
+/** Which threads the History popover lists: the viewer's own, every member's, or the viewer's deleted ones. */
 export enum CopilotHistoryScope {
   Mine = "mine",
   AllMembers = "all_members",
+  Deleted = "deleted",
 }
 
 /** The local-calendar recency groups the History popover sorts threads into. */

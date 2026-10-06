@@ -6418,11 +6418,11 @@ export const loadCopilotThreadSchema = z.object({
 });
 export type LoadCopilotThreadInput = z.infer<typeof loadCopilotThreadSchema>;
 
-// `lastMessageAt` is written with a JS Date, so millisecond precision is exact and
-// the (lastMessageAt, id) pair never skips a row across pages.
+// `sortedAt` is the scope's sort column (`lastMessageAt`, or `deletedAt` for Deleted),
+// written with a JS Date, so the (sortedAt, id) pair never skips a row across pages.
 /** Where the next History page starts: the last listed thread's sort key. */
 export const copilotThreadCursorSchema = z.object({
-  lastMessageAt: z.date(),
+  sortedAt: z.date(),
   id: z.string().min(1),
 });
 export type CopilotThreadCursor = z.infer<typeof copilotThreadCursorSchema>;
@@ -6434,6 +6434,16 @@ export const listCopilotThreadsSchema = z.object({
   cursor: copilotThreadCursorSchema.nullable(),
 });
 export type ListCopilotThreadsInput = z.infer<typeof listCopilotThreadsSchema>;
+
+/** Soft-delete one of the viewer's own threads, or restore it from Deleted. */
+export const setCopilotThreadDeletedSchema = z.object({
+  organizationId: z.string().min(1),
+  threadId: z.string().min(1),
+  isDeleted: z.boolean(),
+});
+export type SetCopilotThreadDeletedInput = z.infer<
+  typeof setCopilotThreadDeletedSchema
+>;
 
 // No `kinds` field: which kinds are mentionable is the server's rule, not the caller's.
 /** Input for the composer's @ picker; an empty query lists the most recent records. */

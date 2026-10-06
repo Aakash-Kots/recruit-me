@@ -28,6 +28,7 @@ type CopilotHeaderProps = {
   tabs: CopilotTab[];
   currentThreadId: string | null;
   canReadAllThreads: boolean;
+  viewerUserId: string;
   canStartNewChat: boolean;
   onNewChat: () => void;
   /** Switches to another thread, showing it as open before its page lands. */
@@ -162,6 +163,7 @@ export function CopilotHeader({
   tabs,
   currentThreadId,
   canReadAllThreads,
+  viewerUserId,
   canStartNewChat,
   onNewChat,
   onOpenThread,
@@ -193,7 +195,9 @@ export function CopilotHeader({
           orgSlug={orgSlug}
           currentThreadId={currentThreadId}
           canReadAllThreads={canReadAllThreads}
+          viewerUserId={viewerUserId}
           onOpenThread={onOpenThread}
+          onCurrentThreadDeleted={onNewChat}
         />
       </div>
     </header>

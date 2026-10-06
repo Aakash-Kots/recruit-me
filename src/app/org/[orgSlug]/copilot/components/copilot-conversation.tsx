@@ -69,6 +69,8 @@ type CopilotConversationProps = {
   firstName: string;
   /** Managers may list every member's threads in History. */
   canReadAllThreads: boolean;
+  /** The signed-in member, who alone may delete their threads. */
+  viewerUserId: string;
 };
 
 type CopilotSessionProps = CopilotConversationProps & {
@@ -254,6 +256,7 @@ function CopilotSession({
   recentThreads,
   firstName,
   canReadAllThreads,
+  viewerUserId,
   onNewChat,
 }: CopilotSessionProps) {
   const router = useRouter();
@@ -425,6 +428,7 @@ function CopilotSession({
         tabs={tabs}
         currentThreadId={threadId}
         canReadAllThreads={canReadAllThreads}
+        viewerUserId={viewerUserId}
         canStartNewChat={messages.length > 0}
         onNewChat={onNewChat}
         onOpenThread={handleOpenThread}
@@ -515,6 +519,7 @@ export function CopilotConversation(props: CopilotConversationProps) {
       recentThreads={props.recentThreads}
       firstName={props.firstName}
       canReadAllThreads={props.canReadAllThreads}
+      viewerUserId={props.viewerUserId}
       onNewChat={handleNewChat}
     />
   );
