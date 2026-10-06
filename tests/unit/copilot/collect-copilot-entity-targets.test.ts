@@ -57,7 +57,9 @@ function collect(
   return addCopilotEntityTargets(new Map(), rows);
 }
 
-function keysOf(targets: ReadonlyMap<string, CopilotEntityLinkTarget>): string[] {
+function keysOf(
+  targets: ReadonlyMap<string, CopilotEntityLinkTarget>,
+): string[] {
   return [...targets.keys()].sort();
 }
 
@@ -120,8 +122,18 @@ describe("addCopilotEntityTargets", () => {
         name: CopilotToolName.SearchWorkspace,
         result: {
           matches: [
-            { kind: CopilotEntityKind.Candidate, id: "prof_1", label: "Priya", sublabel: null },
-            { kind: CopilotEntityKind.RoleAssessment, id: "ra_1", label: "Take-home", sublabel: "Backend" },
+            {
+              kind: CopilotEntityKind.Candidate,
+              id: "prof_1",
+              label: "Priya",
+              sublabel: null,
+            },
+            {
+              kind: CopilotEntityKind.RoleAssessment,
+              id: "ra_1",
+              label: "Take-home",
+              sublabel: "Backend",
+            },
             { kind: "commit", id: "abc123", label: "x", sublabel: null },
           ],
         },
@@ -144,9 +156,7 @@ describe("addCopilotEntityTargets", () => {
       isError: true,
     });
 
-    expect(keysOf(collect([succeeded, failed]))).toEqual([
-      "assessment:asm_1",
-    ]);
+    expect(keysOf(collect([succeeded, failed]))).toEqual(["assessment:asm_1"]);
   });
 
   test("ignores proposals, whose ids are the model's own", () => {
@@ -173,18 +183,27 @@ describe("addCopilotEntityTargets", () => {
   test("collects pinned entities, except role assessments", () => {
     const user: CopilotUserMessageView = {
       kind: CopilotMessagePayloadKind.User,
+      sentAt: "2026-10-06T09:00:00.000Z",
       ordinal: 0,
       status: CopilotMessageStatus.Completed,
       text: "Tell me about this",
       focus: [
-        { kind: CopilotEntityKind.Candidate, id: "prof_1", label: "Priya", sublabel: null },
-        { kind: CopilotEntityKind.RoleAssessment, id: "ra_1", label: "Take-home", sublabel: null },
+        {
+          kind: CopilotEntityKind.Candidate,
+          id: "prof_1",
+          label: "Priya",
+          sublabel: null,
+        },
+        {
+          kind: CopilotEntityKind.RoleAssessment,
+          id: "ra_1",
+          label: "Take-home",
+          sublabel: null,
+        },
       ],
     };
 
-    expect(keysOf(collect([user]))).toEqual([
-      "candidate:prof_1",
-    ]);
+    expect(keysOf(collect([user]))).toEqual(["candidate:prof_1"]);
   });
 });
 

@@ -183,6 +183,7 @@ function reduceServerFrame(
         status: CopilotMessageStatus.Completed,
         text: frame.text,
         focus: frame.focus,
+        sentAt: frame.sentAt,
       };
       const withoutOptimistic = withSeq.messages.filter(
         (message) =>
@@ -391,6 +392,7 @@ export function reduceCopilot(
         status: CopilotMessageStatus.Streaming,
         text: action.text,
         focus: action.focus,
+        sentAt: action.sentAt,
       };
       return {
         ...state,

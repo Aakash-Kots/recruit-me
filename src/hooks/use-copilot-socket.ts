@@ -375,6 +375,7 @@ export function useCopilotSocket({
         kind: CopilotDispatchKind.UserMessageSent,
         text: trimmed,
         focus,
+        sentAt: new Date().toISOString(),
       });
       const frame: CopilotClientFrame = {
         v: COPILOT_PROTOCOL_VERSION,

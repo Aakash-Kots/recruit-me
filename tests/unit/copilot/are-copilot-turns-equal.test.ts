@@ -19,6 +19,7 @@ import type {
 function user(ordinal: number): CopilotUserMessageView {
   return {
     kind: CopilotMessagePayloadKind.User,
+    sentAt: "2026-10-06T09:00:00.000Z",
     ordinal,
     status: CopilotMessageStatus.Completed,
     text: `question ${ordinal}`,

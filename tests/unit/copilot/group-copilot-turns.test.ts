@@ -25,6 +25,7 @@ function user(
 ): CopilotUserMessageView {
   return {
     kind: CopilotMessagePayloadKind.User,
+    sentAt: "2026-10-06T09:00:00.000Z",
     ordinal,
     status,
     text: `question ${ordinal}`,

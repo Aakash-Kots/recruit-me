@@ -207,6 +207,8 @@ export type CopilotUserMessageView = {
   text: string;
   /** The draft's chips while optimistic, then the ones the server resolved. */
   focus: CopilotEntity[];
+  /** ISO instant: the client's send while optimistic, then the stored row's. */
+  sentAt: string;
 };
 
 /** A rendered assistant answer: one model round's prose; its stored reasoning is never shown. */
@@ -454,6 +456,8 @@ export type CopilotDispatch =
       kind: CopilotDispatchKind.UserMessageSent;
       text: string;
       focus: CopilotEntity[];
+      /** Stamped by the sender, so the reducer stays pure. */
+      sentAt: string;
     }
   // Batched per animation frame, so a burst of deltas costs one render, not one each.
   | {

@@ -235,6 +235,7 @@ export async function* runCopilotTurn({
           text: userText,
           focus: resolvedFocus,
         },
+        createdAt: now,
         completedAt: new Date(),
       },
       {
@@ -265,6 +266,7 @@ export async function* runCopilotTurn({
     ordinal: userOrdinal,
     text: userText,
     focus: resolvedFocus,
+    sentAt: now.toISOString(),
   };
 
   const actionsByMessageId = await readCopilotThreadActions({

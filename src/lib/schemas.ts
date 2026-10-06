@@ -6276,6 +6276,8 @@ export const copilotServerFrameSchema = z.discriminatedUnion("kind", [
     ordinal: z.number().int().nonnegative(),
     text: z.string(),
     focus: z.array(copilotEntitySchema),
+    /** When the prompt row was stored, which places the turn under its day. */
+    sentAt: z.iso.datetime(),
   }),
   z.object({
     v: z.literal(COPILOT_PROTOCOL_VERSION),

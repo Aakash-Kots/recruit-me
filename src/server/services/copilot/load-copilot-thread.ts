@@ -103,6 +103,7 @@ export async function loadCopilotThread({
           status,
           text: row.payload.text,
           focus: row.payload.focus ?? [],
+          sentAt: row.createdAt.toISOString(),
         };
       case CopilotMessagePayloadKind.Text: {
         // A turn's clock starts at its prompt, the nearest user row before this one.

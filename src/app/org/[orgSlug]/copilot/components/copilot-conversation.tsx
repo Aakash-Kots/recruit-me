@@ -1,6 +1,13 @@
 "use client";
 
-import { useCallback, useMemo, useRef, useState, useTransition } from "react";
+import {
+  Fragment,
+  useCallback,
+  useMemo,
+  useRef,
+  useState,
+  useTransition,
+} from "react";
 import { ArrowClockwise, ArrowDown, Plus } from "@phosphor-icons/react";
 import { motion, useReducedMotion, type Transition } from "motion/react";
 import { useRouter } from "next/navigation";
@@ -16,6 +23,8 @@ import { CopilotReaderBanner } from "@/app/org/[orgSlug]/copilot/components/copi
 import { CopilotTurn } from "@/app/org/[orgSlug]/copilot/components/copilot-turn";
 import { CopilotEntityLinksContext } from "@/hooks/use-copilot-entity-links";
 import { useCopilotSocket } from "@/hooks/use-copilot-socket";
+import { useLocalTimeZone } from "@/hooks/use-local-time-zone";
+import { useNow } from "@/hooks/use-now";
 import {
   COPILOT_FOCUS_MAX_REFS,
   COPILOT_TAB_LIMIT,
@@ -30,6 +39,7 @@ import { cn } from "@/lib/helpers/common/cn";
 import { buildCopilotActionRetryPrompt } from "@/lib/helpers/copilot/build-copilot-action-retry-prompt";
 import { buildCopilotTabs } from "@/lib/helpers/copilot/build-copilot-tabs";
 import { groupCopilotTurns } from "@/lib/helpers/copilot/group-copilot-turns";
+import { toCopilotDaySeparatorLabels } from "@/lib/helpers/copilot/to-copilot-day-separator-labels";
 import { toCopilotEntityKey } from "@/lib/helpers/copilot/to-copilot-entity-key";
 import {
   buildCopilotRoute,
@@ -91,6 +101,10 @@ type CopilotMessageListProps = {
   onJumpToLatest: () => void;
 };
 
+type DaySeparatorProps = {
+  label: string;
+};
+
 /** One placeholder exchange: the question bubble's width and each answer line's. */
 type SkeletonTurn = {
   questionWidth: string;
@@ -123,6 +137,21 @@ const SKELETON_TURNS: readonly SkeletonTurn[] = [
 /* Sub-components */
 // /////////////////////////////////////////////
 
+/** A thin rule naming the day the turns below it were sent. */
+function DaySeparator({ label }: DaySeparatorProps) {
+  return (
+    <div
+      role="separator"
+      aria-label={label}
+      className="flex items-center gap-3 text-xs text-muted-foreground"
+    >
+      <span className="h-px flex-1 bg-border" />
+      {label}
+      <span className="h-px flex-1 bg-border" />
+    </div>
+  );
+}
+
 // Keyed by position: a thread only ever appends turns, and an ordinal key would
 // remount the live turn when the server's row replaces the optimistic one.
 /** The scrolling message column, following the newest row until the reader scrolls up. */
@@ -138,6 +167,21 @@ function CopilotMessageList({
   onJumpToLatest,
 }: CopilotMessageListProps) {
   const lastIndex = turns.length - 1;
+  const now = useNow();
+  const timeZone = useLocalTimeZone();
+  // No reader clock before mount, so separators wait for it rather than render
+  // in the server's zone and then jump.
+  const dayLabels = useMemo(
+    () =>
+      now === null || timeZone === null
+        ? []
+        : toCopilotDaySeparatorLabels({
+            sentAts: turns.map((turn) => turn.user.sentAt),
+            now,
+            timeZone,
+          }),
+    [turns, now, timeZone],
+  );
 
   return (
     <div className="relative flex min-h-0 flex-1 flex-col">
@@ -146,16 +190,21 @@ function CopilotMessageList({
           ref={contentRef}
           className="mx-auto flex w-full max-w-3xl flex-col gap-8 px-4 py-6 sm:px-6"
         >
-          {turns.map((turn, index) => (
-            <CopilotTurn
-              key={index}
-              turn={turn}
-              onResend={index === lastIndex ? onResend : null}
-              isLive={isTurnActive && index === lastIndex}
-              viewer={viewer}
-              animateEntrance={index >= mountedTurnCount}
-            />
-          ))}
+          {turns.map((turn, index) => {
+            const dayLabel = dayLabels[index] ?? null;
+            return (
+              <Fragment key={index}>
+                {dayLabel !== null && <DaySeparator label={dayLabel} />}
+                <CopilotTurn
+                  turn={turn}
+                  onResend={index === lastIndex ? onResend : null}
+                  isLive={isTurnActive && index === lastIndex}
+                  viewer={viewer}
+                  animateEntrance={index >= mountedTurnCount}
+                />
+              </Fragment>
+            );
+          })}
         </div>
       </div>
       {!isAtBottom && (

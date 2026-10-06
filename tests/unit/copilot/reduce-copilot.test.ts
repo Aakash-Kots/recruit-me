@@ -38,6 +38,9 @@ import type {
 
 const V = COPILOT_PROTOCOL_VERSION;
 
+const OPTIMISTIC_SENT_AT = "2026-10-06T09:00:00.000Z";
+const SERVER_SENT_AT = "2026-10-06T09:00:01.000Z";
+
 const PINNED_ASSESSMENT: CopilotEntity = {
   kind: CopilotEntityKind.Assessment,
   id: "0b8a3c0e-7d4e-4f7a-9a51-2f1d3c4b5a69",
@@ -159,6 +162,7 @@ describe("reduceCopilot", () => {
   test("appends an optimistic user row at the next ordinal and arms the turn", () => {
     const next = reduceCopilot(EMPTY_COPILOT_STATE, {
       kind: CopilotDispatchKind.UserMessageSent,
+      sentAt: OPTIMISTIC_SENT_AT,
       text: "what did they build first?",
       focus: [PINNED_ASSESSMENT],
     });
@@ -167,12 +171,14 @@ describe("reduceCopilot", () => {
     expect(row.status).toBe(CopilotMessageStatus.Streaming);
     expect(row.text).toBe("what did they build first?");
     expect(row.focus).toEqual([PINNED_ASSESSMENT]);
+    expect(row.sentAt).toBe(OPTIMISTIC_SENT_AT);
     expect(next.isTurnActive).toBe(true);
   });
 
   test("user_accepted swaps the optimistic row for the server's at its ordinal", () => {
     const optimistic = reduceCopilot(EMPTY_COPILOT_STATE, {
       kind: CopilotDispatchKind.UserMessageSent,
+      sentAt: OPTIMISTIC_SENT_AT,
       text: "summarise this",
       focus: [PINNED_ASSESSMENT, { ...PINNED_ASSESSMENT, id: "foreign" }],
     });
@@ -182,6 +188,7 @@ describe("reduceCopilot", () => {
         v: V,
         seq: 1,
         kind: CopilotServerFrameKind.UserAccepted,
+        sentAt: SERVER_SENT_AT,
         ordinal: 4,
         text: "summarise this",
         focus: [PINNED_ASSESSMENT],
@@ -192,6 +199,7 @@ describe("reduceCopilot", () => {
     const row = userAt(accepted, 4);
     expect(row.status).toBe(CopilotMessageStatus.Completed);
     expect(row.focus).toEqual([PINNED_ASSESSMENT]);
+    expect(row.sentAt).toBe(SERVER_SENT_AT);
     expect(accepted.isTurnActive).toBe(true);
   });
 
@@ -212,6 +220,7 @@ describe("reduceCopilot", () => {
         v: V,
         seq: 2,
         kind: CopilotServerFrameKind.UserAccepted,
+        sentAt: SERVER_SENT_AT,
         ordinal: 2,
         text: "a second question",
         focus: [],
@@ -382,6 +391,7 @@ describe("reduceCopilot", () => {
     const called = reduceCopilot(
       reduceCopilot(EMPTY_COPILOT_STATE, {
         kind: CopilotDispatchKind.UserMessageSent,
+        sentAt: OPTIMISTIC_SENT_AT,
         text: "list commits",
         focus: [],
       }),
@@ -585,6 +595,7 @@ describe("reduceCopilot", () => {
         v: V,
         seq: 1,
         kind: CopilotServerFrameKind.UserAccepted,
+        sentAt: SERVER_SENT_AT,
         ordinal: 0,
         text: "Who is strongest?",
         focus: [],
@@ -634,6 +645,7 @@ describe("reduceCopilot", () => {
           v: V,
           seq: 1,
           kind: CopilotServerFrameKind.UserAccepted,
+          sentAt: SERVER_SENT_AT,
           ordinal: 0,
           text: "Who is strongest?",
           focus: [],
@@ -850,6 +862,7 @@ describe("reduceCopilot", () => {
           },
           {
             kind: CopilotMessagePayloadKind.User,
+            sentAt: SERVER_SENT_AT,
             ordinal: 0,
             status: CopilotMessageStatus.Completed,
             text: "question",
@@ -861,6 +874,7 @@ describe("reduceCopilot", () => {
 
     expect(loaded.threadId).toBe("thread_1");
     expect(loaded.messages.map((message) => message.ordinal)).toEqual([0, 1]);
+    expect(userAt(loaded, 0).sentAt).toBe(SERVER_SENT_AT);
     expect(loaded.connection).toBe(CopilotConnectionStatus.Open);
     expect(loaded.isTurnActive).toBe(false);
   });
@@ -873,6 +887,7 @@ describe("reduceCopilot", () => {
       },
       {
         kind: CopilotDispatchKind.UserMessageSent,
+        sentAt: OPTIMISTIC_SENT_AT,
         text: "hello",
         focus: [],
       },
