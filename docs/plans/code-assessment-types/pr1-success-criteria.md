@@ -389,10 +389,10 @@ Until it's rebuilt, runs still complete, but every criterion stores `unverified`
 | 2 | Suggest criteria from the brief, and the "quality statement" lint (03) | — |
 | 3 | Task types and the reference (01); the wizard is locked to General | — |
 | 4 | Eval profiles, the computed level, profile starters (02) | coordinating with the code-quality overhaul on `aakashqqnr6`, which rewrites `build-code-review-agent-prompt.ts` and `codeEvalAgentOutputSchema` |
-| — | The check runner, checked and hidden criteria, `visibility`, "Test checks" | Replaced by evals-v2 [Outcome](../evals-v2/README.md#outcome--did-they-get-it-working) |
-| — | Role-level Outcomes column, the Insights hint, the person-page line, the copilot's `get_assessment_outcomes` | Replaced by evals-v2 [Ranking](../evals-v2/README.md#ranking) and the [Candidate report](../evals-v2/README.md#candidate-report) |
+| — | The check runner, checked and hidden criteria, `visibility`, "Test checks" | Replaced by evals-v2 [Outcome](../evals-v2/03-outcome.md) |
+| — | Role-level Outcomes column, the Insights hint, the person-page line, the copilot's `get_assessment_outcomes` | Replaced by evals-v2 [Ranking](../evals-v2/07-ranking.md) and the [Candidate report](../evals-v2/08-candidate-report.md) |
 | — | A missed must-have raised as an eval-chain issue | Replaced by Outcome-fed Steering incidents (evals-v2) |
-| — | Fixtures and per-type availability | evals-v2 [Validation](../evals-v2/README.md#validation) |
+| — | Fixtures and per-type availability | evals-v2 [Validation](../evals-v2/09-validation.md) |
 
 Also out:
 

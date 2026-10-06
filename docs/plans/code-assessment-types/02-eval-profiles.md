@@ -2,7 +2,7 @@
 
 Part of [README](README.md). Depends on [01](01-task-types.md). [04](04-grading.md) assembles the reviewer prompt from a profile.
 
-An **eval profile** is how the Code eval grades one task type: which dimensions, how the reviewer works through the submission, and how it calibrates. Profiles are written by us, versioned, and validated on fixtures (evals-v2 [Validation](../evals-v2/README.md#validation)). Companies pick a type; they never see or edit a profile.
+An **eval profile** is how the Code eval grades one task type: which dimensions, how the reviewer works through the submission, and how it calibrates. Profiles are written by us, versioned, and validated on fixtures (evals-v2 [Validation](../evals-v2/09-validation.md)). Companies pick a type; they never see or edit a profile.
 
 ## Why platform-authored
 
@@ -70,7 +70,7 @@ Every profile grades **exactly four** dimensions. The tile radar, the tile grid 
 | `refactor` | behaviour_preservation (.4), design_improvement (.35), readability (.15), testing (.1) |
 | `performance` | measured_improvement (.4), performance_tradeoffs (.25), behaviour_preservation (.25), readability (.1) |
 
-Weights are a starting guess; evals-v2 [Validation](../evals-v2/README.md#validation) tunes them.
+Weights are a starting guess; evals-v2 [Validation](../evals-v2/09-validation.md) tunes them.
 
 ### Procedure and calibration, per type
 

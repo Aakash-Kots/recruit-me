@@ -315,9 +315,9 @@ The system turn stays byte-stable per brief version, profile and profile version
 
 ## Out of scope
 
-- **Outcome as evidence, and no more criterion verdicts from the reviewer** (evals-v2 [Code](../evals-v2/README.md#code--is-what-they-shipped-good)). The reviewer keeps writing verdicts until Outcome lands.
+- **Outcome as evidence, and no more criterion verdicts from the reviewer** (evals-v2 [Code](../evals-v2/04-code.md)). The reviewer keeps writing verdicts until Outcome lands.
 - **Issue count** for ranking ties (evals-v2).
-- **Fixtures, hand labels and weight tuning** (evals-v2 [Validation](../evals-v2/README.md#validation)). Weights and descriptors here are first drafts.
+- **Fixtures, hand labels and weight tuning** (evals-v2 [Validation](../evals-v2/09-validation.md)). Weights and descriptors here are first drafts.
 - **Widening `CODE_TASK_TYPES_AVAILABLE` in production.** It stays `[General]` until each type's fixture report passes.
 - **Baseline copies** (Correction 5).
 - **Cross-assessment comparison notes** on the person page and in copilot compare (02 "Comparing across types"). The person page and copilot don't render Code dimensions today. The note comes with evals-v2 ranking.

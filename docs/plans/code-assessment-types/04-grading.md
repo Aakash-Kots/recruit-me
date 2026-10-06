@@ -75,7 +75,7 @@ A re-run replaces it with the run, like `dimensions`. Generated migration.
 
 ## Feeding the eval chain
 
-A missed must-have reaches Steering as an Outcome-fed incident in [evals-v2](../evals-v2/README.md#steering--were-they-in-control-of-the-agent), not as an issue the reviewer emits. The reviewer's `issues` list ([eval-chain/04](../eval-chain/04-code-eval-output-contract.md)) is unchanged.
+A missed must-have reaches Steering as an Outcome-fed incident in [evals-v2](../evals-v2/05-steering.md), not as an issue the reviewer emits. The reviewer's `issues` list ([eval-chain/04](../eval-chain/04-code-eval-output-contract.md)) is unchanged.
 
 ## Cost
 

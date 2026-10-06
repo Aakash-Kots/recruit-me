@@ -30,7 +30,7 @@ Read these before building.
    - Drafts save with anything missing. `findRoleAssessmentContentPublishBlocker` refuses to make the assessment active, and it already runs in all three places a status can change: the wizard, `add-role-assessment.ts` and `set-role-assessment-status.ts:76`.
    - The schemas still refuse what's never valid: a reference whose `type` doesn't match the assessment's type, a reference or type on a simulation, more than three bugs.
 5. **Commands stay optional (01).**
-   - Nothing runs `reproCommand`, `testCommand` or `benchmarkCommand` until evals-v2's [Outcome](../evals-v2/README.md#outcome--did-they-get-it-working) eval, which drafts a repro or benchmark itself when the reference has none. Requiring them only adds friction. Each is optional, and the prompt says it wasn't run.
+   - Nothing runs `reproCommand`, `testCommand` or `benchmarkCommand` until evals-v2's [Outcome](../evals-v2/03-outcome.md) eval, which drafts a repro or benchmark itself when the reference has none. Requiring them only adds friction. Each is optional, and the prompt says it wasn't run.
    - What's required to publish:
      - **bug_fix**: 1–3 bugs, each with `symptom`, `rootCause` and `location`;
      - **refactor**: `preserve` and `smell`;
@@ -43,9 +43,9 @@ Read these before building.
    - 01's `resolveCodeTaskType({ kind, codeTaskType })` would have to return `CodeTaskType | null` for a simulation, and every caller would check for null again.
    - It's `resolveCodeTaskType(codeTaskType: CodeTaskType | null): CodeTaskType`, called only on code rows; a simulation never reaches it, because every caller is already inside a `kind` switch.
    - Issue pins the resolved value, so a new code attempt never has a null type. Attempts issued before this PR stay null and resolve to General.
-8. **The gate is on outside production ([evals-v2](../evals-v2/README.md#the-task-type-gate)).**
+8. **The gate is on outside production ([evals-v2](../evals-v2/09-validation.md#the-task-type-gate)).**
    - evals-v2 defines `CODE_TASK_TYPES_AVAILABLE = [CodeTaskType.General]` until each type's fixtures pass. That hides the whole feature everywhere, including from the person building it.
-   - It follows `SIMULATION_KIND_ENABLED` (`assessment-kinds.ts:17`): every type outside production, `[General]` in production. evals-v2 [Validation](../evals-v2/README.md#validation) adds types to the production list as their fixture reports pass.
+   - It follows `SIMULATION_KIND_ENABLED` (`assessment-kinds.ts:17`): every type outside production, `[General]` in production. evals-v2 [Validation](../evals-v2/09-validation.md) adds types to the production list as their fixture reports pass.
    - `add-role-assessment.ts` enforces it too, so the copilot can't create an unavailable type.
 9. **The reference block has no profile yet (04).**
    - 04 renders the reference "with the profile's `referenceGuide`". Profiles are PR 4. This PR renders the reference with one shared set of rules (Scope §5); PR 4 moves the per-type wording into the profile.
@@ -259,7 +259,7 @@ Reference rules:
 - `AssessmentBusinessDetail` (`types/assessments.ts:216`) and `loadBusinessAssessment` (`load-assessment.ts:200-246`) gain `codeTaskType` (resolved; null for a simulation).
 - `eval-report-about.tsx` adds a **Task type** fact to the Code report's RunFact list (`:38-50`).
 - The role assessment card shows the type label beside the kind and environment.
-- The reference is never shown in the eval report in this PR. The inspector's `<reference>` view moves to evals-v2's [Candidate report](../evals-v2/README.md#candidate-report).
+- The reference is never shown in the eval report in this PR. The inspector's `<reference>` view moves to evals-v2's [Candidate report](../evals-v2/08-candidate-report.md).
 
 ### 6. Starters, Suggest and lint
 
@@ -429,10 +429,10 @@ Generated from `schema.ts`: one new enum, four nullable columns, two checks. The
 | PR | What | Waits on |
 | --- | --- | --- |
 | 4 | Profiles: per-type dimensions, procedure, calibration and `referenceGuide`; the computed overall level; "Graded as Bug fix" on the Code tile | Agreeing ownership with `aakashqqnr6` |
-| — | Running the reference's commands | evals-v2 [Outcome](../evals-v2/README.md#outcome--did-they-get-it-working) |
+| — | Running the reference's commands | evals-v2 [Outcome](../evals-v2/03-outcome.md) |
 | — | Checked criteria, required commands, checked starters | Dropped: criteria stay text-only ([evals-v2](../evals-v2/README.md)) |
-| — | Role-level outcomes; the inspector's `<reference>` view | evals-v2 [Ranking](../evals-v2/README.md#ranking) and [Candidate report](../evals-v2/README.md#candidate-report) |
-| — | Fixtures per type; adding types to `CODE_TASK_TYPES_AVAILABLE` in production | evals-v2 [Validation](../evals-v2/README.md#validation) |
+| — | Role-level outcomes; the inspector's `<reference>` view | evals-v2 [Ranking](../evals-v2/07-ranking.md) and [Candidate report](../evals-v2/08-candidate-report.md) |
+| — | Fixtures per type; adding types to `CODE_TASK_TYPES_AVAILABLE` in production | evals-v2 [Validation](../evals-v2/09-validation.md) |
 
 Also out:
 
