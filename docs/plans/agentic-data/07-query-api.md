@@ -4,7 +4,7 @@ Part of [README](README.md). Reads L1 ([03](03-canonical-model.md)), L2 ([04](04
 
 No LLM consumer gets a whole session in context. They get a few read functions that **find** what matters (a filtered list of turns, a file's change history, a text search) and then **fetch** only that evidence (a window of rows, a batch of keys). Every function has a hard output budget, and pages instead of overflowing.
 
-## One implementation, two sources
+## One implementation, one source
 
 The functions are **pure, over the L1 row types**, and don't know where the rows came from. They read a `CaptureView`:
 
@@ -14,27 +14,28 @@ The functions are **pure, over the L1 row types**, and don't know where the rows
 | `sources` | Per stream: source, capabilities, event and projected counts ([04](04-session-record.md#contents)) |
 | `rows` | `CaptureRowSet`: `agentSessions`, `turns`, `spans`, `codeChanges`, `humanActions`, `commits`, `mediaCoverage` |
 | `annotations` | The `capture_annotation` rows the view can see ([below](#annotations-in-a-view)) |
-| `origin` | `record` (with `sessionRecordId`) or `live` |
+| `origin` | `record`, with `sessionRecordId` |
 
-`CaptureRowSet` is the row part of `SessionRecord`, named so both sources share it. 04's record holds one beside `meta` and `recording`.
+`CaptureRowSet` is the row part of `SessionRecord`. 04's record holds one beside `meta` and `recording`.
 
-A view is loaded from one of two sources, chosen by the caller with a discriminated input:
+A view is always loaded from a session record, `{ kind: "record", sessionRecordId, annotationRuns }`, by `loadCaptureView`: `loadSessionRecord` ([04](04-session-record.md#reading-it)), plus the frozen metrics and the given model runs' rows. Readers differ only in which record they pass:
 
-| Source | Loaded by | Used by |
+| Reader | Record | Runs |
 |---|---|---|
-| `{ kind: "record", sessionRecordId, annotationRunIds }` | `loadSessionRecord` ([04](04-session-record.md#reading-it)), plus the frozen metrics and the given model runs' rows | Evals, incidents, the recording check, Approach: anything that stores lineage ([06](06-insight-lineage.md)) |
-| `{ kind: "live", scopeId }` | `loadLiveCaptureView`: the same repeatable-read load as the record's [freeze](04-session-record.md#freezing) and the same pure `freezeSessionRecord`, not stored | The copilot and the workspace MCP |
+| Evals, incidents, the recording check, Approach: anything that stores lineage ([06](06-insight-lineage.md)) | The one the run pins | The ones the run pins |
+| The copilot and the workspace MCP | The attempt's newest `ready` record, via `loadLatestCaptureView` | The newest `completed` run of each model kind on it |
 
-So a function gives the same answer over a record as over the live L1 it was frozen from, and there's one code path to test. The live load is a whole scope's L1, the size of a record (well under a megabyte). The copilot builds its tools per turn, so the builder memoizes one live view per scope for the turn: a ten-call turn loads each scope once.
+**There's no live source. The copilot answers only about submitted attempts** (decided 2026-10-05). Its session tools say so while an attempt is in progress. Between submission and the record being ready (about 15 minutes), they say the record isn't ready yet. Every reader then has a record, so there's one load path and nothing to keep in step with it. If mid-attempt answers are ever wanted, a live source can be added behind the same functions: the scope's L1 rows passed through the record's freeze and revive, without storing anything.
+
+The load is a whole record (well under a megabyte). The copilot builds its tools per turn, so the builder memoizes one view per assessment for the turn: a ten-call turn loads each record once.
 
 ### Annotations in a view
 
-- **Record:** the frozen rule metrics keyed by `session_record_id`, and the rows of each model run in `annotationRunIds`. A consumer passes exactly the runs it pins, so what it queried is what it stored.
-- **Live:** the live rule metrics, and the rows of the newest `completed` run of each model kind on the scope's newest record. A scope with no record yet has no model labels.
+The frozen rule metrics, keyed by `session_record_id`, and the rows of each model run in `annotationRuns` (`{ id, kind }`), which the view also carries, so a reader can tell a run that labelled nothing from no run. A consumer that stores lineage passes exactly the runs it pins, so what it queried is what it stored. The copilot passes the newest completed run of each kind, so a record whose labelling hasn't finished has none of that kind's labels yet.
 
 Model kinds are `prompt_intent` and `recording_observation` ([11](11-recording-observations.md)). Observation rows carry a time range instead of (or as well as) a subject key, so the functions below match them by overlap.
 
-A filter on a label the view doesn't have (intent, with no `prompt_intent` run) returns `{ kind: "unavailable", reason }`, never an empty list. An empty list would read as "no turn had that intent". This is [05](05-annotations.md#seen-nothing-vs-couldnt-see)'s rule applied to queries.
+A filter on a label the view doesn't have (intent, with no `prompt_intent` run) returns `{ kind: "unavailable", reason }`, never an empty list. An empty list would read as "no turn had that intent". This is [05](05-annotations.md#seen-nothing-vs-couldnt-see)'s rule applied to queries. The copilot's tools answer the same way when there's no view at all: the attempt predates capture, or its record isn't ready.
 
 ## The functions
 
@@ -90,11 +91,11 @@ Substring, not embeddings: within one scope the text is small, and exact matches
 - `C:`, `P:` and `T:` resolve as today, from the GitHub mirrors and assessment milestones.
 - At most `CAPTURE_QUERY_MAX_KEYS` keys per call (today's `COPILOT_RESOLVE_EVIDENCE_MAX_KEYS`, renamed and moved).
 
-It replaces `resolve-assessment-evidence.ts`. The eval report, the detail page snippets and the copilot `resolve_evidence` tool all call it; the judges' `resolveEvalEvidenceKeys` calls it with the pinned record and treats `missing` as a rejected citation.
+It replaces `resolve-assessment-evidence.ts`. The eval report, the detail page snippets and the copilot `resolve_evidence` tool all call it. The copilot passes the newest ready record it reads from. The judges' `resolveEvalEvidenceKeys` passes the pinned record, and treats `missing` as a rejected citation.
 
 ## Rendering and budgets
 
-The functions return typed rows. LLM callers render them with `renderCaptureRows({ rows, bodies, budgetChars, toTimeLabel })` in `src/lib/helpers/capture-query/`: one compact line per row, keyed, indented under its turn, the way the transcript window renders today. L1 rows carry body hashes, not text, so the caller loads the bodies its rows name with `loadCaptureBodies` and passes them in. `toTimeLabel` lets the recording labeller print clip-relative times where the copilot prints the wall clock.
+The functions return typed rows. LLM callers render them with `renderCaptureRows({ rows, bodies, budgetChars, toTimeLabel, include, intents })` in `src/lib/helpers/capture-query/`: one compact line per row, keyed, indented under its turn, the way the transcript window renders today. L1 rows carry body hashes, not text, so the caller loads the bodies its rows name with `loadCaptureBodies` and passes them in. `toTimeLabel` lets the recording labeller print clip-relative times where the copilot prints the wall clock. `include: { patches, checkOutput }` is all off for the labeller, so its context doesn't change; `intents` adds `prompt_intent` labels to turn lines.
 
 Budgets:
 
@@ -111,7 +112,7 @@ Plus the caller's character budget: the copilot passes `COPILOT_TOOL_RESULT_MAX_
 
 ## Copilot tools
 
-Today's assessment tools are replaced at the cut over. All read a live view of the assessment's scope and keep today's per-call scope check (`requireBehavioral`).
+Today's assessment tools are replaced at the cut over. All read the newest ready session record of a submitted attempt. They keep today's per-call scope check (`requireBehavioral`), which also refuses an attempt that isn't submitted yet, with a sentence the model can pass on.
 
 | Tool | Function | Replaces |
 |---|---|---|
@@ -121,13 +122,13 @@ Today's assessment tools are replaced at the cut over. All read a live view of t
 | `get_window` | `getWindow`; patches opt-in | `get_transcript_window` |
 | `list_changes` | `listChanges` | (new) |
 | `search_activity` | `searchCapture` | Itself; same name, so stored threads stay labelled |
-| `resolve_evidence` | `resolveEvidence` without a record | Itself |
+| `resolve_evidence` | `resolveEvidence` over the newest ready record | Itself |
 
 `list_terminal_commands` goes: a candidate's commands are found with `search_activity` and read in `get_window`, and checks are a `list_turns` filter.
 
 `CopilotToolName` is TS-only, and stored threads label old tool calls by name, so the retired values stay with a comment, as `get_reasoning_graph` does. Old threads keep their old keys in their stored results; after the [purge](08-migration.md#deleting-the-old-data) those keys resolve `missing` and render as plain text.
 
-Tool descriptions teach the pattern in one line each: find with `list_turns`, `list_changes` or `search_activity`, then read with `get_window` or `resolve_evidence`. The system prompt's tool section says the same once.
+Tool descriptions teach the pattern in one line each: find with `list_turns`, `list_changes` or `search_activity`, then read with `get_window` or `resolve_evidence`. The system prompt says the same once, as rule 18.
 
 The workspace MCP server picks the tools up through `build-copilot-tools.ts`, unchanged.
 
@@ -146,7 +147,8 @@ The workspace MCP server picks the tools up through `build-copilot-tools.ts`, un
 | `src/lib/constants/capture.ts` | The query budgets |
 | `src/lib/schemas.ts` | `listTurnsInputSchema`, `getWindowInputSchema`, `listChangesInputSchema`; the old window and page schemas go |
 | `src/lib/helpers/capture-query/list-turns.ts`, `get-window.ts`, `list-changes.ts`, `search-capture.ts`, `render-capture-rows.ts` | **new**, pure |
-| `src/server/services/capture-query/load-capture-view.ts` | **new**: both sources |
+| `src/server/services/capture-query/load-capture-view.ts` | **new** (PR 4b): the record source |
+| `src/server/services/capture-query/load-latest-capture-view.ts` | **new**: the copilot's pick, the newest ready record and the newest completed runs on it |
 | `src/server/services/capture-query/resolve-evidence.ts` | **new**, replacing `assessment-activity/resolve-assessment-evidence.ts` |
 | `src/server/services/copilot/build-assessment-tools.ts` | The tools above; the view memoized per turn |
 | `src/lib/enums/copilot.ts` | `ListTurns`, `GetWindow`, `ListChanges`; retired values kept |
@@ -155,7 +157,7 @@ The workspace MCP server picks the tools up through `build-copilot-tools.ts`, un
 
 ## Done when
 
-- Each function gives the same result over a record and over the live view it was frozen from.
+- On an attempt in progress, the copilot's session tools say the attempt is still in progress, never an empty answer.
 - `listTurns({ intent })` with no `prompt_intent` run returns `unavailable`, not an empty list.
 - A window over the budget returns whole rows, `truncated`, and a cursor that pages to the rest with no row skipped or repeated.
 - The copilot answers "did they run the tests after the agent said it was done?" with `list_turns({ failedVerificationAfter })` then `get_window`, citing `E:` keys that `resolve_evidence` resolves.
@@ -165,4 +167,4 @@ The workspace MCP server picks the tools up through `build-copilot-tools.ts`, un
 
 ## Open questions
 
-1. **Live view cost on large scopes.** A whole-scope load per copilot turn is simple and fine at today's sizes. If a scope grows past a few thousand rows, the live source can push the filter into SQL behind the same function signatures. Recommendation: measure first; don't build it now.
+1. **View cost on large scopes.** A whole-record load per copilot turn, plus every turn's bodies for a search, is simple and fine at today's sizes. If a scope grows past a few thousand rows, the revived view can be cached by record id: a ready record never changes. Recommendation: measure first; don't build it now.

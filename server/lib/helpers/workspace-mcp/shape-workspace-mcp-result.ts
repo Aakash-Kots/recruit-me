@@ -42,6 +42,9 @@ const EVIDENCE_TOOL_SECTION: Partial<
 > = {
   [CopilotToolName.ListCommits]: AssessmentDetailSection.Delivered,
   [CopilotToolName.GetPullRequests]: AssessmentDetailSection.Delivered,
+  [CopilotToolName.ListTurns]: AssessmentDetailSection.WorkingWithAi,
+  [CopilotToolName.GetWindow]: AssessmentDetailSection.WorkingWithAi,
+  [CopilotToolName.ListChanges]: AssessmentDetailSection.WorkingWithAi,
   [CopilotToolName.ListPrompts]: AssessmentDetailSection.WorkingWithAi,
   [CopilotToolName.ListAgentSessions]: AssessmentDetailSection.WorkingWithAi,
   [CopilotToolName.GetTranscriptWindow]: AssessmentDetailSection.WorkingWithAi,

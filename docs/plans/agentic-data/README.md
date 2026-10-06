@@ -215,7 +215,7 @@ Evals, incidents, Approach and copilot answers. They read L2 and L3, cite L1 key
 
 ## Query API
 
-LLM consumers (incident evidence, the recording check, Approach's writer, the copilot) never get a whole session in context. They get a small read API over L1 and L3: pure functions over a frozen record (evals) or a live view (the copilot), exposed to the copilot as tools. Detail in [07](07-query-api.md).
+LLM consumers (incident evidence, the recording check, Approach's writer, the copilot) never get a whole session in context. They get a small read API over L1 and L3: pure functions over a frozen session record, exposed to the copilot as tools. Evals read the record they pin; the copilot reads the newest ready record, so it answers only about submitted attempts. Detail in [07](07-query-api.md).
 
 - `listTurns({ scopeId, filter })`: by intent, outcome, time range, path touched, plan mode, failed verification after;
 - `getWindow({ scopeId, from, to })`: every L1 row in a range, with the L3 annotations on those rows;
@@ -264,7 +264,7 @@ Organised by area, not by PR. The PR split comes after.
 | [04 — Session record on L1 (L2)](04-session-record.md) | The record as a frozen copy of L1, keyed by scope, head and both versions; the build steps; what happens to PR 3a; the eval-chain doc updates |
 | [05 — Annotations (L3)](05-annotations.md) | `capture_annotation` and `capture_annotation_run`, live and frozen rule metrics, `prompt_intent` |
 | [06 — Insight lineage (L4)](06-insight-lineage.md) | What each insight records about its inputs, per-attempt pinning, citations resolved against the frozen record |
-| [07 — Query API](07-query-api.md) | Pure read functions over a record or live L1, rendering budgets, the copilot tools that replace today's |
+| [07 — Query API](07-query-api.md) | Pure read functions over a session record, rendering budgets, the copilot tools that replace today's |
 | [08 — Cut over from today's tables](08-migration.md) | One cut over for the whole series: what's dropped, what stays workbench-only, every reader that switches, the AI-collaboration pause, the migration, the purge script, the build order |
 | [09 — Analytics export](09-analytics-export.md) | Shape rules 01–05 keep now; when and how to export; free text stays in Postgres |
 | [10 — Claude Code transcript sync](10-claude-code-transcript.md) | The `agent_transcript` source end to end: committed-script upload, ingest, projection into L1, disclosure. Moved from own-harness 08e |
@@ -294,6 +294,7 @@ Eval-chain PRs 1 and 2 are already merged and unaffected.
 | The editor extension stores nothing until V9/V10 disclose it (PR 3); no own-harness disclosure mentions it today | Decided 2026-10-02 |
 | The AI-collaboration eval is paused (settles `BeingRebuilt`) from the cut over until eval-chain 07, rather than ported to L1 | Decided 2026-10-02 |
 | Model labels run eagerly after each session record is built, so the copilot can filter by them | Decided 2026-10-02 |
+| The copilot answers only about submitted attempts, from the newest ready session record; there's no live query view ([07](07-query-api.md#one-implementation-one-source)) | Decided 2026-10-05 |
 | Five layers, each built only from the one below; only L0 is written by ingest | Proposed |
 | No model writes L1 or L2; model output is L3 or L4 | Proposed |
 | `capture_scope` replaces `assessment_id` as the parent of capture data | Proposed |

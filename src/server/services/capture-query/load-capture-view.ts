@@ -28,9 +28,10 @@ const { createdAt: _annotationCreatedAt, ...ANNOTATION_COLUMNS } =
 /** Load a ready session record as a capture view, with its frozen metrics and the given runs' labels. */
 export async function loadCaptureView({
   sessionRecordId,
-  annotationRunIds,
+  annotationRuns,
   database = db,
 }: LoadCaptureViewInput): Promise<CaptureView> {
+  const runIds = annotationRuns.map(({ id }) => id);
   const [{ scopeId, record }, annotations] = await Promise.all([
     loadSessionRecord({ sessionRecordId, database }),
     database
@@ -39,11 +40,11 @@ export async function loadCaptureView({
       .where(
         and(
           eq(captureAnnotation.sessionRecordId, sessionRecordId),
-          annotationRunIds.length === 0
+          runIds.length === 0
             ? isNull(captureAnnotation.runId)
             : or(
                 isNull(captureAnnotation.runId),
-                inArray(captureAnnotation.runId, [...annotationRunIds]),
+                inArray(captureAnnotation.runId, runIds),
               ),
         ),
       ),
@@ -55,6 +56,7 @@ export async function loadCaptureView({
     sources: sources.streams,
     rows,
     annotations,
+    annotationRuns,
     origin: { kind: CaptureViewSourceKind.Record, sessionRecordId },
   };
 }

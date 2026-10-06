@@ -68,6 +68,8 @@ export function buildObservationContext({
       briefBlock.length -
       CAPTURE_TAGS_CHARS,
     toTimeLabel: (at) => toClipTimeLabel({ clips: window.clips, at }),
+    include: { patches: false, checkOutput: false },
+    intents: null,
   });
   const captureBlock = [
     "<capture>",
@@ -79,7 +81,10 @@ export function buildObservationContext({
     contextText: [briefBlock, captureBlock].join("\n"),
     contextTurnKeys: rows
       .slice(0, rendered.keptRowCount)
-      .filter(({ kind }) => kind === CaptureWindowRowKind.Turn)
-      .map(toCaptureWindowRowKey),
+      .flatMap((windowRow) =>
+        windowRow.kind === CaptureWindowRowKind.Turn
+          ? [toCaptureWindowRowKey(windowRow)]
+          : [],
+      ),
   };
 }

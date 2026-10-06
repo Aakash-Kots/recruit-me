@@ -89,7 +89,7 @@ Because the session record's types are the L1 row types ([04](04-session-record.
 - **Live**, at the end of every projection run ([03](03-canonical-model.md#writing)): compute every feature over the scope's L1 rows, upsert them with `session_record_id = null`, and delete live rows the run didn't produce. It runs in the projector's transaction, so live metrics never trail L1. This replaces today's debounced rollup (`recompute-activity-metrics.ts`) and its call at freeze.
 - **Frozen**, as the last step of the session record build: compute every feature over the record and insert the rows with `session_record_id` set. They're never recomputed for that record. A rule version bump writes new frozen rows the next time a record is built.
 
-Evals read frozen rows, so a re-run sees the same numbers. The UI and the copilot read live rows before a record exists, and frozen rows after.
+Evals read frozen rows, so a re-run sees the same numbers. The UI reads live rows before a record exists, and frozen rows after. The copilot reads frozen rows only: it answers only about submitted attempts, from their record ([07](07-query-api.md#one-implementation-one-source)).
 
 ### Seen nothing vs. couldn't see
 
@@ -223,7 +223,7 @@ Service functions in `src/server/services/capture-annotations/`:
 
 ## Open questions
 
-1. ~~**Live rule rows.** Their only readers are the Working with AI card and the copilot, in the ~15 min between submission and the frozen record, plus anything shown mid-session. If nothing needs metrics before the record exists, drop live rows and compute frozen ones only.~~ **Decided 2026-10-05: keep live rows**, frozen rows beside them. Revisit at PR 6, once every reader has switched ([pr4](pr4-session-record.md#decisions)).
+1. ~~**Live rule rows.** Their only readers are the Working with AI card and the copilot, in the ~15 min between submission and the frozen record, plus anything shown mid-session. If nothing needs metrics before the record exists, drop live rows and compute frozen ones only.~~ **Decided 2026-10-05: keep live rows**, frozen rows beside them. Revisit at PR 6, once every reader has switched ([pr4](pr4-session-record.md#decisions)). Since then the copilot stopped reading live rows (also 2026-10-05, [pr5](pr5-query-api.md#decisions)), which leaves the Working with AI card and anything shown mid-session.
 2. **Defer `prompt_intent`.** At the cut over its only reader is the copilot's `list_turns` intent filter ([07](07-query-api.md#listturns)). It affects no score, and every reader carries on without it. Approach ([eval-chain 11](../eval-chain/11-approach.md)) is the reader it's built for. Shipping L3 with rule metrics only, and adding `prompt_intent` with Approach, removes the only model call from the cut over.
 
 ## Done when

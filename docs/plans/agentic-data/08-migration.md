@@ -91,7 +91,7 @@ Every reader of the dropped tables, and every reader outside the workbench of th
 
 ### Copilot and MCP
 
-Replaced by [07](07-query-api.md#copilot-tools)'s tools in this change: `list_turns`, `get_window`, `list_changes`, and `get_assessment_overview`, `list_agent_sessions`, `search_activity` and `resolve_evidence` over a live view. `list_prompts`, `get_transcript_window` and `list_terminal_commands` are retired. `compare` (`compare-copilot-subjects.ts`) reads metrics.
+Replaced by [07](07-query-api.md#copilot-tools)'s tools in this change: `list_turns`, `get_window`, `list_changes`, and `get_assessment_overview`, `list_agent_sessions`, `search_activity` and `resolve_evidence` over the attempt's newest ready session record, once it's submitted. `list_prompts`, `get_transcript_window` and `list_terminal_commands` are retired. `compare` (`compare-copilot-subjects.ts`) reads metrics.
 
 `src/server/services/copilot/helpers.ts` (`loadAssessmentTranscriptWindow`) is deleted. The workspace MCP server picks the tools up unchanged through `build-copilot-tools.ts`.
 

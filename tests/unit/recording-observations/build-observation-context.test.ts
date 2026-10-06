@@ -65,6 +65,8 @@ async function toWindowRows(): Promise<CaptureWindowRow[]> {
   return getWindow({
     view,
     range: { kind: CaptureWindowRangeKind.Time, from: at(0), to: at(60) },
+    include: { observations: false },
+    cursor: null,
   });
 }
 
@@ -88,10 +90,13 @@ describe("buildObservationContext", () => {
       "Add a token bucket.",
       "</brief>",
     ]);
-    expect(lines[4]).toBe("<capture>");
-    expect(lines.at(-1)).toBe("</capture>");
-    expect(context.contextText).toContain("E:t1");
-    expect(context.contextText).toContain("Clip 1 @ 00:05");
+    expect(lines.slice(4)).toEqual([
+      "<capture>",
+      'Clip 1 @ 00:05  E:t1  prompt "add the limiter"',
+      '    reply "Added it."',
+      "Clip 1 @ 00:10    E:s1  agent used Edit src/limiter.ts → succeeded",
+      "</capture>",
+    ]);
     expect(context.contextTurnKeys).toEqual(["E:t1"]);
   });
 

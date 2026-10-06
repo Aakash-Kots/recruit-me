@@ -21,3 +21,37 @@ export class RecordingObservationWindowNotFoundError extends AppError {
     super("RECORDING_OBSERVATION_WINDOW_NOT_FOUND", message);
   }
 }
+
+/** A capture query cursor that no page of this record handed out. */
+export class CaptureQueryCursorInvalidError extends AppError {
+  constructor(
+    message = "The cursor is not valid; pass a nextCursor from an earlier page, or null to start over",
+  ) {
+    super("CAPTURE_QUERY_CURSOR_INVALID", message);
+  }
+}
+
+/** A capture key the attempt's session record does not hold. */
+export class CaptureQueryKeyNotFoundError extends AppError {
+  constructor(
+    message = "That key is not in this attempt's session record; find one with list_turns or search_activity",
+  ) {
+    super("CAPTURE_QUERY_KEY_NOT_FOUND", message);
+  }
+}
+
+/** A capture window range whose ends are missing, mixed, or out of order. */
+export class CaptureQueryRangeInvalidError extends AppError {
+  constructor(
+    message = "Give either two turn keys in time order or a from and to time with from before to",
+  ) {
+    super("CAPTURE_QUERY_RANGE_INVALID", message);
+  }
+}
+
+/** More evidence keys than one capture query resolves at once. */
+export class CaptureQueryTooManyKeysError extends AppError {
+  constructor(message = "Too many keys in one call; resolve them in batches") {
+    super("CAPTURE_QUERY_TOO_MANY_KEYS", message);
+  }
+}

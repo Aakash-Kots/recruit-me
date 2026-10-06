@@ -45,7 +45,7 @@ export async function observeRecordingObservationWindow({
   const view = await loadCaptureView({
     kind: CaptureViewSourceKind.Record,
     sessionRecordId,
-    annotationRunIds: [],
+    annotationRuns: [],
     database,
   });
   const { assessmentId } = view.meta;
@@ -67,10 +67,15 @@ export async function observeRecordingObservationWindow({
       from: window.startedAt,
       to: window.endedAt,
     },
+    include: { observations: false },
+    cursor: null,
   });
   const bodies = await loadCaptureBodies({
     scopeId: view.scopeId,
-    sha256s: listCaptureWindowBodyHashes(rows),
+    sha256s: listCaptureWindowBodyHashes({
+      rows,
+      include: { patches: false, checkOutput: false },
+    }),
     database,
   });
 

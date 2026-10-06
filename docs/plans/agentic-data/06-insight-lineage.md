@@ -43,7 +43,7 @@ Incidents ([eval-chain 05](../eval-chain/05-incidents.md)) belong to a run and a
 
 ### Copilot answers
 
-The copilot reads live L1 and L3 through its tools ([07](07-query-api.md)), so its answers aren't reproducible, and aren't meant to be. Its lineage already exists: every `copilot_message` stores each tool call's name, validated arguments and returned text (`CopilotMessagePayloadKind.Tool`). Nothing is added.
+The copilot reads the newest ready session record and its newest model labels through its tools, and only once the attempt is submitted ([07](07-query-api.md#one-implementation-one-source)). A newer record or label run can change its answers, so they aren't reproducible, and aren't meant to be. Its lineage already exists: every `copilot_message` stores each tool call's name, validated arguments and returned text (`CopilotMessagePayloadKind.Tool`). Nothing is added.
 
 ## Citations resolve against the record
 
@@ -52,7 +52,7 @@ L4 cites L1 rows by evidence key. A replay keeps ids stable, but it can also **d
 So:
 
 - **Evidence keys stored on L4 rows are text, never foreign keys into L1.** An fk would either block the replay's delete or cascade it into the insight.
-- **The resolver takes the record.** `resolveEvidence({ keys, sessionRecordId })` ([07](07-query-api.md#resolveevidence)) looks each key up in the frozen record first, then in live L1, then reports it missing. Without a record id (the copilot), it reads live L1 only.
+- **The resolver takes the record.** `resolveEvidence({ keys, sessionRecordId })` ([07](07-query-api.md#resolveevidence)) looks each key up in the frozen record first, then in live L1, then reports it missing. Without a record id, it reads live L1 only. The copilot passes the newest ready record its tools read from.
 - **Judges validate against the record.** `resolveEvalEvidenceKeys`, which rejects a judgement citing a key that doesn't exist, checks the keys against the record the run pinned, not against live L1. Otherwise a judgement could be rejected for citing a row that existed in its input.
 - **The eval report resolves with the run's `session_record_id`**, so the chips and snippets show what the model saw. A row that no longer exists in live L1 renders as it was, with a quiet "since corrected" marker when live L1 differs.
 

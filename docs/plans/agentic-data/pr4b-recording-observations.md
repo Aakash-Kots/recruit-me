@@ -72,9 +72,9 @@ As [11, Storage](11-recording-observations.md#storage):
 
 #### 1.2 The record view
 
-From [07](07-query-api.md#one-implementation-two-sources), the record source only:
+From [07](07-query-api.md#one-implementation-one-source), the record source only:
 
-- `CaptureView` (`scopeId`, `sources`, `rows`, `annotations`, `origin`) and `CaptureViewSource` in `src/lib/types/capture.ts`. `origin` is `{ kind: "record", sessionRecordId }`; `live` arrives in PR 5.
+- `CaptureView` (`scopeId`, `sources`, `rows`, `annotations`, `origin`) and `CaptureViewSource` in `src/lib/types/capture.ts`. `origin` is `{ kind: "record", sessionRecordId }`. ~~`live` arrives in PR 5.~~ Dropped 2026-10-05: the copilot answers only about submitted attempts, from their record ([pr5, Decisions](pr5-query-api.md#decisions)).
 - `loadCaptureView({ kind: "record", sessionRecordId, annotationRunIds })` in `src/server/services/capture-query/load-capture-view.ts`. It loads the record (`loadSessionRecord`), the record's frozen metric rows, and the rows of the given runs. The labeller passes no runs.
 
 #### 1.3 `getWindow` and `renderCaptureRows`
@@ -278,7 +278,7 @@ Not exercised by hand: a forced window failure and a retried window step (both c
 
 ## Out of scope
 
-- **PR 5:** the observation lane in `getWindow` ("not watched" lines included), turn ranges, patches, the `live` view, `O:` parsing, `resolveEvidence` with Watch links, and the copilot tools.
+- **PR 5:** the observation lane in `getWindow` ("not watched" lines included), turn ranges, patches, ~~the `live` view~~ the copilot's record view (the live view was dropped 2026-10-05, [pr5](pr5-query-api.md#decisions)), `O:` parsing, `resolveEvidence` with Watch links, and the copilot tools.
 - **Eval-chain 06 and 11:** the incident check, and Approach reading observations once the [targets](#targets) are met.
 - Camera footage, follow-up scopes, and any per-window or session summary ([11, Not in this cut](11-recording-observations.md#not-in-this-cut)).
 - The workbench.

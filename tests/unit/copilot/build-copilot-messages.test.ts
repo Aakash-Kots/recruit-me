@@ -195,6 +195,22 @@ describe("buildCopilotMessages", () => {
     expect(system?.content).toContain("R for a role (roleId)");
   });
 
+  test("tells the model to find then read session evidence, and how to read gaps", () => {
+    const [system] = buildCopilotMessages({
+      organizationName: ORGANIZATION_NAME,
+      now: NOW,
+      history: [],
+    });
+    expect(system?.content).toContain(
+      "(S:, E:, D:, R:, O:, C:, P:, T:; M: on older attempts)",
+    );
+    expect(system?.content).toContain(
+      "then read it with get_window or resolve_evidence",
+    );
+    expect(system?.content).toContain('"Not watched" is not idle.');
+    expect(system?.content).toContain("say you can answer once it's submitted");
+  });
+
   test("replays a user row with no focus as its bare text", () => {
     const messages = buildCopilotMessages({
       organizationName: ORGANIZATION_NAME,

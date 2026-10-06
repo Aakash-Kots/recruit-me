@@ -5,9 +5,10 @@ import {
   CaptureAnnotationRunStatus,
   PromptIntent,
 } from "@/lib/enums/capture";
+import { CaptureEvidenceKeyKind } from "@/lib/enums/capture-query";
 import { RecordingObservationWindowOutcome } from "@/lib/enums/recording-observations";
 import { toObservationRows } from "@/lib/helpers/capture-annotations/to-observation-rows";
-import { toCaptureEvidenceKey } from "@/lib/helpers/capture/to-capture-evidence-key";
+import { toCaptureKey } from "@/lib/helpers/capture-query/capture-evidence-key";
 import type { CaptureAnnotationValue } from "@/lib/types/capture";
 import type { CaptureAnnotationRunAnswers } from "@/lib/types/capture-annotations";
 import { db, type DbOrTransaction } from "@/server/db/client";
@@ -54,7 +55,10 @@ function toRunContents(answers: CaptureAnnotationRunAnswers): RunContents {
         ({ intent }) => intent === PromptIntent.Unclear,
       ).length,
       rows: answers.labels.map(({ turnId, intent, scope, quote }) => ({
-        subjectKey: toCaptureEvidenceKey(turnId),
+        subjectKey: toCaptureKey({
+          kind: CaptureEvidenceKeyKind.Event,
+          id: turnId,
+        }),
         itemKey: null,
         rangeStart: null,
         rangeEnd: null,

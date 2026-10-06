@@ -23,10 +23,22 @@ import type {
   CopilotThreadAccess,
   CopilotToolName,
 } from "@/lib/enums/copilot";
+import type {
+  CaptureCapability,
+  CaptureMetricName,
+  CaptureSource,
+} from "@/lib/enums/capture";
+import type {
+  CaptureQueryResultKind,
+  CaptureSearchField,
+} from "@/lib/enums/capture-query";
 import type { RoleCandidateStatus } from "@/lib/enums/role-candidates";
 import type { ChangeEvent, KeyboardEvent, SyntheticEvent } from "react";
 import type { RoleCategory, RoleStatus } from "@/lib/enums/roles";
-import type { AgentMessageRole } from "@/lib/enums/workbench";
+import type {
+  AgentMessageRole,
+  AgentProviderKind,
+} from "@/lib/enums/workbench";
 import type {
   BriefBodyEdit,
   CopilotActionPreview,
@@ -42,8 +54,18 @@ import type {
   AssessmentMetrics,
   AssessmentMilestones,
 } from "@/lib/types/assessments";
+import type {
+  CaptureAnnotationValue,
+  StoredEnumValue,
+} from "@/lib/types/capture";
+import type {
+  CaptureChangeListItem,
+  CaptureQueryUnavailable,
+  CaptureTurnListItem,
+} from "@/lib/types/capture-query";
 import type { CandidateSimulationExercise } from "@/lib/types/simulations";
 import type {
+  AgentSessionView,
   WorkbenchMetricsView,
   WorkbenchPromptView,
 } from "@/lib/types/workbench";
@@ -492,6 +514,118 @@ export type CopilotOverview = {
   /** Present only on a V2 assessment whose workbench mirror is available. */
   workbenchMetrics: WorkbenchMetricsView | null;
   counts: CopilotOverviewCounts;
+  /** Null on an assessment without behavioral disclosure. */
+  capture: CopilotCaptureOverview | CaptureQueryUnavailable | null;
+};
+
+/** How many of each L1 row an assessment's latest session record holds. */
+export type CopilotCaptureCounts = {
+  sessions: number;
+  subagents: number;
+  turns: number;
+  changesLanded: number;
+  changesRejected: number;
+  humanActions: number;
+  commits: number;
+};
+
+/** One input stream a session record was built from. */
+export type CopilotCaptureStream = {
+  source: CaptureSource;
+  provider: AgentProviderKind | null;
+  capabilities: CaptureCapability[];
+  /** False when events arrived after the record was built. */
+  caughtUp: boolean;
+};
+
+/** One rule metric frozen into a session record. */
+export type CopilotCaptureMetric = {
+  name: StoredEnumValue<CaptureMetricName> | null;
+  value: number | CaptureAnnotationValue | null;
+};
+
+/** Which model labels a session record's view holds. */
+export type CopilotCaptureLabels = {
+  promptIntent: boolean;
+  recordingObservation: boolean;
+};
+
+/** The overview's summary of an assessment's latest session record. */
+export type CopilotCaptureOverview = {
+  kind: CaptureQueryResultKind.Available;
+  counts: CopilotCaptureCounts;
+  streams: CopilotCaptureStream[];
+  metrics: CopilotCaptureMetric[];
+  labels: CopilotCaptureLabels;
+};
+
+/** One agent session or sub-agent as `list_agent_sessions` returns it. */
+export type CopilotCaptureSession = {
+  /** `S:<id>`. */
+  key: string;
+  provider: AgentProviderKind;
+  subagentType: string | null;
+  /** The turn whose span launched this sub-agent, or null for a top-level session. */
+  parentTurnKey: string | null;
+  turnCount: number;
+  model: string | null;
+  inputTokens: number | null;
+  outputTokens: number | null;
+  cacheReadTokens: number | null;
+  startedAt: string;
+  endedAt: string | null;
+};
+
+/** What `list_agent_sessions` returns: the record's sessions, beside the transcript ids `get_transcript_window` takes. */
+export type CopilotAgentSessions = {
+  sessions: CopilotCaptureSession[] | CaptureQueryUnavailable;
+  transcriptSessions: AgentSessionView[];
+};
+
+/** One turn as `list_turns` returns it, its prompt previewed in place of the hash. */
+export type CopilotTurnListItem = Omit<
+  CaptureTurnListItem,
+  "promptSha256" | "cursor" | "startedAt" | "endedAt"
+> & {
+  startedAt: string;
+  endedAt: string | null;
+  promptPreview: string | null;
+};
+
+/** One page of `list_turns`. */
+export type CopilotTurnPage = {
+  kind: CaptureQueryResultKind.Available;
+  turns: CopilotTurnListItem[];
+  nextCursor: string | null;
+  totalCount: number;
+};
+
+/** One file change as `list_changes` returns it, with its turn's prompt previewed. */
+export type CopilotChangeListItem = Omit<
+  CaptureChangeListItem,
+  "promptSha256" | "cursor" | "proposedAt" | "resolvedAt"
+> & {
+  proposedAt: string | null;
+  resolvedAt: string | null;
+  promptPreview: string | null;
+};
+
+/** One page of `list_changes`. */
+export type CopilotChangePage = {
+  kind: CaptureQueryResultKind.Available;
+  changes: CopilotChangeListItem[];
+  nextCursor: string | null;
+  totalCount: number;
+};
+
+/** One stretch of a session record as `get_window` returns it. */
+export type CopilotCaptureWindow = {
+  kind: CaptureQueryResultKind.Available;
+  /** The UTC date of the first row, since each row's label is a time of day. */
+  date: string | null;
+  text: string;
+  truncated: boolean;
+  nextCursor: string | null;
 };
 
 /** One counted commit as `list_commits` returns it, keyed by its sha. */
@@ -578,6 +712,10 @@ export type CopilotEvidenceResolution = {
 export type CopilotSearchHit = {
   key: string;
   kind: CopilotSearchHitKind;
+  /** Which capture text matched; null on a hit from the older workbench record. */
+  field: CaptureSearchField | null;
+  /** Null on a hit from the older workbench record. */
+  at: string | null;
   /** The matched text, clipped to a short span around nothing in particular. */
   snippet: string;
 };
@@ -585,6 +723,8 @@ export type CopilotSearchHit = {
 /** The hits `search_activity` returns, newest and most relevant first. */
 export type CopilotSearchResults = {
   hits: CopilotSearchHit[];
+  /** True when more matched than were returned. */
+  truncated: boolean;
 };
 
 /** One assessment a role gives out, as `list_roles` names it. */

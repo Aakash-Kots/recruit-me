@@ -3,12 +3,25 @@ import {
   AgentSpanKind,
   AgentSpanOutcome,
   AgentTurnOutcome,
+  CaptureAnnotationKind,
+  CaptureAnnotationProducer,
   CodeChangeAttributionBasis,
   CodeChangeOrigin,
   CodeChangeStatus,
   HumanActionKind,
+  PromptIntent,
+  PromptScope,
+  RecordingObservationItem,
+  VerificationCategory,
 } from "@/lib/enums/capture";
 import { CaptureViewSourceKind } from "@/lib/enums/capture-query";
+import { ClaudePermissionMode } from "@/lib/enums/harness";
+import {
+  ObservationVisibility,
+  ObservedActivity,
+  ObservedApp,
+  RecordingObservationWindowOutcome,
+} from "@/lib/enums/recording-observations";
 import { AgentProviderKind } from "@/lib/enums/workbench";
 import { freezeSessionRecord } from "@/lib/helpers/session-record/freeze-session-record";
 import { toSessionRecord } from "@/lib/helpers/session-record/to-session-record";
@@ -18,11 +31,19 @@ import type {
   AgentTurnRow,
   CaptureCommitRow,
   CaptureRowSet,
+  CaptureAnnotationRow,
   CodeChangeRow,
   HumanActionRow,
   MediaCoverageRow,
+  RecordingObservationStepValue,
+  RecordingObservationValue,
+  RecordingObservationWindowValue,
+  StoredCaptureRow,
 } from "@/lib/types/capture";
-import type { CaptureView } from "@/lib/types/capture-query";
+import type {
+  CaptureView,
+  CaptureViewAnnotationRun,
+} from "@/lib/types/capture-query";
 import { TEST_SCOPE_ID } from "../capture-projector/_capture-fixtures";
 import { toSessionRecordInputs } from "../session-record/_session-record-fixtures";
 
@@ -47,6 +68,8 @@ type TurnInput = TimedRowInput & {
   sessionId?: string;
   outcome?: AgentTurnOutcome;
   finalReplySha256?: string | null;
+  planSha256?: string | null;
+  permissionMode?: ClaudePermissionMode | null;
 };
 
 type SpanInput = TimedRowInput & {
@@ -54,6 +77,10 @@ type SpanInput = TimedRowInput & {
   sessionId?: string;
   toolName?: string;
   targetPaths?: string[];
+  outcome?: AgentSpanOutcome;
+  verificationCategory?: VerificationCategory | null;
+  outputTail?: string | null;
+  command?: string;
 };
 
 type CodeChangeInput = {
@@ -62,12 +89,40 @@ type CodeChangeInput = {
   resolvedAt: number | null;
   turnId?: string | null;
   path?: string;
+  origin?: CodeChangeOrigin;
+  status?: CodeChangeStatus;
+  patchTruncated?: boolean;
+};
+
+type HumanActionInput = TimedRowInput & {
+  command?: string;
+  exitCode?: number | null;
+  verificationCategory?: VerificationCategory | null;
+};
+
+type IntentLabelInput = {
+  turnId: string;
+  intent?: PromptIntent;
+};
+
+type ObservationInput = {
+  id: string;
+  start: number;
+  end: number;
+  value: RecordingObservationValue;
+  subjectKey?: string | null;
+  quote?: string | null;
 };
 
 type CommitInput = {
   sha: string;
   at: number;
   message?: string;
+};
+
+type CaptureViewLabels = {
+  annotations?: StoredCaptureRow<CaptureAnnotationRow>[];
+  annotationRuns?: readonly CaptureViewAnnotationRun[];
 };
 
 type CoverageInput = TimedRowInput & {
@@ -85,6 +140,18 @@ const EPOCH_MS = Date.parse("2026-10-05T14:00:00.000Z");
 
 /** The agent session fixture turns and spans default to. */
 export const SESSION_ID = "session-main";
+
+/** A completed `prompt_intent` run, for a view that has intent labels. */
+export const INTENT_RUN: CaptureViewAnnotationRun = {
+  id: "run-intent",
+  kind: CaptureAnnotationKind.PromptIntent,
+};
+
+/** A completed `recording_observation` run, for a view that has been watched. */
+export const OBSERVATION_RUN: CaptureViewAnnotationRun = {
+  id: "run-observation",
+  kind: CaptureAnnotationKind.RecordingObservation,
+};
 
 const EMPTY_ROWS: CaptureRowSet = {
   sessions: [],
@@ -135,6 +202,8 @@ export function turn({
   sessionId = SESSION_ID,
   outcome = AgentTurnOutcome.Completed,
   finalReplySha256 = `reply-${id}`,
+  planSha256 = null,
+  permissionMode = null,
 }: TurnInput): AgentTurnRow {
   return {
     id,
@@ -146,14 +215,14 @@ export function turn({
     promptChars: 0,
     promptTruncated: false,
     expandedCommand: null,
-    permissionMode: null,
+    permissionMode,
     outcome,
     failureKind: null,
     startedAt: at(start),
     endedAt: end === undefined ? null : at(end),
     finalReplySha256,
     finalReplyTruncated: false,
-    planSha256: null,
+    planSha256,
     planTruncated: false,
     model: null,
     inputTokens: null,
@@ -165,7 +234,7 @@ export function turn({
   };
 }
 
-/** A tool call span. */
+/** A tool call span; a `command` is a shell call's input. */
 export function span({
   id,
   start,
@@ -174,6 +243,10 @@ export function span({
   sessionId = SESSION_ID,
   toolName = "Read",
   targetPaths = [],
+  outcome = AgentSpanOutcome.Succeeded,
+  verificationCategory = null,
+  outputTail = null,
+  command,
 }: SpanInput): AgentSpanRow {
   return {
     id,
@@ -186,37 +259,40 @@ export function span({
     toolName,
     toolUseId: id,
     targetPaths,
-    outcome: AgentSpanOutcome.Succeeded,
-    verificationCategory: null,
+    outcome,
+    verificationCategory,
     startedAt: at(start),
     endedAt: end === undefined ? null : at(end),
     detail: {
       kind: AgentSpanKind.ToolCall,
-      input: {},
+      input: command === undefined ? {} : { command },
       durationMs: null,
       hasPreHook: true,
       backgroundTaskId: null,
-      outputTail: null,
+      outputTail,
     },
   };
 }
 
-/** An applied agent edit. */
+/** A file change, by default an applied agent edit. */
 export function codeChange({
   id,
   proposedAt,
   resolvedAt,
   turnId = null,
   path = "src/app.ts",
+  origin = CodeChangeOrigin.AgentTool,
+  status = CodeChangeStatus.Applied,
+  patchTruncated = false,
 }: CodeChangeInput): CodeChangeRow {
   return {
     id,
     scopeId: TEST_SCOPE_ID,
     projectorVersion: 1,
-    origin: CodeChangeOrigin.AgentTool,
+    origin,
     attributionBasis: CodeChangeAttributionBasis.EditHook,
     candidateSpanIds: null,
-    status: CodeChangeStatus.Applied,
+    status,
     path,
     turnId,
     spanId: null,
@@ -225,7 +301,7 @@ export function codeChange({
     proposedPatchSha256: null,
     beforeSha256: null,
     afterSha256: null,
-    patchTruncated: false,
+    patchTruncated,
     linesAdded: 3,
     linesRemoved: 1,
     keptLines: null,
@@ -237,16 +313,23 @@ export function codeChange({
 }
 
 /** A terminal command the candidate ran. */
-export function humanAction({ id, start, end }: TimedRowInput): HumanActionRow {
+export function humanAction({
+  id,
+  start,
+  end,
+  command = "bun test",
+  exitCode = 0,
+  verificationCategory = null,
+}: HumanActionInput): HumanActionRow {
   return {
     id,
     scopeId: TEST_SCOPE_ID,
     projectorVersion: 1,
     kind: HumanActionKind.TerminalCommand,
     path: null,
-    command: "bun test",
-    exitCode: 0,
-    verificationCategory: null,
+    command,
+    exitCode,
+    verificationCategory,
     startedAt: at(start),
     endedAt: end === undefined ? null : at(end),
     durationMs: null,
@@ -296,9 +379,94 @@ export function coverage({
   };
 }
 
-/** The scenario record's view with its L1 rows swapped for a hand-built set. */
+/** A `prompt_intent` label on one turn, from the fixture intent run. */
+export function intentLabel({
+  turnId,
+  intent = PromptIntent.Implement,
+}: IntentLabelInput): StoredCaptureRow<CaptureAnnotationRow> {
+  return {
+    id: `intent-${turnId}`,
+    scopeId: TEST_SCOPE_ID,
+    sessionRecordId: "record-1",
+    runId: INTENT_RUN.id,
+    subjectKey: `E:${turnId}`,
+    kind: CaptureAnnotationKind.PromptIntent,
+    producer: CaptureAnnotationProducer.Model,
+    version: 1,
+    metricName: null,
+    valueNumeric: null,
+    value: { intent, scope: PromptScope.OnePart },
+    quote: null,
+    rangeStart: null,
+    rangeEnd: null,
+    itemKey: null,
+  };
+}
+
+/** One `recording_observation` row, from the fixture observation run. */
+export function observation({
+  id,
+  start,
+  end,
+  value,
+  subjectKey = null,
+  quote = null,
+}: ObservationInput): StoredCaptureRow<CaptureAnnotationRow> {
+  return {
+    id,
+    scopeId: TEST_SCOPE_ID,
+    sessionRecordId: "record-1",
+    runId: OBSERVATION_RUN.id,
+    subjectKey,
+    kind: CaptureAnnotationKind.RecordingObservation,
+    producer: CaptureAnnotationProducer.Model,
+    version: 1,
+    metricName: null,
+    valueNumeric: null,
+    value,
+    quote,
+    rangeStart: at(start),
+    rangeEnd: at(end),
+    itemKey: null,
+  };
+}
+
+/** A watched recording window's value, with the visibility its outcome implies. */
+export function windowValue(
+  outcome: RecordingObservationWindowOutcome,
+): RecordingObservationWindowValue {
+  return {
+    item: RecordingObservationItem.Window,
+    outcome,
+    visibility:
+      outcome === RecordingObservationWindowOutcome.Failed
+        ? null
+        : outcome === RecordingObservationWindowOutcome.Unreadable
+          ? ObservationVisibility.Unreadable
+          : ObservationVisibility.Clear,
+    segmentCount: 1,
+  };
+}
+
+/** An on-screen step's value: the candidate exploring code in the editor. */
+export function stepValue(description: string): RecordingObservationStepValue {
+  return {
+    item: RecordingObservationItem.Step,
+    app: ObservedApp.Editor,
+    activity: ObservedActivity.ExploringCode,
+    description,
+  };
+}
+
+/** A fixed observation id: annotation ids are UUIDs, which `O:` keys require. */
+export function observationId(ordinal: number): string {
+  return `00000000-0000-4000-8000-${String(ordinal).padStart(12, "0")}`;
+}
+
+/** The scenario record's view with its L1 rows, and optionally its labels, swapped for hand-built ones. */
 export async function toCaptureView(
   rows: Partial<CaptureRowSet>,
+  { annotations = [], annotationRuns = [] }: CaptureViewLabels = {},
 ): Promise<CaptureView> {
   const record = toSessionRecord(
     await freezeSessionRecord(await toSessionRecordInputs()),
@@ -308,7 +476,8 @@ export async function toCaptureView(
     meta: record.meta,
     sources: record.sources.streams,
     rows: { ...EMPTY_ROWS, ...rows },
-    annotations: [],
+    annotations,
+    annotationRuns,
     origin: {
       kind: CaptureViewSourceKind.Record,
       sessionRecordId: "record-1",

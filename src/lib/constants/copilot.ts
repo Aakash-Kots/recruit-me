@@ -1,10 +1,12 @@
 import { ORGANIZATION_MANAGER_ROLES } from "@/lib/constants/organizations";
+import { CaptureSearchField } from "@/lib/enums/capture-query";
 import {
   CopilotCompareField,
   CopilotCompareKind,
   CopilotDaypart,
   CopilotEntityKind,
   CopilotHistoryScope,
+  CopilotSearchHitKind,
   CopilotToolEffect,
   CopilotToolName,
 } from "@/lib/enums/copilot";
@@ -25,6 +27,11 @@ export const COPILOT_MAX_TOOL_TURNS = 10;
 
 /** Serialised tool results longer than this are truncated with a note. */
 export const COPILOT_TOOL_RESULT_MAX_CHARS = 12_000;
+
+// A capture tool fits its text or items to the cap minus this, so the fields around
+// them never push the result into `truncateToolResult`.
+/** Characters a capture tool's result keeps back for the fields beside its text or items. */
+export const COPILOT_RESULT_ENVELOPE_CHARS = 600;
 
 /** Longest user message the composer and socket accept. */
 export const COPILOT_MESSAGE_MAX_CHARS = 4_000;
@@ -52,9 +59,6 @@ export const COPILOT_TURN_WATCHDOG_MS = COPILOT_TIMEOUT_MS + 30_000;
 
 /** Most transcript rows `get_transcript_window` returns in one call. */
 export const COPILOT_TRANSCRIPT_WINDOW_MAX_ROWS = 60;
-
-/** Most evidence keys `resolve_evidence` accepts in one call. */
-export const COPILOT_RESOLVE_EVIDENCE_MAX_KEYS = 20;
 
 /** Default and ceiling page sizes for the cursor-paged list tools. */
 export const COPILOT_LIST_LIMIT_DEFAULT = 20;
@@ -124,24 +128,25 @@ export const COPILOT_COMPARE_FIELDS: Record<
 };
 
 /** The row label each `compare` field carries. */
-export const COPILOT_COMPARE_FIELD_LABELS: Record<CopilotCompareField, string> = {
-  [CopilotCompareField.Status]: "Status",
-  [CopilotCompareField.Environment]: "Environment",
-  [CopilotCompareField.SubmittedAt]: "Submitted at",
-  [CopilotCompareField.ActiveHours]: "Active hours",
-  [CopilotCompareField.ExpectedHours]: "Expected hours",
-  [CopilotCompareField.CommitCount]: "Commits",
-  [CopilotCompareField.PullRequestCount]: "Pull requests",
-  [CopilotCompareField.ReviewCount]: "Pull request reviews",
-  [CopilotCompareField.AgentSessionCount]: "Agent sessions",
-  [CopilotCompareField.PromptCount]: "Prompts",
-  [CopilotCompareField.TerminalCommandCount]: "Terminal commands",
-  [CopilotCompareField.Roles]: "Roles",
-  [CopilotCompareField.AssessmentsIssued]: "Assessments issued",
-  [CopilotCompareField.AssessmentsSubmitted]: "Assessments submitted",
-  [CopilotCompareField.LatestAssessmentStatus]: "Latest assessment status",
-  [CopilotCompareField.LastActivity]: "Last activity",
-};
+export const COPILOT_COMPARE_FIELD_LABELS: Record<CopilotCompareField, string> =
+  {
+    [CopilotCompareField.Status]: "Status",
+    [CopilotCompareField.Environment]: "Environment",
+    [CopilotCompareField.SubmittedAt]: "Submitted at",
+    [CopilotCompareField.ActiveHours]: "Active hours",
+    [CopilotCompareField.ExpectedHours]: "Expected hours",
+    [CopilotCompareField.CommitCount]: "Commits",
+    [CopilotCompareField.PullRequestCount]: "Pull requests",
+    [CopilotCompareField.ReviewCount]: "Pull request reviews",
+    [CopilotCompareField.AgentSessionCount]: "Agent sessions",
+    [CopilotCompareField.PromptCount]: "Prompts",
+    [CopilotCompareField.TerminalCommandCount]: "Terminal commands",
+    [CopilotCompareField.Roles]: "Roles",
+    [CopilotCompareField.AssessmentsIssued]: "Assessments issued",
+    [CopilotCompareField.AssessmentsSubmitted]: "Assessments submitted",
+    [CopilotCompareField.LatestAssessmentStatus]: "Latest assessment status",
+    [CopilotCompareField.LastActivity]: "Last activity",
+  };
 
 /** Longest search query `search_activity` accepts. */
 export const COPILOT_SEARCH_QUERY_MAX_CHARS = 200;
@@ -168,12 +173,13 @@ export const COPILOT_MENTION_KINDS: readonly CopilotMentionKind[] = [
 ];
 
 /** The heading over each kind's matches in the @ picker. */
-export const COPILOT_MENTION_GROUP_LABELS: Record<CopilotMentionKind, string> = {
-  [CopilotEntityKind.Candidate]: "Candidates",
-  [CopilotEntityKind.Role]: "Roles",
-  [CopilotEntityKind.Assessment]: "Assessments",
-  [CopilotEntityKind.RoleAssessment]: "Role assessments",
-};
+export const COPILOT_MENTION_GROUP_LABELS: Record<CopilotMentionKind, string> =
+  {
+    [CopilotEntityKind.Candidate]: "Candidates",
+    [CopilotEntityKind.Role]: "Roles",
+    [CopilotEntityKind.Assessment]: "Assessments",
+    [CopilotEntityKind.RoleAssessment]: "Role assessments",
+  };
 
 /** Most matches the @ picker shows for each kind. */
 export const COPILOT_MENTION_RESULT_LIMIT = 5;
@@ -323,6 +329,9 @@ export const COPILOT_TOOL_LABELS: Record<CopilotToolName, string> = {
   [CopilotToolName.GetReasoningGraph]: "Read the reasoning graph",
   [CopilotToolName.ResolveEvidence]: "Resolve evidence",
   [CopilotToolName.SearchActivity]: "Search activity",
+  [CopilotToolName.ListTurns]: "Find turns",
+  [CopilotToolName.GetWindow]: "Read a window",
+  [CopilotToolName.ListChanges]: "List file changes",
   [CopilotToolName.ListRoles]: "List roles",
   [CopilotToolName.GetRole]: "Read a role's candidates",
   [CopilotToolName.GetRoleCandidate]: "Read a role candidate",
@@ -342,7 +351,8 @@ export const COPILOT_TOOL_LABELS: Record<CopilotToolName, string> = {
   [CopilotToolName.CancelAssessment]: "Propose a cancellation",
   [CopilotToolName.CompleteAssessment]: "Propose completing an assessment",
   [CopilotToolName.AddRoleAssessment]: "Propose adding an assessment to a role",
-  [CopilotToolName.RemoveRoleAssessment]: "Propose taking an assessment off a role",
+  [CopilotToolName.RemoveRoleAssessment]:
+    "Propose taking an assessment off a role",
   [CopilotToolName.UpdateRoleAssessment]: "Propose an assessment edit",
   [CopilotToolName.SetRoleAssessmentStatus]:
     "Propose publishing or archiving an assessment",
@@ -364,6 +374,9 @@ export const COPILOT_TOOL_EFFECT: Record<CopilotToolName, CopilotToolEffect> = {
   [CopilotToolName.GetReasoningGraph]: CopilotToolEffect.Read,
   [CopilotToolName.ResolveEvidence]: CopilotToolEffect.Read,
   [CopilotToolName.SearchActivity]: CopilotToolEffect.Read,
+  [CopilotToolName.ListTurns]: CopilotToolEffect.Read,
+  [CopilotToolName.GetWindow]: CopilotToolEffect.Read,
+  [CopilotToolName.ListChanges]: CopilotToolEffect.Read,
   [CopilotToolName.ListRoles]: CopilotToolEffect.Read,
   [CopilotToolName.GetRole]: CopilotToolEffect.Read,
   [CopilotToolName.GetRoleCandidate]: CopilotToolEffect.Read,
@@ -407,6 +420,9 @@ export const COPILOT_TOOL_ENTITY_ARG: Record<
   [CopilotToolName.GetReasoningGraph]: CopilotEntityKind.Assessment,
   [CopilotToolName.ResolveEvidence]: CopilotEntityKind.Assessment,
   [CopilotToolName.SearchActivity]: CopilotEntityKind.Assessment,
+  [CopilotToolName.ListTurns]: CopilotEntityKind.Assessment,
+  [CopilotToolName.GetWindow]: CopilotEntityKind.Assessment,
+  [CopilotToolName.ListChanges]: CopilotEntityKind.Assessment,
   [CopilotToolName.ListRoles]: null,
   [CopilotToolName.GetRole]: CopilotEntityKind.Role,
   [CopilotToolName.GetRoleCandidate]: CopilotEntityKind.RoleCandidate,
@@ -439,4 +455,19 @@ export const COPILOT_ENTITY_ARG_KEY: Record<CopilotEntityKind, string> = {
   [CopilotEntityKind.Role]: "roleId",
   [CopilotEntityKind.RoleCandidate]: "roleCandidateId",
   [CopilotEntityKind.RoleAssessment]: "roleAssessmentId",
+};
+
+/** The `search_activity` hit kind each capture search field reports as. */
+export const COPILOT_CAPTURE_SEARCH_HIT_KINDS: Readonly<
+  Record<CaptureSearchField, CopilotSearchHitKind>
+> = {
+  [CaptureSearchField.Prompt]: CopilotSearchHitKind.Prompt,
+  [CaptureSearchField.Reply]: CopilotSearchHitKind.Prompt,
+  [CaptureSearchField.Plan]: CopilotSearchHitKind.Prompt,
+  [CaptureSearchField.AgentCommand]: CopilotSearchHitKind.TerminalCommand,
+  [CaptureSearchField.TerminalCommand]: CopilotSearchHitKind.TerminalCommand,
+  [CaptureSearchField.CommitMessage]: CopilotSearchHitKind.Commit,
+  [CaptureSearchField.ScreenStep]: CopilotSearchHitKind.Recording,
+  [CaptureSearchField.ScreenAi]: CopilotSearchHitKind.Recording,
+  [CaptureSearchField.SaidAloud]: CopilotSearchHitKind.Recording,
 };
