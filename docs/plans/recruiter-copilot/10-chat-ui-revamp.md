@@ -241,9 +241,9 @@ A pause in the stream then reads as "still going" rather than "frozen".
 - **Retry (`ArrowClockwise`):** only on the thread's **last** turn, only for the author, and only when no turn is live. It resends that turn's prompt with its focus chips as a new turn, reusing the path `handleRetry` already uses for failed turns, generalised to completed ones. Readers never see it.
 - Failed turns keep the step 5 notice and don't show this row.
 
-**Changes.** `copilot-turn.tsx` (`AnswerFooter` → `AnswerActions`). In `copilot-conversation.tsx`, pass a resend handler for the last completed turn alongside the existing `retry`. Keep the memo comparator stable: the handler must be a `useCallback`, and `areTurnPropsEqual` gains the new prop.
+**Changes.** `copilot-turn.tsx` (`AnswerFooter` → `AnswerActions`). `copilot-conversation.tsx` passes one `onResend` to the last turn, which replaced `retry` in step 5. The failure notice and this row both use it. It is a `useCallback`, and `areTurnPropsEqual` compares it, so the memo stays stable.
 
-**Open question.** Should a retry of a completed answer *replace* the old answer, as regenerate does in most chats, or append a new turn? Appending is free with today's storage. Replacing needs a superseded flag on the turn. Default: append.
+**Decided: append.** Should a retry of a completed answer *replace* the old answer, as regenerate does in most chats, or append a new turn? Appending is free with today's storage, so "Ask again" appends. Replacing would need a superseded flag on the turn.
 
 ---
 

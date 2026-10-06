@@ -1,6 +1,6 @@
 "use client";
 
-import { memo } from "react";
+import { memo, type ReactNode } from "react";
 import { ArrowClockwise, Copy, WarningCircle } from "@phosphor-icons/react";
 import { motion, useReducedMotion, type Transition } from "motion/react";
 import { toast } from "sonner";
@@ -20,6 +20,11 @@ import { stripCopilotEntityLinks } from "@/lib/helpers/copilot/strip-copilot-ent
 import { toCopilotLiveStatus } from "@/lib/helpers/copilot/to-copilot-live-status";
 import type { CopilotActionViewer, CopilotTurnView } from "@/lib/types/copilot";
 import { Button } from "@/shadcn-components/button";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/shadcn-components/tooltip";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -36,8 +41,15 @@ type CopilotTurnProps = {
   animateEntrance: boolean;
 };
 
-type AnswerFooterProps = {
+type AnswerActionsProps = {
   answerText: string;
+  onResend: (() => void) | null;
+};
+
+type AnswerActionButtonProps = {
+  label: string;
+  icon: ReactNode;
+  onClick: () => void;
 };
 
 type TurnFailureNoticeProps = {
@@ -84,8 +96,29 @@ function areTurnPropsEqual(
 /* Sub-components */
 // /////////////////////////////////////////////
 
-/** A completed answer's hover copy button. */
-function AnswerFooter({ answerText }: AnswerFooterProps) {
+/** One icon-only answer action, named by its tooltip. */
+function AnswerActionButton({ label, icon, onClick }: AnswerActionButtonProps) {
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <Button
+          variant="ghost"
+          size="icon"
+          aria-label={label}
+          className="size-7 cursor-pointer opacity-40 transition-opacity hover:opacity-100 focus-visible:opacity-100"
+          onClick={onClick}
+        >
+          {icon}
+        </Button>
+      </TooltipTrigger>
+      <TooltipContent>{label}</TooltipContent>
+    </Tooltip>
+  );
+}
+
+// Asking again appends a new turn; the old answer stays as it was.
+/** A completed answer's actions: copy it, and ask it again when the author may. */
+function AnswerActions({ answerText, onResend }: AnswerActionsProps) {
   function handleCopyAnswer(): void {
     navigator.clipboard.writeText(stripCopilotEntityLinks(answerText)).then(
       () => toast.success("Answer copied"),
@@ -94,16 +127,19 @@ function AnswerFooter({ answerText }: AnswerFooterProps) {
   }
 
   return (
-    <div className="flex justify-end">
-      <Button
-        variant="ghost"
-        size="icon"
-        aria-label="Copy answer"
-        className="size-7 cursor-pointer opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100"
+    <div className="flex items-center gap-0.5">
+      <AnswerActionButton
+        label="Copy answer"
+        icon={<Copy />}
         onClick={handleCopyAnswer}
-      >
-        <Copy />
-      </Button>
+      />
+      {onResend !== null && (
+        <AnswerActionButton
+          label="Ask again"
+          icon={<ArrowClockwise />}
+          onClick={onResend}
+        />
+      )}
     </div>
   );
 }
@@ -142,7 +178,7 @@ function TurnFailureNotice({ failure, onResend }: TurnFailureNoticeProps) {
 // A live turn reads from the socket, not its rows: until the first frame lands
 // (minting, connecting, the model's first token) it has no rows at all, and
 // between rounds every row is settled though the answer is not done.
-/** One question and its answer: the prompt, the folded steps, the prose, its cards and footer. */
+/** One question and its answer: the prompt, the folded steps, the prose, its cards and actions. */
 export const CopilotTurn = memo(function CopilotTurn({
   turn,
   onResend,
@@ -178,7 +214,7 @@ export const CopilotTurn = memo(function CopilotTurn({
       </motion.div>
       {(hasAnswer || isLive) && (
         <motion.div
-          className="group flex flex-col gap-2"
+          className="flex flex-col gap-2"
           initial={animateEntrance ? { opacity: 0, y: 6 } : false}
           animate={{ opacity: 1, y: 0 }}
           transition={
@@ -224,7 +260,7 @@ export const CopilotTurn = memo(function CopilotTurn({
                     : ENTRANCE_TRANSITION
                 }
               >
-                <AnswerFooter answerText={answerText} />
+                <AnswerActions answerText={answerText} onResend={onResend} />
               </motion.div>
             )}
         </motion.div>
