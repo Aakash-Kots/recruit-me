@@ -17,7 +17,7 @@ An eval that read live L1 on Monday and is re-run on Friday could see different 
 
 ## Contents
 
-`SessionRecord` in `src/lib/types/session-record.ts`. Its item types are **the L1 row types** from `src/lib/types/capture.ts`, so the record and live L1 share one vocabulary and one set of feature functions ([05](05-annotations.md#how-they-run)). The row parts together are `CaptureRowSet`, which the query API reads from either source ([07](07-query-api.md#one-implementation-two-sources)).
+`SessionRecord` in `src/lib/types/session-record.ts`. Its item types are **the L1 row types** from `src/lib/types/capture.ts`, so the record and live L1 share one vocabulary and one set of feature functions ([05](05-annotations.md#how-they-run)). The row parts together are `CaptureRowSet`, which the query API reads ([07](07-query-api.md#one-implementation-one-source)).
 
 | Part | Holds | From |
 |---|---|---|

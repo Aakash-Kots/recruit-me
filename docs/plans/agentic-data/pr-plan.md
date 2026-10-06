@@ -13,7 +13,7 @@ The area docs hold the detail: file lists, schemas, rules. This doc says what ea
 | 3 | Transcript + editor extension | [10](10-claude-code-transcript.md); the extension's L0 mapping and its L1 projection; snapshots around each Bash call; V9/V10 disclose all three. Build doc: [pr3](pr3-transcript-and-extension.md) | Generated, `ADD VALUE` on PR 1's enums | 2 |
 | 4 | Session record + frozen metrics + `prompt_intent` | [04](04-session-record.md); [05](05-annotations.md)'s model labels. Build doc: [pr4](pr4-session-record.md). **Merged 2026-10-05** | Generated | 3 |
 | 4b | Recording observations | [11](11-recording-observations.md); 07's `CaptureView` record source, `getWindow` and `renderCaptureRows`. Build doc: [pr4b](pr4b-recording-observations.md). **Merged 2026-10-05** | Generated, `ADD VALUE` + column adds | 4 |
-| 5 | Query API + copilot tools | [07](07-query-api.md), the rest | None expected | 4b |
+| 5 | Query API + copilot tools | [07](07-query-api.md), the rest. Build doc: [pr5](pr5-query-api.md) | None | 4b |
 | 6 | Cut over | [08](08-migration.md): every reader switches, [06](06-insight-lineage.md) lineage, the AI-collaboration pause, drops, the purge | Generated; answer **create** at every rename prompt | 5 |
 
 ```text
@@ -242,13 +242,15 @@ Generated. It appends `recording_observation` to `capture_annotation_kind` with 
 
 `feat(capture): query API and copilot tools over the capture layers`
 
+Build doc: [pr5-query-api.md](pr5-query-api.md).
+
 ### Scope
 
-The rest of [07](07-query-api.md): the remaining pure read functions, the `live` view source, the rendering budgets, and the new copilot tools. `getWindow`, `renderCaptureRows` and the record view already shipped in PR 4b. Today's copilot tools stay registered beside them until PR 6.
+The rest of [07](07-query-api.md): the remaining pure read functions, the copilot's record view (the newest ready session record of a submitted attempt), the rendering budgets, and the new copilot tools. The copilot answers only about submitted attempts: its session tools say so while an attempt is in progress, and say the record isn't ready in the ~15 minutes after submission. `getWindow`, `renderCaptureRows` and the record view already shipped in PR 4b. `get_assessment_overview`, `list_agent_sessions`, `search_activity` and `resolve_evidence` switch in place under their names; `list_turns`, `get_window` and `list_changes` are added; `list_prompts`, `get_transcript_window` and `list_terminal_commands` stay as they are until PR 6 ([pr5, Decisions](pr5-query-api.md#decisions)).
 
 ### Migration
 
-None expected.
+None.
 
 ### Done when
 
@@ -301,4 +303,5 @@ Generated; answer **create** at every rename prompt ([08](08-migration.md#the-mi
 | ~~The projector reads L0 blobs through a Redis cache keyed by blob key~~ Superseded: large texts live once per scope in `capture_body`, read in the projection load; Storage blobs, the cache and the sweep are gone | Decided 2026-10-04 |
 | The recording and GitHub writers send `capture/scope.appended`, so external inputs are projected without waiting for a hook | Decided 2026-10-03 |
 | Live rule rows stay beside the frozen ones; revisit at PR 6 ([05](05-annotations.md#open-questions)) | Decided 2026-10-05 |
+| The copilot answers only about submitted attempts, from the newest ready session record; 07's `live` view source is dropped ([pr5](pr5-query-api.md#decisions)) | Decided 2026-10-05 |
 | Whole-session recording observations ship as PR 4b, between PRs 4 and 5, taking 07's record view, `getWindow` and `renderCaptureRows` with them | Decided 2026-10-04 |
