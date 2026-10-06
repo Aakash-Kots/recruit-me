@@ -1,6 +1,8 @@
 import { GITHUB_BRANCH_REF_PREFIX } from "@/lib/constants/github-app";
 import { AssessmentNotFoundError } from "@/lib/errors/assessments";
+import { AssessmentActivitySignalSource } from "@/lib/enums/assessment-activity";
 import { db } from "@/server/db/client";
+import { publishAssessmentActivitySignal } from "@/server/assessment-activity-bus";
 import {
   findAssessmentActivityContextByAssessment,
   listAssessmentPullRequestRefs,
@@ -59,6 +61,10 @@ export async function executeReconcileCommitsActivity({
       });
     }
 
+    await publishAssessmentActivitySignal({
+      assessmentId: context.assessmentId,
+      source: AssessmentActivitySignalSource.Github,
+    });
     return { commitCount, refCount: refs.length };
   } catch (error) {
     throw toInngestError(error);

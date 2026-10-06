@@ -1,4 +1,5 @@
 import { GithubCheckSuiteAction } from "@/lib/enums/github-app";
+import { AssessmentActivitySignalSource } from "@/lib/enums/assessment-activity";
 import { WebhookDeliveryNotFoundError } from "@/lib/errors/webhooks";
 import { toAssessmentCheckRun } from "@/lib/helpers/assessments/to-assessment-check-run";
 import {
@@ -6,6 +7,7 @@ import {
   githubCheckSuiteDeliverySchema,
 } from "@/lib/schemas";
 import { db } from "@/server/db/client";
+import { publishAssessmentActivitySignal } from "@/server/assessment-activity-bus";
 import { createInstallationOctokit } from "@/server/github/app-auth";
 import { toGithubRestError } from "@/server/github/to-github-rest-error";
 import { findAssessmentActivityContext } from "@/server/services/assessment-activity/helpers";
@@ -76,7 +78,13 @@ export async function executeApplyCheckSuiteWebhookActivity({
       assessmentRepositoryId: context.assessmentRepositoryId,
       checkRuns,
     });
-    return checkRuns.length > 0;
+    if (checkRuns.length === 0) return false;
+
+    await publishAssessmentActivitySignal({
+      assessmentId: context.assessmentId,
+      source: AssessmentActivitySignalSource.Github,
+    });
+    return true;
   } catch (error) {
     throw toInngestError(error);
   }

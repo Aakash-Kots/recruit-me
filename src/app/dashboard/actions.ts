@@ -48,6 +48,7 @@ import {
   finishFollowUpSchema,
   listCandidateWorkbenchTerminalCommandsSchema,
   loadAgentTranscriptPageSchema,
+  mintAssessmentActivityStreamTokenSchema,
   mintHarnessPushTokenSchema,
   openFollowUpWorkbenchSchema,
   openWorkbenchSchema,
@@ -86,6 +87,7 @@ import { endRecording } from "@/server/services/assessment-recordings/end-record
 import { acceptAssessment } from "@/server/services/assessments/accept-assessment";
 import { confirmAssessmentCollaborator } from "@/server/services/assessments/confirm-assessment-collaborator";
 import { declineAssessment } from "@/server/services/assessments/decline-assessment";
+import { mintAssessmentActivityStreamAccess } from "@/server/services/assessment-activity/mint-activity-stream-access";
 import { mintHarnessConnection } from "@/server/services/harness/mint-harness-connection";
 import { retryAssessmentProvisioning } from "@/server/services/assessments/retry-assessment-provisioning";
 import { startAssessment } from "@/server/services/assessments/start-assessment";
@@ -656,6 +658,17 @@ export const mintHarnessPushToken = createAuthenticatedAction({
   schema: mintHarnessPushTokenSchema,
   handler: ({ input, user }) =>
     mintHarnessConnection({
+      userId: user.id,
+      assessmentId: input.assessmentId,
+    }),
+});
+
+// A read: it mints a credential and changes nothing, so the route is not refreshed.
+/** Mint a token that opens the candidate's live activity stream on the API server. */
+export const mintAssessmentActivityStreamToken = createAuthenticatedAction({
+  schema: mintAssessmentActivityStreamTokenSchema,
+  handler: ({ input, user }) =>
+    mintAssessmentActivityStreamAccess({
       userId: user.id,
       assessmentId: input.assessmentId,
     }),
