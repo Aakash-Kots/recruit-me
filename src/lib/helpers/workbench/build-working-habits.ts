@@ -1,21 +1,21 @@
+import { CaptureMetricName } from "@/lib/enums/capture";
 import { WorkingHabitKind, WorkingHabitStatKind } from "@/lib/enums/workbench";
 import { formatDurationMs } from "@/lib/helpers/common/format-duration-ms";
 import { pluralize, pluralNoun } from "@/lib/helpers/common/pluralize";
-import type {
-  WorkbenchMetricsView,
-  WorkingHabit,
-  WorkingHabitStat,
-} from "@/lib/types/workbench";
+import type { CaptureMetricValues } from "@/lib/types/capture-query";
+import type { WorkingHabit, WorkingHabitStat } from "@/lib/types/workbench";
 
 // /////////////////////////////////////////////
 /* Helpers */
 // /////////////////////////////////////////////
 
+// A missing count is one no stream could see, so it is no stat at all rather than a zero.
 function countStat(
   kind: WorkingHabitStatKind,
-  count: number,
+  count: number | null | undefined,
   noun: string,
-): WorkingHabitStat {
+): WorkingHabitStat | null {
+  if (count === null || count === undefined) return null;
   return {
     kind,
     value: String(count),
@@ -25,7 +25,7 @@ function countStat(
 }
 
 // Zeros sink below the numbers that say something, but stay: "0 interrupts" is
-// still a reading. Nulls are what a surface cannot measure, so they are dropped.
+// still a reading. Nulls are what the capture could not measure, so they are dropped.
 function orderStats(stats: (WorkingHabitStat | null)[]): WorkingHabitStat[] {
   const measured = stats.filter(
     (stat): stat is WorkingHabitStat => stat !== null,
@@ -36,52 +36,80 @@ function orderStats(stats: (WorkingHabitStat | null)[]): WorkingHabitStat[] {
   ];
 }
 
-function describeChecking(metrics: WorkbenchMetricsView): string {
-  if (metrics.reviewAfterTurnRate !== null) {
-    return `Reviewed the diff after ${Math.round(metrics.reviewAfterTurnRate * 100)}% of agent turns.`;
+function describeSteering(metrics: CaptureMetricValues): string {
+  const promptCount = metrics[CaptureMetricName.PromptCount];
+  const medianPromptGapMs = metrics[CaptureMetricName.MedianPromptGapMs];
+  if (promptCount === undefined) return "Couldn't see their prompts.";
+  if (promptCount === null || promptCount === 0) return "No prompts sent.";
+  const cadence =
+    medianPromptGapMs === null || medianPromptGapMs === undefined
+      ? ""
+      : `, about ${formatDurationMs(medianPromptGapMs)} apart`;
+  return `Directed the agent with ${pluralize(promptCount, "prompt")}${cadence}.`;
+}
+
+function describeChecking(metrics: CaptureMetricValues): string {
+  const reviewAfterTurnRate = metrics[CaptureMetricName.ReviewAfterTurnRate];
+  const terminalCommandCount = metrics[CaptureMetricName.TerminalCommandCount];
+  if (reviewAfterTurnRate !== null && reviewAfterTurnRate !== undefined) {
+    return `Reviewed the diff after ${Math.round(reviewAfterTurnRate * 100)}% of agent turns.`;
   }
-  return metrics.terminalCommandCount > 0
-    ? `Ran ${pluralize(metrics.terminalCommandCount, "command")} in the terminal.`
+  if (terminalCommandCount !== null && terminalCommandCount !== undefined) {
+    return terminalCommandCount > 0
+      ? `Ran ${pluralize(terminalCommandCount, "command")} in the terminal.`
+      : "No checks of their own captured.";
+  }
+  return reviewAfterTurnRate === undefined
+    ? "Couldn't see their checks."
     : "No checks of their own captured.";
+}
+
+function describeHandsOn(metrics: CaptureMetricValues): string {
+  const manualLinesChanged = metrics[CaptureMetricName.ManualLinesChanged];
+  if (manualLinesChanged === undefined) return "Couldn't see hand edits.";
+  return manualLinesChanged === null || manualLinesChanged === 0
+    ? "No hand edits captured."
+    : `Edited ${pluralize(manualLinesChanged, "line")} by hand.`;
+}
+
+function describeDelegating(metrics: CaptureMetricValues): string {
+  const promptCount = metrics[CaptureMetricName.PromptCount];
+  const toolUseCount = metrics[CaptureMetricName.ToolUseCount];
+  const failedTurnCount = metrics[CaptureMetricName.FailedTurnCount] ?? 0;
+  if (promptCount === undefined || toolUseCount === undefined) {
+    return "Couldn't see the agent's work.";
+  }
+  if (promptCount === null || promptCount === 0) {
+    return "The agent never took a turn.";
+  }
+  const failed = failedTurnCount === 0 ? "" : `; ${failedTurnCount} failed`;
+  return `Handed off ${pluralize(toolUseCount ?? 0, "tool call")} across ${pluralize(promptCount, "prompt")}${failed}.`;
 }
 
 // /////////////////////////////////////////////
 /* Helper */
 // /////////////////////////////////////////////
 
-/** The activity metrics read as four working habits, each a sentence over its stats. */
+/** A record's rule metrics read as four working habits, each a sentence over its stats. */
 export function buildWorkingHabits(
-  metrics: WorkbenchMetricsView,
+  metrics: CaptureMetricValues,
 ): WorkingHabit[] {
-  const {
-    promptCount,
-    planModePromptCount,
-    medianPromptGapMs,
-    interruptCount,
-    reviewAfterTurnRate,
-    diffReviewMs,
-    terminalCommandCount,
-    manualLinesChanged,
-    manualSaveCount,
-    worktreeCount,
-    agentTurnCount,
-    toolUseCount,
-    subagentCount,
-    failedTurnCount,
-  } = metrics;
-  const reviewPercent =
-    reviewAfterTurnRate === null ? null : Math.round(reviewAfterTurnRate * 100);
+  const planModePromptCount = metrics[CaptureMetricName.PlanModePromptCount];
+  const medianPromptGapMs = metrics[CaptureMetricName.MedianPromptGapMs];
+  const reviewAfterTurnRate = metrics[CaptureMetricName.ReviewAfterTurnRate];
+  const diffReviewMs = metrics[CaptureMetricName.DiffReviewMs];
 
   return [
     {
       kind: WorkingHabitKind.Steering,
-      summary:
-        promptCount === 0
-          ? "No prompts sent yet."
-          : `Directed the agent with ${pluralize(promptCount, "prompt")}${medianPromptGapMs === null ? "" : `, about ${formatDurationMs(medianPromptGapMs)} apart`}.`,
+      summary: describeSteering(metrics),
       stats: orderStats([
-        countStat(WorkingHabitStatKind.Prompts, promptCount, "prompt"),
-        planModePromptCount === null
+        countStat(
+          WorkingHabitStatKind.Prompts,
+          metrics[CaptureMetricName.PromptCount],
+          "prompt",
+        ),
+        planModePromptCount === null || planModePromptCount === undefined
           ? null
           : {
               kind: WorkingHabitStatKind.PlanModePrompts,
@@ -89,7 +117,7 @@ export function buildWorkingHabits(
               label: "in plan mode",
               isZero: planModePromptCount === 0,
             },
-        medianPromptGapMs === null
+        medianPromptGapMs === null || medianPromptGapMs === undefined
           ? null
           : {
               kind: WorkingHabitStatKind.MedianPromptGap,
@@ -97,22 +125,26 @@ export function buildWorkingHabits(
               label: "median gap",
               isZero: false,
             },
-        countStat(WorkingHabitStatKind.Interrupts, interruptCount, "interrupt"),
+        countStat(
+          WorkingHabitStatKind.Interrupts,
+          metrics[CaptureMetricName.InterruptCount],
+          "interrupt",
+        ),
       ]),
     },
     {
       kind: WorkingHabitKind.Checking,
       summary: describeChecking(metrics),
       stats: orderStats([
-        reviewPercent === null
+        reviewAfterTurnRate === null || reviewAfterTurnRate === undefined
           ? null
           : {
               kind: WorkingHabitStatKind.DiffReviewRate,
-              value: `${reviewPercent}%`,
+              value: `${Math.round(reviewAfterTurnRate * 100)}%`,
               label: "of turns reviewed",
-              isZero: reviewPercent === 0,
+              isZero: Math.round(reviewAfterTurnRate * 100) === 0,
             },
-        diffReviewMs === null
+        diffReviewMs === null || diffReviewMs === undefined
           ? null
           : {
               kind: WorkingHabitStatKind.DiffReviewTime,
@@ -122,54 +154,44 @@ export function buildWorkingHabits(
             },
         countStat(
           WorkingHabitStatKind.TerminalCommands,
-          terminalCommandCount,
+          metrics[CaptureMetricName.TerminalCommandCount],
           "terminal command",
         ),
       ]),
     },
     {
       kind: WorkingHabitKind.HandsOn,
-      summary:
-        manualLinesChanged === 0
-          ? "No hand edits captured."
-          : `Edited ${pluralize(manualLinesChanged, "line")} by hand.`,
+      summary: describeHandsOn(metrics),
       stats: orderStats([
         countStat(
           WorkingHabitStatKind.HandEditedLines,
-          manualLinesChanged,
+          metrics[CaptureMetricName.ManualLinesChanged],
           "hand-edited line",
         ),
         countStat(
           WorkingHabitStatKind.ManualSaves,
-          manualSaveCount,
+          metrics[CaptureMetricName.ManualSaveCount],
           "manual save",
         ),
-        countStat(WorkingHabitStatKind.Worktrees, worktreeCount, "worktree"),
       ]),
     },
     {
       kind: WorkingHabitKind.Delegating,
-      summary:
-        agentTurnCount === 0
-          ? "The agent has not taken a turn yet."
-          : `Handed off ${pluralize(toolUseCount, "tool call")} across ${pluralize(agentTurnCount, "agent turn")}${failedTurnCount === 0 ? "" : `; ${failedTurnCount} failed`}.`,
+      summary: describeDelegating(metrics),
       stats: orderStats([
         countStat(
-          WorkingHabitStatKind.AgentTurns,
-          agentTurnCount,
-          "agent turn",
+          WorkingHabitStatKind.ToolCalls,
+          metrics[CaptureMetricName.ToolUseCount],
+          "tool call",
         ),
-        countStat(WorkingHabitStatKind.ToolCalls, toolUseCount, "tool call"),
-        subagentCount === null
-          ? null
-          : countStat(
-              WorkingHabitStatKind.Subagents,
-              subagentCount,
-              "sub-agent",
-            ),
+        countStat(
+          WorkingHabitStatKind.Subagents,
+          metrics[CaptureMetricName.SubagentCount],
+          "sub-agent",
+        ),
         countStat(
           WorkingHabitStatKind.FailedTurns,
-          failedTurnCount,
+          metrics[CaptureMetricName.FailedTurnCount],
           "failed turn",
         ),
       ]),

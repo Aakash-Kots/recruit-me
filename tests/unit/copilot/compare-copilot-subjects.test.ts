@@ -4,9 +4,10 @@ import {
   AssessmentEnvironment,
   AssessmentStatus,
 } from "@/lib/enums/assessments";
+import { CaptureMetricName } from "@/lib/enums/capture";
+import { WorkingWithAiKind } from "@/lib/enums/capture-query";
 import { CopilotCompareField, CopilotCompareKind } from "@/lib/enums/copilot";
 import { RoleCandidateStatus } from "@/lib/enums/role-candidates";
-import { WorkbenchDisclosureKind } from "@/lib/enums/workbench";
 import { compareInputSchema } from "@/lib/schemas";
 import type {
   AssessmentBusinessDetail,
@@ -36,9 +37,12 @@ vi.mock("@/server/services/copilot/helpers", () => ({
 vi.mock("@/server/services/assessments/load-assessment", () => ({
   loadBusinessAssessment: loadBusinessAssessmentMock,
 }));
-vi.mock("@/server/services/assessment-activity/load-assessment-dashboard", () => ({
-  loadBusinessAssessmentDashboard: loadBusinessAssessmentDashboardMock,
-}));
+vi.mock(
+  "@/server/services/assessment-activity/load-assessment-dashboard",
+  () => ({
+    loadBusinessAssessmentDashboard: loadBusinessAssessmentDashboardMock,
+  }),
+);
 vi.mock("@/server/services/candidates/load-candidate-person", () => ({
   loadCandidatePerson: loadCandidatePersonMock,
 }));
@@ -77,20 +81,20 @@ const DASHBOARDS: Record<string, AssessmentDashboard> = {
   asm_v2: {
     disclosureVersion: AssessmentDisclosureVersion.V2,
     metrics: { commitCount: 12, pullRequestCount: 1, reviewCount: 3 },
-    workbench: {
-      kind: WorkbenchDisclosureKind.Available,
+    workingWithAi: {
+      kind: WorkingWithAiKind.Available,
       metrics: {
-        activeMs: 3 * 60 * 60 * 1_000 + 15 * 60 * 1_000,
-        sessionCount: 2,
-        promptCount: 40,
-        terminalCommandCount: 88,
+        [CaptureMetricName.ActiveMs]: 3 * 60 * 60 * 1_000 + 15 * 60 * 1_000,
+        [CaptureMetricName.SessionCount]: 2,
+        [CaptureMetricName.PromptCount]: 40,
+        [CaptureMetricName.TerminalCommandCount]: 88,
       },
     },
   } as unknown as AssessmentDashboard,
   asm_v1: {
     disclosureVersion: AssessmentDisclosureVersion.V1,
     metrics: { commitCount: 5, pullRequestCount: 0, reviewCount: 0 },
-    workbench: { kind: WorkbenchDisclosureKind.Available, metrics: {} },
+    workingWithAi: { kind: WorkingWithAiKind.Available, metrics: {} },
   } as unknown as AssessmentDashboard,
 };
 
@@ -183,7 +187,9 @@ describe("compareCopilotSubjects", () => {
       { value: SUBMITTED_AT.toISOString(), note: null },
       { value: null, note: "Not submitted." },
     ]);
-    expect(cellsFor(comparison.rows, CopilotCompareField.ExpectedHours)).toEqual([
+    expect(
+      cellsFor(comparison.rows, CopilotCompareField.ExpectedHours),
+    ).toEqual([
       { value: 4, note: null },
       { value: null, note: "The role assessment has been deleted." },
     ]);
@@ -220,7 +226,7 @@ describe("compareCopilotSubjects", () => {
         kind: CopilotCompareKind.Assessment,
         ids: ["asm_v2", "asm_foreign"],
         fields: null,
-          database: DATABASE,
+        database: DATABASE,
       }),
     ).rejects.toThrow("No assessment with that id");
     expect(loadBusinessAssessmentMock).not.toHaveBeenCalled();
@@ -291,10 +297,12 @@ describe("compareCopilotSubjects", () => {
       { value: "Payments service: submitted", note: null },
       { value: null, note: "No assessment issued." },
     ]);
-    expect(cellsFor(comparison.rows, CopilotCompareField.LastActivity)).toEqual([
-      { value: "2026-09-25T00:00:00.000Z", note: null },
-      { value: null, note: "No activity recorded." },
-    ]);
+    expect(cellsFor(comparison.rows, CopilotCompareField.LastActivity)).toEqual(
+      [
+        { value: "2026-09-25T00:00:00.000Z", note: null },
+        { value: null, note: "No activity recorded." },
+      ],
+    );
   });
 });
 

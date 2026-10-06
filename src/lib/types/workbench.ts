@@ -5,7 +5,6 @@ import type {
   AssessmentDisclosureVersion,
   AssessmentEnvironment,
   AssessmentStatus,
-  DashboardAudience,
 } from "@/lib/enums/assessments";
 import type { CodeEditStatus } from "@/lib/enums/harness";
 import type {
@@ -45,7 +44,6 @@ import type {
   WorkbenchBootstrapStage,
   WorkbenchChannel,
   WorkbenchConnectionStatus,
-  WorkbenchDisclosureKind,
   WorkbenchDispatchKind,
   WorkbenchFileTreeNodeKind,
   WorkbenchPtyStatus,
@@ -75,10 +73,6 @@ import type {
   WorktreeSafety,
 } from "@/lib/schemas";
 import type { AssessmentRepositoryView } from "@/lib/types/assessments";
-import type {
-  CaptureConfigChange,
-  MidSessionSettingsChange,
-} from "@/lib/types/harness";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -1471,18 +1465,6 @@ export type WorkbenchSessionSummary = {
   lastMessageAt: Date | null;
 };
 
-/** Input to name the harness a candidate leaned on during one assessment. */
-export type DescribePreferredHarnessInput = {
-  environment: AssessmentEnvironment;
-  sessions: readonly WorkbenchSessionSummary[];
-};
-
-/** The preferred harness as a KPI tile reads it. */
-export type PreferredHarnessReading = {
-  value: string;
-  detail: string;
-};
-
 /** One terminal command as the command log renders it, secret-redacted at the daemon. */
 export type WorkbenchTerminalCommandView = {
   id: string;
@@ -1567,83 +1549,6 @@ export type ActivityMetrics = {
   /** The largest receivedAt folded in, the watermark a later rollup compares against. */
   computedThroughReceivedAt: Date | null;
 };
-
-/** The workbench metrics the panel renders, nulls preserved as dashes. */
-export type WorkbenchMetricsView = {
-  activeMs: number | null;
-  idleMs: number | null;
-  promptCount: number;
-  medianPromptGapMs: number | null;
-  medianPromptChars: number | null;
-  agentTurnCount: number;
-  interruptCount: number;
-  failedTurnCount: number;
-  toolUseCount: number;
-  diffReviewMs: number | null;
-  diffReviewCount: number | null;
-  reviewAfterTurnRate: number | null;
-  manualSaveCount: number;
-  manualLinesChanged: number;
-  terminalCommandCount: number;
-  worktreeCount: number;
-  sessionCount: number;
-  subagentCount: number | null;
-  subagentToolCallCount: number | null;
-  subagentTypeCounts: SubagentTypeCounts | null;
-  permissionPromptCount: number | null;
-  compactionCount: number | null;
-  planModePromptCount: number | null;
-  rejectedEditCount: number | null;
-  modifiedEditCount: number | null;
-  firstActivityAt: Date | null;
-  lastActivityAt: Date | null;
-};
-
-/** What the coverage note reads: the workbench share of counted commits and any capture-config change. */
-export type WorkbenchCoverageView = {
-  /** An unrounded fraction in [0, 1], or null when there are no counted commits yet. */
-  workbenchCommitShare: number | null;
-  /** The latest commit that changed the committed capture configuration, or null. */
-  captureConfigChange: CaptureConfigChange | null;
-  midSessionSettingsChange: MidSessionSettingsChange | null;
-  /** True when a V7 own-harness session ran but no working-tree snapshot ever arrived. */
-  snapshotsUnavailable: boolean;
-};
-
-/** What resolving a workbench disclosure reads: the stored rollup and who is asking. */
-export type ResolveWorkbenchDisclosureInput = {
-  audience: DashboardAudience;
-  status: AssessmentStatus;
-  /** The stored rollup, or null when none has been computed yet. */
-  metrics: ActivityMetrics | null;
-  /** True when a metrics row, session event, or agent session exists, so activity precedes the first rollup. */
-  hasActivity: boolean;
-  prompts: WorkbenchPromptView[];
-  sessions: WorkbenchSessionSummary[];
-  captureConfigChange: CaptureConfigChange | null;
-  midSessionSettingsChange: MidSessionSettingsChange | null;
-  snapshotsUnavailable: boolean;
-};
-
-// A version-tagged union, not one optional-laden shape: a candidate mid-assessment
-// is PendingSubmission, not an Available with everything nulled.
-/** How a resolved dashboard's workbench mirror renders. */
-export type WorkbenchDisclosure =
-  | {
-      kind: WorkbenchDisclosureKind.Available;
-      metrics: WorkbenchMetricsView;
-      coverage: WorkbenchCoverageView;
-      prompts: WorkbenchPromptView[];
-      sessions: WorkbenchSessionSummary[];
-    }
-  | { kind: WorkbenchDisclosureKind.PendingSubmission }
-  | { kind: WorkbenchDisclosureKind.NoActivity };
-
-/** The workbench mirror once it has something to show. */
-export type AvailableWorkbenchDisclosure = Extract<
-  WorkbenchDisclosure,
-  { kind: WorkbenchDisclosureKind.Available }
->;
 
 // /////////////////////////////////////////////
 /* Activity slice */

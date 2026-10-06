@@ -60,6 +60,7 @@ import {
 } from "@/lib/constants/ai-keys";
 import {
   CAPTURE_EVENT_CURSOR_PATTERN,
+  CAPTURE_PROMPT_TEXT_MAX_CHARS,
   CAPTURE_QUERY_LIST_LIMIT_MAX,
   CAPTURE_QUERY_MAX_KEYS,
 } from "@/lib/constants/capture";
@@ -105,7 +106,6 @@ import {
   WORKBENCH_AGENT_TOKEN_MAX_CHARS,
   WORKBENCH_AGENT_TOKEN_MIN_CHARS,
   WORKBENCH_IPC_COMMAND_BASE64_MAX_CHARS,
-  WORKBENCH_PROMPT_TEXT_MAX_CHARS,
   WORKBENCH_PROTOCOL_VERSION,
   WORKBENCH_REMOTE_BRANCH_REF_PREFIX,
   WORKBENCH_TELEMETRY_MAX_BATCH_EVENTS,
@@ -3957,7 +3957,7 @@ export const workbenchClientFrameSchema = z.discriminatedUnion("channel", [
       requestId: z.string().min(1),
       kind: z.literal(AgentClientFrameKind.Prompt),
       payload: z.object({
-        text: z.string().min(1).max(WORKBENCH_PROMPT_TEXT_MAX_CHARS),
+        text: z.string().min(1).max(CAPTURE_PROMPT_TEXT_MAX_CHARS),
         composeMs: z.number().int().nonnegative(),
         pastedCharCount: z.number().int().nonnegative(),
       }),
@@ -4289,7 +4289,7 @@ export const sessionEventInputSchema = z.discriminatedUnion("kind", [
     worktreeId: requiredEventReferenceSchema,
     agentSessionId: requiredEventReferenceSchema,
     payload: z.object({
-      text: sessionEventTextSchema.max(WORKBENCH_PROMPT_TEXT_MAX_CHARS),
+      text: sessionEventTextSchema.max(CAPTURE_PROMPT_TEXT_MAX_CHARS),
       textTruncated: z.boolean(),
       charCount: telemetryCountSchema,
       wordCount: telemetryCountSchema,
@@ -4666,7 +4666,7 @@ export const harnessIdentitySchema = z.object({
 });
 export type HarnessIdentity = z.infer<typeof harnessIdentitySchema>;
 
-/** The query GET /me accepts: the extension's workspace folder, stamped as the worktree path. */
+/** The query GET /me accepts: the extension's workspace folder, still sent but no longer read. */
 export const harnessIdentityQuerySchema = z.object({
   cwd: z.string().min(1).max(WORKBENCH_FILE_PATH_MAX_CHARS).optional(),
 });

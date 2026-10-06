@@ -1,16 +1,16 @@
-import { and, desc, eq, gte, max } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, max } from "drizzle-orm";
+import {
+  CAPTURE_AGENT_CODE_CHANGE_ORIGINS,
+  CAPTURE_LANDED_CODE_CHANGE_STATUSES,
+} from "@/lib/constants/capture";
 import {
   HARNESS_RECENT_AGENT_WRITES_LIMIT,
   HARNESS_RECENT_AGENT_WRITES_WINDOW_MS,
 } from "@/lib/constants/harness";
-import {
-  AssessmentSessionEventKind,
-  WorkbenchToolKind,
-} from "@/lib/enums/workbench";
+import { AgentTurnOutcome } from "@/lib/enums/capture";
 import type { HarnessIdentity } from "@/lib/schemas";
 import { db, type DbOrTransaction } from "@/server/db/client";
-import { assessmentSessionEvent } from "@/server/db/schema";
-import { ensureDefaultWorktree } from "@/server/services/workbench/ensure-default-worktree";
+import { agentTurn, codeChange } from "@/server/db/schema";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -18,91 +18,63 @@ import { ensureDefaultWorktree } from "@/server/services/workbench/ensure-defaul
 
 type LoadHarnessIdentityInput = {
   assessmentId: string;
-  /** The extension's workspace folder, stamped as the worktree path when first seen. */
-  cwd?: string;
+  /** The attempt's capture scope, which stands in for the one worktree the extension tags. */
+  scopeId: string;
   database?: DbOrTransaction;
 };
-
-// /////////////////////////////////////////////
-/* Constants */
-// /////////////////////////////////////////////
-
-// Only an agent's own edits and writes race a manual save; a read or search never
-// lands on disk, so those tool kinds can never be a save the extension suppresses.
-const AGENT_WRITE_TOOL_KINDS: readonly WorkbenchToolKind[] = [
-  WorkbenchToolKind.FileEdit,
-  WorkbenchToolKind.FileWrite,
-];
 
 // /////////////////////////////////////////////
 /* Service */
 // /////////////////////////////////////////////
 
-// The editor extension has no agent session and does not know the server's
-// worktree ids, so it reads the one worktree here (created if this is an
-// extension-only assessment) and the turn context it anchors diff review on.
+// Both reads see L1 as of the scope's last projection, a debounce behind the
+// hook; that lag only shifts the post-turn and save-race boundaries slightly.
 /** Resolve the worktree and turn context the editor extension stamps its events with. */
 export async function loadHarnessIdentity({
   assessmentId,
-  cwd,
+  scopeId,
   database = db,
 }: LoadHarnessIdentityInput): Promise<HarnessIdentity> {
   const writesCutoff = new Date(
     Date.now() - HARNESS_RECENT_AGENT_WRITES_WINDOW_MS,
   );
 
-  const [worktree, [turnRow], toolRows] = await Promise.all([
-    ensureDefaultWorktree({ assessmentId, path: cwd, database }),
+  const [[turnRow], writeRows] = await Promise.all([
     database
-      .select({ lastTurnCompletedAt: max(assessmentSessionEvent.occurredAt) })
-      .from(assessmentSessionEvent)
+      .select({ lastTurnCompletedAt: max(agentTurn.endedAt) })
+      .from(agentTurn)
       .where(
         and(
-          eq(assessmentSessionEvent.assessmentId, assessmentId),
-          eq(
-            assessmentSessionEvent.kind,
-            AssessmentSessionEventKind.AgentTurnCompleted,
-          ),
+          eq(agentTurn.scopeId, scopeId),
+          eq(agentTurn.outcome, AgentTurnOutcome.Completed),
         ),
       ),
     database
-      .select({
-        payload: assessmentSessionEvent.payload,
-        occurredAt: assessmentSessionEvent.occurredAt,
-      })
-      .from(assessmentSessionEvent)
+      .select({ path: codeChange.path, resolvedAt: codeChange.resolvedAt })
+      .from(codeChange)
       .where(
         and(
-          eq(assessmentSessionEvent.assessmentId, assessmentId),
-          eq(
-            assessmentSessionEvent.kind,
-            AssessmentSessionEventKind.AgentToolUsed,
-          ),
-          gte(assessmentSessionEvent.occurredAt, writesCutoff),
+          eq(codeChange.scopeId, scopeId),
+          inArray(codeChange.origin, [...CAPTURE_AGENT_CODE_CHANGE_ORIGINS]),
+          inArray(codeChange.status, [...CAPTURE_LANDED_CODE_CHANGE_STATUSES]),
+          gte(codeChange.resolvedAt, writesCutoff),
         ),
       )
-      .orderBy(desc(assessmentSessionEvent.occurredAt))
-      .limit(HARNESS_RECENT_AGENT_WRITES_LIMIT * 5),
+      .orderBy(desc(codeChange.resolvedAt))
+      .limit(HARNESS_RECENT_AGENT_WRITES_LIMIT),
   ]);
-
-  const recentAgentFileWrites = toolRows
-    .flatMap((row) => {
-      const { payload } = row;
-      return "toolKind" in payload &&
-        "path" in payload &&
-        AGENT_WRITE_TOOL_KINDS.includes(payload.toolKind) &&
-        payload.path !== null
-        ? [{ path: payload.path, at: row.occurredAt.toISOString() }]
-        : [];
-    })
-    .slice(0, HARNESS_RECENT_AGENT_WRITES_LIMIT);
 
   const lastTurn = turnRow?.lastTurnCompletedAt ?? null;
 
   return {
     assessmentId,
-    worktreeId: worktree.id,
-    lastTurnCompletedAt: lastTurn === null ? null : new Date(lastTurn).toISOString(),
-    recentAgentFileWrites,
+    worktreeId: scopeId,
+    lastTurnCompletedAt:
+      lastTurn === null ? null : new Date(lastTurn).toISOString(),
+    recentAgentFileWrites: writeRows.flatMap((row) =>
+      row.resolvedAt === null
+        ? []
+        : [{ path: row.path, at: row.resolvedAt.toISOString() }],
+    ),
   };
 }

@@ -2,14 +2,14 @@ import type {
   CaptureConfigChange,
   MidSessionSettingsChange,
 } from "@/lib/types/harness";
-import type { WorkbenchCoverageView } from "@/lib/types/workbench";
+import type { WorkingWithAiCoverage } from "@/lib/types/capture-query";
 
 // /////////////////////////////////////////////
 /* Types */
 // /////////////////////////////////////////////
 
-type WorkbenchCoverageNoteProps = {
-  coverage: WorkbenchCoverageView;
+type WorkingWithAiCoverageNoteProps = {
+  coverage: WorkingWithAiCoverage;
 };
 
 type CaptureConfigChangeLineProps = {
@@ -71,28 +71,16 @@ function MidSessionSettingsChangeLine({
 /* Component */
 // /////////////////////////////////////////////
 
-// Framed as coverage, never as a shortfall: work pushed from a local clone counts
-// the same, so the share says how much the signals above can speak to, not how
-// much is missing.
-/** How much of the counted commit history the workbench signals observed. */
-export function WorkbenchCoverageNote({ coverage }: WorkbenchCoverageNoteProps) {
+/** What changed about the capture during the attempt, so both sides read the signals with it in mind. */
+export function WorkingWithAiCoverageNote({
+  coverage,
+}: WorkingWithAiCoverageNoteProps) {
   return (
     <div className="flex flex-col gap-1">
-      {coverage.workbenchCommitShare === null ? (
-        <p className="text-muted-foreground text-xs text-pretty">
-          No commits yet — the signals above cover workbench activity as it lands.
-        </p>
-      ) : (
-        <p className="text-muted-foreground text-xs text-pretty">
-          <span className="text-foreground font-mono tabular-nums">
-            {Math.round(coverage.workbenchCommitShare * 100)}%
-          </span>{" "}
-          of counted commits were pushed from the workbench. Work done in a local
-          clone counts the same; these signals describe the workbench share.
-        </p>
-      )}
       <CaptureConfigChangeLine change={coverage.captureConfigChange} />
-      <MidSessionSettingsChangeLine change={coverage.midSessionSettingsChange} />
+      <MidSessionSettingsChangeLine
+        change={coverage.midSessionSettingsChange}
+      />
       {coverage.snapshotsUnavailable ? (
         <p className="text-muted-foreground text-xs text-pretty">
           Working-tree snapshots were unavailable.

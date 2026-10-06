@@ -1,5 +1,5 @@
 import { eq } from "drizzle-orm";
-import type { StoredCaptureRowSet } from "@/lib/types/session-record";
+import type { StoredCaptureRowSet } from "@/lib/types/capture";
 import type { DbOrTransaction } from "@/server/db/client";
 import {
   agentSession,

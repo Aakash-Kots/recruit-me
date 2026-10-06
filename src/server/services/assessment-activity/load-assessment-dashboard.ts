@@ -12,7 +12,10 @@ import {
   resolveLatestCheckRuns,
   resolvePullRequestCiVerdict,
 } from "@/lib/helpers/assessments/resolve-latest-check-runs";
-import { toStoredCheckRunConclusion, toStoredCheckRunStatus } from "@/lib/helpers/assessments/to-check-run-state";
+import {
+  toStoredCheckRunConclusion,
+  toStoredCheckRunStatus,
+} from "@/lib/helpers/assessments/to-check-run-state";
 import { toStoredPullRequestReviewState } from "@/lib/helpers/assessments/to-pull-request-review-state";
 import { toStoredPullRequestState } from "@/lib/helpers/assessments/to-pull-request-state";
 import type {
@@ -36,7 +39,7 @@ import {
   findAssessmentRepository,
 } from "@/server/services/assessments/helpers";
 import { assertOrganizationMember } from "@/server/services/organizations/assert-organization-member";
-import { loadWorkbenchDisclosure } from "@/server/services/workbench/load-workbench-disclosure";
+import { loadWorkingWithAi } from "@/server/services/capture-query/load-working-with-ai";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -75,8 +78,8 @@ type ToAssessmentDashboardInput = {
 /* Helpers */
 // /////////////////////////////////////////////
 
-// Only V1 withholds behavioral signal, so a new disclosure version renders the
-// workbench mirror with no change here; V1 costs no extra query.
+// Only V1 withholds behavioral signal, so a new disclosure version renders how
+// the candidate worked with AI with no change here; V1 costs no extra query.
 /** Shape the computed metrics into the dashboard the accepted disclosure permits. */
 async function toAssessmentDashboard({
   disclosureVersion,
@@ -96,7 +99,7 @@ async function toAssessmentDashboard({
     disclosureVersion: version,
     hasActivity,
     metrics,
-    workbench: await loadWorkbenchDisclosure({
+    workingWithAi: await loadWorkingWithAi({
       assessmentId,
       audience,
       status,
@@ -192,7 +195,10 @@ async function buildAssessmentDashboard({
         .from(assessmentPullRequestReview)
         .innerJoin(
           assessmentPullRequest,
-          eq(assessmentPullRequest.id, assessmentPullRequestReview.pullRequestId),
+          eq(
+            assessmentPullRequest.id,
+            assessmentPullRequestReview.pullRequestId,
+          ),
         )
         .where(eq(assessmentPullRequest.assessmentRepositoryId, repository.id)),
     ]);

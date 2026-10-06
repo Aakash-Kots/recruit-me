@@ -61,6 +61,10 @@ import type {
 import type { AssessmentAiSpend, CandidateAiKey } from "@/lib/types/ai-keys";
 import type { ActionResult } from "@/lib/types/api";
 import type { AssessmentRecordingConsent } from "@/lib/types/assessment-recordings";
+import type {
+  AvailableWorkingWithAi,
+  WorkingWithAi,
+} from "@/lib/types/capture-query";
 import type { CompanyContextHit } from "@/lib/types/company-context";
 import type {
   AssessmentFollowUpSummary,
@@ -73,10 +77,6 @@ import type {
   SimulationCallRecordingConsent,
   SimulationDisclosure,
 } from "@/lib/types/simulations";
-import type {
-  AvailableWorkbenchDisclosure,
-  WorkbenchDisclosure,
-} from "@/lib/types/workbench";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -334,7 +334,7 @@ export type DescribeOutcomesInput = {
 
 /** What decides which sections of the assessment detail page render. */
 export type ListAssessmentDetailSectionsInput = {
-  workbench: AvailableWorkbenchDisclosure | null;
+  workingWithAi: AvailableWorkingWithAi | null;
   /** Whether the attempt was pinned to record its work session. */
   isRecordingRequired: boolean;
   /** Whether a follow-up is open, or pinned to open once the attempt is submitted. */
@@ -928,8 +928,8 @@ export type AssessmentDashboardV1 = {
   metrics: AssessmentMetrics;
 };
 
-// Every version past V1 keeps V1's fields and adds the workbench mirror the
-// candidate agreed to capture; the sandbox daemon or the harness pushes its rows.
+// Every version past V1 keeps V1's fields and adds what the candidate agreed
+// to capture about how they worked with AI, read from the capture layers.
 /** The dashboard an assessment accepted under any behavioral disclosure renders. */
 export type AssessmentDashboardBehavioral = {
   disclosureVersion: Exclude<
@@ -938,7 +938,7 @@ export type AssessmentDashboardBehavioral = {
   >;
   hasActivity: boolean;
   metrics: AssessmentMetrics;
-  workbench: WorkbenchDisclosure;
+  workingWithAi: WorkingWithAi;
 };
 
 /** What a dashboard loader returns, tagged by the disclosure it was built under. */

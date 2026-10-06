@@ -3,10 +3,8 @@
 import { ArrowUp, Stop } from "@phosphor-icons/react";
 import type { KeyboardEvent } from "react";
 import { useEffect, useId, useRef } from "react";
-import {
-  WORKBENCH_PROMPT_TEXT_MAX_CHARS,
-  WORKBENCH_PROTOCOL_VERSION,
-} from "@/lib/constants/workbench";
+import { CAPTURE_PROMPT_TEXT_MAX_CHARS } from "@/lib/constants/capture";
+import { WORKBENCH_PROTOCOL_VERSION } from "@/lib/constants/workbench";
 import {
   AgentClientFrameKind,
   AgentSessionDispatchKind,
@@ -151,7 +149,7 @@ export function AgentComposer({ session, socket }: AgentComposerProps) {
           ref={textareaRef}
           value={session.draft.text}
           rows={2}
-          maxLength={WORKBENCH_PROMPT_TEXT_MAX_CHARS}
+          maxLength={CAPTURE_PROMPT_TEXT_MAX_CHARS}
           aria-describedby={blockedReason === null ? undefined : reasonId}
           placeholder="Ask Claude to change something in this worktree"
           className="max-h-48 min-h-16 resize-none"

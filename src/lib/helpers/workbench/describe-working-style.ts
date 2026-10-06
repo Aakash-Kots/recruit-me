@@ -1,37 +1,42 @@
+import { CaptureMetricName } from "@/lib/enums/capture";
 import { formatDurationMs } from "@/lib/helpers/common/format-duration-ms";
 import { pluralize } from "@/lib/helpers/common/pluralize";
-import type { WorkbenchMetricsView } from "@/lib/types/workbench";
+import type { CaptureMetricValues } from "@/lib/types/capture-query";
 
 // /////////////////////////////////////////////
 /* Helper */
 // /////////////////////////////////////////////
 
 // Names who wrote the changes before how they were steered, since that is the
-// first thing a recruiter reads the habits for. Zero hand edits may be uncaptured.
+// first thing a recruiter reads the habits for. Unseen hand edits claim neither way.
 /** One sentence characterising how the candidate split the work with the agent. */
-export function describeWorkingStyle({
-  promptCount,
-  medianPromptGapMs,
-  agentTurnCount,
-  manualLinesChanged,
-}: WorkbenchMetricsView): string {
-  if (agentTurnCount === 0 && manualLinesChanged === 0) {
-    return promptCount === 0
-      ? "No agent activity captured yet."
-      : `Sent ${pluralize(promptCount, "prompt")}; the agent has not taken a turn yet.`;
+export function describeWorkingStyle(metrics: CaptureMetricValues): string {
+  const promptCount = metrics[CaptureMetricName.PromptCount];
+  const manualLinesChanged = metrics[CaptureMetricName.ManualLinesChanged];
+  const medianPromptGapMs = metrics[CaptureMetricName.MedianPromptGapMs];
+  if (promptCount === undefined && manualLinesChanged === undefined) {
+    return "Couldn't see how they worked with the agent.";
+  }
+
+  const prompts = promptCount ?? 0;
+  const handEditedLines = manualLinesChanged ?? 0;
+  if (prompts === 0 && handEditedLines === 0) {
+    return "No agent activity captured.";
   }
 
   const split =
-    agentTurnCount === 0
+    prompts === 0
       ? "Worked by hand"
-      : manualLinesChanged === 0
-        ? "Worked through the agent"
-        : "Mixed hand edits with agent work";
-  if (promptCount === 0) return `${split}.`;
+      : manualLinesChanged === undefined
+        ? "Worked with the agent"
+        : handEditedLines === 0
+          ? "Worked through the agent"
+          : "Mixed hand edits with agent work";
+  if (prompts === 0) return `${split}.`;
 
   const cadence =
-    medianPromptGapMs === null
+    medianPromptGapMs === null || medianPromptGapMs === undefined
       ? ""
       : ` about ${formatDurationMs(medianPromptGapMs)} apart`;
-  return `${split}, steering with ${pluralize(promptCount, "prompt")}${cadence}.`;
+  return `${split}, steering with ${pluralize(prompts, "prompt")}${cadence}.`;
 }

@@ -44,7 +44,7 @@ describe("buildRecordingMarkers", () => {
     const text = "x".repeat(ACTIVITY_SNIPPET_MAX_CHARS + 10);
     const [marker] = buildRecordingMarkers({
       commits: [],
-      prompts: [{ occurredAt: at(5), text }],
+      prompts: [{ startedAt: at(5), text }],
       clockWindow,
     });
     expect(marker?.kind).toBe(RecordingMarkerKind.Prompt);
@@ -73,7 +73,7 @@ describe("buildRecordingMarkers", () => {
         { sha: "c2", summary: "second", committedAt: at(30) },
         { sha: "c1", summary: "first", committedAt: at(10) },
       ],
-      prompts: [{ occurredAt: at(20), text: "fix the test" }],
+      prompts: [{ startedAt: at(20), text: "fix the test" }],
       clockWindow,
     });
     expect(markers.map((marker) => marker.kind)).toEqual([

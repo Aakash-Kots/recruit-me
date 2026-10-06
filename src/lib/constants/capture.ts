@@ -2,6 +2,7 @@ import { AssessmentDisclosureVersion } from "@/lib/enums/assessments";
 import { RECORDING_OBSERVATION_PROMPT_VERSION } from "@/lib/constants/recording-observations";
 import {
   CaptureAnnotationKind,
+  CodeChangeOrigin,
   CodeChangeStatus,
   VerificationCategory,
 } from "@/lib/enums/capture";
@@ -27,6 +28,16 @@ export const CAPTURE_LATE_GRACE_MS = 15 * 60 * 1000;
 /** The code change statuses whose lines landed in the working tree. */
 export const CAPTURE_LANDED_CODE_CHANGE_STATUSES: ReadonlySet<CodeChangeStatus> =
   new Set([CodeChangeStatus.Applied, CodeChangeStatus.Modified]);
+
+/** The code change origins the agent wrote, through its edit tools or its shell. */
+export const CAPTURE_AGENT_CODE_CHANGE_ORIGINS: ReadonlySet<CodeChangeOrigin> =
+  new Set([CodeChangeOrigin.AgentTool, CodeChangeOrigin.AgentShell]);
+
+/** The longest prompt text a capture body or extension event keeps, after redaction. */
+export const CAPTURE_PROMPT_TEXT_MAX_CHARS = 32_000;
+
+/** The id prefix of each prompt row in the prompt timeline, followed by its turn's capture key. */
+export const CAPTURE_PROMPT_ANCHOR_PREFIX = "prompt-";
 
 /** The longest string any capture payload stores inline, after redaction. */
 export const CAPTURE_PAYLOAD_STRING_MAX_CHARS = 2_000;

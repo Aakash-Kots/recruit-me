@@ -2,10 +2,10 @@
 
 import { CaretDown, CaretUp } from "@phosphor-icons/react";
 import { useState } from "react";
-import { WORKBENCH_PROMPT_ANCHOR_PREFIX } from "@/lib/constants/workbench";
+import { CAPTURE_PROMPT_ANCHOR_PREFIX } from "@/lib/constants/capture";
 import { formatDurationMs } from "@/lib/helpers/common/format-duration-ms";
 import { pluralize } from "@/lib/helpers/common/pluralize";
-import type { WorkbenchPromptView } from "@/lib/types/workbench";
+import type { WorkingWithAiPrompt } from "@/lib/types/capture-query";
 import { Button } from "@/shadcn-components/button";
 import {
   Collapsible,
@@ -19,12 +19,12 @@ import { TerminalLogBox } from "@/shared-components/terminal-log-box";
 /* Types */
 // /////////////////////////////////////////////
 
-type WorkbenchPromptTimelineProps = {
-  prompts: readonly WorkbenchPromptView[];
+type WorkingWithAiPromptTimelineProps = {
+  prompts: readonly WorkingWithAiPrompt[];
 };
 
 type PromptTimelineItemProps = {
-  prompt: WorkbenchPromptView;
+  prompt: WorkingWithAiPrompt;
 };
 
 // /////////////////////////////////////////////
@@ -41,12 +41,12 @@ function PromptTimelineItem({ prompt }: PromptTimelineItemProps) {
   // stretching the log out to the longest unbroken prompt line.
   return (
     <li
-      id={`${WORKBENCH_PROMPT_ANCHOR_PREFIX}${prompt.sessionEventId}`}
+      id={`${CAPTURE_PROMPT_ANCHOR_PREFIX}${prompt.turnKey}`}
       className="border-border/60 flex w-0 min-w-full scroll-mt-16 flex-col border-b py-1.5 last:border-b-0"
     >
       <div className="flex flex-wrap items-center gap-x-3">
         <span className="text-muted-foreground">
-          <LocalDateTime value={prompt.occurredAt} />
+          <LocalDateTime value={prompt.startedAt} />
         </span>
         <span className="text-terminal-ansi-blue">prompt</span>
         {prompt.msSincePreviousPrompt === null ? null : (
@@ -89,9 +89,9 @@ function PromptTimelineItem({ prompt }: PromptTimelineItemProps) {
 // /////////////////////////////////////////////
 
 /** Every prompt the candidate sent, in order, with its timing, as a log. */
-export function WorkbenchPromptTimeline({
+export function WorkingWithAiPromptTimeline({
   prompts,
-}: WorkbenchPromptTimelineProps) {
+}: WorkingWithAiPromptTimelineProps) {
   return (
     <TerminalLogBox
       title="Prompts"
@@ -101,7 +101,7 @@ export function WorkbenchPromptTimeline({
         <li className="text-muted-foreground">No prompts were sent.</li>
       ) : (
         prompts.map((prompt) => (
-          <PromptTimelineItem key={prompt.sessionEventId} prompt={prompt} />
+          <PromptTimelineItem key={prompt.turnKey} prompt={prompt} />
         ))
       )}
     </TerminalLogBox>

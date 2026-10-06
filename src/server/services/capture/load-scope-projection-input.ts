@@ -1,4 +1,4 @@
-import { and, asc, eq, getTableColumns, isNull } from "drizzle-orm";
+import { and, asc, eq } from "drizzle-orm";
 import { AssessmentRecordingKind } from "@/lib/enums/assessment-recordings";
 import { CaptureScopeKind } from "@/lib/enums/capture";
 import { toAssessmentRecordingStream } from "@/lib/helpers/assessment-recordings/to-assessment-recording-enums";
@@ -11,15 +11,12 @@ import type {
   ProjectedCaptureStream,
   ProjectedRecording,
   ProjectedRepositoryCommit,
-  StoredScopeProjection,
 } from "@/lib/types/capture";
 import { db, type DbOrTransaction } from "@/server/db/client";
 import {
-  assessment,
   assessmentCommit,
   assessmentFollowUp,
   assessmentRepository,
-  captureAnnotation,
   captureBody,
   captureEvent,
   captureFileVersion,
@@ -63,34 +60,9 @@ type LoadRepositoryCommitsInput = {
 /* Constants */
 // /////////////////////////////////////////////
 
-// The annotation columns a projection compares; `created_at` is the database's own.
-const { createdAt: _annotationCreatedAt, ...ANNOTATION_COLUMNS } =
-  getTableColumns(captureAnnotation);
-
 // /////////////////////////////////////////////
 /* Helpers */
 // /////////////////////////////////////////////
-
-// Frozen and model rows belong to a session record, never to the projection,
-// so the diff must not see them or it would delete them.
-async function loadCurrentRows({
-  scopeId,
-  database,
-}: ScopedLoadInput): Promise<StoredScopeProjection> {
-  const [rows, annotations] = await Promise.all([
-    loadScopeL1Rows({ scopeId, database }),
-    database
-      .select(ANNOTATION_COLUMNS)
-      .from(captureAnnotation)
-      .where(
-        and(
-          eq(captureAnnotation.scopeId, scopeId),
-          isNull(captureAnnotation.sessionRecordId),
-        ),
-      ),
-  ]);
-  return { ...rows, annotations };
-}
 
 // A follow-up has one take of its own kind on its attempt, so both kinds read
 // their recording the same way the player does.
@@ -230,10 +202,8 @@ export async function loadScopeProjectionInput({
           followUpId: captureScope.followUpId,
           startedAt: captureScope.startedAt,
           endedAt: captureScope.endedAt,
-          assessmentStartedAt: assessment.startedAt,
         })
         .from(captureScope)
-        .leftJoin(assessment, eq(assessment.id, captureScope.assessmentId))
         .where(eq(captureScope.id, scopeId))
         .limit(1);
       if (!scope) return null;
@@ -242,10 +212,7 @@ export async function loadScopeProjectionInput({
         scope.followUpId === null
           ? []
           : await transaction
-              .select({
-                assessmentId: assessmentFollowUp.assessmentId,
-                startedAt: assessmentFollowUp.startedAt,
-              })
+              .select({ assessmentId: assessmentFollowUp.assessmentId })
               .from(assessmentFollowUp)
               .where(eq(assessmentFollowUp.id, scope.followUpId))
               .limit(1);
@@ -262,7 +229,7 @@ export async function loadScopeProjectionInput({
           loadScopeStreams(scoped),
           loadScopeEvents(scoped),
           loadFileContents(scoped),
-          loadCurrentRows(scoped),
+          loadScopeL1Rows(scoped),
           loadScopeRecording({
             assessmentId,
             kind:
@@ -304,10 +271,6 @@ export async function loadScopeProjectionInput({
             id: scopeId,
             kind,
             startedAt: scope.startedAt,
-            workStartedAt:
-              scope.followUpId === null
-                ? scope.assessmentStartedAt
-                : (followUp?.startedAt ?? null),
             endedAt: scope.endedAt,
           },
           streams,

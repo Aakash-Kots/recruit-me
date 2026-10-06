@@ -11,9 +11,9 @@ import {
 import {
   CaptureQueryResultKind,
   CaptureQueryUnavailableReason,
+  WorkingWithAiKind,
 } from "@/lib/enums/capture-query";
 import { CopilotToolName } from "@/lib/enums/copilot";
-import { WorkbenchDisclosureKind } from "@/lib/enums/workbench";
 import {
   CopilotEntityNotFoundError,
   CopilotToolUnavailableError,
@@ -251,7 +251,7 @@ describe("buildAssessmentTools", () => {
       .mockResolvedValue({
         disclosureVersion: AssessmentDisclosureVersion.V5,
         metrics: { commitCount: 0, pullRequestCount: 0 },
-        workbench: { kind: WorkbenchDisclosureKind.NoActivity },
+        workingWithAi: { kind: WorkingWithAiKind.NoCapture },
       } as unknown as AssessmentDashboard);
   });
 

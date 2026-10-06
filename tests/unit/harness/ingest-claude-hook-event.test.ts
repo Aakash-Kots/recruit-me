@@ -1,6 +1,5 @@
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import { WORKBENCH_DEFAULT_SESSION_TITLE } from "@/lib/constants/workbench";
-import { AssessmentActivitySignalSource } from "@/lib/enums/assessment-activity";
 import { AssessmentDisclosureVersion } from "@/lib/enums/assessments";
 import { ClaudeHookEventName } from "@/lib/enums/harness";
 import { AgentProviderKind, AgentSessionStatus } from "@/lib/enums/workbench";
@@ -21,9 +20,8 @@ import {
   userPromptSubmitFixture,
 } from "./claude-hook-fixtures";
 
-const { transactionMock, publishSignalMock } = vi.hoisted(() => ({
+const { transactionMock } = vi.hoisted(() => ({
   transactionMock: vi.fn(),
-  publishSignalMock: vi.fn(() => Promise.resolve()),
 }));
 
 vi.mock("@/server/db/client", () => ({
@@ -32,9 +30,6 @@ vi.mock("@/server/db/client", () => ({
 }));
 vi.mock("@/server/services/workbench/send-activity-metrics-rollup", () => ({
   sendActivityMetricsRollup: vi.fn(() => Promise.resolve()),
-}));
-vi.mock("@/server/assessment-activity-bus", () => ({
-  publishAssessmentActivitySignal: publishSignalMock,
 }));
 
 const { ingestClaudeHookEvent } = await import(
@@ -227,27 +222,5 @@ describe("ingestClaudeHookEvent round-trip budget", () => {
       "assessment_agent_message",
     );
     expect(queries).toHaveLength(3);
-  });
-});
-
-describe("ingestClaudeHookEvent activity signal", () => {
-  beforeEach(() => {
-    transactionMock.mockReset();
-    publishSignalMock.mockClear();
-  });
-
-  test("an accepted hook announces a harness change", async () => {
-    await ingest(userPromptSubmitFixture);
-
-    expect(publishSignalMock).toHaveBeenCalledExactlyOnceWith({
-      assessmentId: ASSESSMENT_ID,
-      source: AssessmentActivitySignalSource.Harness,
-    });
-  });
-
-  test("a redelivered hook announces nothing", async () => {
-    await ingest(userPromptSubmitFixture, { isRedelivery: true });
-
-    expect(publishSignalMock).not.toHaveBeenCalled();
   });
 });

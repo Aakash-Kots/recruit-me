@@ -41,8 +41,8 @@ import {
   AssessmentStartEligibility,
   AssessmentStatus,
 } from "@/lib/enums/assessments";
+import { WorkingWithAiKind } from "@/lib/enums/capture-query";
 import { TimedAssessmentDemoStage } from "@/lib/enums/timed-assessment-demo";
-import { WorkbenchDisclosureKind } from "@/lib/enums/workbench";
 import { resolveFollowUpDisclosure } from "@/lib/helpers/assessment-follow-ups/resolve-follow-up-disclosure";
 import { resolveRecordingConsent } from "@/lib/helpers/assessment-recordings/resolve-recording-consent";
 import { resolveEnvironmentDisclosureVersion } from "@/lib/helpers/assessments/resolve-environment-disclosure-version";
@@ -265,7 +265,7 @@ export function buildTimedAssessmentDemoFixture(
           disclosureVersion,
           hasActivity: true,
           metrics: TIMED_ASSESSMENT_DEMO_METRICS,
-          workbench: { kind: WorkbenchDisclosureKind.PendingSubmission },
+          workingWithAi: { kind: WorkingWithAiKind.PendingSubmission },
         };
 
   return {

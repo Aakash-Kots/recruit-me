@@ -43,15 +43,6 @@ export enum SandboxRuntimeState {
   Gone = "gone",
 }
 
-// TS-only: how a resolved dashboard's workbench mirror should render, not a
-// stored column. `Available` carries the metrics; the other two carry nothing.
-/** Whether an assessment's workbench signals are shown, withheld, or absent. */
-export enum WorkbenchDisclosureKind {
-  Available = "available",
-  PendingSubmission = "pending_submission",
-  NoActivity = "no_activity",
-}
-
 /** What opening a workbench must do, chosen from the live sandbox row under the assessment lock. */
 export enum OpenWorkbenchPlan {
   Create = "create",
@@ -703,8 +694,6 @@ export enum WorkingHabitStatKind {
   TerminalCommands = "terminal_commands",
   HandEditedLines = "hand_edited_lines",
   ManualSaves = "manual_saves",
-  Worktrees = "worktrees",
-  AgentTurns = "agent_turns",
   ToolCalls = "tool_calls",
   Subagents = "subagents",
   FailedTurns = "failed_turns",

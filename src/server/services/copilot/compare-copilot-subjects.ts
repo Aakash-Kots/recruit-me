@@ -3,8 +3,9 @@ import {
   COPILOT_COMPARE_FIELDS,
 } from "@/lib/constants/copilot";
 import { AssessmentDisclosureVersion } from "@/lib/enums/assessments";
+import { CaptureMetricName } from "@/lib/enums/capture";
+import { WorkingWithAiKind } from "@/lib/enums/capture-query";
 import { CopilotCompareField, CopilotCompareKind } from "@/lib/enums/copilot";
-import { WorkbenchDisclosureKind } from "@/lib/enums/workbench";
 import type { AssessmentSummary } from "@/lib/types/assessments";
 import type {
   CopilotCompareCell,
@@ -54,7 +55,7 @@ const MS_PER_HOUR = 60 * 60 * 1_000;
 const V1_NOTE =
   "Taken without behavioral disclosure (V1), so no agent activity is recorded.";
 
-const NO_WORKBENCH_NOTE = "No agent activity was recorded for this assessment.";
+const NO_CAPTURE_NOTE = "No agent activity was recorded for this assessment.";
 
 // /////////////////////////////////////////////
 /* Helpers */
@@ -105,15 +106,15 @@ async function readAssessmentColumns({
 
   return reads.map(([detail, dashboard]) => {
     const isV1 = dashboard.disclosureVersion === AssessmentDisclosureVersion.V1;
-    const workbench =
-      !isV1 && dashboard.workbench.kind === WorkbenchDisclosureKind.Available
-        ? dashboard.workbench.metrics
+    const capturedMetrics =
+      !isV1 && dashboard.workingWithAi.kind === WorkingWithAiKind.Available
+        ? dashboard.workingWithAi.metrics
         : null;
     const behavioral = (count: number | null): CopilotCompareCell => {
       if (isV1) return missing(V1_NOTE);
-      return count === null ? missing(NO_WORKBENCH_NOTE) : known(count);
+      return count === null ? missing(NO_CAPTURE_NOTE) : known(count);
     };
-    const activeMs = workbench?.activeMs ?? null;
+    const activeMs = capturedMetrics?.[CaptureMetricName.ActiveMs] ?? null;
 
     return {
       subject: {
@@ -131,7 +132,9 @@ async function readAssessmentColumns({
             ? missing("Not submitted.")
             : known(detail.milestones.submittedAt.toISOString()),
         [CopilotCompareField.ActiveHours]: behavioral(
-          activeMs === null ? null : Math.round((activeMs / MS_PER_HOUR) * 10) / 10,
+          activeMs === null
+            ? null
+            : Math.round((activeMs / MS_PER_HOUR) * 10) / 10,
         ),
         [CopilotCompareField.ExpectedHours]:
           detail.expectedHours === null
@@ -143,13 +146,13 @@ async function readAssessmentColumns({
         ),
         [CopilotCompareField.ReviewCount]: known(dashboard.metrics.reviewCount),
         [CopilotCompareField.AgentSessionCount]: behavioral(
-          workbench?.sessionCount ?? null,
+          capturedMetrics?.[CaptureMetricName.SessionCount] ?? null,
         ),
         [CopilotCompareField.PromptCount]: behavioral(
-          workbench?.promptCount ?? null,
+          capturedMetrics?.[CaptureMetricName.PromptCount] ?? null,
         ),
         [CopilotCompareField.TerminalCommandCount]: behavioral(
-          workbench?.terminalCommandCount ?? null,
+          capturedMetrics?.[CaptureMetricName.TerminalCommandCount] ?? null,
         ),
       },
     };
@@ -206,7 +209,9 @@ async function readCandidateColumns({
       cells: {
         [CopilotCompareField.Roles]:
           roles === "" ? missing("In no roles.") : known(roles),
-        [CopilotCompareField.AssessmentsIssued]: known(person.assessments.length),
+        [CopilotCompareField.AssessmentsIssued]: known(
+          person.assessments.length,
+        ),
         [CopilotCompareField.AssessmentsSubmitted]: known(
           person.assessments.filter(
             (entry) => entry.milestones.submittedAt !== null,

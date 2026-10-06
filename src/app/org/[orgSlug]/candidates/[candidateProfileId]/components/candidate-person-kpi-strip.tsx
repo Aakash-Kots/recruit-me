@@ -9,7 +9,8 @@ import { ClaimVerdict } from "@/lib/enums/claims";
 import { GlassmorphicCardVariant } from "@/lib/enums/glassmorphic-card";
 import { RoleCandidateStatus } from "@/lib/enums/role-candidates";
 import { StatusTone } from "@/lib/enums/status";
-import { WorkbenchDisclosureKind } from "@/lib/enums/workbench";
+import { CaptureMetricName } from "@/lib/enums/capture";
+import { WorkingWithAiKind } from "@/lib/enums/capture-query";
 import { pickHeadlineRoleCandidate } from "@/lib/helpers/candidates/pick-headline-role-candidate";
 import { countClaimVerdicts } from "@/lib/helpers/claims/count-claim-verdicts";
 import { formatTimeDistance } from "@/lib/helpers/common/format-time-distance";
@@ -168,13 +169,29 @@ function describeAiWorkflowTile({
     };
   }
 
-  if (dashboard.workbench.kind === WorkbenchDisclosureKind.Available) {
-    const { promptCount, agentTurnCount, sessionCount } =
-      dashboard.workbench.metrics;
+  const { workingWithAi } = dashboard;
+  if (workingWithAi.kind === WorkingWithAiKind.Available) {
+    const sessionCount =
+      workingWithAi.metrics[CaptureMetricName.SessionCount] ?? null;
     return {
-      value: pluralize(promptCount, "prompt"),
-      detail: `${pluralize(agentTurnCount, "agent turn")} · ${pluralize(sessionCount, "session")}`,
+      value: pluralize(
+        workingWithAi.metrics[CaptureMetricName.PromptCount] ?? 0,
+        "prompt",
+      ),
+      detail:
+        sessionCount === null
+          ? "Sessions not captured"
+          : pluralize(sessionCount, "agent session"),
     };
+  }
+  if (workingWithAi.kind === WorkingWithAiKind.InProgress) {
+    return {
+      value: pluralize(workingWithAi.promptCount, "prompt"),
+      detail: "So far, still working",
+    };
+  }
+  if (workingWithAi.kind === WorkingWithAiKind.Processing) {
+    return { value: EMPTY_TILE_VALUE, detail: "Summarising the session" };
   }
 
   if (

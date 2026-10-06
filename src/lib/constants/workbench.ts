@@ -354,9 +354,6 @@ export const WORKBENCH_FILE_PATH_MAX_CHARS = 1_024;
 /** The longest command line a terminal event keeps; emitters truncate to it. */
 export const WORKBENCH_TERMINAL_COMMAND_MAX_CHARS = 2_000;
 
-/** The longest prompt text an event keeps; emitters truncate to it. */
-export const WORKBENCH_PROMPT_TEXT_MAX_CHARS = 32_000;
-
 /** The most commit SHAs one `branch_pushed` event lists, newest first. */
 export const WORKBENCH_BRANCH_PUSH_MAX_SHAS = 250;
 
@@ -587,9 +584,6 @@ export const WORKBENCH_ACTIVE_HEARTBEAT_GAP_MS = 30_000;
 
 /** The shortest post-turn diff dwell that counts as actually reviewing the change. */
 export const WORKBENCH_REVIEW_MIN_DWELL_MS = 3_000;
-
-/** The id prefix of each prompt row in the prompt timeline, followed by its session event id. */
-export const WORKBENCH_PROMPT_ANCHOR_PREFIX = "prompt-";
 
 // A single collapsed transcript or search line stays legible without spending a
 // model's window or a sheet's width on one row, so every snippet is clipped to this.

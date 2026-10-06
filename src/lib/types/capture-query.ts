@@ -1,5 +1,6 @@
 import type {
   AgentTurnOutcome,
+  CaptureMetricName,
   CodeChangeAttributionBasis,
   CodeChangeOrigin,
   CodeChangeStatus,
@@ -18,13 +19,20 @@ import type {
   CaptureWindowRangeKind,
   CaptureWindowRowKind,
   ResolvedEvidenceKind,
+  WorkingWithAiKind,
 } from "@/lib/enums/capture-query";
 import type { AgentProviderKind } from "@/lib/enums/workbench";
+import type {
+  AssessmentStatus,
+  DashboardAudience,
+} from "@/lib/enums/assessments";
+import type { SubagentTypeCounts } from "@/lib/schemas";
 import type { AssessmentEvidenceResolution } from "@/lib/types/assessment-evals";
 import type {
   AgentSpanRow,
   AgentTurnRow,
   CaptureAnnotationRow,
+  CaptureBodyContents,
   CaptureCommitRow,
   CaptureModelAnnotationKind,
   CaptureRowSet,
@@ -39,6 +47,10 @@ import type {
   RecordingObservationWindowValue,
   StoredCaptureRow,
 } from "@/lib/types/capture";
+import type {
+  CaptureConfigChange,
+  MidSessionSettingsChange,
+} from "@/lib/types/harness";
 import type {
   SessionRecordMeta,
   SessionRecordStreamSource,
@@ -399,3 +411,100 @@ export type ResolvedEvidence =
       kind: ResolvedEvidenceKind.Legacy;
       resolution: AssessmentEvidenceResolution;
     };
+
+/** An attempt's newest ready session record. */
+export type LatestReadyRecord = {
+  id: string;
+  builtAt: Date;
+};
+
+/** A rule metric whose frozen value is one number. */
+export type CaptureNumericMetricName = Exclude<
+  CaptureMetricName,
+  CaptureMetricName.SubagentTypeCounts
+>;
+
+// A missing name is a metric no stream could see; a null value is one a stream
+// could see but had nothing to divide by. Readers render the two differently.
+/** A session record's frozen rule metrics by name. */
+export type CaptureMetricValues = Partial<
+  Record<CaptureNumericMetricName, number | null>
+> & {
+  [CaptureMetricName.SubagentTypeCounts]?: SubagentTypeCounts | null;
+};
+
+/** What resolving how an attempt's capture renders reads. */
+export type ResolveWorkingWithAiKindInput = {
+  audience: DashboardAudience;
+  status: AssessmentStatus;
+  /** True when the attempt has a capture scope with at least one stream. */
+  hasCapture: boolean;
+  hasReadyRecord: boolean;
+};
+
+/** One prompt the candidate sent, as the timeline and the recording markers read it. */
+export type WorkingWithAiPrompt = {
+  /** The turn's `E:` key. */
+  turnKey: string;
+  startedAt: Date;
+  text: string;
+  textTruncated: boolean;
+  charCount: number;
+  wordCount: number;
+  /** Since the previous prompt in the same session; null for a session's first. */
+  msSincePreviousPrompt: number | null;
+  /** Since the previous turn in the same session ended; null when none had. */
+  msSincePreviousTurnEnd: number | null;
+};
+
+/** What turning a record's turns into its prompt timeline reads. */
+export type ToWorkingWithAiPromptsInput = {
+  turns: readonly AgentTurnRow[];
+  /** The prompt bodies by sha256. */
+  bodies: CaptureBodyContents;
+};
+
+/** What reading a record's coverage note reads. */
+export type ToWorkingWithAiCoverageInput = {
+  disclosureVersion: number;
+  sources: readonly SessionRecordStreamSource[];
+  spans: readonly Pick<AgentSpanRow, "detail" | "startedAt">[];
+  captureConfigChange: CaptureConfigChange | null;
+};
+
+/** What the coverage note says about how much a record's capture could see. */
+export type WorkingWithAiCoverage = {
+  /** The latest commit that changed the committed capture configuration, or null. */
+  captureConfigChange: CaptureConfigChange | null;
+  midSessionSettingsChange: MidSessionSettingsChange | null;
+  /** True when a hooks stream ran under a snapshot disclosure but no working-tree snapshot ever arrived. */
+  snapshotsUnavailable: boolean;
+};
+
+// A union, not one optional-laden shape: a candidate mid-attempt is
+// PendingSubmission, never an Available with everything nulled.
+/** How an attempt's "how they worked" section renders for one audience. */
+export type WorkingWithAi =
+  | { kind: WorkingWithAiKind.NoCapture }
+  | { kind: WorkingWithAiKind.PendingSubmission }
+  | {
+      kind: WorkingWithAiKind.InProgress;
+      /** Prompts that reached the agent, counted from live L1. */
+      promptCount: number;
+      /** The newest event any stream received; null before the first. */
+      lastEventAt: Date | null;
+    }
+  | { kind: WorkingWithAiKind.Processing }
+  | {
+      kind: WorkingWithAiKind.Available;
+      metrics: CaptureMetricValues;
+      coverage: WorkingWithAiCoverage;
+      prompts: WorkingWithAiPrompt[];
+      recordBuiltAt: Date;
+    };
+
+/** The "how they worked" section once a session record has been built. */
+export type AvailableWorkingWithAi = Extract<
+  WorkingWithAi,
+  { kind: WorkingWithAiKind.Available }
+>;

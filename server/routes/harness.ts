@@ -137,11 +137,10 @@ export const harnessRoutes = new Hono<HarnessAuthEnv>()
     }),
     zValidator("query", harnessIdentityQuerySchema),
     async (c) => {
-      const { assessmentId } = c.get("harness");
-      const { cwd } = c.req.valid("query");
+      const { assessmentId, scopeId } = c.get("harness");
 
       try {
-        const identity = await loadHarnessIdentity({ assessmentId, cwd });
+        const identity = await loadHarnessIdentity({ assessmentId, scopeId });
         return c.json<{ data: HarnessIdentity }>({ data: identity }, 200);
       } catch (error) {
         return toHarnessErrorResponse(c, error);

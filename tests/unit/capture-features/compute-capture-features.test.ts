@@ -6,6 +6,7 @@ import {
 } from "@/lib/enums/assessment-recordings";
 import { AssessmentDisclosureVersion } from "@/lib/enums/assessments";
 import {
+  AgentTurnOutcome,
   CaptureAnnotationKind,
   CaptureCapability,
   CaptureMetricName,
@@ -23,6 +24,7 @@ import type {
   CaptureRowSet,
   CaptureScopeSpan,
   MediaCoverageRow,
+  ProjectScopeInput,
 } from "@/lib/types/capture";
 import { sessionStartStartupFixture } from "../harness/claude-hook-fixtures";
 import {
@@ -68,6 +70,7 @@ type MetricValues = Partial<
 const SCENARIO_STARTED_MS = Date.parse("2026-10-04T10:00:00.000Z");
 
 const TEST_SESSION_RECORD_ID = "5d7c1b2a-3e4f-4a5b-8c6d-7e8f9a0b1c2d";
+const OTHER_SESSION_RECORD_ID = "8a9b0c1d-2e3f-4a5b-9c6d-0e1f2a3b4c5d";
 
 const RECORDING_METRICS: readonly CaptureMetricName[] = [
   CaptureMetricName.RecordingCoverageRatio,
@@ -114,15 +117,35 @@ function toDisclosedCapabilities(
   );
 }
 
+// An open scope's span runs to its latest event, as a record built now would close it.
+async function projectWithSpan(
+  input: ProjectScopeInput,
+): Promise<FeatureProjection> {
+  const { rows } = await projectScope(input);
+  const { startedAt, endedAt } = input.scope;
+  return {
+    rows,
+    scopeSpan: {
+      startedAt,
+      endedAt:
+        endedAt ??
+        input.events.reduce(
+          (latest, { occurredAt }) =>
+            occurredAt > latest ? occurredAt : latest,
+          startedAt,
+        ),
+    },
+  };
+}
+
 async function projectFeatureScenario(): Promise<FeatureProjection> {
-  const { rows, scopeSpan } = await projectScope(
+  return projectWithSpan(
     await toProjectScopeInput({
       hooks: FEATURE_HOOKS,
       snapshots: FEATURE_SNAPSHOTS,
       extension: FEATURE_EXTENSION,
     }),
   );
-  return { rows, scopeSpan };
 }
 
 async function computeValues({
@@ -132,7 +155,7 @@ async function computeValues({
 }: ComputeValuesInput): Promise<MetricValues> {
   const annotations = await computeCaptureFeatures({
     scopeId: TEST_SCOPE_ID,
-    sessionRecordId: null,
+    sessionRecordId: TEST_SESSION_RECORD_ID,
     rows,
     scopeSpan,
     capabilities,
@@ -273,7 +296,7 @@ describe("computeCaptureFeatures", () => {
   });
 
   test("an empty denominator writes a row with a null value", async () => {
-    const { rows, scopeSpan } = await projectScope(
+    const { rows, scopeSpan } = await projectWithSpan(
       await toProjectScopeInput({
         hooks: [{ event: sessionStartStartupFixture, atMs: 0 }],
       }),
@@ -315,7 +338,7 @@ describe("computeCaptureFeatures", () => {
   test("a recompute derives the same ids", async () => {
     const input = {
       scopeId: TEST_SCOPE_ID,
-      sessionRecordId: null,
+      sessionRecordId: TEST_SESSION_RECORD_ID,
       ...(await projectFeatureScenario()),
       capabilities: Object.values(CaptureCapability),
     };
@@ -414,34 +437,126 @@ describe("computeCaptureFeatures", () => {
       },
       capabilities: Object.values(CaptureCapability),
     });
-    // The 40s prompt and the 40s hand edit fall in the screen gap; the refused
-    // edit at 41s never landed.
+    // The 40s prompt falls in the screen gap; the 40s hand edit there is the
+    // candidate's own, and the refused agent edit at 41s never landed.
     expect(values).toMatchObject({
       [CaptureMetricName.RecordingCoverageRatio]: 0.6,
       [CaptureMetricName.UnrecordedPromptCount]: 1,
-      [CaptureMetricName.UnrecordedEditCount]: 1,
+      [CaptureMetricName.UnrecordedEditCount]: 0,
     });
   });
 
-  test("a live id stays as it was and a frozen id differs per record", async () => {
+  test("an agent edit counts where it landed, not where it was proposed", async () => {
+    const { rows, scopeSpan } = await projectFeatureScenario();
+    const gapEndingBeforeLanding = [
+      {
+        stream: AssessmentRecordingStream.Screen,
+        covered: false,
+        fromMs: 0,
+        toMs: 2_800,
+      },
+      {
+        stream: AssessmentRecordingStream.Screen,
+        covered: true,
+        fromMs: 2_800,
+        toMs: 50_000,
+      },
+    ].map(toCoverageRow);
+    const gapCoveringLanding = [
+      {
+        stream: AssessmentRecordingStream.Screen,
+        covered: false,
+        fromMs: 0,
+        toMs: 5_000,
+      },
+      {
+        stream: AssessmentRecordingStream.Screen,
+        covered: true,
+        fromMs: 5_000,
+        toMs: 50_000,
+      },
+    ].map(toCoverageRow);
+    // The applied agent edit is proposed at 2.5s and lands at 3s.
+    const [beforeLanding, coveringLanding] = await Promise.all(
+      [gapEndingBeforeLanding, gapCoveringLanding].map((mediaCoverage) =>
+        computeValues({
+          scopeSpan,
+          rows: { ...rows, mediaCoverage },
+          capabilities: Object.values(CaptureCapability),
+        }),
+      ),
+    );
+    expect(beforeLanding?.[CaptureMetricName.UnrecordedEditCount]).toBe(0);
+    expect(coveringLanding?.[CaptureMetricName.UnrecordedEditCount]).toBe(1);
+  });
+
+  test("a blocked prompt in a gap is not unrecorded activity", async () => {
+    const { rows, scopeSpan } = await projectFeatureScenario();
+    const values = await computeValues({
+      scopeSpan,
+      rows: {
+        ...rows,
+        turns: rows.turns.map((turn) => ({
+          ...turn,
+          outcome: AgentTurnOutcome.Blocked,
+        })),
+        mediaCoverage: [
+          {
+            stream: AssessmentRecordingStream.Screen,
+            covered: false,
+            fromMs: 0,
+            toMs: 50_000,
+          },
+        ].map(toCoverageRow),
+      },
+      capabilities: Object.values(CaptureCapability),
+    });
+    expect(values[CaptureMetricName.UnrecordedPromptCount]).toBe(0);
+  });
+
+  test("a hand edit in a gap is not unrecorded agent activity", async () => {
+    const { rows, scopeSpan } = await projectFeatureScenario();
+    const values = await computeValues({
+      scopeSpan,
+      rows: {
+        ...rows,
+        codeChanges: rows.codeChanges.map((change) => ({
+          ...change,
+          origin: CodeChangeOrigin.Human,
+        })),
+        mediaCoverage: [
+          {
+            stream: AssessmentRecordingStream.Screen,
+            covered: false,
+            fromMs: 0,
+            toMs: 50_000,
+          },
+        ].map(toCoverageRow),
+      },
+      capabilities: Object.values(CaptureCapability),
+    });
+    expect(values[CaptureMetricName.UnrecordedEditCount]).toBe(0);
+  });
+
+  test("each record freezes its own metric rows", async () => {
     const projection = await projectFeatureScenario();
     const input = {
       scopeId: TEST_SCOPE_ID,
       ...projection,
       capabilities: Object.values(CaptureCapability),
     };
-    const live = await computeCaptureFeatures({
-      ...input,
-      sessionRecordId: null,
-    });
-    const frozen = await computeCaptureFeatures({
+    const first = await computeCaptureFeatures({
       ...input,
       sessionRecordId: TEST_SESSION_RECORD_ID,
     });
-    const livePromptCount = live.find(
+    const second = await computeCaptureFeatures({
+      ...input,
+      sessionRecordId: OTHER_SESSION_RECORD_ID,
+    });
+    const firstPromptCount = first.find(
       ({ metricName }) => metricName === CaptureMetricName.PromptCount,
     );
-    expect(livePromptCount?.id).toBe(
+    expect(firstPromptCount?.id).toBe(
       await toCaptureRowId({
         namespace: CAPTURE_ANNOTATION_NAMESPACE,
         parts: [
@@ -449,18 +564,16 @@ describe("computeCaptureFeatures", () => {
           CaptureAnnotationKind.Metric,
           CaptureMetricName.PromptCount,
           "1",
+          TEST_SESSION_RECORD_ID,
         ],
       }),
     );
-    const liveIds = new Set(live.map(({ id }) => id));
-    expect(frozen.some(({ id }) => liveIds.has(id))).toBe(false);
+    const firstIds = new Set(first.map(({ id }) => id));
+    expect(second.some(({ id }) => firstIds.has(id))).toBe(false);
     expect(
-      frozen.every(
+      first.every(
         ({ sessionRecordId }) => sessionRecordId === TEST_SESSION_RECORD_ID,
       ),
     ).toBe(true);
-    expect(frozen.map(({ metricName }) => metricName).toSorted()).toEqual(
-      live.map(({ metricName }) => metricName).toSorted(),
-    );
   });
 });

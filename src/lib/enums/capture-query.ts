@@ -103,3 +103,13 @@ export enum ResolvedEvidenceKind {
   Capture = "capture",
   Legacy = "legacy",
 }
+
+// TS-only: how a resolved dashboard's "how they worked" section renders.
+/** Where an attempt's capture stands for one audience: nothing, withheld, live, being summarised, or frozen into a record. */
+export enum WorkingWithAiKind {
+  NoCapture = "no_capture",
+  PendingSubmission = "pending_submission",
+  InProgress = "in_progress",
+  Processing = "processing",
+  Available = "available",
+}

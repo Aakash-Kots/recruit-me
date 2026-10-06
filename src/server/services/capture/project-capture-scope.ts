@@ -4,7 +4,6 @@ import {
   CAPTURE_PROJECTION_WRITE_BATCH_SIZE,
   CAPTURE_PROJECTOR_VERSION,
 } from "@/lib/constants/capture";
-import { computeCaptureFeatures } from "@/lib/helpers/capture-features/compute-capture-features";
 import { diffScopeProjection } from "@/lib/helpers/capture-projector/diff-scope-projection";
 import { projectScope } from "@/lib/helpers/capture-projector/project-scope";
 import { splitIntoBatches } from "@/lib/helpers/common/split-into-batches";
@@ -20,7 +19,6 @@ import {
   agentSession,
   agentSpan,
   agentTurn,
-  captureAnnotation,
   captureBody,
   captureCommit,
   captureScope,
@@ -240,17 +238,7 @@ async function writeScopeProjection({
     table: humanAction,
     rows: toUpserts(diff.humanActions),
   });
-  await upsertCaptureRows({
-    transaction,
-    table: captureAnnotation,
-    rows: toUpserts(diff.annotations),
-  });
 
-  await deleteCaptureRows({
-    transaction,
-    table: captureAnnotation,
-    ids: diff.annotations.deleteIds,
-  });
   await deleteCaptureRows({
     transaction,
     table: humanAction,
@@ -327,7 +315,7 @@ function countDiff(diff: ScopeProjectionDiff): CaptureProjectionCounts {
 
 // The write locks the scope against deletion first, so a scope gone by then writes
 // nothing; a caught-up scope still gets its watermark stamped.
-/** Rebuild a capture scope's L1 rows and live rule metrics from its raw events. */
+/** Rebuild a capture scope's L1 rows from its raw events. */
 export async function projectCaptureScope({
   scopeId,
   database = db,
@@ -335,23 +323,10 @@ export async function projectCaptureScope({
   const loaded = await loadScopeProjectionInput({ scopeId, database });
   if (loaded === null) return NOTHING_PROJECTED;
 
-  const { rows, bodies, scopeSpan, unmatchedCountByStreamId } =
-    await projectScope(loaded.input);
-  const annotations = await computeCaptureFeatures({
-    scopeId,
-    sessionRecordId: null,
-    rows,
-    scopeSpan,
-    capabilities: [
-      ...new Set(
-        loaded.input.streams.flatMap(({ capabilities }) => capabilities),
-      ),
-    ],
-  });
-  const diff = diffScopeProjection({
-    current: loaded.current,
-    next: { ...rows, annotations },
-  });
+  const { rows, bodies, unmatchedCountByStreamId } = await projectScope(
+    loaded.input,
+  );
+  const diff = diffScopeProjection({ current: loaded.current, next: rows });
 
   return database.transaction(async (transaction) => {
     const [scope] = await transaction

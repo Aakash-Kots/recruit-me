@@ -23,7 +23,7 @@ type ListWorkbenchPromptViewsInput = {
 /* Service */
 // /////////////////////////////////////////////
 
-// No audience gate: a candidate view must go through loadWorkbenchDisclosure.
+// No audience gate: only recruiter-side tools read it.
 // Gaps are measured at read time, so a late-arriving earlier event still counts.
 /** An assessment's prompts, oldest first, read from their events with the gaps before each. */
 export async function listWorkbenchPromptViews({

@@ -24,8 +24,8 @@ import type {
 
 type ComputeCaptureFeaturesInput = {
   scopeId: string;
-  /** The record the values are frozen into; null for live values. */
-  sessionRecordId: string | null;
+  /** The record the values are frozen into. */
+  sessionRecordId: string;
   rows: CaptureRowSet;
   scopeSpan: CaptureScopeSpan;
   /** Every capability any of the scope's streams has. */
@@ -50,7 +50,7 @@ const CAPTURE_FEATURES: readonly CaptureFeature[] = [
 
 // No row means no stream could see the metric; a null value means one could but
 // its denominator is empty. Readers tell the two apart by the row's presence.
-/** Compute every rule metric the scope can see, one annotation row each, live or frozen into a record. */
+/** Compute every rule metric the scope can see, one annotation row each, frozen into a record. */
 export async function computeCaptureFeatures({
   scopeId,
   sessionRecordId,
@@ -69,20 +69,16 @@ export async function computeCaptureFeatures({
     visibleFeatures.map(
       async ({ name, version, compute }): Promise<CaptureAnnotationRow> => {
         const value = compute(rows, scopeSpan);
-        const idParts = [
-          scopeId,
-          CaptureAnnotationKind.Metric,
-          name,
-          String(version),
-        ];
         return {
-          // A live id stays as it always was, so a recompute updates in place.
           id: await toCaptureRowId({
             namespace: CAPTURE_ANNOTATION_NAMESPACE,
-            parts:
-              sessionRecordId === null
-                ? idParts
-                : [...idParts, sessionRecordId],
+            parts: [
+              scopeId,
+              CaptureAnnotationKind.Metric,
+              name,
+              String(version),
+              sessionRecordId,
+            ],
           }),
           scopeId,
           sessionRecordId,

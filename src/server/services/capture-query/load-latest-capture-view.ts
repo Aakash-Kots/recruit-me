@@ -9,7 +9,6 @@ import {
   CaptureQueryUnavailableReason,
   CaptureViewSourceKind,
 } from "@/lib/enums/capture-query";
-import { SessionRecordStatus } from "@/lib/enums/session-record";
 import { toCaptureQueryUnavailable } from "@/lib/helpers/capture-query/to-capture-query-unavailable";
 import type {
   CaptureQueryResult,
@@ -17,11 +16,8 @@ import type {
   CaptureViewAnnotationRun,
 } from "@/lib/types/capture-query";
 import { dbRead, type DbOrTransaction } from "@/server/db/client";
-import {
-  captureAnnotationRun,
-  captureScope,
-  sessionRecord,
-} from "@/server/db/schema";
+import { captureAnnotationRun, captureScope } from "@/server/db/schema";
+import { findLatestReadyRecord } from "@/server/services/capture-query/find-latest-ready-record";
 import { loadCaptureView } from "@/server/services/capture-query/load-capture-view";
 
 // /////////////////////////////////////////////
@@ -60,17 +56,7 @@ export async function loadLatestCaptureView({
     );
   }
 
-  const [record] = await database
-    .select({ id: sessionRecord.id })
-    .from(sessionRecord)
-    .where(
-      and(
-        eq(sessionRecord.scopeId, scope.id),
-        eq(sessionRecord.status, SessionRecordStatus.Ready),
-      ),
-    )
-    .orderBy(desc(sessionRecord.builtAt))
-    .limit(1);
+  const record = await findLatestReadyRecord({ scopeId: scope.id, database });
   if (!record) {
     return toCaptureQueryUnavailable(
       CaptureQueryUnavailableReason.RecordNotReady,

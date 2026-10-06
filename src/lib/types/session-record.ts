@@ -13,7 +13,7 @@ import type {
 import type { RecordingPlaybackTake } from "@/lib/types/assessment-recordings";
 import type {
   CaptureRowSet,
-  StoredCaptureRow,
+  StoredCaptureRowSet,
   StoredEnumValue,
 } from "@/lib/types/capture";
 
@@ -99,13 +99,6 @@ export type StoredSessionRecord = StoredJson<SessionRecord>;
 /** How many rows each part of a session record holds. */
 export type SessionRecordPartCounts = {
   [Part in keyof CaptureRowSet]: number;
-};
-
-/** Every L1 row of one scope as drizzle selects return them. */
-export type StoredCaptureRowSet = {
-  [Part in keyof CaptureRowSet]: StoredCaptureRow<
-    CaptureRowSet[Part][number]
-  >[];
 };
 
 /** One capture event as an input digest reads it: identity and the hashes it names, never its payload. */

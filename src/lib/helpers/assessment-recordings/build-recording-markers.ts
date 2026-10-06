@@ -35,7 +35,7 @@ export function buildRecordingMarkers({
     })),
     ...prompts.map((prompt) => ({
       kind: RecordingMarkerKind.Prompt,
-      at: prompt.occurredAt,
+      at: prompt.startedAt,
       label: `${RECORDING_MARKER_KIND_LABELS[RecordingMarkerKind.Prompt]} · ${clipActivitySnippet(prompt.text)}`,
     })),
   ]

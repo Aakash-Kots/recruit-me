@@ -1,42 +1,23 @@
 import { describe, expect, test } from "vitest";
+import { CaptureMetricName } from "@/lib/enums/capture";
 import { WorkingHabitKind, WorkingHabitStatKind } from "@/lib/enums/workbench";
 import { buildWorkingHabits } from "@/lib/helpers/workbench/build-working-habits";
-import type { WorkbenchMetricsView } from "@/lib/types/workbench";
+import type { CaptureMetricValues } from "@/lib/types/capture-query";
 
 // /////////////////////////////////////////////
 /* Constants */
 // /////////////////////////////////////////////
 
-// What an own-harness run with no editor capture looks like: counts, and nulls
-// wherever the surface cannot measure.
-const NULL_HEAVY_METRICS: WorkbenchMetricsView = {
-  activeMs: null,
-  idleMs: null,
-  promptCount: 0,
-  medianPromptGapMs: null,
-  medianPromptChars: null,
-  agentTurnCount: 0,
-  interruptCount: 0,
-  failedTurnCount: 0,
-  toolUseCount: 0,
-  diffReviewMs: null,
-  diffReviewCount: null,
-  reviewAfterTurnRate: null,
-  manualSaveCount: 0,
-  manualLinesChanged: 0,
-  terminalCommandCount: 0,
-  worktreeCount: 0,
-  sessionCount: 0,
-  subagentCount: null,
-  subagentToolCallCount: null,
-  subagentTypeCounts: null,
-  permissionPromptCount: null,
-  compactionCount: null,
-  planModePromptCount: null,
-  rejectedEditCount: null,
-  modifiedEditCount: null,
-  firstActivityAt: null,
-  lastActivityAt: null,
+// What a hooks-only Claude Code record looks like: zero counts, nulls where a
+// rate had no denominator, and no row at all for what the editor would have seen.
+const HOOKS_ONLY_METRICS: CaptureMetricValues = {
+  [CaptureMetricName.PromptCount]: 0,
+  [CaptureMetricName.MedianPromptGapMs]: null,
+  [CaptureMetricName.InterruptCount]: 0,
+  [CaptureMetricName.FailedTurnCount]: 0,
+  [CaptureMetricName.ToolUseCount]: 0,
+  [CaptureMetricName.PlanModePromptCount]: null,
+  [CaptureMetricName.SubagentCount]: null,
 };
 
 // /////////////////////////////////////////////
@@ -44,8 +25,8 @@ const NULL_HEAVY_METRICS: WorkbenchMetricsView = {
 // /////////////////////////////////////////////
 
 describe("buildWorkingHabits", () => {
-  test("drops the metrics a surface could not measure and keeps zero counts", () => {
-    const habits = buildWorkingHabits(NULL_HEAVY_METRICS);
+  test("drops the metrics the capture could not see and keeps zero counts", () => {
+    const habits = buildWorkingHabits(HOOKS_ONLY_METRICS);
     expect(
       habits.map((habit) => ({
         kind: habit.kind,
@@ -55,28 +36,23 @@ describe("buildWorkingHabits", () => {
     ).toEqual([
       {
         kind: WorkingHabitKind.Steering,
-        summary: "No prompts sent yet.",
+        summary: "No prompts sent.",
         stats: [WorkingHabitStatKind.Prompts, WorkingHabitStatKind.Interrupts],
       },
       {
         kind: WorkingHabitKind.Checking,
-        summary: "No checks of their own captured.",
-        stats: [WorkingHabitStatKind.TerminalCommands],
+        summary: "Couldn't see their checks.",
+        stats: [],
       },
       {
         kind: WorkingHabitKind.HandsOn,
-        summary: "No hand edits captured.",
-        stats: [
-          WorkingHabitStatKind.HandEditedLines,
-          WorkingHabitStatKind.ManualSaves,
-          WorkingHabitStatKind.Worktrees,
-        ],
+        summary: "Couldn't see hand edits.",
+        stats: [],
       },
       {
         kind: WorkingHabitKind.Delegating,
-        summary: "The agent has not taken a turn yet.",
+        summary: "The agent never took a turn.",
         stats: [
-          WorkingHabitStatKind.AgentTurns,
           WorkingHabitStatKind.ToolCalls,
           WorkingHabitStatKind.FailedTurns,
         ],
@@ -89,13 +65,14 @@ describe("buildWorkingHabits", () => {
 
   test("reads every measured metric into its habit, zeros last", () => {
     const habits = buildWorkingHabits({
-      ...NULL_HEAVY_METRICS,
-      promptCount: 24,
-      planModePromptCount: 3,
-      medianPromptGapMs: 4 * 60 * 1000,
-      reviewAfterTurnRate: 0.684,
-      diffReviewMs: 12 * 60 * 1000,
-      subagentCount: 1,
+      ...HOOKS_ONLY_METRICS,
+      [CaptureMetricName.PromptCount]: 24,
+      [CaptureMetricName.PlanModePromptCount]: 3,
+      [CaptureMetricName.MedianPromptGapMs]: 4 * 60 * 1000,
+      [CaptureMetricName.ReviewAfterTurnRate]: 0.684,
+      [CaptureMetricName.DiffReviewMs]: 12 * 60 * 1000,
+      [CaptureMetricName.TerminalCommandCount]: 0,
+      [CaptureMetricName.SubagentCount]: 1,
     });
     expect(habits[0]?.summary).toBe(
       "Directed the agent with 24 prompts, about 4m 00s apart.",
@@ -142,15 +119,28 @@ describe("buildWorkingHabits", () => {
     });
   });
 
+  test("reads hand edits once the editor saw them", () => {
+    const habits = buildWorkingHabits({
+      ...HOOKS_ONLY_METRICS,
+      [CaptureMetricName.ManualLinesChanged]: 40,
+      [CaptureMetricName.ManualSaveCount]: 6,
+    });
+    expect(habits[2]?.summary).toBe("Edited 40 lines by hand.");
+    expect(habits[2]?.stats.map((stat) => stat.kind)).toEqual([
+      WorkingHabitStatKind.HandEditedLines,
+      WorkingHabitStatKind.ManualSaves,
+    ]);
+  });
+
   test("names failed turns in the delegating summary", () => {
     const habits = buildWorkingHabits({
-      ...NULL_HEAVY_METRICS,
-      agentTurnCount: 5,
-      toolUseCount: 12,
-      failedTurnCount: 2,
+      ...HOOKS_ONLY_METRICS,
+      [CaptureMetricName.PromptCount]: 5,
+      [CaptureMetricName.ToolUseCount]: 12,
+      [CaptureMetricName.FailedTurnCount]: 2,
     });
     expect(habits[3]?.summary).toBe(
-      "Handed off 12 tool calls across 5 agent turns; 2 failed.",
+      "Handed off 12 tool calls across 5 prompts; 2 failed.",
     );
   });
 });

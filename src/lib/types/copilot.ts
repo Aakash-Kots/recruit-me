@@ -60,13 +60,13 @@ import type {
 } from "@/lib/types/capture";
 import type {
   CaptureChangeListItem,
+  CaptureMetricValues,
   CaptureQueryUnavailable,
   CaptureTurnListItem,
 } from "@/lib/types/capture-query";
 import type { CandidateSimulationExercise } from "@/lib/types/simulations";
 import type {
   AgentSessionView,
-  WorkbenchMetricsView,
   WorkbenchPromptView,
 } from "@/lib/types/workbench";
 
@@ -511,8 +511,8 @@ export type CopilotOverview = {
   isOverdue: boolean;
   milestones: AssessmentMilestones;
   metrics: AssessmentMetrics;
-  /** Present only on a V2 assessment whose workbench mirror is available. */
-  workbenchMetrics: WorkbenchMetricsView | null;
+  /** Present only once a behavioral assessment's session record is ready. */
+  workbenchMetrics: CaptureMetricValues | null;
   counts: CopilotOverviewCounts;
   /** Null on an assessment without behavioral disclosure. */
   capture: CopilotCaptureOverview | CaptureQueryUnavailable | null;

@@ -17,16 +17,15 @@ import {
   COPILOT_TRANSCRIPT_WINDOW_MAX_ROWS,
 } from "@/lib/constants/copilot";
 import { AssessmentDisclosureVersion } from "@/lib/enums/assessments";
+import { CaptureMetricName } from "@/lib/enums/capture";
 import {
   CaptureQueryResultKind,
   CaptureQueryUnavailableReason,
   CaptureWindowRangeKind,
+  WorkingWithAiKind,
 } from "@/lib/enums/capture-query";
 import { CopilotToolName } from "@/lib/enums/copilot";
-import {
-  ReasoningEvidenceKind,
-  WorkbenchDisclosureKind,
-} from "@/lib/enums/workbench";
+import { ReasoningEvidenceKind } from "@/lib/enums/workbench";
 import { CaptureQueryRangeInvalidError } from "@/lib/errors/capture";
 import { hasBehavioralDisclosure } from "@/lib/helpers/assessments/has-behavioral-disclosure";
 import { summarizeAssessmentEvidence } from "@/lib/helpers/assessment-evals/summarize-assessment-evidence";
@@ -260,8 +259,8 @@ export function buildAssessmentTools({
 
         const workbenchMetrics =
           dashboard.disclosureVersion !== AssessmentDisclosureVersion.V1 &&
-          dashboard.workbench.kind === WorkbenchDisclosureKind.Available
-            ? dashboard.workbench.metrics
+          dashboard.workingWithAi.kind === WorkingWithAiKind.Available
+            ? dashboard.workingWithAi.metrics
             : null;
 
         return {
@@ -279,9 +278,13 @@ export function buildAssessmentTools({
             commits: dashboard.metrics.commitCount,
             pullRequests: dashboard.metrics.pullRequestCount,
             prompts:
-              view?.rows.turns.length ?? workbenchMetrics?.promptCount ?? 0,
+              view?.rows.turns.length ??
+              workbenchMetrics?.[CaptureMetricName.PromptCount] ??
+              0,
             agentSessions:
-              view?.rows.sessions.length ?? workbenchMetrics?.sessionCount ?? 0,
+              view?.rows.sessions.length ??
+              workbenchMetrics?.[CaptureMetricName.SessionCount] ??
+              0,
           },
           capture:
             capture === null ||

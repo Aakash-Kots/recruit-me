@@ -36,7 +36,7 @@ export async function buildSessionRecord({
     scopeId: record.meta.scopeId,
     sessionRecordId,
     rows: record,
-    // From the clock's start, as live projection measures it, not from accept.
+    // From the clock's start, not from accept.
     scopeSpan: {
       startedAt:
         record.meta.milestones.find(
