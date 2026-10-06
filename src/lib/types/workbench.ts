@@ -4,7 +4,6 @@ import type { RefObject } from "react";
 import type {
   DiffFileStatus,
   DiffLoadStatus,
-  DiffRefreshReason,
   DwellMachineInputKind,
   DwellTransitionKind,
   EditorBufferLoadStatus,
@@ -15,7 +14,6 @@ import type {
   WorkbenchDiffDispatchKind,
   TelemetryQueueActionKind,
   TelemetryQueueEffectKind,
-  TelemetrySendMode,
   TelemetrySendOutcomeKind,
   TerminalClosedReason,
   WorkbenchBootstrapStage,
@@ -321,12 +319,6 @@ export type DiffFilePair = {
   loadStatus: DiffLoadStatus;
 };
 
-/** What made the diff panel recompute, stamped with when the refresh was asked for. */
-export type DiffRefreshMark = {
-  reason: DiffRefreshReason;
-  at: number;
-};
-
 /** One worktree's diff panel state. */
 export type WorktreeDiffState = {
   status: DiffLoadStatus;
@@ -334,7 +326,6 @@ export type WorktreeDiffState = {
   files: readonly DiffFileSummary[];
   /** Preserved across a refresh when the file survives, so a reorder never jumps the view. */
   selectedPath: string | null;
-  lastRefresh: DiffRefreshMark | null;
   isRefreshPending: boolean;
   /** The lazy per-file pair cache, keyed by path. */
   fileContentByPath: Readonly<Record<string, DiffFilePair>>;
@@ -381,8 +372,6 @@ export type WorkbenchDiffDispatch =
   | {
       kind: WorkbenchDiffDispatchKind.RefreshRequested;
       worktreeId: string;
-      reason: DiffRefreshReason;
-      at: number;
     }
   | {
       kind: WorkbenchDiffDispatchKind.SummaryLoaded;
@@ -531,10 +520,9 @@ export type WorkbenchFsSaveFileInput = {
   path: string;
 };
 
-/** Recompute the diff summary, attributing the segment that follows to a reason. */
+/** Recompute one worktree's diff summary. */
 export type WorkbenchFsRefreshDiffInput = {
   worktreeId: string;
-  reason: DiffRefreshReason;
 };
 
 /** Load one changed file's baseline and current sides for the merge view. */
@@ -647,14 +635,11 @@ export type TelemetryQueueConfig = {
   flushIntervalMs: number;
   maxEvents: number;
   maxBatchEvents: number;
-  /** The byte budget of keepalive and beacon sends; null where the edge has no such cap. */
-  beaconMaxBytes: number | null;
 };
 
 /** One request's worth of events, identified so a late answer can be matched to it. */
 export type TelemetryQueueBatch = {
   batchId: string;
-  mode: TelemetrySendMode;
   events: SessionEventInput[];
 };
 
@@ -687,19 +672,13 @@ export type TelemetryQueueAction =
       /** A random number in [0, 1), drawn by the caller so the reducer stays pure. */
       jitter: number;
     }
-  | {
-      kind: TelemetryQueueActionKind.FlushRequested;
-      mode: TelemetrySendMode.Normal | TelemetrySendMode.Keepalive;
-    }
-  | { kind: TelemetryQueueActionKind.PageUnloading };
+  | { kind: TelemetryQueueActionKind.FlushRequested };
 
 /** A side effect the queue reducer asks its shell to perform. */
-export type TelemetryQueueEffect =
-  | { kind: TelemetryQueueEffectKind.Send; batch: TelemetryQueueBatch }
-  | {
-      kind: TelemetryQueueEffectKind.SendChunks;
-      batches: TelemetryQueueBatch[];
-    };
+export type TelemetryQueueEffect = {
+  kind: TelemetryQueueEffectKind.Send;
+  batch: TelemetryQueueBatch;
+};
 
 /** One reducer step: the next state, what to send, and how many events it gave up on. */
 export type TelemetryQueueStep = {
@@ -729,10 +708,6 @@ export type TelemetryQueue = {
   track: (draft: SessionEventDraft, occurredAt?: Date) => void;
   /** Send everything queued, batch by batch, until the edge stops accepting. */
   drain: () => Promise<void>;
-  /** Send what is queued on a request that outlives the page, as it is hidden. */
-  flushKeepalive: () => void;
-  /** Hand everything queued to beacons, since the page will not see an answer. */
-  unload: () => void;
   /** Stop the timers; an answer already in flight is still folded. */
   dispose: () => void;
 };

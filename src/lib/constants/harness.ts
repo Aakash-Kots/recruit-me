@@ -39,12 +39,6 @@ export const HARNESS_CLAUDE_BASH_TOOL_NAME = "Bash";
 /** The Claude Code tool the agent calls to present its plan and leave plan mode. */
 export const HARNESS_CLAUDE_EXIT_PLAN_MODE_TOOL_NAME = "ExitPlanMode";
 
-/** The longest name (a model, mode, command, type or source) a harness event stores. */
-export const HARNESS_EVENT_LABEL_MAX_CHARS = 200;
-
-/** The longest free text (command arguments, a task subject, a denial reason) a harness event stores. */
-export const HARNESS_EVENT_DETAIL_MAX_CHARS = 2_000;
-
 /** The longest compaction summary a transcript note keeps as its detail. */
 export const HARNESS_COMPACT_SUMMARY_MAX_CHARS = 16_000;
 
@@ -372,8 +366,6 @@ export const HARNESS_TRANSCRIPT_BODY_LIMIT_BYTES =
 /* Editor extension */
 // /////////////////////////////////////////////
 
-// One reading below WORKBENCH_ACTIVE_HEARTBEAT_GAP_MS, so a beat that lands a
-// little late still caps to a full interval and never reads as time away.
 /** How often the connected extension reports the candidate is still present. */
 export const HARNESS_HEARTBEAT_INTERVAL_MS = 30_000;
 

@@ -26,15 +26,6 @@ export class EvalRunNotRerunnableError extends AppError {
   }
 }
 
-// Every session's digest failed or cited nothing it was shown, so the judge would
-// read no citable evidence; a re-run is the recovery, not a retry of this one.
-/** No agent session of the assessment could be digested. */
-export class EvalNoSessionDigestsError extends AppError {
-  constructor(message = "No agent session could be digested") {
-    super("EVAL_NO_SESSION_DIGESTS", message);
-  }
-}
-
 // One error for every refusal, so a caller can't probe which part failed.
 /** No token, an unknown one, a run that isn't running, or an eval barred from the model proxy. */
 export class EvalRunNotAuthenticatedError extends AppError {

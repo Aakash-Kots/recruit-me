@@ -50,7 +50,7 @@ export class AssessmentInvalidTransitionError extends AppError {
   }
 }
 
-// Code-only machinery (repositories, harness, workbench, settings) reached with a
+// Code-only machinery (repositories, harness, follow-up, settings) reached with a
 // simulation, or a row whose kind and environment disagree.
 /** The assessment is not the kind this action works on. */
 export class AssessmentKindMismatchError extends AppError {
@@ -114,7 +114,9 @@ export class AssessmentDeadlinePassedError extends AppError {
 
 /** The role candidate profile has no linked user to send the invitation to. */
 export class AssessmentRecipientNotFoundError extends AppError {
-  constructor(message = "This candidate has no account to send the assessment to") {
+  constructor(
+    message = "This candidate has no account to send the assessment to",
+  ) {
     super("ASSESSMENT_RECIPIENT_NOT_FOUND", message);
   }
 }

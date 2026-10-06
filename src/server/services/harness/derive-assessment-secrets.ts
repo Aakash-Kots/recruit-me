@@ -6,7 +6,7 @@ import { env } from "@/env";
 // /////////////////////////////////////////////
 
 // The "harness:" prefix guarantees a sandbox secret and a push secret for the
-// same id can never coincide, so a workbench token can never sign a push token.
+// same id can never coincide, so a follow-up sandbox token can never sign a push token.
 /** The per-assessment secret a harness push token is signed and verified under. */
 export function deriveAssessmentPushSecret(assessmentId: string): string {
   return createHmac("sha256", env.WORKBENCH_DAEMON_SECRET)

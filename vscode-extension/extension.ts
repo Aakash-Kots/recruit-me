@@ -62,14 +62,12 @@ const CONNECTION_SECRET_KEY = "telos.connection";
 const TELEMETRY_ROUTE = "/api/harness/telemetry";
 const IDENTITY_ROUTE = "/api/harness/me";
 
-// The extension is long-lived like the daemon, so it mirrors the daemon's queue:
-// no byte budget, only the batch-size cap, since it never sends from a teardown.
+// The extension is long-lived like the daemon was, so it keeps the daemon's bounds.
 const EXTENSION_TELEMETRY_QUEUE_CONFIG: TelemetryQueueConfig = {
   flushEventCount: WORKBENCH_DAEMON_TELEMETRY_FLUSH_EVENT_COUNT,
   flushIntervalMs: WORKBENCH_DAEMON_TELEMETRY_FLUSH_INTERVAL_MS,
   maxEvents: WORKBENCH_DAEMON_TELEMETRY_BUFFER_MAX_EVENTS,
   maxBatchEvents: WORKBENCH_TELEMETRY_MAX_BATCH_EVENTS,
-  beaconMaxBytes: null,
 };
 
 // /////////////////////////////////////////////

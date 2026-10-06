@@ -56,7 +56,6 @@ import {
 } from "@/lib/constants/ai-keys";
 import {
   CAPTURE_EVENT_CURSOR_PATTERN,
-  CAPTURE_PROMPT_TEXT_MAX_CHARS,
   CAPTURE_QUERY_LIST_LIMIT_MAX,
   CAPTURE_QUERY_MAX_KEYS,
 } from "@/lib/constants/capture";
@@ -76,8 +75,6 @@ import {
 } from "@/lib/constants/company-context";
 import { GITHUB_REPOSITORY_FULL_NAME_PATTERN } from "@/lib/constants/github";
 import {
-  HARNESS_EVENT_DETAIL_MAX_CHARS,
-  HARNESS_EVENT_LABEL_MAX_CHARS,
   HARNESS_GIT_NAME_MAX_CHARS,
   HARNESS_GIT_WORKTREE_KEY_PATTERN,
   HARNESS_RECENT_AGENT_WRITES_LIMIT,
@@ -96,7 +93,6 @@ import {
 import { SEARCH_QUERY_MAX_CHARACTERS } from "@/lib/constants/search";
 import {
   GIT_SHA_PATTERN,
-  WORKBENCH_BRANCH_PUSH_MAX_SHAS,
   WORKBENCH_FILE_PATH_MAX_CHARS,
   WORKBENCH_PROTOCOL_VERSION,
   WORKBENCH_TELEMETRY_MAX_BATCH_EVENTS,
@@ -129,7 +125,6 @@ import {
 } from "@/lib/enums/assessments";
 import {
   AssessmentEval,
-  AiCollaborationDimension,
   CodeDimension,
   EngineeringProcessDimension,
   EvalRunEventKind,
@@ -3408,14 +3403,6 @@ const telemetryDurationMsSchema = z
 
 const telemetryCountSchema = z.number().int().nonnegative();
 
-const harnessEventLabelSchema = sessionEventTextSchema.max(
-  HARNESS_EVENT_LABEL_MAX_CHARS,
-);
-
-const harnessEventDetailSchema = sessionEventTextSchema.max(
-  HARNESS_EVENT_DETAIL_MAX_CHARS,
-);
-
 const gitShaSchema = z.string().regex(GIT_SHA_PATTERN);
 
 const sessionEventEnvelopeSchema = z.object({
@@ -3519,7 +3506,6 @@ export const harnessGitContextSchema = z.object({
   baseBranchName: z.string().min(1).max(HARNESS_GIT_NAME_MAX_CHARS).optional(),
   mergeBaseSha: gitShaSchema.optional(),
 });
-export type HarnessGitContext = z.infer<typeof harnessGitContextSchema>;
 
 // Events stay unparsed here so one bad event is rejected alone, not the batch.
 /** A batch pushed from a candidate's own harness, its assessment named by the token. */

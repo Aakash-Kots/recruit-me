@@ -651,10 +651,9 @@ export type CopilotEvidenceResolution = {
 export type CopilotSearchHit = {
   key: string;
   kind: CopilotSearchHitKind;
-  /** Which capture text matched; null on a hit from the older workbench record. */
-  field: CaptureSearchField | null;
-  /** Null on a hit from the older workbench record. */
-  at: string | null;
+  /** Which capture text matched. */
+  field: CaptureSearchField;
+  at: string;
   /** The matched text, clipped to a short span around nothing in particular. */
   snippet: string;
 };

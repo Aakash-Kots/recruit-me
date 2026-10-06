@@ -328,20 +328,11 @@ export enum TelemetryQueueActionKind {
   Ticked = "ticked",
   SendSettled = "send_settled",
   FlushRequested = "flush_requested",
-  PageUnloading = "page_unloading",
 }
 
 /** The side effects the telemetry queue reducer asks its shell to perform. */
 export enum TelemetryQueueEffectKind {
   Send = "send",
-  SendChunks = "send_chunks",
-}
-
-/** How a telemetry batch leaves the client, which decides what survives a closing page. */
-export enum TelemetrySendMode {
-  Normal = "normal",
-  Keepalive = "keepalive",
-  Beacon = "beacon",
 }
 
 /** What the browser's idle machine is told about the candidate's presence. */

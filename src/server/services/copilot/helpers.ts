@@ -453,8 +453,8 @@ export async function readCopilotThreadActions({
 // /////////////////////////////////////////////
 
 // No backing service owns commit rows, so the chat composes the page itself:
-// offset-paged newest-first over the assessment's one repository, with truthful
-// per-commit flags rather than a derived "pushed from workbench" the schema lacks.
+// offset-paged newest-first over the assessment's one repository, with the
+// stored per-commit flags.
 /** One cursor-paged page of an assessment's commits, newest first. */
 export async function listAssessmentCommitPage({
   scope: { assessmentId },

@@ -3,11 +3,7 @@ import {
   WORKBENCH_DAEMON_TELEMETRY_BUFFER_MAX_EVENTS,
   WORKBENCH_DAEMON_TELEMETRY_FLUSH_EVENT_COUNT,
   WORKBENCH_DAEMON_TELEMETRY_FLUSH_INTERVAL_MS,
-  WORKBENCH_TELEMETRY_BEACON_MAX_BYTES,
-  WORKBENCH_TELEMETRY_FLUSH_EVENT_COUNT,
-  WORKBENCH_TELEMETRY_FLUSH_INTERVAL_MS,
   WORKBENCH_TELEMETRY_MAX_BATCH_EVENTS,
-  WORKBENCH_TELEMETRY_QUEUE_MAX_EVENTS,
   WORKBENCH_TELEMETRY_RETRY_BASE_MS,
   WORKBENCH_TELEMETRY_RETRY_MAX_MS,
 } from "@/lib/constants/workbench";
@@ -15,7 +11,6 @@ import {
   AssessmentSessionEventKind,
   TelemetryQueueActionKind,
   TelemetryQueueEffectKind,
-  TelemetrySendMode,
   TelemetrySendOutcomeKind,
 } from "@/lib/enums/workbench";
 import { reduceTelemetryQueue } from "@/lib/helpers/workbench/reduce-telemetry-queue";
@@ -32,20 +27,18 @@ import type {
 /* Constants */
 // /////////////////////////////////////////////
 
-const BROWSER_CONFIG: TelemetryQueueConfig = {
-  flushEventCount: WORKBENCH_TELEMETRY_FLUSH_EVENT_COUNT,
-  flushIntervalMs: WORKBENCH_TELEMETRY_FLUSH_INTERVAL_MS,
-  maxEvents: WORKBENCH_TELEMETRY_QUEUE_MAX_EVENTS,
+const CONFIG: TelemetryQueueConfig = {
+  flushEventCount: 25,
+  flushIntervalMs: 10_000,
+  maxEvents: 1_000,
   maxBatchEvents: WORKBENCH_TELEMETRY_MAX_BATCH_EVENTS,
-  beaconMaxBytes: WORKBENCH_TELEMETRY_BEACON_MAX_BYTES,
 };
 
-const DAEMON_CONFIG: TelemetryQueueConfig = {
+const EXTENSION_CONFIG: TelemetryQueueConfig = {
   flushEventCount: WORKBENCH_DAEMON_TELEMETRY_FLUSH_EVENT_COUNT,
   flushIntervalMs: WORKBENCH_DAEMON_TELEMETRY_FLUSH_INTERVAL_MS,
   maxEvents: WORKBENCH_DAEMON_TELEMETRY_BUFFER_MAX_EVENTS,
   maxBatchEvents: WORKBENCH_TELEMETRY_MAX_BATCH_EVENTS,
-  beaconMaxBytes: null,
 };
 
 const EMPTY_STATE: TelemetryQueueState = {
@@ -112,7 +105,7 @@ function toTerminalCommandEvent(
 // Folds actions in order, keeping every step so a test can read any effect.
 function run(
   actions: readonly TelemetryQueueAction[],
-  config: TelemetryQueueConfig = BROWSER_CONFIG,
+  config: TelemetryQueueConfig = CONFIG,
   state: TelemetryQueueState = EMPTY_STATE,
 ): TelemetryQueueStep[] {
   return actions.reduce<TelemetryQueueStep[]>((steps, action) => {
@@ -153,12 +146,8 @@ function settle(
       at,
       jitter,
     },
-    BROWSER_CONFIG,
+    CONFIG,
   );
-}
-
-function toByteLength(value: unknown): number {
-  return new TextEncoder().encode(JSON.stringify(value)).length;
 }
 
 // /////////////////////////////////////////////
@@ -177,7 +166,6 @@ describe("reduceTelemetryQueue", () => {
       kind: TelemetryQueueEffectKind.Send,
       batch: {
         batchId: "batch-0",
-        mode: TelemetrySendMode.Normal,
         events,
       },
     });
@@ -221,11 +209,10 @@ describe("reduceTelemetryQueue", () => {
       (_, index) => toIdleStartedEvent(index),
     );
     const { state } = lastStep(
-      run(enqueueAll(events), BROWSER_CONFIG, {
+      run(enqueueAll(events), CONFIG, {
         ...EMPTY_STATE,
         inFlight: {
           batchId: "held",
-          mode: TelemetrySendMode.Normal,
           events: [],
         },
       }),
@@ -233,7 +220,7 @@ describe("reduceTelemetryQueue", () => {
     const step = reduceTelemetryQueue(
       { ...state, inFlight: null },
       { kind: TelemetryQueueActionKind.Ticked, at: START_AT },
-      BROWSER_CONFIG,
+      CONFIG,
     );
 
     expect(step.state.inFlight?.events).toHaveLength(
@@ -283,12 +270,12 @@ describe("reduceTelemetryQueue", () => {
     const early = reduceTelemetryQueue(
       failed,
       { kind: TelemetryQueueActionKind.Ticked, at: nextAttemptAt - 1 },
-      BROWSER_CONFIG,
+      CONFIG,
     );
     const due = reduceTelemetryQueue(
       failed,
       { kind: TelemetryQueueActionKind.Ticked, at: nextAttemptAt },
-      BROWSER_CONFIG,
+      CONFIG,
     );
 
     expect(early.effect).toBeNull();
@@ -407,13 +394,9 @@ describe("reduceTelemetryQueue", () => {
     const after = run(
       [
         ...enqueueAll([toIdleStartedEvent(100)]),
-        {
-          kind: TelemetryQueueActionKind.FlushRequested,
-          mode: TelemetrySendMode.Normal,
-        },
-        { kind: TelemetryQueueActionKind.PageUnloading },
+        { kind: TelemetryQueueActionKind.FlushRequested },
       ],
-      BROWSER_CONFIG,
+      CONFIG,
       stopped.state,
     );
 
@@ -443,14 +426,14 @@ describe("reduceTelemetryQueue", () => {
         at: START_AT,
         jitter: 0,
       },
-      BROWSER_CONFIG,
+      CONFIG,
     );
 
     expect(step.state).toBe(state);
   });
 
   test("overflow drops the oldest heartbeat before any other event", () => {
-    const config = { ...BROWSER_CONFIG, maxEvents: 3, flushEventCount: 100 };
+    const config = { ...CONFIG, maxEvents: 3, flushEventCount: 100 };
     const steps = run(
       enqueueAll([
         toIdleStartedEvent(0),
@@ -468,7 +451,7 @@ describe("reduceTelemetryQueue", () => {
   });
 
   test("with no heartbeats left, overflow drops the oldest event", () => {
-    const config = { ...BROWSER_CONFIG, maxEvents: 2, flushEventCount: 100 };
+    const config = { ...CONFIG, maxEvents: 2, flushEventCount: 100 };
     const steps = run(
       enqueueAll([
         toIdleStartedEvent(0),
@@ -488,125 +471,24 @@ describe("reduceTelemetryQueue", () => {
     const { state } = lastStep(run(enqueueAll([toIdleStartedEvent(0)])));
     const step = reduceTelemetryQueue(
       { ...state, nextAttemptAt: START_AT + 60_000, retryAttempt: 4 },
-      {
-        kind: TelemetryQueueActionKind.FlushRequested,
-        mode: TelemetrySendMode.Normal,
-      },
-      BROWSER_CONFIG,
+      { kind: TelemetryQueueActionKind.FlushRequested },
+      CONFIG,
     );
 
     expect(step.effect).toMatchObject({
       kind: TelemetryQueueEffectKind.Send,
       batch: {
-        mode: TelemetrySendMode.Normal,
         events: [toIdleStartedEvent(0)],
       },
     });
   });
 
-  test("a keepalive flush stays under the byte budget", () => {
-    const events = Array.from({ length: 10 }, (_, index) =>
-      toTerminalCommandEvent(index, "p".repeat(20_000)),
-    );
-    const config = { ...BROWSER_CONFIG, flushEventCount: 100 };
-    const { state } = lastStep(run(enqueueAll(events), config));
-    const step = reduceTelemetryQueue(
-      state,
-      {
-        kind: TelemetryQueueActionKind.FlushRequested,
-        mode: TelemetrySendMode.Keepalive,
-      },
-      config,
-    );
-
-    expect(step.effect).toMatchObject({ kind: TelemetryQueueEffectKind.Send });
-    expect(step.state.inFlight?.events).toHaveLength(2);
-    expect(toByteLength(step.state.inFlight?.events)).toBeLessThan(60_000);
-    expect(step.state.pending).toHaveLength(8);
-  });
-
-  test("an event larger than the budget still goes alone rather than stalling", () => {
-    const config = { ...BROWSER_CONFIG, beaconMaxBytes: 1_000 };
-    const { state } = lastStep(
-      run(enqueueAll([toTerminalCommandEvent(0, "p".repeat(5_000))]), config),
-    );
-    const step = reduceTelemetryQueue(
-      state,
-      {
-        kind: TelemetryQueueActionKind.FlushRequested,
-        mode: TelemetrySendMode.Keepalive,
-      },
-      config,
-    );
-
-    expect(step.state.inFlight?.events).toHaveLength(1);
-  });
-
-  test("unloading packs the in-flight batch and the backlog into beacons under the budget", () => {
-    const events = Array.from({ length: 10 }, (_, index) =>
-      toTerminalCommandEvent(index, "p".repeat(5_000)),
-    );
-    const config = { ...BROWSER_CONFIG, flushEventCount: 4, maxBatchEvents: 4 };
-    const { state } = lastStep(run(enqueueAll(events), config));
-    const step = reduceTelemetryQueue(
-      state,
-      { kind: TelemetryQueueActionKind.PageUnloading },
-      config,
-    );
-
-    if (step.effect?.kind !== TelemetryQueueEffectKind.SendChunks) {
-      throw new Error("expected beacon chunks");
-    }
-    const sentIds = step.effect.batches.flatMap((batch) =>
-      batch.events.map((event) => event.clientEventId),
-    );
-
-    expect(state.inFlight?.events).toHaveLength(4);
-    expect(sentIds.toSorted()).toEqual(
-      events.map((event) => event.clientEventId),
-    );
-    expect(
-      step.effect.batches.every(
-        (batch) => batch.mode === TelemetrySendMode.Beacon,
-      ),
-    ).toBe(true);
-    expect(step.effect.batches.every((batch) => batch.events.length <= 4)).toBe(
-      true,
-    );
-    expect(toByteLength(step.effect.batches)).toBeLessThan(60_000);
-    expect(step.state).toMatchObject({ pending: [], inFlight: null });
-    expect(step.droppedCount).toBe(0);
-  });
-
-  test("unloading past the budget keeps the newest events and counts the rest dropped", () => {
-    const events = Array.from({ length: 10 }, (_, index) =>
-      toTerminalCommandEvent(index, "p".repeat(20_000)),
-    );
-    const config = { ...BROWSER_CONFIG, flushEventCount: 100 };
-    const { state } = lastStep(run(enqueueAll(events), config));
-    const step = reduceTelemetryQueue(
-      state,
-      { kind: TelemetryQueueActionKind.PageUnloading },
-      config,
-    );
-
-    if (step.effect?.kind !== TelemetryQueueEffectKind.SendChunks) {
-      throw new Error("expected beacon chunks");
-    }
-    const sent = step.effect.batches.flatMap((batch) => batch.events);
-
-    expect(sent.map((event) => event.clientEventId)).toEqual(
-      events.slice(8).map((event) => event.clientEventId),
-    );
-    expect(step.droppedCount).toBe(8);
-  });
-
-  test("the daemon config batches at 50 and never caps a send by bytes", () => {
+  test("the extension config batches at its flush count", () => {
     const events = Array.from(
       { length: WORKBENCH_DAEMON_TELEMETRY_FLUSH_EVENT_COUNT },
       (_, index) => toTerminalCommandEvent(index, "p".repeat(20_000)),
     );
-    const steps = run(enqueueAll(events), DAEMON_CONFIG);
+    const steps = run(enqueueAll(events), EXTENSION_CONFIG);
 
     expect(steps.slice(0, -1).every((step) => step.effect === null)).toBe(true);
     expect(lastStep(steps).state.inFlight?.events).toHaveLength(
@@ -614,7 +496,7 @@ describe("reduceTelemetryQueue", () => {
     );
   });
 
-  test("the daemon config flushes a partial batch after its own interval", () => {
+  test("the extension config flushes a partial batch after its own interval", () => {
     const steps = run(
       [
         ...enqueueAll([toIdleStartedEvent(0)]),
@@ -623,7 +505,7 @@ describe("reduceTelemetryQueue", () => {
           at: START_AT + WORKBENCH_DAEMON_TELEMETRY_FLUSH_INTERVAL_MS,
         },
       ],
-      DAEMON_CONFIG,
+      EXTENSION_CONFIG,
     );
 
     expect(lastStep(steps).effect).toMatchObject({

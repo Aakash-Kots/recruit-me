@@ -9,7 +9,6 @@ import {
 } from "@/lib/errors/ai";
 import {
   EvalHeadShaMismatchError,
-  EvalNoSessionDigestsError,
   EvalRunNotFoundError,
   EvalRunNotRerunnableError,
   EvalRunNotRunningError,
@@ -52,7 +51,6 @@ export function toInngestError(error: unknown): Error {
     error instanceof AssessmentNotFoundError ||
     error instanceof EvalRunNotFoundError ||
     error instanceof EvalHeadShaMismatchError ||
-    error instanceof EvalNoSessionDigestsError ||
     error instanceof GeminiNotConfiguredError ||
     error instanceof GeminiFileProcessingError ||
     error instanceof EvalRunNotRerunnableError ||

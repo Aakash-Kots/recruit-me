@@ -9,7 +9,6 @@ import {
 import {
   ControlServerFrameKind,
   DiffFileStatus,
-  DiffRefreshReason,
   EditorBufferLoadStatus,
   EditorBuffersDispatchKind,
   FsClientFrameKind,
@@ -255,14 +254,12 @@ export function useWorkbenchFs({
   );
 
   const refreshDiff = useCallback(
-    ({ worktreeId, reason }: WorkbenchFsRefreshDiffInput): void => {
+    ({ worktreeId }: WorkbenchFsRefreshDiffInput): void => {
       dispatch({
         kind: WorkbenchDispatchKind.Diff,
         action: {
           kind: WorkbenchDiffDispatchKind.RefreshRequested,
           worktreeId,
-          reason,
-          at: Date.now(),
         },
       });
 
@@ -516,10 +513,7 @@ export function useWorkbenchFs({
             reloadExternally(buffer.worktreeId, buffer.path);
           }
           listFiles(activeWorktreeId);
-          refreshDiff({
-            worktreeId: activeWorktreeId,
-            reason: DiffRefreshReason.FileSaved,
-          });
+          refreshDiff({ worktreeId: activeWorktreeId });
           return;
         }
 
@@ -538,10 +532,7 @@ export function useWorkbenchFs({
     if (activeWorktreeId === null) return;
 
     listFiles(activeWorktreeId);
-    refreshDiff({
-      worktreeId: activeWorktreeId,
-      reason: DiffRefreshReason.WorktreeSwitched,
-    });
+    refreshDiff({ worktreeId: activeWorktreeId });
   }, [activeWorktreeId, listFiles, refreshDiff]);
 
   // Rejecting rather than resolving on teardown: a promise left pending would

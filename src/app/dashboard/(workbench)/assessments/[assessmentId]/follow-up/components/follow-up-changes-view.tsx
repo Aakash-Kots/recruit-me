@@ -4,7 +4,6 @@ import { ArrowsClockwise, CircleNotch } from "@phosphor-icons/react";
 import { DiffFileList } from "@/app/dashboard/(workbench)/assessments/[assessmentId]/components/diff-file-list";
 import {
   DiffLoadStatus,
-  DiffRefreshReason,
   WorkbenchDispatchKind,
   WorkbenchTabKind,
   WorkbenchTabsDispatchKind,
@@ -30,9 +29,14 @@ type FollowUpChangesViewProps = {
 // The baseline is the submitted commit, so this is everything the candidate
 // has touched while answering, each file opening as its own diff tab.
 /** The follow-up's changed-file list against the submission, opening diffs as tabs. */
-export function FollowUpChangesView({ worktreeId, fs }: FollowUpChangesViewProps) {
+export function FollowUpChangesView({
+  worktreeId,
+  fs,
+}: FollowUpChangesViewProps) {
   const dispatch = useWorkbenchStore((state) => state.dispatch);
-  const diff = useWorkbenchStore((state) => state.diff.byWorktreeId[worktreeId]);
+  const diff = useWorkbenchStore(
+    (state) => state.diff.byWorktreeId[worktreeId],
+  );
   const activeDiffPath = useWorkbenchStore((state) => {
     const activeTabId = state.tabs.activeTabIdByWorktreeId[worktreeId] ?? null;
     const activeTab = state.tabs.tabsByWorktreeId[worktreeId]?.find(
@@ -64,11 +68,13 @@ export function FollowUpChangesView({ worktreeId, fs }: FollowUpChangesViewProps
           aria-label="Refresh changes"
           className="size-7 shrink-0 cursor-pointer"
           disabled={isRefreshPending}
-          onClick={() => fs.refreshDiff({ worktreeId, reason: DiffRefreshReason.Manual })}
+          onClick={() => fs.refreshDiff({ worktreeId })}
         >
           <ArrowsClockwise
             aria-hidden
-            className={isRefreshPending ? "size-4 motion-safe:animate-spin" : "size-4"}
+            className={
+              isRefreshPending ? "size-4 motion-safe:animate-spin" : "size-4"
+            }
           />
         </Button>
       </div>
@@ -82,7 +88,8 @@ export function FollowUpChangesView({ worktreeId, fs }: FollowUpChangesViewProps
         </div>
       ) : files.length === 0 ? (
         <p className="text-muted-foreground px-3 py-2 text-xs text-pretty">
-          Nothing has changed since you submitted. Edits you make now show up here.
+          Nothing has changed since you submitted. Edits you make now show up
+          here.
         </p>
       ) : (
         <ScrollArea className="min-h-0 flex-1">

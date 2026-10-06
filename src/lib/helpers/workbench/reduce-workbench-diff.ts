@@ -20,7 +20,6 @@ const EMPTY_WORKTREE_DIFF: WorktreeDiffState = {
   baselineSha: null,
   files: [],
   selectedPath: null,
-  lastRefresh: null,
   isRefreshPending: false,
   fileContentByPath: {},
 };
@@ -77,7 +76,6 @@ function reduceDiffAction(
             ? DiffLoadStatus.Loading
             : state.status,
         isRefreshPending: true,
-        lastRefresh: { reason: action.reason, at: action.at },
       });
     }
 

@@ -1,8 +1,6 @@
 import { WORKBENCH_TELEMETRY_TICK_INTERVAL_MS } from "@/lib/constants/workbench";
 import {
   TelemetryQueueActionKind,
-  TelemetryQueueEffectKind,
-  TelemetrySendMode,
   TelemetrySendOutcomeKind,
 } from "@/lib/enums/workbench";
 import { reduceTelemetryQueue } from "@/lib/helpers/workbench/reduce-telemetry-queue";
@@ -69,18 +67,8 @@ export function createTelemetryQueue({
     if (step.droppedCount > 0) onDropped(step.droppedCount);
     if (!step.effect) return null;
 
-    switch (step.effect.kind) {
-      case TelemetryQueueEffectKind.Send:
-        inFlightSend = send(step.effect.batch);
-        return inFlightSend;
-
-      // Nobody is left to read these answers: the page is already going away.
-      case TelemetryQueueEffectKind.SendChunks:
-        for (const batch of step.effect.batches) {
-          void transport(batch).catch(() => undefined);
-        }
-        return null;
-    }
+    inFlightSend = send(step.effect.batch);
+    return inFlightSend;
   };
 
   const tick = setInterval(
@@ -107,26 +95,12 @@ export function createTelemetryQueue({
       for (;;) {
         const pendingSend =
           inFlightSend ??
-          dispatch({
-            kind: TelemetryQueueActionKind.FlushRequested,
-            mode: TelemetrySendMode.Normal,
-          });
+          dispatch({ kind: TelemetryQueueActionKind.FlushRequested });
         if (!pendingSend) return;
 
         const outcome = await pendingSend;
         if (outcome.kind !== TelemetrySendOutcomeKind.Accepted) return;
       }
-    },
-
-    flushKeepalive: () => {
-      dispatch({
-        kind: TelemetryQueueActionKind.FlushRequested,
-        mode: TelemetrySendMode.Keepalive,
-      });
-    },
-
-    unload: () => {
-      dispatch({ kind: TelemetryQueueActionKind.PageUnloading });
     },
 
     dispose: () => clearInterval(tick),

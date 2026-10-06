@@ -2,7 +2,6 @@ import { describe, expect, test } from "vitest";
 import {
   DiffFileStatus,
   DiffLoadStatus,
-  DiffRefreshReason,
   WorkbenchDiffDispatchKind,
   WorkbenchDispatchKind,
 } from "@/lib/enums/workbench";
@@ -53,23 +52,17 @@ function diff(action: WorkbenchDiffDispatch): WorkbenchDispatch {
 // /////////////////////////////////////////////
 
 describe("reduceWorkbenchDiff", () => {
-  test("RefreshRequested moves an idle worktree to loading and records the mark", () => {
+  test("RefreshRequested moves an idle worktree to loading", () => {
     const view = reduceWorkbenchDiff(
       EMPTY_VIEW,
       diff({
         kind: WorkbenchDiffDispatchKind.RefreshRequested,
         worktreeId: WORKTREE,
-        reason: DiffRefreshReason.Manual,
-        at: 1_000,
       }),
     );
     const state = view.byWorktreeId[WORKTREE];
     expect(state?.status).toBe(DiffLoadStatus.Loading);
     expect(state?.isRefreshPending).toBe(true);
-    expect(state?.lastRefresh).toEqual({
-      reason: DiffRefreshReason.Manual,
-      at: 1_000,
-    });
   });
 
   test("SummaryLoaded fills files, clears pending, and lands on loaded", () => {

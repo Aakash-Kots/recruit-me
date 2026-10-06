@@ -188,9 +188,6 @@ export const WORKBENCH_FILE_PATH_MAX_CHARS = 1_024;
 /** The longest command line a terminal event keeps; emitters truncate to it. */
 export const WORKBENCH_TERMINAL_COMMAND_MAX_CHARS = 2_000;
 
-/** The most commit SHAs one `branch_pushed` event lists, newest first. */
-export const WORKBENCH_BRANCH_PUSH_MAX_SHAS = 250;
-
 /** Matches one full lowercase git object id. */
 export const GIT_SHA_PATTERN = /^[0-9a-f]{40}$/;
 
@@ -223,23 +220,6 @@ export const WORKBENCH_DAEMON_TELEMETRY_FLUSH_INTERVAL_MS = 5_000;
 // intact, and the loss this does not cover is a crash during a Hono outage.
 /** The most unsent events the daemon holds before dropping the oldest. */
 export const WORKBENCH_DAEMON_TELEMETRY_BUFFER_MAX_EVENTS = 5_000;
-
-/** How many buffered browser events trigger a flush. */
-export const WORKBENCH_TELEMETRY_FLUSH_EVENT_COUNT = 25;
-
-/** How long after its oldest unsent event the browser flushes anyway. */
-export const WORKBENCH_TELEMETRY_FLUSH_INTERVAL_MS = 10_000;
-
-/** The most unsent events a browser tab holds before dropping the oldest. */
-export const WORKBENCH_TELEMETRY_QUEUE_MAX_EVENTS = 1_000;
-
-// Under the 64 KiB browsers allow in flight across every keepalive request and
-// beacon a page sends, with room for the envelope around the events.
-/** The largest body one unload beacon may carry. */
-export const WORKBENCH_TELEMETRY_BEACON_MAX_BYTES = 60_000;
-
-/** How often a visible workbench reports that the candidate is still there. */
-export const WORKBENCH_HEARTBEAT_INTERVAL_MS = 15_000;
 
 /** How long without input before the candidate counts as idle. */
 export const WORKBENCH_IDLE_THRESHOLD_MS = 60_000;
@@ -316,12 +296,6 @@ export const WORKBENCH_DWELL_MIN_SEGMENT_MS = 1_000;
 
 /** How often the dwell machine re-checks an open segment so a long read still reports. */
 export const WORKBENCH_DWELL_TICK_INTERVAL_MS = 5_000;
-
-// A heartbeat lands every WORKBENCH_HEARTBEAT_INTERVAL_MS; a gap past this many
-// milliseconds means the tab was hidden or gone, so the span in between is not
-// active time and is capped rather than summed.
-/** The largest gap between heartbeats still counted as continuous active time. */
-export const WORKBENCH_ACTIVE_HEARTBEAT_GAP_MS = 30_000;
 
 /** The shortest post-turn diff dwell that counts as actually reviewing the change. */
 export const WORKBENCH_REVIEW_MIN_DWELL_MS = 3_000;

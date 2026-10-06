@@ -75,6 +75,10 @@ type HabitChipProps = {
   habit: WorkingHabit;
 };
 
+type CaptureFootnoteProps = {
+  coverage: WorkingWithAiCoverage;
+};
+
 type CaptureFactsProps = {
   coverage: WorkingWithAiCoverage;
 };
@@ -212,7 +216,7 @@ function HabitChip({ habit }: HabitChipProps) {
 
 // A changed capture setup limits what the signals can speak to, so the footnote
 // flags it rather than leaving it to the sheet.
-function CaptureFootnote({ coverage }: CaptureFactsProps) {
+function CaptureFootnote({ coverage }: CaptureFootnoteProps) {
   const hasCaptureChanged =
     coverage.captureConfigChange !== null ||
     coverage.midSessionSettingsChange !== null;

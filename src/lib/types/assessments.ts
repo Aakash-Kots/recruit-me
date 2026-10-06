@@ -8,7 +8,6 @@ import type {
   AssessmentEnvironment,
   AssessmentFormat,
   AssessmentKind,
-  AssessmentProvisioningStep,
   AssessmentRepositoryStatus,
   AssessmentSetupChapter,
   AssessmentSetupMode,
