@@ -1,4 +1,7 @@
-import type { AssessmentActivitySignalSource } from "@/lib/enums/assessment-activity";
+import type {
+  AssessmentActivitySignalSource,
+  AssessmentActivityStreamStatus,
+} from "@/lib/enums/assessment-activity";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -49,4 +52,12 @@ export type AssessmentActivityStreamAccess = {
   streamUrl: string;
   /** Epoch milliseconds after which the token can no longer open a stream. */
   expiresAt: number;
+};
+
+/** What the candidate page's live refresh knows when choosing how to stay current. */
+export type ResolveLiveActivityModeInput = {
+  isVisible: boolean;
+  /** True while a submission is in flight, so no refresh cuts its scene short. */
+  isPaused: boolean;
+  streamStatus: AssessmentActivityStreamStatus;
 };

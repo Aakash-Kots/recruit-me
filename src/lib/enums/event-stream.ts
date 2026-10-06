@@ -16,3 +16,10 @@ export enum EventStreamClientEventKind {
   Failed = "failed",
   Completed = "completed",
 }
+
+/** How a stream read ended, from the reader's point of view. */
+export enum EventStreamReadOutcomeKind {
+  Completed = "completed",
+  Failed = "failed",
+  Aborted = "aborted",
+}

@@ -36,13 +36,13 @@ All frames go through `encodeEventStreamFrame`, with event names from a new `Ass
 
 | Event | Data | When |
 |---|---|---|
-| `ready` | `{}` | Once the subscription is live. The client refreshes on it, to cover anything written between the page's render and the stream opening |
-| `changed` | `{ sources: AssessmentActivitySignalSource[] }` | At most once per coalescing window, listing every source seen in that window |
+| `ready` | `{ event: "ready" }` | Once the subscription is live. The client refreshes on it, to cover anything written between the page's render and the stream opening |
+| `changed` | `{ event: "changed", sources: AssessmentActivitySignalSource[] }` | At most once per coalescing window, listing every source seen in that window |
 | `: ping` comment | — | Every 15s from the existing helper, so proxies and the cloudflared tunnel keep the socket |
 
 The generator never returns on its own. It ends when the client disconnects, or when the server shuts down. `createEventStreamResponse` writes a `done` frame whenever a generator returns, but here that only happens after an abort, when the write goes nowhere.
 
-Payload schemas live in `src/lib/schemas.ts` (`assessmentActivityStreamMessageSchema`), so the client validates every frame the way `useEventStream` does.
+Payload schemas live in `src/lib/schemas.ts` (`assessmentActivityStreamMessageSchema`), so the client validates every frame the way `useEventStream` does. The client validates only a frame's `data:` line, so the event name is repeated inside the payload as the union's discriminator, as `searchStreamMessageSchema` does.
 
 ## Coalescing
 

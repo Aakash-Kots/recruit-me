@@ -2,6 +2,7 @@ import { notFound } from "next/navigation";
 import type { ReactNode } from "react";
 import { AssessmentRecordingSession } from "@/app/dashboard/(shell)/assessments/[assessmentId]/components/assessment-recording-session";
 import { CandidateAssessmentScreen } from "@/app/dashboard/(shell)/assessments/[assessmentId]/components/candidate-assessment-screen";
+import { LiveAssessmentActivity } from "@/app/dashboard/(shell)/assessments/[assessmentId]/components/live-assessment-activity";
 import { ASSESSMENT_MIRRORED_STATUSES } from "@/lib/constants/assessments";
 import {
   AssessmentEnvironment,
@@ -66,13 +67,22 @@ async function CandidateAssessmentBody({
       ? await loadHarnessActivity({ assessmentId: detail.id })
       : null;
 
+  // Only a running code attempt has numbers that move. Once a refresh brings back
+  // another status, the live refresh unmounts and takes its stream with it.
+  const isLive =
+    detail.kind === AssessmentKind.Code &&
+    detail.status === AssessmentStatus.InProgress;
+
   return (
-    <CandidateAssessmentScreen
-      detail={detail}
-      dashboard={dashboard}
-      harnessActivity={harnessActivity}
-      serverNow={serverNow}
-    />
+    <>
+      {isLive ? <LiveAssessmentActivity assessmentId={detail.id} /> : null}
+      <CandidateAssessmentScreen
+        detail={detail}
+        dashboard={dashboard}
+        harnessActivity={harnessActivity}
+        serverNow={serverNow}
+      />
+    </>
   );
 }
 

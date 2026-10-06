@@ -30,6 +30,7 @@ import {
   AlertDialogTrigger,
 } from "@/shadcn-components/alert-dialog";
 import { PrimaryCtaButton } from "@/shared-components/primary-cta-button";
+import { useAssessmentSubmissionStore } from "@/stores/assessment-submission-store";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -178,10 +179,18 @@ export function SubmitAssessmentFooter({
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [isConfirmOpen, setIsConfirmOpen] = useState(false);
   const isSubmitting = phase !== SubmitAssessmentPhase.Idle;
+  const beginSubmission = useAssessmentSubmissionStore(
+    (state) => state.beginSubmission,
+  );
+  const endSubmission = useAssessmentSubmissionStore(
+    (state) => state.endSubmission,
+  );
 
   async function handleConfirm() {
     setIsConfirmOpen(false);
     setErrorMessage(null);
+    // A live refresh after the submit lands would swap in the receipt mid-scene.
+    beginSubmission(assessmentId);
     if (recorder !== null) {
       setPhase(SubmitAssessmentPhase.SavingRecording);
       if (recorder.status === RecorderStatus.Recording) {
@@ -200,6 +209,7 @@ export function SubmitAssessmentFooter({
     setPhase(SubmitAssessmentPhase.Submitting);
     const result = await submitWork({ assessmentId });
     if (!result.ok) {
+      endSubmission();
       setPhase(SubmitAssessmentPhase.Idle);
       setErrorMessage(result.error.message);
       // The capture is still live, so the candidate keeps working on a new take;

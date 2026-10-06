@@ -5,6 +5,7 @@ import {
 } from "@/lib/enums/assessment-activity";
 import { createSignalCoalescer } from "@/lib/helpers/assessment-activity/create-signal-coalescer";
 import type { AssessmentActivityStreamMessage } from "@/lib/schemas";
+import type { EventStreamMessage } from "@/lib/types/event-stream";
 import { subscribeAssessmentActivity } from "@/server/assessment-activity-bus";
 import type { StreamAssessmentActivityInput } from "../../types/assessment-activity";
 
@@ -18,7 +19,12 @@ import type { StreamAssessmentActivityInput } from "../../types/assessment-activ
 export async function* streamAssessmentActivity({
   assessmentId,
   signal,
-}: StreamAssessmentActivityInput): AsyncGenerator<AssessmentActivityStreamMessage> {
+}: StreamAssessmentActivityInput): AsyncGenerator<
+  EventStreamMessage<
+    AssessmentActivityStreamEvent,
+    AssessmentActivityStreamMessage
+  >
+> {
   let pendingSources: ReadonlySet<AssessmentActivitySignalSource> = new Set();
   let wake: (() => void) | null = null;
 
@@ -46,7 +52,10 @@ export async function* streamAssessmentActivity({
   try {
     // Sent once the subscription is live, so a client refreshing on it also
     // covers anything written between its render and the stream opening.
-    yield { event: AssessmentActivityStreamEvent.Ready, data: {} };
+    yield {
+      event: AssessmentActivityStreamEvent.Ready,
+      data: { event: AssessmentActivityStreamEvent.Ready },
+    };
 
     while (!signal.aborted) {
       if (pendingSources.size === 0) {
@@ -57,7 +66,10 @@ export async function* streamAssessmentActivity({
       }
       const sources = [...pendingSources];
       pendingSources = new Set();
-      yield { event: AssessmentActivityStreamEvent.Changed, data: { sources } };
+      yield {
+        event: AssessmentActivityStreamEvent.Changed,
+        data: { event: AssessmentActivityStreamEvent.Changed, sources },
+      };
     }
   } finally {
     signal.removeEventListener("abort", wakeUp);

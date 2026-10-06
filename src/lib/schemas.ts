@@ -2958,19 +2958,17 @@ export type AssessmentActivitySignal = z.infer<
   typeof assessmentActivitySignalSchema
 >;
 
+// The client validates only a frame's data, so the event name rides inside it.
 /** One frame's data on an assessment activity stream, keyed by its event name. */
 export const assessmentActivityStreamMessageSchema = z.discriminatedUnion(
   "event",
   [
     z.object({
       event: z.literal(AssessmentActivityStreamEvent.Ready),
-      data: z.object({}),
     }),
     z.object({
       event: z.literal(AssessmentActivityStreamEvent.Changed),
-      data: z.object({
-        sources: z.array(z.enum(AssessmentActivitySignalSource)).min(1),
-      }),
+      sources: z.array(z.enum(AssessmentActivitySignalSource)).min(1),
     }),
   ],
 );

@@ -11,15 +11,14 @@ Under `tests/unit/assessment-activity/` and `tests/unit/event-stream/`.
 | Subject | File | Cases |
 |---|---|---|
 | Coalescer | `create-signal-coalescer.test.ts` | First signal sends at once. Signals inside the window merge into one trailing frame listing every source. A quiet window sends nothing. Disposing clears the pending trailing frame |
-| Mode resolution | `resolve-live-activity-mode.test.ts` | Every tab × stream row in [04](04-live-refresh-client.md)'s table. Hidden always wins |
+| Mode resolution | `resolve-live-activity-mode.test.ts` | Every tab × stream row in [04](04-live-refresh-client.md)'s table. Hidden and paused always win |
 | Stream token | `assessment-activity-stream-token.test.ts` | Mint then authenticate round trip. Expired, tampered and wrong-audience (a simulation call token) tokens get `Unauthorized`. Wrong-assessment and no-longer-in-progress tokens get `Forbidden` |
-| Stream reader | `read-event-stream.test.ts` | Frames split across chunks. Schema-invalid frames reported as failed. Each outcome (aborted, completed, failed with status) resolved correctly, from a `ReadableStream` built in the test |
+| Stream reader | `read-event-stream.test.ts` | Caller headers sent with `Accept`. Frames split across chunks. Schema-invalid frames reported as failed. Each outcome (aborted, completed on `done` or body end, failed from an `error` frame, an HTTP status or a lost connection) resolved correctly, from a `ReadableStream` built in the test |
 | Bus | `assessment-activity-bus.test.ts` | Publish reaches same-process listeners. Two listeners share one `SUBSCRIBE`, and only the last unsubscribe sends `UNSUBSCRIBE`. Malformed messages are dropped. Publish resolves, rather than rejecting, when Redis rejects. No subscriber connection before the first subscribe. Uses a local `vi.mock("@/server/redis")` with an in-memory pub/sub fake |
 | Stream route | `assessment-activity-stream-route.test.ts` | `401` with no token, `401` and `403` from authentication, `429` when rate-limited. A `ready` frame, then a `changed` frame for a signal. Open and abort 100 streams with the bus mocked, then assert every subscribe was matched by an unsubscribe |
 | Publish call sites | in each activity's existing test, where one exists | Publishes after a successful write. Doesn't publish on an ignored delivery. Only `ingestClaudeHookEvent` has a test today; the GitHub activities have none |
-| `useEventStream` | existing tests | Unchanged after the reader moves into `readEventStream` |
 
-Following `.claude/rules/testing.md`: nothing is exported for a test's sake. The coalescer, mode resolver and reader are shared helpers that production code imports.
+Following `.claude/rules/testing.md`: nothing is exported for a test's sake. The coalescer, mode resolver and reader are shared helpers that production code imports. The hook itself has no unit test: Vitest runs in `node` without a DOM, as for every other hook, so the manual pass covers it.
 
 ## Manual pass
 

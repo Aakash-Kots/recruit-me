@@ -107,7 +107,7 @@ assessmentActivityStreamRoutes.get(
     const signal = c.req.raw.signal;
     return createEventStreamResponse<
       AssessmentActivityStreamEvent,
-      AssessmentActivityStreamMessage["data"]
+      AssessmentActivityStreamMessage
     >({
       messages: streamAssessmentActivity({ assessmentId, signal }),
       signal,

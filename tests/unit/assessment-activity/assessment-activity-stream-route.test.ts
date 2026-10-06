@@ -134,7 +134,9 @@ describe("assessmentActivityStreamRoutes", () => {
 
     expect(response.status).toBe(200);
     expect(await readFrame(reader)).toBe(
-      encodeEventStreamFrame(AssessmentActivityStreamEvent.Ready, {}),
+      encodeEventStreamFrame(AssessmentActivityStreamEvent.Ready, {
+        event: AssessmentActivityStreamEvent.Ready,
+      }),
     );
 
     for (const listener of listeners) {
@@ -142,6 +144,7 @@ describe("assessmentActivityStreamRoutes", () => {
     }
     expect(await readFrame(reader)).toBe(
       encodeEventStreamFrame(AssessmentActivityStreamEvent.Changed, {
+        event: AssessmentActivityStreamEvent.Changed,
         sources: [AssessmentActivitySignalSource.Github],
       }),
     );
