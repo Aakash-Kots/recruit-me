@@ -1772,6 +1772,9 @@ export const assessmentEvalRun = pgTable(
     status: assessmentEvalRunStatusEnum("status").notNull(),
     attempt: integer("attempt").notNull().default(1),
     promptVersion: integer("prompt_version"),
+    // The code eval profile a Code run was graded with; null before profiles.
+    codeTaskType: codeTaskTypeEnum("code_task_type"),
+    profileVersion: integer("profile_version"),
     // What served the judgement, never the requested constant.
     modelId: text("model_id"),
     providerSlug: text("provider_slug"),
@@ -1810,6 +1813,10 @@ export const assessmentEvalRun = pgTable(
     index("assessment_eval_run_eval_status_idx").on(table.eval, table.status),
     // The model proxy's lookup; Postgres allows many NULLs under a unique index.
     uniqueIndex("assessment_eval_run_token_hash_uq").on(table.tokenHash),
+    check(
+      "assessment_eval_run_code_profile_check",
+      sql`(${table.eval} = 'code' or ${table.codeTaskType} is null) and ((${table.codeTaskType} is null) = (${table.profileVersion} is null))`,
+    ),
   ],
 );
 

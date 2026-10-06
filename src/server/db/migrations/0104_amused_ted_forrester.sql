@@ -1,0 +1,3 @@
+ALTER TABLE "assessment_eval_run" ADD COLUMN "code_task_type" "code_task_type";--> statement-breakpoint
+ALTER TABLE "assessment_eval_run" ADD COLUMN "profile_version" integer;--> statement-breakpoint
+ALTER TABLE "assessment_eval_run" ADD CONSTRAINT "assessment_eval_run_code_profile_check" CHECK (("assessment_eval_run"."eval" = 'code' or "assessment_eval_run"."code_task_type" is null) and (("assessment_eval_run"."code_task_type" is null) = ("assessment_eval_run"."profile_version" is null)));
