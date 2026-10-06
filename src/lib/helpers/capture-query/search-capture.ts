@@ -2,6 +2,7 @@ import {
   CAPTURE_QUERY_SNIPPET_CHARS,
   CAPTURE_SEARCH_FIELD_ORDER,
 } from "@/lib/constants/capture";
+import { HARNESS_CLAUDE_BASH_TOOL_NAME } from "@/lib/constants/harness";
 import { AgentSpanKind, HumanActionKind } from "@/lib/enums/capture";
 import {
   CaptureSearchField,
@@ -10,6 +11,7 @@ import {
 import { listCaptureWindowRows } from "@/lib/helpers/capture-query/list-capture-window-rows";
 import { toCaptureWindowRowKey } from "@/lib/helpers/capture-query/to-capture-window-row-key";
 import { escapeTagDelimiters } from "@/lib/helpers/common/escape-tag-delimiters";
+import { toComparableText } from "@/lib/helpers/common/to-comparable-text";
 import type { CaptureBodyContents } from "@/lib/types/capture";
 import type {
   CaptureKeyedWindowRow,
@@ -40,12 +42,6 @@ type ToSnippetInput = {
   text: string;
   needle: string;
 };
-
-// /////////////////////////////////////////////
-/* Constants */
-// /////////////////////////////////////////////
-
-const BASH_TOOL_NAME = "Bash";
 
 // /////////////////////////////////////////////
 /* Helpers */
@@ -79,7 +75,7 @@ function toSearchableTexts(
     case CaptureWindowRowKind.Span: {
       const { toolName, detail } = windowRow.row;
       if (
-        toolName !== BASH_TOOL_NAME ||
+        toolName !== HARNESS_CLAUDE_BASH_TOOL_NAME ||
         detail.kind !== AgentSpanKind.ToolCall
       ) {
         return [];
@@ -159,7 +155,7 @@ export function searchCapture({
   query,
   limit,
 }: SearchCaptureInput): CaptureSearchResults {
-  const needle = query.trim().replace(/\s+/g, " ").toLowerCase();
+  const needle = toComparableText(query);
   if (needle.length === 0) return { hits: [], truncated: false };
 
   const matches = listCaptureWindowRows({
