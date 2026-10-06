@@ -66,6 +66,51 @@ export type EvalDimensionDefinition<TKey extends string> = {
   levelDescriptors: EvalLevelDescriptors;
 };
 
+/** One dimension a code eval profile grades, and its share of the overall level. */
+export type CodeProfileDimension = {
+  key: CodeDimension;
+  /** Whole percent; a profile's four sum to 100. */
+  weightPercent: number;
+};
+
+/** How the Code eval grades one task type. */
+export type CodeEvalProfile = {
+  version: number;
+  /** Exactly four, in display order. */
+  dimensions: readonly CodeProfileDimension[];
+  /** Replaces the instruction sentence that says where to start reading. */
+  procedure: string;
+  /** Appended to the shared calibration. */
+  calibration: readonly string[];
+  /** Appended to the reference rules when a reference is rendered. */
+  referenceGuide: readonly string[];
+};
+
+/** Which profile, and which version of it, graded a Code run. */
+export type CodeEvalProfileStamp = {
+  codeTaskType: CodeTaskType;
+  profileVersion: number;
+};
+
+/** The eval whose dimensions to list, and the task type that picks a Code profile. */
+export type ResolveEvalDimensionsInput = {
+  eval: AssessmentEval;
+  /** Null reads as General. */
+  codeTaskType: CodeTaskType | null;
+};
+
+/** One Code answer's graded dimensions, and the profile that weighs them. */
+export type ComputeCodeEvalLevelInput = {
+  dimensions: readonly CodeEvalLevelDimension[];
+  profile: CodeEvalProfile;
+};
+
+/** A graded dimension's key and level, all the overall level is computed from. */
+export type CodeEvalLevelDimension = {
+  key: string;
+  level: number;
+};
+
 // /////////////////////////////////////////////
 /* Eligibility */
 // /////////////////////////////////////////////
@@ -161,6 +206,11 @@ export type BuildEvalJudgeOutputSchemaInput<
   limits?: EvalOutputLimits;
 };
 
+/** The dimensions one code eval profile grades, which its answer must cover exactly. */
+export type BuildCodeEvalAgentOutputSchemaInput = {
+  dimensionKeys: readonly CodeDimension[];
+};
+
 /** How many findings, and how many characters of prose, one eval's judge output may hold. */
 export type EvalOutputLimits = {
   /** The most strengths, and separately the most concerns. */
@@ -200,6 +250,8 @@ export type CompletedEvalJudgement = {
   concerns: StoredEvalFinding[];
   /** A Code run's verdict per pinned criterion; absent or null when it judged none. */
   criteria?: StoredCriterionVerdict[] | null;
+  /** A Code run's profile; absent or null on every other eval. */
+  codeProfile?: CodeEvalProfileStamp | null;
   promptVersion: number;
   modelId: string;
   providerSlug: string | null;
@@ -209,6 +261,8 @@ export type CompletedEvalJudgement = {
 export type CitationFailedEvalJudgement = {
   status: AssessmentEvalRunStatus.CitationFailed;
   error: string;
+  /** A Code run's profile; absent or null on every other eval. */
+  codeProfile?: CodeEvalProfileStamp | null;
   promptVersion: number;
   modelId: string;
   providerSlug: string | null;
@@ -236,6 +290,8 @@ export type BuildEvalSystemTurnInput = {
   maxFindings?: number;
   /** Rules replacing the shared brevity rules; defaults to them. */
   lengthRules?: readonly string[];
+  /** True when the overall level is computed from the dimensions, so the judge gives none. */
+  isLevelComputed?: boolean;
 };
 
 /** Lines of a file at head, 1-based and inclusive. */
@@ -686,6 +742,8 @@ export type AssessmentEvalRunMeta = {
   modelId: string | null;
   providerSlug: string | null;
   promptVersion: number | null;
+  /** Code eval only: the profile it was graded with, null before profiles. */
+  codeProfile: CodeEvalProfileStamp | null;
   startedAt: Date | null;
   completedAt: Date | null;
   /** Code eval only: the merge base it diffed from. */
@@ -836,6 +894,9 @@ export type StoredEvalRunRecord = {
   status: AssessmentEvalRunStatus;
   attempt: number;
   promptVersion: number | null;
+  /** Code eval only: the profile's task type, null before profiles. */
+  codeTaskType: CodeTaskType | null;
+  profileVersion: number | null;
   modelId: string | null;
   providerSlug: string | null;
   level: number | null;
@@ -867,10 +928,12 @@ export type ListAssessmentEvalTilesInput = {
   runsByEval: ReadonlyMap<AssessmentEval, AssessmentEvalRunView>;
 };
 
-/** A run's eval and the contract version it was judged under. */
+/** A run's eval, the contract version it was judged under, and a Code run's profile. */
 export type IsEvalPromptStaleInput = {
   eval: AssessmentEval;
   promptVersion: number | null;
+  codeTaskType: CodeTaskType | null;
+  profileVersion: number | null;
 };
 
 /** A file on the assessment's repository at a commit, optionally at a line range. */
@@ -919,6 +982,8 @@ export type EvalRunLevelRecord = {
   status: AssessmentEvalRunStatus;
   level: number | null;
   promptVersion: number | null;
+  codeTaskType: CodeTaskType | null;
+  profileVersion: number | null;
 };
 
 /** One eval of one collected assessment, as a cohort table cell. */

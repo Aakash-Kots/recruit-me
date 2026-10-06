@@ -8,7 +8,6 @@ import { toAiKeyProviders } from "@/lib/helpers/ai-key/to-ai-key-providers";
 import { resolveFollowUpDisclosure } from "@/lib/helpers/assessment-follow-ups/resolve-follow-up-disclosure";
 import { summarizePinnedFollowUp } from "@/lib/helpers/assessment-follow-ups/summarize-pinned-follow-up";
 import { isAssessmentOverdue } from "@/lib/helpers/assessments/is-assessment-overdue";
-import { toCodeTaskType } from "@/lib/helpers/assessments/to-code-task-type";
 import { isEmptySubmission } from "@/lib/helpers/assessments/is-empty-submission";
 import { resolveStartEligibility } from "@/lib/helpers/assessments/resolve-start-eligibility";
 import { toAssessmentKindFields } from "@/lib/helpers/assessments/to-assessment-kind-fields";
@@ -180,7 +179,6 @@ export async function loadBusinessAssessment({
             spentUsd: row.aiSpentNanoUsd / NANO_USD_PER_USD,
           },
     successCriteria: row.successCriteria,
-    codeTaskType: toCodeTaskType(row.codeTaskType),
   };
 }
 

@@ -1,7 +1,11 @@
 import { describe, expect, test, vi } from "vitest";
 import { AssessmentEvalRunStatus } from "@/lib/enums/assessment-evals";
+import { CodeTaskType } from "@/lib/enums/assessments";
 import { CriterionVerdict } from "@/lib/enums/success-criteria";
-import type { CompletedEvalJudgement } from "@/lib/types/assessment-evals";
+import type {
+  CitationFailedEvalJudgement,
+  CompletedEvalJudgement,
+} from "@/lib/types/assessment-evals";
 import {
   createRecordingDatabase,
   RecordedOperation,
@@ -35,7 +39,7 @@ const COMPLETED: CompletedEvalJudgement = {
 
 /** The `set` of the one update a judgement writes. */
 async function storedSet(
-  judgement: CompletedEvalJudgement,
+  judgement: CompletedEvalJudgement | CitationFailedEvalJudgement,
 ): Promise<Record<string, unknown> | null> {
   const recording = createRecordingDatabase(() => []);
   await storeEvalRunResult({
@@ -72,5 +76,33 @@ describe("storeEvalRunResult", () => {
 
   test("clears criteria on a judgement without them, so a reclaimed run keeps none", async () => {
     expect(await storedSet(COMPLETED)).toMatchObject({ criteria: null });
+  });
+
+  test("stamps the code profile a run was graded with, on both outcomes", async () => {
+    const codeProfile = {
+      codeTaskType: CodeTaskType.BugFix,
+      profileVersion: 1,
+    };
+
+    expect(await storedSet({ ...COMPLETED, codeProfile })).toMatchObject(
+      codeProfile,
+    );
+    expect(
+      await storedSet({
+        status: AssessmentEvalRunStatus.CitationFailed,
+        error: "Uncited.",
+        promptVersion: 7,
+        modelId: "model_1",
+        providerSlug: null,
+        codeProfile,
+      }),
+    ).toMatchObject(codeProfile);
+  });
+
+  test("writes no stamp for a judgement without a code profile", async () => {
+    expect(await storedSet(COMPLETED)).toMatchObject({
+      codeTaskType: null,
+      profileVersion: null,
+    });
   });
 });

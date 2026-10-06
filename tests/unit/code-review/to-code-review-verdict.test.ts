@@ -1,10 +1,12 @@
 import { describe, expect, test } from "vitest";
 import { CODE_EVAL_PROMPT_VERSION } from "@/lib/constants/assessment-evals";
+import { CODE_EVAL_PROFILES } from "@/lib/constants/code-eval-profiles";
 import {
   AssessmentEvalRunStatus,
   AssessmentEvalSettleReason,
   CodeDimension,
 } from "@/lib/enums/assessment-evals";
+import { CodeTaskType } from "@/lib/enums/assessments";
 import {
   CodeReviewSlotOutcome,
   CodeReviewSlotVerdictKind,
@@ -22,6 +24,15 @@ import type {
   SuccessCriterionSnapshot,
 } from "@/lib/schemas";
 import type { CodeReviewSlotResult } from "@/lib/types/code-review";
+
+// /////////////////////////////////////////////
+/* Types */
+// /////////////////////////////////////////////
+
+type JudgedDimension = {
+  key: CodeDimension;
+  level: number;
+};
 
 // /////////////////////////////////////////////
 /* Fixtures */
@@ -61,7 +72,19 @@ const PROVENANCE = {
   modelId: "served-model",
   providerSlug: "served-provider",
   successCriteria: null,
+  codeTaskType: null,
 };
+
+/** Every dimension of a task type's profile, judged at one level. */
+function judgedAt(
+  codeTaskType: CodeTaskType,
+  level: number,
+): readonly JudgedDimension[] {
+  return CODE_EVAL_PROFILES[codeTaskType].dimensions.map(({ key }) => ({
+    key,
+    level,
+  }));
+}
 
 const CRITERIA: SuccessCriterionSnapshot = [
   {
@@ -73,13 +96,15 @@ const CRITERIA: SuccessCriterionSnapshot = [
   { id: "C3", text: "Jobs persist.", priority: SuccessCriterionPriority.Nice },
 ];
 
-function buildOutput(citation: CodeLineCitation): CodeEvalAgentOutput {
+function buildOutput(
+  citation: CodeLineCitation,
+  judged: readonly JudgedDimension[] = judgedAt(CodeTaskType.General, 4),
+): CodeEvalAgentOutput {
   return {
-    level: 4,
     summary: "A bounded queue.",
-    dimensions: Object.values(CodeDimension).map((key) => ({
+    dimensions: judged.map(({ key, level }) => ({
       key,
-      level: 4,
+      level,
       rationale: "Clear.",
       citations: [citation],
     })),
@@ -132,6 +157,46 @@ describe("toCodeReviewVerdict", () => {
       promptVersion: CODE_EVAL_PROMPT_VERSION,
       modelId: "served-model",
       providerSlug: "served-provider",
+      codeProfile: { codeTaskType: CodeTaskType.General, profileVersion: 1 },
+    });
+  });
+
+  test("the level is computed from the profile's weights, whatever level the model gave", () => {
+    const [diagnosis, ...rest] = judgedAt(CodeTaskType.BugFix, 2);
+    if (diagnosis === undefined) throw new Error("no diagnosis");
+    const verdict = toCodeReviewVerdict({
+      result: completedResult({
+        output: {
+          ...buildOutput(GOOD, [{ ...diagnosis, level: 5 }, ...rest]),
+          level: 1,
+        },
+      }),
+      ...PROVENANCE,
+      codeTaskType: CodeTaskType.BugFix,
+    });
+
+    if (verdict.kind !== CodeReviewSlotVerdictKind.Judged)
+      throw new Error("not judged");
+    expect(verdict.judgement).toMatchObject({
+      status: AssessmentEvalRunStatus.Completed,
+      level: 3,
+      codeProfile: { codeTaskType: CodeTaskType.BugFix, profileVersion: 1 },
+    });
+  });
+
+  test("General's dimensions on a bug-fix run are citation-failed, stamped with the bug-fix profile", () => {
+    const verdict = toCodeReviewVerdict({
+      result: completedResult(),
+      ...PROVENANCE,
+      codeTaskType: CodeTaskType.BugFix,
+    });
+
+    if (verdict.kind !== CodeReviewSlotVerdictKind.Judged)
+      throw new Error("not judged");
+    expect(verdict.judgement).toMatchObject({
+      status: AssessmentEvalRunStatus.CitationFailed,
+      error: expect.stringContaining("did not match the contract"),
+      codeProfile: { codeTaskType: CodeTaskType.BugFix, profileVersion: 1 },
     });
   });
 

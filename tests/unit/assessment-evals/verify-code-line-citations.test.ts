@@ -68,7 +68,6 @@ const GOOD: CodeLineCitation = {
 
 function buildOutput(citation: CodeLineCitation): CodeEvalAgentOutput {
   return {
-    level: 3,
     summary: "Solid queue with a limit.",
     dimensions: Object.values(CodeDimension).map((key) => ({
       key,

@@ -169,62 +169,154 @@ export const ASSESSMENT_EVAL_EVIDENCE_KEY_MAX_CHARS = 120;
 
 // v1 was the structured diff judge; every later version is the agent reviewer.
 /** The agent review contract; bump on any change to the agent prompt, schema or verifier. */
-export const CODE_EVAL_PROMPT_VERSION = 6;
+export const CODE_EVAL_PROMPT_VERSION = 7;
 
 /** The first code eval version the agent reviewer produced; older runs cite diff hunks. */
 export const CODE_EVAL_FIRST_AGENT_PROMPT_VERSION = 2;
 
 // A level describes the code written in this diff, judged against what the
 // brief asked for, never how much of it there is. Level 3 is competent,
-// shippable work with visible gaps.
-/** The four code eval dimensions and the anchored descriptor of each level. */
-export const CODE_EVAL_DIMENSIONS: readonly EvalDimensionDefinition<CodeDimension>[] =
-  [
-    {
-      key: CodeDimension.StructureAndDesign,
-      label: "Structure and design",
-      levelDescriptors: [
-        "No discernible structure: logic is piled into one place, responsibilities are tangled, and it is copy-pasted rather than factored.",
-        "Some separation, but boundaries are arbitrary. There is heavy duplication or coupling, and the changes fight the existing codebase's shape.",
-        "Sensible units with clear responsibilities for the main path. There is some duplication or a leaky boundary, and it mostly follows the codebase's conventions.",
-        "Cohesive modules with deliberate boundaries and little duplication. Abstractions fit the problem size and extend the existing architecture cleanly.",
-        "The design makes the next change easy. Abstractions are exactly as deep as the problem needs, and the trade-offs are visible in the code itself.",
-      ],
-    },
-    {
-      key: CodeDimension.Readability,
-      label: "Readability",
-      levelDescriptors: [
-        "Hard to follow: misleading or meaningless names, deep nesting, and dead or commented-out code.",
-        "Readable in places. Inconsistent naming and formatting, and long functions that need re-reading.",
-        "Clear names and a mostly linear flow. The occasional long function or unexplained trick.",
-        "Consistently clear. Intent is obvious from names and structure, and comments explain why, not what.",
-        "Reads like well-edited prose. A newcomer could modify it confidently on first read.",
-      ],
-    },
-    {
-      key: CodeDimension.ErrorHandling,
-      label: "Error handling and edge cases",
-      levelDescriptors: [
-        "Failures are ignored or swallowed, and obvious bad inputs crash or corrupt state.",
-        "Only the happy path is handled. Errors are caught generically, or logged and dropped.",
-        "The likely failures (bad input, missing data, failed I/O) are handled. Rarer edges are missed.",
-        "Errors are typed or specific and surfaced at the right layer. Boundary and empty cases are considered.",
-        "Failure modes are designed for: invariants are enforced, partial failure leaves consistent state, and the edges the brief implies are all covered.",
-      ],
-    },
-    {
-      key: CodeDimension.Testing,
-      label: "Testing",
-      levelDescriptors: [
-        "No tests for the new behaviour, or tests that assert nothing meaningful.",
-        "A token test or two. They only cover the happy path, or they are tightly coupled to implementation details.",
-        "The core behaviour is tested. Edge and failure cases are thin.",
-        "Behaviour-focused tests cover the main path, edge cases and failures, and they are readable as specifications.",
-        "The tests would catch a realistic regression. They are well-targeted, fast and deterministic, and they cover the risky parts first.",
-      ],
-    },
-  ];
+// shippable work with visible gaps. A profile picks four of these.
+/** Every code dimension any profile can grade, with the anchored descriptor of each level. */
+export const CODE_DIMENSION_DEFINITIONS: Record<
+  CodeDimension,
+  EvalDimensionDefinition<CodeDimension>
+> = {
+  [CodeDimension.StructureAndDesign]: {
+    key: CodeDimension.StructureAndDesign,
+    label: "Structure and design",
+    levelDescriptors: [
+      "No discernible structure: logic is piled into one place, responsibilities are tangled, and it is copy-pasted rather than factored.",
+      "Some separation, but boundaries are arbitrary. There is heavy duplication or coupling, and the changes fight the existing codebase's shape.",
+      "Sensible units with clear responsibilities for the main path. There is some duplication or a leaky boundary, and it mostly follows the codebase's conventions.",
+      "Cohesive modules with deliberate boundaries and little duplication. Abstractions fit the problem size and extend the existing architecture cleanly.",
+      "The design makes the next change easy. Abstractions are exactly as deep as the problem needs, and the trade-offs are visible in the code itself.",
+    ],
+  },
+  [CodeDimension.Readability]: {
+    key: CodeDimension.Readability,
+    label: "Readability",
+    levelDescriptors: [
+      "Hard to follow: misleading or meaningless names, deep nesting, and dead or commented-out code.",
+      "Readable in places. Inconsistent naming and formatting, and long functions that need re-reading.",
+      "Clear names and a mostly linear flow. The occasional long function or unexplained trick.",
+      "Consistently clear. Intent is obvious from names and structure, and comments explain why, not what.",
+      "Reads like well-edited prose. A newcomer could modify it confidently on first read.",
+    ],
+  },
+  [CodeDimension.ErrorHandling]: {
+    key: CodeDimension.ErrorHandling,
+    label: "Error handling and edge cases",
+    levelDescriptors: [
+      "Failures are ignored or swallowed, and obvious bad inputs crash or corrupt state.",
+      "Only the happy path is handled. Errors are caught generically, or logged and dropped.",
+      "The likely failures (bad input, missing data, failed I/O) are handled. Rarer edges are missed.",
+      "Errors are typed or specific and surfaced at the right layer. Boundary and empty cases are considered.",
+      "Failure modes are designed for: invariants are enforced, partial failure leaves consistent state, and the edges the brief implies are all covered.",
+    ],
+  },
+  [CodeDimension.Testing]: {
+    key: CodeDimension.Testing,
+    label: "Testing",
+    levelDescriptors: [
+      "No tests for the new behaviour, or tests that assert nothing meaningful.",
+      "A token test or two. They only cover the happy path, or they are tightly coupled to implementation details.",
+      "The core behaviour is tested. Edge and failure cases are thin.",
+      "Behaviour-focused tests cover the main path, edge cases and failures, and they are readable as specifications.",
+      "The tests would catch a realistic regression. They are well-targeted, fast and deterministic, and they cover the risky parts first.",
+    ],
+  },
+  [CodeDimension.FitWithCodebase]: {
+    key: CodeDimension.FitWithCodebase,
+    label: "Fit with the codebase",
+    levelDescriptors: [
+      "Ignores the codebase: builds a parallel structure, duplicates existing helpers and uses its own conventions throughout.",
+      "Sits beside the codebase more than inside it. Some existing patterns are reused, but helpers are duplicated or conventions broken where an existing one clearly applies.",
+      "Mostly follows the codebase's conventions and reuses the obvious existing pieces. A few places reinvent something that already existed, or put code in an unexpected layer.",
+      "Reads as if a regular contributor wrote it: placed where the codebase would put it, reusing its abstractions, naming and error patterns.",
+      "Extends the codebase's own abstractions where they were meant to grow, and leaves them more coherent. A maintainer could not tell the change from the original authors' work.",
+    ],
+  },
+  [CodeDimension.ChangeFootprint]: {
+    key: CodeDimension.ChangeFootprint,
+    label: "Change footprint",
+    levelDescriptors: [
+      "Sprawling: large unrelated edits, reformatting or rewrites bury the change, or existing callers are broken.",
+      "The change is there, but surrounded by unneeded edits, renames or speculative additions.",
+      "Mostly scoped to the task, with a few unrelated edits or a larger change than needed in one place.",
+      "Tight: every edit serves the task, callers and interfaces keep working, and any wider change is deliberate.",
+      "The smallest change that fully does the job. Nothing a reviewer would ask to split out, and any necessary ripple is handled cleanly.",
+    ],
+  },
+  [CodeDimension.Diagnosis]: {
+    key: CodeDimension.Diagnosis,
+    label: "Diagnosis",
+    levelDescriptors: [
+      "No root cause is addressed: the change misses the bug, or only suppresses the symptom where it shows.",
+      "The symptom is patched near where it surfaces and the root cause is left in place, or only one of several bugs is touched.",
+      "The main bug's root cause is fixed, but another bug is left or patched at the symptom, or the fix is broader than the cause.",
+      "Each bug's root cause is fixed in the right place, and the change shows why it broke.",
+      "Every root cause is fixed precisely, other places with the same flaw are found, and the fix does not depend on the reported inputs.",
+    ],
+  },
+  [CodeDimension.RegressionProtection]: {
+    key: CodeDimension.RegressionProtection,
+    label: "Regression protection",
+    levelDescriptors: [
+      "No test exercises the fixed behaviour.",
+      "A test touches the area but would pass with the bug still present, or asserts only the reported input.",
+      "A test reproduces the main bug and would fail without the fix. Other bugs or the cases around it are untested.",
+      "Each fixed bug has a test that would fail before the fix and pass after, at a level that would catch it coming back.",
+      "The tests pin the root cause, not just the reported input: neighbouring cases are covered, and the tests read as the bug report.",
+    ],
+  },
+  [CodeDimension.BehaviourPreservation]: {
+    key: CodeDimension.BehaviourPreservation,
+    label: "Behaviour preservation",
+    levelDescriptors: [
+      "Behaviour visibly changed: outputs, errors or public interfaces differ from before.",
+      "The main path is preserved, but edge cases the old code handled (empty input, errors, ordering, nulls) are lost.",
+      "Behaviour is preserved on the paths that matter, with one or two implicit behaviours dropped or changed without notice.",
+      "Behaviour is preserved, including the old code's implicit edge cases, and any intended change is called out.",
+      "Plainly the same behaviour: preserved edge cases are pinned by tests or obvious from the code, and nothing changed silently.",
+    ],
+  },
+  [CodeDimension.DesignImprovement]: {
+    key: CodeDimension.DesignImprovement,
+    label: "Design improvement",
+    levelDescriptors: [
+      "The target problem remains, or the code is worse: more indirection, more duplication, or the smell moved rather than removed.",
+      "Code was moved or renamed, but the underlying problem is mostly intact.",
+      "The target smell is reduced in the main places, though some remains, or the new structure adds complexity of its own.",
+      "The target smell is gone and the result is simpler: fewer concepts, clearer boundaries, less duplication.",
+      "The new design makes the problem hard to reintroduce, and it is plainly simpler than both the old code and the obvious alternatives.",
+    ],
+  },
+  // Judged by reading: the reviewer has no shell, so a benchmark the candidate
+  // added is evidence and a number in a README is a claim.
+  [CodeDimension.PerformanceImprovement]: {
+    key: CodeDimension.PerformanceImprovement,
+    label: "Performance improvement",
+    levelDescriptors: [
+      "Nothing on the slow path changes, or the change cannot plausibly move the stated metric.",
+      "Surface tweaks on the slow path, or caching the wrong thing, are unlikely to reach the target.",
+      "The main bottleneck is addressed with a plausible gain, but obvious cost is left behind, or the target looks out of reach.",
+      "The bottleneck is removed by a change whose gain is clear from the code, such as quadratic work made linear, and a measurement in the repository backs it.",
+      "A decisive, well-targeted improvement that holds across input sizes, not just the benchmark case, backed by a benchmark in the repository.",
+    ],
+  },
+  [CodeDimension.PerformanceTradeoffs]: {
+    key: CodeDimension.PerformanceTradeoffs,
+    label: "Performance trade-offs",
+    levelDescriptors: [
+      "Speed is bought with correctness risk or hidden cost: races, unbounded caches or memory, or broken edge cases.",
+      "The costs are significant and unacknowledged: memory growth, much harder code, or new failure modes.",
+      "The costs are reasonable on the main path, but one (memory, invalidation, complexity) is unaddressed or unexplained.",
+      "The costs are bounded and visible: caches are bounded and invalidated, complexity is contained, and the trade-off is noted.",
+      "As simple as the gain allows. The costs are bounded and explained, and the code makes the trade-off easy to revisit.",
+    ],
+  },
+};
 
 // /////////////////////////////////////////////
 /* Engineering process */
@@ -374,16 +466,6 @@ export const ASSESSMENT_EVAL_PROMPT_VERSIONS: Record<AssessmentEval, number> = {
   [AssessmentEval.Code]: CODE_EVAL_PROMPT_VERSION,
   [AssessmentEval.AiCollaboration]: AI_COLLABORATION_PROMPT_VERSION,
   [AssessmentEval.EngineeringProcess]: ENGINEERING_PROCESS_PROMPT_VERSION,
-};
-
-/** Each eval's dimensions in display order, with the anchored descriptor of each level. */
-export const ASSESSMENT_EVAL_DIMENSIONS: Record<
-  AssessmentEval,
-  readonly EvalDimensionDefinition<string>[]
-> = {
-  [AssessmentEval.Code]: CODE_EVAL_DIMENSIONS,
-  [AssessmentEval.AiCollaboration]: AI_COLLABORATION_DIMENSIONS,
-  [AssessmentEval.EngineeringProcess]: ENGINEERING_PROCESS_DIMENSIONS,
 };
 
 // Skipped and not-assessable runs show their stored summary sentence; these are

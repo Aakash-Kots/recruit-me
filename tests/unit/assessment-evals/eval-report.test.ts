@@ -93,6 +93,7 @@ const COMPLETED_RUN = {
   modelId: "model",
   providerSlug: null,
   promptVersion: 3,
+  codeProfile: null,
   startedAt: null,
   completedAt: null,
   baseSha: null,

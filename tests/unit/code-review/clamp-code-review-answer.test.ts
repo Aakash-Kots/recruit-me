@@ -1,10 +1,11 @@
 import { describe, expect, test } from "vitest";
 import { ASSESSMENT_EVAL_QUOTE_MAX_CHARS } from "@/lib/constants/assessment-evals";
 import { CODE_REVIEW_OUTPUT_LIMITS } from "@/lib/constants/code-review";
-import { CodeDimension } from "@/lib/enums/assessment-evals";
+import { CODE_EVAL_PROFILES } from "@/lib/constants/code-eval-profiles";
+import { CodeTaskType } from "@/lib/enums/assessments";
 import { clampCodeReviewAnswer } from "@/lib/helpers/code-review/clamp-code-review-answer";
 import { SUCCESS_CRITERIA_MAX } from "@/lib/constants/success-criteria";
-import { codeEvalAgentOutputSchema } from "@/lib/schemas";
+import { buildCodeEvalAgentOutputSchema } from "@/lib/schemas";
 
 // /////////////////////////////////////////////
 /* Fixtures */
@@ -24,10 +25,17 @@ const citation = {
   quote: LONG_QUOTE,
 };
 
+const GENERAL_KEYS = CODE_EVAL_PROFILES[CodeTaskType.General].dimensions.map(
+  (dimension) => dimension.key,
+);
+
+const codeEvalAgentOutputSchema = buildCodeEvalAgentOutputSchema({
+  dimensionKeys: GENERAL_KEYS,
+});
+
 const OVERLONG_ANSWER = {
-  level: 4,
   summary: LONG_PROSE,
-  dimensions: Object.values(CodeDimension).map((key) => ({
+  dimensions: GENERAL_KEYS.map((key) => ({
     key,
     level: 4,
     rationale: LONG_PROSE,

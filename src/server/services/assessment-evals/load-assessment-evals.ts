@@ -9,6 +9,7 @@ import {
 } from "@/lib/helpers/assessment-evals/to-assessment-eval";
 import { toAssessmentEvalRunView } from "@/lib/helpers/assessment-evals/to-assessment-eval-run-view";
 import { toAssessmentStatus } from "@/lib/helpers/assessments/to-assessment-status";
+import { toCodeTaskType } from "@/lib/helpers/assessments/to-code-task-type";
 import type {
   AssessmentEvalBoard,
   StoredEvalRunRecord,
@@ -87,6 +88,7 @@ export async function loadAssessmentEvals({
       ...run,
       eval: toAssessmentEval(run.eval),
       status: toAssessmentEvalRunStatus(run.status),
+      codeTaskType: toCodeTaskType(run.codeTaskType),
     }),
   );
 

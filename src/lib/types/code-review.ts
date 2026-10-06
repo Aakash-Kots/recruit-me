@@ -1,3 +1,4 @@
+import type { CodeTaskType } from "@/lib/enums/assessments";
 import type {
   CodeReviewSlotOutcome,
   CodeReviewSlotVerdictKind,
@@ -99,13 +100,16 @@ export type ToCodeReviewVerdictInput = {
   providerSlug: string | null;
   /** The attempt's pinned criteria, which every stored verdict list follows. */
   successCriteria: SuccessCriterionSnapshot | null;
+  /** The assessment's task type, whose profile the answer is graded on. */
+  codeTaskType: CodeTaskType | null;
 };
 
-/** The model and upstream provider a run's review actually used, and the criteria it judged. */
+/** The model and upstream provider a run's review actually used, and the criteria and task type it judged. */
 export type EvalRunProvenance = {
   modelId: string;
   providerSlug: string | null;
   successCriteria: SuccessCriterionSnapshot | null;
+  codeTaskType: CodeTaskType | null;
 };
 
 // /////////////////////////////////////////////

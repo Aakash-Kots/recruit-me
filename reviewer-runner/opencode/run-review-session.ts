@@ -21,9 +21,9 @@ import { listCitedCodePaths } from "@/lib/helpers/code-review/list-cited-code-pa
 import { readCodeCriterionAnswers } from "@/lib/helpers/code-review/read-code-criterion-answers";
 import { toReviewScopeFiles } from "@/lib/helpers/code-review/to-review-scope-files";
 import {
+  buildCodeEvalAgentOutputSchema,
   type CodeReviewCitedFiles,
   type CodeReviewJob,
-  codeEvalAgentOutputSchema,
 } from "@/lib/schemas";
 import type { CodeReviewRetryFeedback } from "@/lib/types/assessment-evals";
 import { loadCitedFiles } from "../scope/load-cited-files.ts";
@@ -89,6 +89,8 @@ type CheckAnswerInput = {
   scope: ReviewScope;
   /** The attempt's pinned criterion ids, each of which needs an answer. */
   criterionIds: readonly string[];
+  /** The task type's profile dimensions, which the answer must grade exactly. */
+  dimensionKeys: CodeReviewJob["dimensionKeys"];
 };
 
 type AnswerCheck = {
@@ -292,6 +294,7 @@ async function checkAnswer({
   repo,
   scope,
   criterionIds,
+  dimensionKeys,
 }: CheckAnswerInput): Promise<AnswerCheck> {
   const noFeedback: CodeReviewRetryFeedback = {
     rejected: [],
@@ -314,7 +317,9 @@ async function checkAnswer({
 
   const answer = clampCodeReviewAnswer(answered.answer);
 
-  const parsed = codeEvalAgentOutputSchema.safeParse(answer);
+  const parsed = buildCodeEvalAgentOutputSchema({ dimensionKeys }).safeParse(
+    answer,
+  );
   if (!parsed.success) {
     return {
       output: answer,
@@ -421,6 +426,7 @@ export async function runReviewSession({
         repo,
         scope,
         criterionIds: job.criterionIds,
+        dimensionKeys: job.dimensionKeys,
       });
       if (lastCheck.isAccepted) break;
       prompt = `${buildCodeReviewRetryPrompt(lastCheck.feedback)}\n${ANSWER_REMINDER}`;

@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, test, vi } from "vitest";
+import { CODE_EVAL_PROFILES } from "@/lib/constants/code-eval-profiles";
 import { AssessmentEval } from "@/lib/enums/assessment-evals";
 import { CodeTaskType } from "@/lib/enums/assessments";
 import { SuccessCriterionPriority } from "@/lib/enums/success-criteria";
@@ -266,6 +267,34 @@ describe("startCodeReviewSlot", () => {
     );
     expect(job).toHaveProperty("criterionIds", []);
   });
+
+  test.each([
+    [null, CodeTaskType.General],
+    [CodeTaskType.BugFix, CodeTaskType.BugFix],
+  ])(
+    "the job names the %s attempt's profile dimensions",
+    async (codeTaskType, profileType) => {
+      const recording = recordingSandbox();
+
+      await startCodeReviewSlot({
+        sandbox: recording.sandbox,
+        run: RUN,
+        slotIndex: 0,
+        database: briefDatabase(null, { ...UNTYPED_TASK, codeTaskType })
+          .database,
+      });
+
+      const paths = buildCodeReviewSlotPaths(0);
+      const job: unknown = JSON.parse(
+        recording.writes.find((write) => write.path === paths.jobFile)
+          ?.content ?? "{}",
+      );
+      expect(job).toHaveProperty(
+        "dimensionKeys",
+        CODE_EVAL_PROFILES[profileType].dimensions.map(({ key }) => key),
+      );
+    },
+  );
 
   test("the prompt carries the pinned task type and its grader reference", async () => {
     const recording = recordingSandbox();

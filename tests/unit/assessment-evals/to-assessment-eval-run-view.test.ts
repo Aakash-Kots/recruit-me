@@ -11,6 +11,7 @@ import {
   EngineeringProcessDimension,
   EvalCitationKind,
 } from "@/lib/enums/assessment-evals";
+import { CodeTaskType } from "@/lib/enums/assessments";
 import { CriterionVerdict } from "@/lib/enums/success-criteria";
 import { toAssessmentEvalRunView } from "@/lib/helpers/assessment-evals/to-assessment-eval-run-view";
 import type {
@@ -33,6 +34,8 @@ const STORED_RUN: StoredEvalRunRecord = {
   status: AssessmentEvalRunStatus.Completed,
   attempt: 2,
   promptVersion: CODE_EVAL_PROMPT_VERSION,
+  codeTaskType: null,
+  profileVersion: null,
   modelId: "model",
   providerSlug: "provider",
   level: 4,
@@ -248,6 +251,68 @@ describe("toAssessmentEvalRunView", () => {
       throw new Error("expected completed");
     expect(view.strengths[0]?.citations[0]).toMatchObject({ href: null });
     expect(view.unreviewedPaths[0]?.href).toBeNull();
+  });
+
+  test("orders a profiled run's dimensions by its profile, labelled from the catalog", () => {
+    const view = toAssessmentEvalRunView({
+      ...INPUT,
+      run: {
+        ...STORED_RUN,
+        codeTaskType: CodeTaskType.BugFix,
+        profileVersion: 1,
+        dimensions: [
+          {
+            key: CodeDimension.Readability,
+            level: 3,
+            rationale: "",
+            citations: [],
+          },
+          {
+            key: CodeDimension.Diagnosis,
+            level: 4,
+            rationale: "",
+            citations: [],
+          },
+          {
+            key: CodeDimension.Testing,
+            level: 2,
+            rationale: "",
+            citations: [],
+          },
+        ],
+      },
+    });
+    if (view.status !== AssessmentEvalRunStatus.Completed)
+      throw new Error("expected completed");
+    expect(view.dimensions.map((dimension) => dimension.key)).toEqual([
+      CodeDimension.Diagnosis,
+      CodeDimension.Readability,
+      CodeDimension.Testing,
+    ]);
+    expect(view.dimensions[0]?.label).toBe("Diagnosis");
+    expect(view.dimensions[2]?.label).toBe("Testing");
+    expect(view.codeProfile).toEqual({
+      codeTaskType: CodeTaskType.BugFix,
+      profileVersion: 1,
+    });
+  });
+
+  test("carries no profile for a run graded before profiles", () => {
+    expect(toAssessmentEvalRunView(INPUT).codeProfile).toBeNull();
+  });
+
+  test("flags a result graded under an older profile", () => {
+    const view = toAssessmentEvalRunView({
+      ...INPUT,
+      run: {
+        ...STORED_RUN,
+        codeTaskType: CodeTaskType.BugFix,
+        profileVersion: 0,
+      },
+    });
+    expect(
+      view.status === AssessmentEvalRunStatus.Completed && view.isPromptStale,
+    ).toBe(true);
   });
 
   test("flags a result judged under an older contract", () => {

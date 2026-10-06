@@ -40,12 +40,20 @@ export enum EvalRunEventKind {
 }
 
 // TS-only: stored as a key inside the `dimensions` jsonb, never as a column.
-/** One dimension the code eval grades the candidate's diff on. */
+/** One dimension any code eval profile can grade the candidate's diff on. */
 export enum CodeDimension {
   StructureAndDesign = "structure_and_design",
   Readability = "readability",
   ErrorHandling = "error_handling",
   Testing = "testing",
+  FitWithCodebase = "fit_with_codebase",
+  ChangeFootprint = "change_footprint",
+  Diagnosis = "diagnosis",
+  RegressionProtection = "regression_protection",
+  BehaviourPreservation = "behaviour_preservation",
+  DesignImprovement = "design_improvement",
+  PerformanceImprovement = "performance_improvement",
+  PerformanceTradeoffs = "performance_tradeoffs",
 }
 
 // TS-only: stored as a key inside the `dimensions` jsonb, never as a column.
