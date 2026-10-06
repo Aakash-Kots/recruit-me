@@ -1,4 +1,8 @@
-import type { EventStreamClientEventKind } from "@/lib/enums/event-stream";
+import type { ZodType } from "zod/v4";
+import type {
+  EventStreamClientEventKind,
+  EventStreamReadOutcomeKind,
+} from "@/lib/enums/event-stream";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -38,4 +42,31 @@ export type EventStreamClientEvent<TData> =
     }
   | {
       kind: EventStreamClientEventKind.Completed;
+    };
+
+/** Where to read a stream from, how to validate it, and who hears each message. */
+export type ReadEventStreamInput<TData> = {
+  url: string;
+  /** Sent alongside `Accept: text/event-stream`, such as an `Authorization` header. */
+  headers?: Record<string, string>;
+  schema: ZodType<TData>;
+  /** Aborting ends the read with an `Aborted` outcome, never a failure. */
+  signal: AbortSignal;
+  /** Called for every validated payload; lifecycle frames end the read instead. */
+  onMessage: (message: EventStreamMessage<string, TData>) => void;
+};
+
+/** How a stream read ended: cleanly, with a failure, or because the caller aborted. */
+export type EventStreamReadOutcome =
+  | {
+      kind: EventStreamReadOutcomeKind.Completed;
+    }
+  | {
+      kind: EventStreamReadOutcomeKind.Failed;
+      message: string;
+      /** The HTTP status when the stream could not be opened, else null. */
+      status: number | null;
+    }
+  | {
+      kind: EventStreamReadOutcomeKind.Aborted;
     };

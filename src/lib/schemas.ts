@@ -313,6 +313,11 @@ import {
   SearchStage,
   SearchStreamEvent,
 } from "@/lib/enums/search-terminal";
+import { ASSESSMENT_ACTIVITY_STREAM_TOKEN_AUDIENCE } from "@/lib/constants/assessment-activity";
+import {
+  AssessmentActivitySignalSource,
+  AssessmentActivityStreamEvent,
+} from "@/lib/enums/assessment-activity";
 import { normalizeLegacyEvalList } from "@/lib/helpers/assessment-evals/normalize-legacy-eval-list";
 import { isValidTimeZone } from "@/lib/helpers/common/is-valid-time-zone";
 import { toOrganizationSlug } from "@/lib/helpers/organizations/to-organization-slug";
@@ -2923,6 +2928,54 @@ export const mintHarnessPushTokenSchema = z.object({
 });
 export type MintHarnessPushTokenInput = z.infer<
   typeof mintHarnessPushTokenSchema
+>;
+
+/** A candidate minting a token that opens their assessment's live activity stream. */
+export const mintAssessmentActivityStreamTokenSchema = z.object({
+  assessmentId: z.string().min(1),
+});
+export type MintAssessmentActivityStreamTokenInput = z.infer<
+  typeof mintAssessmentActivityStreamTokenSchema
+>;
+
+// The assessment is named by the channel, so the body only says what wrote.
+/** The body of one assessment activity signal on the pub/sub channel. */
+export const assessmentActivitySignalSchema = z.object({
+  source: z.enum(AssessmentActivitySignalSource),
+});
+export type AssessmentActivitySignal = z.infer<
+  typeof assessmentActivitySignalSchema
+>;
+
+// The client validates only a frame's data, so the event name rides inside it.
+/** One frame's data on an assessment activity stream, keyed by its event name. */
+export const assessmentActivityStreamMessageSchema = z.discriminatedUnion(
+  "event",
+  [
+    z.object({
+      event: z.literal(AssessmentActivityStreamEvent.Ready),
+    }),
+    z.object({
+      event: z.literal(AssessmentActivityStreamEvent.Changed),
+      sources: z.array(z.enum(AssessmentActivitySignalSource)).min(1),
+    }),
+  ],
+);
+export type AssessmentActivityStreamMessage = z.infer<
+  typeof assessmentActivityStreamMessageSchema
+>;
+
+// The stream re-reads the assessment on open rather than trusting these alone.
+/** The payload a minted activity stream token carries and the verifier returns. */
+export const assessmentActivityStreamTokenPayloadSchema = z.object({
+  aud: z.literal(ASSESSMENT_ACTIVITY_STREAM_TOKEN_AUDIENCE),
+  assessmentId: z.string().min(1),
+  userId: z.string().min(1),
+  /** Epoch milliseconds after which the token can no longer open a stream. */
+  expiresAt: z.number().int().positive(),
+});
+export type AssessmentActivityStreamTokenClaims = z.infer<
+  typeof assessmentActivityStreamTokenPayloadSchema
 >;
 
 /** A candidate asking for a fresh socket access token for a live sandbox. */

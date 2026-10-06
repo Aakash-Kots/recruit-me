@@ -1,7 +1,10 @@
 import { and, asc, eq } from "drizzle-orm";
-import { AssessmentFormat } from "@/lib/enums/assessments";
+import { AssessmentFormat, AssessmentStatus } from "@/lib/enums/assessments";
+import { AssessmentActivityStreamUnavailableError } from "@/lib/errors/assessment-activity";
+import { AssessmentNotFoundError } from "@/lib/errors/assessments";
 import { isCountedCandidateCommit } from "@/lib/helpers/assessments/commit-filters";
 import { toAssessmentFormat } from "@/lib/helpers/assessments/to-assessment-format";
+import { toAssessmentStatus } from "@/lib/helpers/assessments/to-assessment-status";
 import { toFirstLineSnippet } from "@/lib/helpers/workbench/clip-activity-snippet";
 import type { RecordingCommitView } from "@/lib/types/assessment-recordings";
 import type {
@@ -17,7 +20,10 @@ import {
   githubAccount,
   githubAppInstallation,
 } from "@/server/db/schema";
-import { findAssessmentRepository } from "@/server/services/assessments/helpers";
+import {
+  findAssessmentForCandidate,
+  findAssessmentRepository,
+} from "@/server/services/assessments/helpers";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -46,6 +52,12 @@ type ListAssessmentPullRequestRefsInput = {
 };
 
 type ReadCountedCommitsInput = {
+  assessmentId: string;
+  database: DbOrTransaction;
+};
+
+type AssertActivityStreamableInput = {
+  userId: string;
   assessmentId: string;
   database: DbOrTransaction;
 };
@@ -216,4 +228,24 @@ export async function readCountedCommits({
     summary: toFirstLineSnippet(commit.message),
     committedAt: commit.committedAt,
   }));
+}
+
+/** Throw unless the candidate owns the assessment and their attempt is still in progress. */
+export async function assertAssessmentActivityStreamable({
+  userId,
+  assessmentId,
+  database,
+}: AssertActivityStreamableInput): Promise<void> {
+  const candidateAssessment = await findAssessmentForCandidate({
+    userId,
+    assessmentId,
+    database,
+  });
+  if (!candidateAssessment) throw new AssessmentNotFoundError();
+  if (
+    toAssessmentStatus(candidateAssessment.status) !==
+    AssessmentStatus.InProgress
+  ) {
+    throw new AssessmentActivityStreamUnavailableError();
+  }
 }

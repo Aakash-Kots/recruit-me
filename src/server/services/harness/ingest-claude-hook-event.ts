@@ -5,6 +5,7 @@ import {
 } from "@/lib/constants/harness";
 import { WORKBENCH_TELEMETRY_MAX_DURATION_MS } from "@/lib/constants/workbench";
 import { AssessmentDisclosureVersion } from "@/lib/enums/assessments";
+import { AssessmentActivitySignalSource } from "@/lib/enums/assessment-activity";
 import { ClaudeHookEventName } from "@/lib/enums/harness";
 import {
   AgentProviderKind,
@@ -23,6 +24,7 @@ import { toAgentSessionStatus } from "@/lib/helpers/workbench/to-agent-session-s
 import type { ClaudeHookEvent } from "@/lib/schemas";
 import type { HarnessStopMetrics } from "@/lib/types/harness";
 import type { SessionEventIngestResult } from "@/lib/types/workbench";
+import { publishAssessmentActivitySignal } from "@/server/assessment-activity-bus";
 import { db, type DbOrTransaction } from "@/server/db/client";
 import {
   assessmentAgentMessage,
@@ -490,8 +492,14 @@ export async function ingestClaudeHookEvent({
     return ingest;
   });
 
+  // Not awaited: the hook route holds the candidate's Claude turn open until it
+  // answers, and the publish never rejects.
   if (result.acceptedCount > 0) {
     void sendActivityMetricsRollup({ assessmentId, receivedAt });
+    void publishAssessmentActivitySignal({
+      assessmentId,
+      source: AssessmentActivitySignalSource.Harness,
+    });
   }
   return result;
 }

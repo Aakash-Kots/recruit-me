@@ -2,10 +2,11 @@
 
 import { useEffect } from "react";
 import type { ZodType } from "zod/v4";
-import { EVENT_STREAM_CONTENT_TYPE } from "@/lib/constants/event-stream";
-import { EventStreamClientEventKind } from "@/lib/enums/event-stream";
-import { decodeEventStreamMessage } from "@/lib/helpers/event-stream/decode-event-stream-message";
-import { parseEventStreamFrames } from "@/lib/helpers/event-stream/parse-event-stream-frames";
+import {
+  EventStreamClientEventKind,
+  EventStreamReadOutcomeKind,
+} from "@/lib/enums/event-stream";
+import { readEventStream } from "@/lib/helpers/event-stream/read-event-stream";
 import type { EventStreamClientEvent } from "@/lib/types/event-stream";
 
 // /////////////////////////////////////////////
@@ -40,57 +41,26 @@ export function useEventStream<TData>({
     const controller = new AbortController();
 
     async function readStream(streamUrl: string) {
-      try {
-        const response = await fetch(streamUrl, {
-          signal: controller.signal,
-          headers: { Accept: EVENT_STREAM_CONTENT_TYPE },
-        });
+      const outcome = await readEventStream({
+        url: streamUrl,
+        schema,
+        signal: controller.signal,
+        onMessage: ({ event, data }) =>
+          onEvent({ kind: EventStreamClientEventKind.Message, event, data }),
+      });
 
-        if (!response.ok || response.body === null) {
+      switch (outcome.kind) {
+        case EventStreamReadOutcomeKind.Completed:
+          onEvent({ kind: EventStreamClientEventKind.Completed });
+          return;
+        case EventStreamReadOutcomeKind.Failed:
           onEvent({
             kind: EventStreamClientEventKind.Failed,
-            message: `The stream could not be opened (${response.status}).`,
+            message: outcome.message,
           });
           return;
-        }
-
-        const reader = response.body
-          .pipeThrough(new TextDecoderStream())
-          .getReader();
-        let buffer = "";
-
-        for (;;) {
-          const chunk = await reader.read();
-          // The body ended without a done or error frame, which means something
-          // between us and the server closed it — a proxy idle reap or a
-          // function timeout. Settling here is what stops the caller waiting on
-          // a lifecycle event that is never going to arrive.
-          if (chunk.done) {
-            onEvent({ kind: EventStreamClientEventKind.Completed });
-            return;
-          }
-
-          // A frame can straddle any chunk boundary, so the tail carries over.
-          const parsed = parseEventStreamFrames(buffer + chunk.value);
-          buffer = parsed.remainder;
-
-          for (const frame of parsed.frames) {
-            const event = decodeEventStreamMessage(frame, schema);
-            onEvent(event);
-
-            if (event.kind !== EventStreamClientEventKind.Message) {
-              await reader.cancel();
-              return;
-            }
-          }
-        }
-      } catch {
-        // An abort is this effect cleaning up, not a failure worth reporting.
-        if (controller.signal.aborted) return;
-        onEvent({
-          kind: EventStreamClientEventKind.Failed,
-          message: "The connection was lost.",
-        });
+        case EventStreamReadOutcomeKind.Aborted:
+          return;
       }
     }
 

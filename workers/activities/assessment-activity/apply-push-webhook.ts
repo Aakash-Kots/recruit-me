@@ -1,6 +1,8 @@
 import { GITHUB_BRANCH_REF_PREFIX } from "@/lib/constants/github-app";
+import { AssessmentActivitySignalSource } from "@/lib/enums/assessment-activity";
 import { githubPushDeliverySchema } from "@/lib/schemas";
 import { WebhookDeliveryNotFoundError } from "@/lib/errors/webhooks";
+import { publishAssessmentActivitySignal } from "@/server/assessment-activity-bus";
 import { db } from "@/server/db/client";
 import { findAssessmentActivityContext } from "@/server/services/assessment-activity/helpers";
 import { findWebhookDelivery } from "@/server/services/webhooks/find-delivery";
@@ -50,6 +52,10 @@ export async function executeApplyPushWebhookActivity({
       context,
       qualifiedRef: ref,
       receivedAt: delivery.receivedAt,
+    });
+    await publishAssessmentActivitySignal({
+      assessmentId: context.assessmentId,
+      source: AssessmentActivitySignalSource.Github,
     });
     return true;
   } catch (error) {
