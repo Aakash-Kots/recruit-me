@@ -65,6 +65,8 @@ function suggest(criteria: RoleAssessmentSuccessCriterion[] = []) {
     body: "Build a charge endpoint that is safe to retry.",
     stackTags: ["TypeScript"],
     criteria,
+    codeTaskType: null,
+    codeTaskReference: null,
   });
 }
 

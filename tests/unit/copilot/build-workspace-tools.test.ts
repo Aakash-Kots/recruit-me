@@ -257,6 +257,7 @@ const ROLE_CANDIDATE_DETAIL: RoleCandidateDetail = {
 
 const ROLE_ASSESSMENT_SETTINGS: RoleAssessmentSettings = {
   kind: AssessmentKind.Code,
+  codeTaskType: null,
   format: AssessmentFormat.TakeHome,
   expectedHours: 4,
   deadlineDays: 5,
@@ -282,7 +283,8 @@ const ACTIVE_ROLE_ASSESSMENT: RoleAssessmentSummary = {
   exercises: null,
   exercisesLastTestedHash: null,
   successCriteria: [],
-  hasBrief: true,
+  codeTaskReference: null,
+  publishBlocker: null,
   updatedAt: CREATED_AT,
 };
 
@@ -820,6 +822,7 @@ describe("buildWorkspaceTools", () => {
         bodyTruncated: false,
         exercises: null,
         successCriteria: [],
+        codeTaskReference: null,
       });
     });
 

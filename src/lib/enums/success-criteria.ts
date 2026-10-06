@@ -26,4 +26,5 @@ export enum SuccessCriterionLintKind {
   QualityStatement = "quality_statement",
   NotCheckableFromCode = "not_checkable_from_code",
   NotInBrief = "not_in_brief",
+  RevealsReference = "reveals_reference",
 }

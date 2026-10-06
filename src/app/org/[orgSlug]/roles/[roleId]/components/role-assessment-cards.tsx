@@ -7,8 +7,10 @@ import { RoleAssessmentStatusSuffix } from "@/app/org/[orgSlug]/roles/[roleId]/c
 import { usePublishRoleAssessment } from "@/hooks/use-publish-role-assessment";
 import { ASSESSMENT_KIND_POLICIES } from "@/lib/constants/assessment-kinds";
 import { ASSESSMENT_ENVIRONMENT_SHORT_LABELS } from "@/lib/constants/assessments";
+import { CODE_TASK_TYPE_POLICIES } from "@/lib/constants/code-task-types";
 import {
   AssessmentFormat,
+  CodeTaskType,
   RoleAssessmentStatus,
   RoleAssessmentView,
 } from "@/lib/enums/assessments";
@@ -75,7 +77,8 @@ type LiveCardBodyProps = {
 
 type DraftCardBodyProps = {
   editorHref: string;
-  hasBrief: boolean;
+  /** Why it can't be published yet, or null when it can. */
+  publishBlocker: string | null;
   canManage: boolean;
   onPublish: () => void;
 };
@@ -223,6 +226,10 @@ function LiveCardBody({ roleAssessment, progress, people }: LiveCardBodyProps) {
         {settings.environment === null
           ? ASSESSMENT_KIND_POLICIES[settings.kind].label
           : ASSESSMENT_ENVIRONMENT_SHORT_LABELS[settings.environment]}
+        {settings.codeTaskType === null ||
+        settings.codeTaskType === CodeTaskType.General
+          ? null
+          : ` · ${CODE_TASK_TYPE_POLICIES[settings.codeTaskType].label}`}
       </span>
       <div className="mt-auto flex flex-col gap-3">
         <ProgressSegments progress={progress} />
@@ -232,27 +239,26 @@ function LiveCardBody({ roleAssessment, progress, people }: LiveCardBodyProps) {
   );
 }
 
-// A draft has nobody on it yet, so its card is about the next step: an empty
-// brief cannot be published, so writing it comes first.
+// A draft has nobody on it yet, so its card is about the next step: whatever
+// still blocks publishing comes first.
 function DraftCardBody({
   editorHref,
-  hasBrief,
+  publishBlocker,
   canManage,
   onPublish,
 }: DraftCardBodyProps) {
+  const isReady = publishBlocker === null;
   return (
     <>
       <span className="text-muted-foreground text-xs">
-        {hasBrief ? "Brief written, ready to publish" : "Brief not written yet"}
+        {publishBlocker ?? "Ready to publish"}
       </span>
       {canManage ? (
         <div className="pointer-events-auto mt-auto flex items-center gap-2">
-          <Button asChild size="sm" variant={hasBrief ? "outline" : "default"}>
-            <Link href={editorHref}>
-              {hasBrief ? "Edit brief" : "Write brief"}
-            </Link>
+          <Button asChild size="sm" variant={isReady ? "outline" : "default"}>
+            <Link href={editorHref}>{isReady ? "Edit" : "Finish setup"}</Link>
           </Button>
-          {hasBrief ? (
+          {isReady ? (
             <Button size="sm" onClick={onPublish}>
               <RocketLaunch aria-hidden />
               Publish
@@ -303,7 +309,7 @@ function AssessmentCard({
       {isDraft ? (
         <DraftCardBody
           editorHref={editorHref}
-          hasBrief={roleAssessment.hasBrief}
+          publishBlocker={roleAssessment.publishBlocker}
           canManage={canManage}
           onPublish={publish}
         />

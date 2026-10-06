@@ -8,6 +8,10 @@ import {
   ROLE_ASSESSMENT_DEFAULT_SETTINGS,
   ROLE_ASSESSMENT_STATUS_LABELS,
 } from "@/lib/constants/assessments";
+import {
+  CODE_TASK_TYPE_POLICIES,
+  CODE_TASK_TYPES_AVAILABLE,
+} from "@/lib/constants/code-task-types";
 import { COPILOT_BRIEF_BODY_MAX_CHARS } from "@/lib/constants/copilot";
 import { ROLE_CANDIDATE_STATUS_LABELS } from "@/lib/constants/role-candidates";
 import { ORGANIZATION_MANAGER_ROLES } from "@/lib/constants/organizations";
@@ -16,6 +20,7 @@ import {
   AssessmentFormat,
   AssessmentKind,
   AssessmentStatus,
+  CodeTaskType,
   RoleAssessmentStatus,
 } from "@/lib/enums/assessments";
 import { CopilotActionKind, CopilotToolName } from "@/lib/enums/copilot";
@@ -25,6 +30,7 @@ import {
   AssessmentAlreadyOpenError,
   AssessmentDueBeforeInvitationExpiryError,
   AssessmentInvalidTransitionError,
+  CodeTaskTypeUnavailableError,
   RoleAssessmentNotActiveError,
   RoleAssessmentNotOnRoleError,
 } from "@/lib/errors/assessments";
@@ -44,9 +50,13 @@ import {
   RoleNotFoundError,
 } from "@/lib/errors/roles";
 import { areFollowUpQuestionsEqual } from "@/lib/helpers/assessments/are-follow-up-questions-equal";
+import { assertCodeTaskReferenceMatches } from "@/lib/helpers/assessments/assert-code-task-reference-matches";
 import { assertTimedBriefIssuable } from "@/lib/helpers/assessments/assert-timed-brief-issuable";
 import { describeAssessmentTimeBudget } from "@/lib/helpers/assessments/describe-assessment-settings";
+import { findRoleAssessmentContentPublishBlocker } from "@/lib/helpers/assessments/find-role-assessment-content-publish-blocker";
 import { normalizeRoleAssessmentSettings } from "@/lib/helpers/assessments/normalize-role-assessment-settings";
+import { resolveCodeTaskType } from "@/lib/helpers/assessments/resolve-code-task-type";
+import { toCodeTaskType } from "@/lib/helpers/assessments/to-code-task-type";
 import { toRoleAssessmentStatus } from "@/lib/helpers/assessments/to-role-assessment-status";
 import { pluralize } from "@/lib/helpers/common/pluralize";
 import { applyBriefBodyEdits } from "@/lib/helpers/copilot/apply-brief-body-edits";
@@ -67,6 +77,7 @@ import {
   updateRoleAssessmentInputSchema,
   updateRoleInputSchema,
   type AddRoleAssessmentToolInput,
+  type CodeTaskReference,
   type CopilotActionInput,
   type CopilotActionPreview,
   type RoleAssessmentSettings,
@@ -146,6 +157,7 @@ type RoleAssessmentTarget = {
 // The delivery fields a proposal names, each null for the default.
 type RoleAssessmentSettingsRequest = Pick<
   AddRoleAssessmentToolInput,
+  | "codeTaskType"
   | "format"
   | "expectedHours"
   | "timeLimitMinutes"
@@ -169,6 +181,7 @@ type RoleAssessmentContentEdit = {
   stackTags: string[] | undefined;
   templateRepositoryFullName: string | null | undefined;
   successCriteria: RoleAssessmentSuccessCriterion[] | undefined;
+  codeTaskReference: CodeTaskReference | undefined;
 };
 
 type ResolveSettingsEditInput = {
@@ -247,6 +260,7 @@ function toRequestedRoleAssessmentSettings(
 ): RoleAssessmentSettings {
   return normalizeRoleAssessmentSettings({
     ...ROLE_ASSESSMENT_DEFAULT_SETTINGS,
+    codeTaskType: request.codeTaskType ?? CodeTaskType.General,
     format: request.format,
     expectedHours:
       request.expectedHours ?? ROLE_ASSESSMENT_DEFAULT_SETTINGS.expectedHours,
@@ -265,7 +279,7 @@ function toRequestedRoleAssessmentSettings(
 
 // The template is checked now rather than at confirm, so a typo reaches the model
 // while it can still fix it; GitHub's own casing is what gets stored.
-/** The title, body, stack, template and success criteria fields an edit actually changes. */
+/** The title, body, stack, template, success criteria and reference fields an edit actually changes. */
 async function resolveContentEdit({
   organizationId,
   actorUserId,
@@ -322,6 +336,11 @@ async function resolveContentEdit({
       !dequal(request.successCriteria, current.successCriteria)
         ? request.successCriteria
         : undefined,
+    codeTaskReference:
+      request.codeTaskReference !== null &&
+      !dequal(request.codeTaskReference, current.codeTaskReference)
+        ? request.codeTaskReference
+        : undefined,
   };
 }
 
@@ -351,6 +370,7 @@ function resolveSettingsEdit({
   }
   const next = normalizeRoleAssessmentSettings({
     kind: current.settings.kind,
+    codeTaskType: current.settings.codeTaskType,
     format,
     expectedHours: request.expectedHours ?? current.settings.expectedHours,
     deadlineDays: request.deadlineDays ?? current.settings.deadlineDays,
@@ -813,7 +833,7 @@ export function buildActionTools({
     }),
     defineTool({
       name: CopilotToolName.AddRoleAssessment,
-      description: `Propose a new assessment on a role: its brief, and how the role gives it out (take-home or timed, the time budget and the days to submit), and optionally a recorded follow-up: questions the candidate answers on camera, on their own code and without an AI agent, after submitting, and success criteria: outcomes the code reviewer judges met, partly met or missed, which the candidate also sees. Write each criterion as an outcome ("Adds rate limiting to the login route"), not a quality ("Code is clean"). Write the whole brief yourself in Markdown: what to build, the constraints, what to hand in and what the reviewer will look at. ${ASSESSMENT_BRIEF_EDITOR_NOTES.join(" ")} Environment and evals start at the defaults; change them afterwards with update_role_assessment. It is saved as a draft; set activate only when the recruiter asked to send it or make it live, since only an active assessment can be sent. Only an Owner or Admin can. Nothing is created until the recruiter confirms the card.`,
+      description: `Propose a new assessment on a role: its brief, and how the role gives it out (take-home or timed, the time budget and the days to submit), and optionally a recorded follow-up: questions the candidate answers on camera, on their own code and without an AI agent, after submitting, and success criteria: outcomes the code reviewer judges met, partly met or missed, which the candidate also sees. Write each criterion as an outcome ("Adds rate limiting to the login route"), not a quality ("Code is clean"). Write the whole brief yourself in Markdown: what to build, the constraints, what to hand in and what the reviewer will look at. ${ASSESSMENT_BRIEF_EDITOR_NOTES.join(" ")} Pick a codeTaskType when the task is clearly one (fixing planted bugs, a refactor, a speed-up, extending an existing codebase, or building from scratch); leave it null for General. Bug fix, refactor, performance and extend-codebase tasks start from a templateRepositoryFullName (owner/name) the workspace's GitHub App can read. For bug fix, refactor and performance, also write the codeTaskReference: the grader-only answer key (the planted bugs' symptom, root cause and location; the behaviour to preserve and what to improve; the metric, baseline and target), which the candidate never sees, so never repeat it in the brief or the success criteria. Environment and evals start at the defaults; change them afterwards with update_role_assessment. It is saved as a draft; set activate only when the recruiter asked to send it or make it live, since only an active assessment can be sent. Only an Owner or Admin can. Nothing is created until the recruiter confirms the card.`,
       inputSchema: addRoleAssessmentInputSchema,
       execute: async (input, context) => {
         await assertManager();
@@ -824,14 +844,54 @@ export function buildActionTools({
         });
         if (roleRow === null) throw new RoleNotFoundError();
         const settings = toRequestedRoleAssessmentSettings(input);
+        if (
+          !CODE_TASK_TYPES_AVAILABLE.includes(
+            resolveCodeTaskType(settings.codeTaskType),
+          )
+        ) {
+          throw new CodeTaskTypeUnavailableError();
+        }
+        assertCodeTaskReferenceMatches({
+          kind: settings.kind,
+          codeTaskType: settings.codeTaskType,
+          codeTaskReference: input.codeTaskReference,
+        });
+        const requestedTemplate =
+          input.templateRepositoryFullName?.trim() || null;
         const content = {
           title: input.title,
           body: input.body,
           stackTags: input.stackTags,
           settings,
           successCriteria: input.successCriteria ?? [],
+          templateRepositoryFullName:
+            requestedTemplate === null
+              ? null
+              : (
+                  await validateTemplateRepository({
+                    organizationId,
+                    actorUserId,
+                    templateRepositoryFullName: requestedTemplate,
+                    database,
+                  })
+                ).fullName,
+          codeTaskReference: input.codeTaskReference,
           activate: input.activate,
         };
+        const publishBlocker = input.activate
+          ? findRoleAssessmentContentPublishBlocker({
+              kind: settings.kind,
+              body: content.body,
+              exercises: null,
+              timeLimitMinutes: settings.timeLimitMinutes,
+              codeTaskType: settings.codeTaskType,
+              codeTaskReference: content.codeTaskReference,
+              templateRepositoryFullName: content.templateRepositoryFullName,
+            })
+          : null;
+        if (publishBlocker !== null) {
+          throw new RoleAssessmentNotActiveError(publishBlocker);
+        }
 
         return propose({
           callId: context.callId,
@@ -845,14 +905,14 @@ export function buildActionTools({
             roleName: roleRow.name,
             ...content,
           },
-          summary: `${input.activate ? "Add and activate" : "Add the draft"} ${input.title} on ${roleRow.name} as ${describeAssessmentTimeBudget(settings).join(", ")}${settings.followUp.enabled ? `, with a recorded follow-up of ${pluralize(settings.followUp.questions.length, "question")}` : ""}${content.successCriteria.length === 0 ? "" : `, with ${content.successCriteria.length === 1 ? "1 success criterion" : `${content.successCriteria.length} success criteria`}`}`,
+          summary: `${input.activate ? "Add and activate" : "Add the draft"} ${input.title} on ${roleRow.name} as ${describeAssessmentTimeBudget(settings).join(", ")}${settings.codeTaskType === null || settings.codeTaskType === CodeTaskType.General ? "" : `, with task type ${CODE_TASK_TYPE_POLICIES[settings.codeTaskType].label}`}${settings.followUp.enabled ? `, with a recorded follow-up of ${pluralize(settings.followUp.questions.length, "question")}` : ""}${content.successCriteria.length === 0 ? "" : `, with ${content.successCriteria.length === 1 ? "1 success criterion" : `${content.successCriteria.length} success criteria`}`}`,
         });
       },
     }),
     defineTool({
       name: CopilotToolName.UpdateRoleAssessment,
       description:
-        "Propose editing one of a role's assessments: its title, brief body, stack tags, template repository or success criteria (outcomes, not qualities; pass the full new list), and how the role gives it out (format, expected hours, time limit, days to submit, start window, environment, evals, and the recorded follow-up: on or off, its window and its questions). Pass only what changes; null leaves a field as it is. To change the body prefer bodyEdits, each find copied exactly from get_role_assessment's body and appearing there once; pass a whole body only when get_role_assessment showed all of it. If it has been sent, a content change, including the success criteria, or a change to the follow-up questions makes a new version; assessments already sent keep the content and settings they went out with. Only an Owner or Admin can. Nothing changes until the recruiter confirms the card.",
+        "Propose editing one of a role's assessments: its title, brief body, stack tags, template repository, success criteria (outcomes, not qualities; pass the full new list) or grader reference (the whole new codeTaskReference, for the task type it already has), and how the role gives it out (format, expected hours, time limit, days to submit, start window, environment, evals, and the recorded follow-up: on or off, its window and its questions). Pass only what changes; null leaves a field as it is. To change the body prefer bodyEdits, each find copied exactly from get_role_assessment's body and appearing there once; pass a whole body only when get_role_assessment showed all of it. If it has been sent, a content change, including the success criteria, or a change to the follow-up questions makes a new version; assessments already sent keep the content and settings they went out with. Only an Owner or Admin can. Nothing changes until the recruiter confirms the card.",
       inputSchema: updateRoleAssessmentInputSchema,
       execute: async (input, context) => {
         await assertManager();
@@ -869,6 +929,11 @@ export function buildActionTools({
             "A job simulation's scenario and settings are edited on its setup page; the copilot can't change them.",
           );
         }
+        assertCodeTaskReferenceMatches({
+          kind: AssessmentKind.Code,
+          codeTaskType: toCodeTaskType(current.codeTaskType),
+          codeTaskReference: input.codeTaskReference,
+        });
         const content = await resolveContentEdit({
           organizationId,
           actorUserId,
@@ -891,7 +956,8 @@ export function buildActionTools({
           content.body !== undefined ||
           content.stackTags !== undefined ||
           content.templateRepositoryFullName !== undefined ||
-          content.successCriteria !== undefined;
+          content.successCriteria !== undefined ||
+          content.codeTaskReference !== undefined;
         if (!changesContent && !changesSettings) {
           throw new CopilotActionNoChangeError(
             `${current.title} already reads that way`,
@@ -908,6 +974,9 @@ export function buildActionTools({
           content.successCriteria === undefined
             ? null
             : "rewrite its success criteria",
+          content.codeTaskReference === undefined
+            ? null
+            : "rewrite its grader reference",
           ...settings.changes,
         ].filter((change) => change !== null);
         return propose({
@@ -954,6 +1023,13 @@ export function buildActionTools({
                 : {
                     from: current.successCriteria,
                     to: content.successCriteria,
+                  },
+            codeTaskReference:
+              content.codeTaskReference === undefined
+                ? null
+                : {
+                    from: current.codeTaskReference,
+                    to: content.codeTaskReference,
                   },
           },
           summary: `On ${roleName}'s ${current.title} assessment: ${changes.join(", ")}`,

@@ -20,6 +20,7 @@ import {
 import { ValidationError } from "@/lib/errors/common";
 import { buildCodeReviewAgentPrompt } from "@/lib/helpers/assessment-evals/build-code-review-agent-prompt";
 import { toAiKeyProviders } from "@/lib/helpers/ai-key/to-ai-key-providers";
+import { toCodeTaskType } from "@/lib/helpers/assessments/to-code-task-type";
 import { toAssessmentCollectionReason } from "@/lib/helpers/assessments/to-assessment-collection-reason";
 import { requireCodeAssessment } from "@/lib/helpers/assessments/require-code-assessment";
 import { toAssessmentFormat } from "@/lib/helpers/assessments/to-assessment-format";
@@ -123,6 +124,8 @@ export async function startCodeReviewSlot({
       environment: assessment.environment,
       aiKeyProviders: assessment.aiKeyProviders,
       successCriteria: assessment.successCriteria,
+      codeTaskType: assessment.codeTaskType,
+      codeTaskReference: assessment.codeTaskReference,
     })
     .from(assessment)
     .innerJoin(
@@ -203,6 +206,8 @@ export async function startCodeReviewSlot({
     briefTitle: reviewed.title,
     briefBody: reviewed.body,
     successCriteria: reviewed.successCriteria,
+    codeTaskType: toCodeTaskType(reviewed.codeTaskType),
+    codeTaskReference: reviewed.codeTaskReference,
     baselineSha,
     headSha: run.headSha,
     assessment: {

@@ -23,6 +23,7 @@ export function normalizeRoleAssessmentSettings(
   if (settings.kind === AssessmentKind.Simulation) {
     return {
       ...settings,
+      codeTaskType: null,
       format: AssessmentFormat.Timed,
       environment: null,
       aiKeyProviders: [],

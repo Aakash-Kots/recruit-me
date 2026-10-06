@@ -14,6 +14,7 @@ import {
   BriefReadinessCheck,
   BriefSection,
   CheckRunConclusion,
+  CodeTaskType,
   DashboardAudience,
   PullRequestCiVerdict,
   PullRequestSizeBucket,
@@ -176,6 +177,7 @@ export const ROLE_ASSESSMENT_SETTING_SETUP_STEPS: Record<
   AssessmentSetupStep
 > = {
   kind: AssessmentSetupStep.Type,
+  codeTaskType: AssessmentSetupStep.TaskType,
   format: AssessmentSetupStep.Format,
   expectedHours: AssessmentSetupStep.Timing,
   deadlineDays: AssessmentSetupStep.Timing,
@@ -201,6 +203,7 @@ export const ASSESSMENT_DEFAULT_ENVIRONMENT = AssessmentEnvironment.OwnHarness;
 /** How a role gives out a brief until someone chooses otherwise. */
 export const ROLE_ASSESSMENT_DEFAULT_SETTINGS: RoleAssessmentSettings = {
   kind: AssessmentKind.Code,
+  codeTaskType: CodeTaskType.General,
   format: AssessmentFormat.TakeHome,
   expectedHours: ASSESSMENT_BRIEF_DEFAULT_EXPECTED_HOURS,
   deadlineDays: ASSESSMENT_BRIEF_DEFAULT_DEADLINE_DAYS,
@@ -224,6 +227,7 @@ export const ROLE_ASSESSMENT_SIMULATION_DEFAULT_SETTINGS: RoleAssessmentSettings
   {
     ...ROLE_ASSESSMENT_DEFAULT_SETTINGS,
     kind: AssessmentKind.Simulation,
+    codeTaskType: null,
     format: AssessmentFormat.Timed,
     expectedHours: 1,
     timeLimitMinutes: SIMULATION_TIME_LIMIT_DEFAULT_MINUTES,
@@ -236,10 +240,12 @@ export const ASSESSMENT_SETUP_STEP_LABELS: Record<AssessmentSetupStep, string> =
   {
     [AssessmentSetupStep.Name]: "Name",
     [AssessmentSetupStep.Type]: "Type",
+    [AssessmentSetupStep.TaskType]: "Task",
     [AssessmentSetupStep.Scenario]: "Scenario",
     [AssessmentSetupStep.Format]: "Format",
     [AssessmentSetupStep.Timing]: "Timing",
     [AssessmentSetupStep.Brief]: "Brief",
+    [AssessmentSetupStep.Reference]: "Reference",
     [AssessmentSetupStep.Criteria]: "Criteria",
     [AssessmentSetupStep.Environment]: "Env",
     [AssessmentSetupStep.Evals]: "Evals",
@@ -254,10 +260,12 @@ export const ASSESSMENT_SETUP_STEP_CHAPTERS: Record<
   AssessmentSetupChapter
 > = {
   [AssessmentSetupStep.Type]: AssessmentSetupChapter.Type,
+  [AssessmentSetupStep.TaskType]: AssessmentSetupChapter.Task,
   [AssessmentSetupStep.Name]: AssessmentSetupChapter.Basics,
   [AssessmentSetupStep.Format]: AssessmentSetupChapter.Basics,
   [AssessmentSetupStep.Timing]: AssessmentSetupChapter.Basics,
   [AssessmentSetupStep.Brief]: AssessmentSetupChapter.Brief,
+  [AssessmentSetupStep.Reference]: AssessmentSetupChapter.Brief,
   [AssessmentSetupStep.Criteria]: AssessmentSetupChapter.Brief,
   [AssessmentSetupStep.Scenario]: AssessmentSetupChapter.Brief,
   [AssessmentSetupStep.Environment]: AssessmentSetupChapter.Setup,
@@ -273,6 +281,7 @@ export const ASSESSMENT_SETUP_CHAPTER_LABELS: Record<
   string
 > = {
   [AssessmentSetupChapter.Type]: "Type",
+  [AssessmentSetupChapter.Task]: "Task",
   [AssessmentSetupChapter.Basics]: "Basics",
   [AssessmentSetupChapter.Brief]: "Brief",
   [AssessmentSetupChapter.Setup]: "Setup",

@@ -9,6 +9,7 @@ import type { EvalCellSummary } from "@/lib/types/assessment-evals";
 import type { AssessmentSummary } from "@/lib/types/assessments";
 import type { ParsedFilterQuery } from "@/lib/types/filter-query";
 import type {
+  CodeTaskReference,
   RoleAssessmentSettings,
   RoleAssessmentSuccessCriterion,
   SimulationExercise,
@@ -70,8 +71,10 @@ export type RoleAssessmentSummary = {
   exercisesLastTestedHash: string | null;
   /** What a good submission delivers, in authored order; always empty for a simulation. */
   successCriteria: RoleAssessmentSuccessCriterion[];
-  /** Whether it holds what publishing needs: a written brief, or a simulation's complete scenario. */
-  hasBrief: boolean;
+  /** The grader-only facts a code task type needs; never shown to a candidate. */
+  codeTaskReference: CodeTaskReference | null;
+  /** Why it can't be made active yet, or null when it holds everything publishing needs. */
+  publishBlocker: string | null;
   updatedAt: Date;
 };
 

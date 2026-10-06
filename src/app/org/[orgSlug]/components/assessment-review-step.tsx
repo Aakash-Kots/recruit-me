@@ -17,7 +17,9 @@ import { StatusTone } from "@/lib/enums/status";
 import { toAssessmentEvals } from "@/lib/helpers/assessment-evals/to-assessment-eval";
 import { assessBriefReadiness } from "@/lib/helpers/assessments/assess-brief-readiness";
 import { describeAssessmentSetupStep } from "@/lib/helpers/assessments/describe-assessment-setup-step";
+import { describeCodeTaskReference } from "@/lib/helpers/assessments/describe-code-task-reference";
 import type {
+  CodeTaskReference,
   RoleAssessmentSettings,
   RoleAssessmentSuccessCriterion,
   VoiceCallExercise,
@@ -46,6 +48,8 @@ type AssessmentReviewStepProps = {
   title: string;
   exercise: VoiceCallExercise | null;
   brief: AssessmentSetupBriefDraft;
+  /** A code assessment's grader reference; null when none is written. */
+  reference: CodeTaskReference | null;
   /** A code assessment's criteria as they would save; empty for a simulation. */
   successCriteria: readonly RoleAssessmentSuccessCriterion[];
   /** Why it can't be published yet; null when it can. */
@@ -66,6 +70,7 @@ type ReviewRowValueProps = {
   title: string;
   exercise: VoiceCallExercise | null;
   brief: AssessmentSetupBriefDraft;
+  reference: CodeTaskReference | null;
   successCriteria: readonly RoleAssessmentSuccessCriterion[];
   onEdit: (chapter: AssessmentSetupChapter) => void;
 };
@@ -127,6 +132,7 @@ function ReviewRowValue({
   title,
   exercise,
   brief,
+  reference,
   successCriteria,
   onEdit,
 }: ReviewRowValueProps) {
@@ -142,6 +148,21 @@ function ReviewRowValue({
   if (step === AssessmentSetupStep.Criteria) {
     return (
       <ReviewCriteriaValue successCriteria={successCriteria} onEdit={onEdit} />
+    );
+  }
+
+  if (step === AssessmentSetupStep.Reference) {
+    return (
+      <div className="flex flex-col gap-1">
+        <span>
+          {reference === null
+            ? "Not written yet"
+            : describeCodeTaskReference(reference)}
+        </span>
+        <span className="text-muted-foreground text-xs">
+          Grader only: the candidate never sees it
+        </span>
+      </div>
     );
   }
 
@@ -203,6 +224,7 @@ function ReviewChapter({
   title,
   exercise,
   brief,
+  reference,
   successCriteria,
   onEdit,
 }: ReviewChapterProps) {
@@ -252,6 +274,7 @@ function ReviewChapter({
                 title={title}
                 exercise={exercise}
                 brief={brief}
+                reference={reference}
                 successCriteria={successCriteria}
                 onEdit={onEdit}
               />

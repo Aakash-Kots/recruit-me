@@ -38,6 +38,7 @@ import type { RoleCategory, RoleStatus } from "@/lib/enums/roles";
 import type { AgentProviderKind } from "@/lib/enums/workbench";
 import type {
   BriefBodyEdit,
+  CodeTaskReference,
   CopilotActionPreview,
   CopilotActionView,
   CopilotEntity,
@@ -788,6 +789,8 @@ export type CopilotRoleAssessmentDetail = {
   exercises: CandidateSimulationExercise[] | null;
   /** A code assessment's judged outcomes, in order; empty for a simulation or none set. */
   successCriteria: RoleAssessmentSuccessCriterion[];
+  /** A code assessment's grader-only answer key for its task type; null when none is written. */
+  codeTaskReference: CodeTaskReference | null;
 };
 
 /** A brief body and the find-and-replace edits to apply to it in order. */

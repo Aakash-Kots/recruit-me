@@ -5,6 +5,7 @@ import {
   AssessmentKind,
   AssessmentSetupMode,
   AssessmentSetupStep,
+  CodeTaskType,
 } from "@/lib/enums/assessments";
 import { listAssessmentSetupSteps } from "@/lib/helpers/assessments/list-assessment-setup-steps";
 
@@ -52,6 +53,7 @@ describe("listAssessmentSetupSteps", () => {
       listAssessmentSetupSteps({
         kind: AssessmentKind.Simulation,
         mode: AssessmentSetupMode.Create,
+        codeTaskType: null,
       }),
     ).toEqual([
       AssessmentSetupStep.Type,
@@ -66,19 +68,26 @@ describe("listAssessmentSetupSteps", () => {
     const steps = listAssessmentSetupSteps({
       kind: AssessmentKind.Code,
       mode: AssessmentSetupMode.Create,
+      codeTaskType: null,
     });
     expect(steps).toContain(AssessmentSetupStep.Brief);
     expect(steps).not.toContain(AssessmentSetupStep.Scenario);
   });
 
   test.each(Object.values(AssessmentKind))(
-    "edits everything but the type of a %s",
+    "edits everything but the type pickers of a %s",
     (kind) => {
       expect(
-        listAssessmentSetupSteps({ kind, mode: AssessmentSetupMode.Edit }),
+        listAssessmentSetupSteps({
+          kind,
+          mode: AssessmentSetupMode.Edit,
+          codeTaskType: CodeTaskType.BugFix,
+        }),
       ).toEqual(
         ASSESSMENT_KIND_POLICIES[kind].setupSteps.filter(
-          (step) => step !== AssessmentSetupStep.Type,
+          (step) =>
+            step !== AssessmentSetupStep.Type &&
+            step !== AssessmentSetupStep.TaskType,
         ),
       );
     },
@@ -89,12 +98,54 @@ describe("listAssessmentSetupSteps", () => {
       listAssessmentSetupSteps({
         kind: AssessmentKind.Simulation,
         mode: AssessmentSetupMode.Edit,
+        codeTaskType: null,
       }),
     ).toEqual([
       AssessmentSetupStep.Name,
       AssessmentSetupStep.Timing,
       AssessmentSetupStep.Scenario,
       AssessmentSetupStep.Review,
+    ]);
+  });
+
+  test("asks a new coding task its task type right after its kind", () => {
+    expect(
+      listAssessmentSetupSteps({
+        kind: AssessmentKind.Code,
+        mode: AssessmentSetupMode.Create,
+        codeTaskType: null,
+      }).slice(0, 3),
+    ).toEqual([
+      AssessmentSetupStep.Type,
+      AssessmentSetupStep.TaskType,
+      AssessmentSetupStep.Name,
+    ]);
+  });
+
+  test.each([null, CodeTaskType.General])(
+    "skips the reference for a %s task, which has none",
+    (codeTaskType) => {
+      expect(
+        listAssessmentSetupSteps({
+          kind: AssessmentKind.Code,
+          mode: AssessmentSetupMode.Create,
+          codeTaskType,
+        }),
+      ).not.toContain(AssessmentSetupStep.Reference);
+    },
+  );
+
+  test("asks for a typed task's reference between its brief and criteria", () => {
+    const steps = listAssessmentSetupSteps({
+      kind: AssessmentKind.Code,
+      mode: AssessmentSetupMode.Create,
+      codeTaskType: CodeTaskType.Refactor,
+    });
+    const briefIndex = steps.indexOf(AssessmentSetupStep.Brief);
+    expect(steps.slice(briefIndex, briefIndex + 3)).toEqual([
+      AssessmentSetupStep.Brief,
+      AssessmentSetupStep.Reference,
+      AssessmentSetupStep.Criteria,
     ]);
   });
 });

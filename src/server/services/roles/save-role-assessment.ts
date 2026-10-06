@@ -1,5 +1,6 @@
 import { RoleAssessmentStatus } from "@/lib/enums/assessments";
 import type {
+  CodeTaskReference,
   RoleAssessmentSettings,
   RoleAssessmentSuccessCriterion,
   SimulationExercise,
@@ -27,6 +28,8 @@ type SaveRoleAssessmentServiceInput = {
   exercises?: SimulationExercise[];
   /** A code assessment's success criteria; undefined keeps the saved ones. */
   successCriteria?: RoleAssessmentSuccessCriterion[];
+  /** A code assessment's grader reference; undefined keeps the saved one. */
+  codeTaskReference?: CodeTaskReference | null;
   settings: RoleAssessmentSettings;
   /** Makes a draft active once saved. */
   publish: boolean;

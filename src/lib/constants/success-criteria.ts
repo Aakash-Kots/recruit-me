@@ -76,6 +76,8 @@ export const SUCCESS_CRITERION_LINT_MESSAGES: Readonly<
     "The reviewer only reads the code, so it can't judge this.",
   [SuccessCriterionLintKind.NotInBrief]:
     "The brief doesn't ask for this. Add it to the brief so it isn't a surprise.",
+  [SuccessCriterionLintKind.RevealsReference]:
+    "This gives away the grader reference, and candidates see every criterion.",
 };
 
 // Kept short and certain: false positives teach authors to ignore hints, and the

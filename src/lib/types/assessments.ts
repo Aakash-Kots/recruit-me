@@ -21,6 +21,7 @@ import type {
   BriefSection,
   CheckRunConclusion,
   CheckRunStatus,
+  CodeTaskType,
   DashboardAudience,
   PullRequestCiVerdict,
   PullRequestReviewState,
@@ -46,6 +47,7 @@ import type { GithubAccountType } from "@/lib/enums/github-app";
 import type {
   AcceptAssessmentInput,
   AssessmentProvisioningProgress,
+  CodeTaskReference,
   ConfirmAssessmentCollaboratorInput,
   DeclineAssessmentInput,
   FollowUpQuestionSnapshot,
@@ -142,6 +144,32 @@ export type StoredAssessmentKindColumns = {
   environment: string | null;
 };
 
+// Picked field by field so grader-only columns, the task type and its
+// reference, can never reach a candidate payload.
+/** The columns a candidate's kind fields are read from. */
+export type StoredCandidateKindColumns = StoredAssessmentKindColumns & {
+  disclosureVersion: number | null;
+  screenRecordingRequired: boolean;
+  recordingConsentVersion: number | null;
+  successCriteria: SuccessCriterionSnapshot | null;
+  exercises: SimulationExercise[] | null;
+};
+
+/** What one code task type needs from the company and offers in the setup wizard. */
+export type CodeTaskTypePolicy = {
+  label: string;
+  /** One line on what the candidate is asked to do, as the task type card says it. */
+  description: string;
+  /** What the type needs before it can go active, as the card's second line says it. */
+  requirementHint: string;
+  /** Whether the candidate must start from a template repository. */
+  needsTemplateRepository: boolean;
+  /** Whether the grader reference must be filled in before it can go active. */
+  needsReference: boolean;
+  /** The sentence the code reviewer and Suggest read about the task. */
+  promptDescription: string;
+};
+
 /** What one assessment kind allows, read wherever a surface differs by kind. */
 export type AssessmentKindPolicy = {
   label: string;
@@ -161,6 +189,8 @@ export type AssessmentKindPolicy = {
 export type ListAssessmentSetupStepsInput = {
   kind: AssessmentKind;
   mode: AssessmentSetupMode;
+  /** The draft's task type; null reads as General, which has no reference to write. */
+  codeTaskType: CodeTaskType | null;
 };
 
 /** One page of the setup flow and the setup steps it asks, in order. */
@@ -259,6 +289,8 @@ export type AssessmentBusinessDetail = AssessmentKindFields & {
   aiSpend: AssessmentAiSpend | null;
   /** The success criteria pinned at issue; null when none were set. */
   successCriteria: SuccessCriterionSnapshot | null;
+  /** The task type pinned at issue; null on a simulation or an attempt issued before task types. */
+  codeTaskType: CodeTaskType | null;
 };
 
 /** Input to lay an assessment's current deadline out as a time bar. */
@@ -1101,6 +1133,17 @@ export type FindRoleAssessmentContentPublishBlockerInput = {
   body: string;
   exercises: SimulationExercise[] | null;
   timeLimitMinutes: number | null;
+  /** Null reads as General, which needs nothing beyond a brief. */
+  codeTaskType: CodeTaskType | null;
+  codeTaskReference: CodeTaskReference | null;
+  templateRepositoryFullName: string | null;
+};
+
+/** What checking a grader reference against its assessment reads. */
+export type AssertCodeTaskReferenceMatchesInput = {
+  kind: AssessmentKind;
+  codeTaskType: CodeTaskType | null;
+  codeTaskReference: CodeTaskReference | null;
 };
 
 /** A canonical brief section's heading and the guidance shown while writing it. */
@@ -1147,6 +1190,8 @@ export type BriefReadinessItem = {
 /** A role assessment's settings as the settings fields hold them before saving. */
 export type RoleAssessmentSettingsDraft = {
   kind: AssessmentKind;
+  /** Kept while a simulation is picked, like the environment; null reads as General. */
+  codeTaskType: CodeTaskType | null;
   format: AssessmentFormat;
   expectedHours: string;
   deadlineDays: string;
@@ -1225,6 +1270,10 @@ export type SuccessCriteriaSuggestionPromptInput = {
   criteria: readonly RoleAssessmentSuccessCriterion[];
   /** How many suggestions to ask for; 0 asks for flags only. */
   count: number;
+  /** The draft's task type, resolved so a legacy null reads as General. */
+  codeTaskType: CodeTaskType;
+  /** The draft's grader reference, which no suggestion may give away. */
+  codeTaskReference: CodeTaskReference | null;
 };
 
 /** The model's answer, checked against the criteria that were sent. */

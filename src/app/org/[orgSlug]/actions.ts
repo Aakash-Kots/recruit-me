@@ -383,6 +383,7 @@ export const addWorkspaceRoleAssessment = createAuthenticatedAction({
       stackTags: input.stackTags,
       templateRepositoryFullName: input.templateRepositoryFullName,
       successCriteria: input.successCriteria,
+      codeTaskReference: input.codeTaskReference,
       intent: input.intent,
     }),
 });
@@ -402,6 +403,7 @@ export const saveWorkspaceRoleAssessment = createAuthenticatedAction({
       templateRepositoryFullName: input.templateRepositoryFullName,
       exercises: input.exercises,
       successCriteria: input.successCriteria,
+      codeTaskReference: input.codeTaskReference,
       settings: input.settings,
       publish: input.publish,
     }),
@@ -587,6 +589,8 @@ export const suggestSuccessCriteriaAction = createAuthenticatedAction({
       body: input.body,
       stackTags: input.stackTags,
       criteria: input.criteria,
+      codeTaskType: input.codeTaskType,
+      codeTaskReference: input.codeTaskReference,
     });
   },
 });

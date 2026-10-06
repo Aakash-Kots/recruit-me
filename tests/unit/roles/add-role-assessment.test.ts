@@ -2,13 +2,19 @@ import { beforeEach, describe, expect, test, vi } from "vitest";
 import { ROLE_ASSESSMENT_DEFAULT_SETTINGS } from "@/lib/constants/assessments";
 import {
   AssessmentFormat,
+  CodeTaskType,
   RoleAssessmentCreateIntent,
   RoleAssessmentStatus,
 } from "@/lib/enums/assessments";
 import { SuccessCriterionPriority } from "@/lib/enums/success-criteria";
-import { RoleAssessmentNotActiveError } from "@/lib/errors/assessments";
+import {
+  AssessmentKindMismatchError,
+  CodeTaskTypeUnavailableError,
+  RoleAssessmentNotActiveError,
+} from "@/lib/errors/assessments";
 import { RoleNotFoundError } from "@/lib/errors/roles";
 import type {
+  CodeTaskReference,
   RoleAssessmentSettings,
   RoleAssessmentSuccessCriterion,
 } from "@/lib/schemas";
@@ -20,11 +26,15 @@ import {
   type RecordedQuery,
 } from "../_recording-database";
 
-const { assertOrganizationRoleMock, validateTemplateRepositoryMock } =
-  vi.hoisted(() => ({
-    assertOrganizationRoleMock: vi.fn(),
-    validateTemplateRepositoryMock: vi.fn(),
-  }));
+const {
+  assertOrganizationRoleMock,
+  codeTaskTypesOnOffer,
+  validateTemplateRepositoryMock,
+} = vi.hoisted(() => ({
+  assertOrganizationRoleMock: vi.fn(),
+  codeTaskTypesOnOffer: { types: [] as CodeTaskType[] },
+  validateTemplateRepositoryMock: vi.fn(),
+}));
 
 vi.mock("@/server/db/client", () => ({ db: {}, dbRead: {} }));
 vi.mock("@/server/services/organizations/assert-organization-role", () => ({
@@ -32,6 +42,13 @@ vi.mock("@/server/services/organizations/assert-organization-role", () => ({
 }));
 vi.mock("@/server/services/roles/validate-template-repository", () => ({
   validateTemplateRepository: validateTemplateRepositoryMock,
+}));
+// The gate is read from NODE_ENV once at module load; a getter lets each test pick it.
+vi.mock("@/lib/constants/code-task-types", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/constants/code-task-types")>()),
+  get CODE_TASK_TYPES_AVAILABLE() {
+    return codeTaskTypesOnOffer.types;
+  },
 }));
 
 const { addRoleAssessment } = await import(
@@ -54,6 +71,7 @@ type AddContent = {
   body?: string;
   templateRepositoryFullName?: string | null;
   successCriteria?: RoleAssessmentSuccessCriterion[];
+  codeTaskReference?: CodeTaskReference | null;
   intent?: RoleAssessmentCreateIntent;
 };
 
@@ -77,6 +95,23 @@ const TIMED_SETTINGS: RoleAssessmentSettings = {
   expectedHours: 1,
   timeLimitMinutes: 90,
   startWindowHours: 24,
+};
+
+const BUG_FIX_SETTINGS: RoleAssessmentSettings = {
+  ...ROLE_ASSESSMENT_DEFAULT_SETTINGS,
+  codeTaskType: CodeTaskType.BugFix,
+};
+
+const BUG_FIX_REFERENCE: CodeTaskReference = {
+  type: CodeTaskType.BugFix,
+  bugs: [
+    {
+      symptom: "Refunds are applied twice",
+      rootCause: "The retry path skips the idempotency key",
+      location: "src/refunds.ts",
+      reproCommand: "",
+    },
+  ],
 };
 
 // /////////////////////////////////////////////
@@ -118,6 +153,7 @@ function addTo(
     body = BODY,
     templateRepositoryFullName = null,
     successCriteria = [],
+    codeTaskReference = null,
     intent = RoleAssessmentCreateIntent.SaveDraft,
   }: AddContent = {},
 ) {
@@ -132,6 +168,7 @@ function addTo(
     body,
     stackTags: STACK_TAGS,
     templateRepositoryFullName,
+    codeTaskReference,
     intent,
     database,
   });
@@ -153,6 +190,7 @@ describe("addRoleAssessment", () => {
   beforeEach(() => {
     assertOrganizationRoleMock.mockReset().mockResolvedValue(undefined);
     validateTemplateRepositoryMock.mockReset();
+    codeTaskTypesOnOffer.types = Object.values(CodeTaskType);
   });
 
   test("appends a draft with its brief after the role's last assessment", async () => {
@@ -187,6 +225,7 @@ describe("addRoleAssessment", () => {
         status: RoleAssessmentStatus.Draft,
         exercises: null,
         successCriteria: [],
+        codeTaskReference: null,
         position: 3,
         createdByUserId: "usr_manager",
       },
@@ -312,6 +351,76 @@ describe("addRoleAssessment", () => {
     });
 
     await expect(addTo(database)).rejects.toBeInstanceOf(RoleNotFoundError);
+    expect(writesOf(queries())).toEqual([]);
+  });
+
+  test("stores a bug fix with its task type and grader reference", async () => {
+    validateTemplateRepositoryMock.mockResolvedValue({
+      fullName: "acme/payments-starter",
+    });
+    const { database, queries } = recordRoleAssessmentTable({
+      roleRows: [{ id: ROLE_ID }],
+      lastPosition: null,
+    });
+
+    await addTo(database, {
+      settings: BUG_FIX_SETTINGS,
+      templateRepositoryFullName: "acme/payments-starter",
+      codeTaskReference: BUG_FIX_REFERENCE,
+      intent: RoleAssessmentCreateIntent.Publish,
+    });
+
+    expect(writesOf(queries())[0]?.values[0]).toMatchObject({
+      codeTaskType: CodeTaskType.BugFix,
+      codeTaskReference: BUG_FIX_REFERENCE,
+      status: RoleAssessmentStatus.Active,
+    });
+  });
+
+  test("refuses to publish a bug fix with no grader reference, writing nothing", async () => {
+    const { database, queries } = recordRoleAssessmentTable({
+      roleRows: [{ id: ROLE_ID }],
+      lastPosition: null,
+    });
+
+    await expect(
+      addTo(database, {
+        settings: BUG_FIX_SETTINGS,
+        templateRepositoryFullName: "acme/payments-starter",
+        intent: RoleAssessmentCreateIntent.Publish,
+      }),
+    ).rejects.toBeInstanceOf(RoleAssessmentNotActiveError);
+    expect(writesOf(queries())).toEqual([]);
+  });
+
+  test("refuses a grader reference written for another task type", async () => {
+    const { database, queries } = recordRoleAssessmentTable({
+      roleRows: [{ id: ROLE_ID }],
+      lastPosition: null,
+    });
+
+    await expect(
+      addTo(database, {
+        settings: {
+          ...ROLE_ASSESSMENT_DEFAULT_SETTINGS,
+          codeTaskType: CodeTaskType.Refactor,
+        },
+        codeTaskReference: BUG_FIX_REFERENCE,
+      }),
+    ).rejects.toBeInstanceOf(AssessmentKindMismatchError);
+    expect(writesOf(queries())).toEqual([]);
+  });
+
+  test("refuses a task type not on offer, writing nothing", async () => {
+    codeTaskTypesOnOffer.types = [CodeTaskType.General];
+    const { database, queries } = recordRoleAssessmentTable({
+      roleRows: [{ id: ROLE_ID }],
+      lastPosition: null,
+    });
+
+    await expect(
+      addTo(database, { settings: BUG_FIX_SETTINGS }),
+    ).rejects.toBeInstanceOf(CodeTaskTypeUnavailableError);
     expect(writesOf(queries())).toEqual([]);
   });
 });

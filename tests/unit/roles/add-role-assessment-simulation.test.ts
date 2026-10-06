@@ -122,6 +122,7 @@ function add({
     body: "",
     stackTags: [],
     templateRepositoryFullName: null,
+    codeTaskReference: null,
     intent,
     database,
   });

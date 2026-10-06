@@ -1,8 +1,10 @@
 import { beforeEach, describe, expect, test, vi } from "vitest";
+import { CodeTaskType } from "@/lib/enums/assessments";
 import { SuccessCriterionPriority } from "@/lib/enums/success-criteria";
 import { AssessmentKindMismatchError } from "@/lib/errors/assessments";
 import { buildBlankVoiceCallExercise } from "@/lib/helpers/simulations/build-blank-voice-call-exercise";
 import type {
+  CodeTaskReference,
   RoleAssessmentSuccessCriterion,
   SimulationExercise,
 } from "@/lib/schemas";
@@ -53,6 +55,8 @@ type SaveInput = {
   title?: string;
   /** The criteria on screen; undefined keeps the saved ones. */
   successCriteria?: RoleAssessmentSuccessCriterion[];
+  /** The grader reference on screen; undefined keeps the saved one. */
+  codeTaskReference?: CodeTaskReference | null;
 };
 
 // /////////////////////////////////////////////
@@ -69,6 +73,18 @@ const SUCCESS_CRITERION: RoleAssessmentSuccessCriterion = {
 const EDITED_EXERCISE: SimulationExercise = {
   ...COMPLETE_VOICE_CALL_EXERCISE,
   title: "Double-charged subscription, second card",
+};
+
+const BUG_FIX_REFERENCE: CodeTaskReference = {
+  type: CodeTaskType.BugFix,
+  bugs: [
+    {
+      symptom: "Refunds are applied twice",
+      rootCause: "The retry path skips the idempotency key",
+      location: "src/refunds.ts",
+      reproCommand: "",
+    },
+  ],
 };
 
 // /////////////////////////////////////////////
@@ -98,6 +114,7 @@ function save({
   exercises,
   title = row.title,
   successCriteria,
+  codeTaskReference,
 }: SaveInput) {
   return updateRoleAssessmentContent({
     organizationId: row.organizationId,
@@ -109,6 +126,7 @@ function save({
     templateRepositoryFullName: row.templateRepositoryFullName,
     exercises,
     successCriteria,
+    codeTaskReference,
     database,
   });
 }
@@ -248,5 +266,60 @@ describe("updateRoleAssessmentContent for a job simulation", () => {
     await save({ database, row, exercises: [blank] });
 
     expect(writeOf(queries())?.set).toMatchObject({ exercises: [blank] });
+  });
+});
+
+describe("updateRoleAssessmentContent for a typed coding task", () => {
+  beforeEach(() => {
+    assertOrganizationRoleMock.mockReset().mockResolvedValue(undefined);
+    validateTemplateRepositoryMock.mockReset();
+  });
+
+  test("bumps an issued bug fix's version when its grader reference changes", async () => {
+    const row = buildRoleAssessmentRow({
+      codeTaskType: CodeTaskType.BugFix,
+      version: 2,
+      firstIssuedAt: ISSUED_AT,
+    });
+    const { database, queries } = recordRoleAssessmentTable(row);
+
+    const saved = await save({
+      database,
+      row,
+      codeTaskReference: BUG_FIX_REFERENCE,
+    });
+
+    expect(writeOf(queries())?.set).toMatchObject({
+      codeTaskReference: BUG_FIX_REFERENCE,
+      version: 3,
+    });
+    expect(saved.roleAssessment.version).toBe(3);
+  });
+
+  test("writes nothing when the reference on screen deep-equals the saved one", async () => {
+    const row = buildRoleAssessmentRow({
+      codeTaskType: CodeTaskType.BugFix,
+      codeTaskReference: BUG_FIX_REFERENCE,
+      firstIssuedAt: ISSUED_AT,
+    });
+    const { database, queries } = recordRoleAssessmentTable(row);
+
+    await save({
+      database,
+      row,
+      codeTaskReference: structuredClone(BUG_FIX_REFERENCE),
+    });
+
+    expect(writeOf(queries())).toBeUndefined();
+  });
+
+  test("refuses a reference on a general coding task, writing nothing", async () => {
+    const row = buildRoleAssessmentRow();
+    const { database, queries } = recordRoleAssessmentTable(row);
+
+    await expect(
+      save({ database, row, codeTaskReference: BUG_FIX_REFERENCE }),
+    ).rejects.toBeInstanceOf(AssessmentKindMismatchError);
+    expect(writeOf(queries())).toBeUndefined();
   });
 });

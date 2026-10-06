@@ -9,10 +9,13 @@ import { AssessmentEvalFields } from "@/app/org/[orgSlug]/components/assessment-
 import { AssessmentFollowUpFields } from "@/app/org/[orgSlug]/components/assessment-follow-up-fields";
 import { AssessmentFormatStep } from "@/app/org/[orgSlug]/components/assessment-format-step";
 import { AssessmentNameStep } from "@/app/org/[orgSlug]/components/assessment-name-step";
+import { AssessmentReferenceStep } from "@/app/org/[orgSlug]/components/assessment-reference-step";
 import { AssessmentReviewStep } from "@/app/org/[orgSlug]/components/assessment-review-step";
 import { AssessmentScenarioStep } from "@/app/org/[orgSlug]/components/assessment-scenario-step";
+import { AssessmentTaskTypeStep } from "@/app/org/[orgSlug]/components/assessment-task-type-step";
 import { AssessmentTimingFields } from "@/app/org/[orgSlug]/components/assessment-timing-fields";
 import { AssessmentTypeStep } from "@/app/org/[orgSlug]/components/assessment-type-step";
+import { CODE_TASK_TYPE_POLICIES } from "@/lib/constants/code-task-types";
 import { SIMULATION_TIME_LIMIT_DEFAULT_MINUTES } from "@/lib/constants/simulations";
 import type { AiKeyProvider } from "@/lib/enums/ai-keys";
 import {
@@ -21,9 +24,12 @@ import {
   type AssessmentSetupChapter,
   AssessmentSetupMode,
   AssessmentSetupStep,
+  type CodeTaskType,
 } from "@/lib/enums/assessments";
 import { describeAssessmentSetupStep } from "@/lib/helpers/assessments/describe-assessment-setup-step";
+import { resolveCodeTaskType } from "@/lib/helpers/assessments/resolve-code-task-type";
 import type {
+  CodeTaskReference,
   RoleAssessmentSettings,
   RoleAssessmentSuccessCriterion,
   VoiceCallExercise,
@@ -60,6 +66,8 @@ type AssessmentSetupSectionProps = {
   /** A simulation's exercise as picked so far; null for a coding task or before a pick. */
   exercise: VoiceCallExercise | null;
   brief: AssessmentSetupBriefDraft;
+  /** A code assessment's grader reference as written so far; null before any of it is. */
+  reference: CodeTaskReference | null;
   /** A code assessment's success criteria as written so far; empty for a simulation. */
   criteria: readonly SuccessCriterionDraft[];
   /** The criteria as they would save, with blank rows dropped. */
@@ -74,6 +82,8 @@ type AssessmentSetupSectionProps = {
   onDraftChange: (next: RoleAssessmentSettingsDraft) => void;
   onTitleChange: (next: string) => void;
   onKindPick: (kind: AssessmentKind) => void;
+  onTaskTypePick: (codeTaskType: CodeTaskType) => void;
+  onReferenceChange: (next: CodeTaskReference) => void;
   onExerciseChange: (next: VoiceCallExercise | null) => void;
   onBriefChange: (update: Partial<AssessmentSetupBriefDraft>) => void;
   onCriteriaChange: (next: SuccessCriterionDraft[]) => void;
@@ -191,7 +201,9 @@ function describeSectionCopy({
     case AssessmentSetupStep.Criteria:
       return CRITERIA_SECTION_COPY;
     case AssessmentSetupStep.Type:
+    case AssessmentSetupStep.TaskType:
     case AssessmentSetupStep.Brief:
+    case AssessmentSetupStep.Reference:
     case AssessmentSetupStep.Scenario:
     case AssessmentSetupStep.Review:
       return null;
@@ -274,6 +286,7 @@ export function AssessmentSetupSection({
   title,
   exercise,
   brief,
+  reference,
   criteria,
   successCriteria,
   savedFormat,
@@ -284,12 +297,16 @@ export function AssessmentSetupSection({
   onDraftChange,
   onTitleChange,
   onKindPick,
+  onTaskTypePick,
+  onReferenceChange,
   onExerciseChange,
   onBriefChange,
   onCriteriaChange,
   onEditChapter,
 }: AssessmentSetupSectionProps) {
   const fieldProps = { value: draft, onChange: onDraftChange };
+  const codeTaskType = resolveCodeTaskType(draft.codeTaskType);
+  const codeTaskPolicy = CODE_TASK_TYPE_POLICIES[codeTaskType];
 
   let fields: ReactNode;
   switch (step) {
@@ -299,12 +316,32 @@ export function AssessmentSetupSection({
     case AssessmentSetupStep.Type:
       fields = <AssessmentTypeStep onPick={onKindPick} />;
       break;
+    case AssessmentSetupStep.TaskType:
+      fields = (
+        <AssessmentTaskTypeStep value={codeTaskType} onPick={onTaskTypePick} />
+      );
+      break;
+    case AssessmentSetupStep.Reference:
+      fields = (
+        <AssessmentReferenceStep
+          codeTaskType={codeTaskType}
+          isTypeLocked={mode === AssessmentSetupMode.Edit}
+          value={reference}
+          onChange={onReferenceChange}
+        />
+      );
+      break;
     case AssessmentSetupStep.Brief:
       fields = (
         <AssessmentBriefStep
           organizationId={organizationId}
           title={title}
           value={brief}
+          requiredRepositoryReason={
+            codeTaskPolicy.needsTemplateRepository
+              ? `${codeTaskPolicy.requirementHint}.`
+              : null
+          }
           onChange={onBriefChange}
         />
       );
@@ -316,6 +353,8 @@ export function AssessmentSetupSection({
           roleId={roleId}
           title={title}
           brief={brief}
+          codeTaskType={codeTaskType}
+          codeTaskReference={reference}
           criteria={criteria}
           successCriteria={successCriteria}
           onChange={onCriteriaChange}
@@ -373,6 +412,7 @@ export function AssessmentSetupSection({
             title={title}
             exercise={exercise}
             brief={brief}
+            reference={reference}
             successCriteria={successCriteria}
             publishBlocker={publishBlocker}
             onEdit={onEditChapter}

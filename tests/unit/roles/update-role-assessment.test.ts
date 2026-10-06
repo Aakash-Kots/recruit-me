@@ -2,8 +2,10 @@ import { beforeEach, describe, expect, test, vi } from "vitest";
 import { ROLE_ASSESSMENT_DEFAULT_SETTINGS } from "@/lib/constants/assessments";
 import {
   AssessmentFormat,
+  CodeTaskType,
   RoleAssessmentStatus,
 } from "@/lib/enums/assessments";
+import { AssessmentKindMismatchError } from "@/lib/errors/assessments";
 import { RoleAssessmentNotFoundError } from "@/lib/errors/roles";
 import type {
   RoleAssessmentFollowUpQuestion,
@@ -74,6 +76,7 @@ const STORED_ROW: RoleAssessment = {
   exercises: null,
   exercisesLastTestedHash: null,
   successCriteria: [],
+  codeTaskReference: null,
   createdByUserId: "usr_manager",
   createdAt: UPDATED_AT,
   updatedAt: UPDATED_AT,
@@ -166,7 +169,8 @@ describe("updateRoleAssessment", () => {
         timeLimitMinutes: 150,
         startWindowHours: 48,
       },
-      hasBrief: false,
+      codeTaskReference: null,
+      publishBlocker: "Write the brief before making it active",
       updatedAt: UPDATED_AT,
     });
   });
@@ -238,6 +242,30 @@ describe("updateRoleAssessment", () => {
       followUpWindowHours: 168,
       version: 2,
     });
+  });
+
+  test("refuses a task type change, writing nothing", async () => {
+    const { database, queries } = recordRoleAssessmentTable({
+      row: STORED_ROW,
+    });
+
+    await expect(
+      update(database, {
+        ...ROLE_ASSESSMENT_DEFAULT_SETTINGS,
+        codeTaskType: CodeTaskType.BugFix,
+      }),
+    ).rejects.toBeInstanceOf(AssessmentKindMismatchError);
+    expect(writeOf(queries())).toBeUndefined();
+  });
+
+  test("reads a legacy untyped row as General, so saving it as General is no change", async () => {
+    const { database, queries } = recordRoleAssessmentTable({
+      row: { ...STORED_ROW, codeTaskType: null },
+    });
+
+    await update(database, ROLE_ASSESSMENT_DEFAULT_SETTINGS);
+
+    expect(writeOf(queries())).toBeDefined();
   });
 
   test("refuses an unknown role assessment, writing nothing", async () => {

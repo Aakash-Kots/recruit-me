@@ -23,14 +23,17 @@ import {
   AssessmentSetupChapter,
   AssessmentSetupMode,
   AssessmentSetupStep,
+  type CodeTaskType,
   RoleAssessmentCreateIntent,
   RoleAssessmentStatus,
 } from "@/lib/enums/assessments";
 import { TourTarget } from "@/lib/enums/onboarding";
 import { StatusTone } from "@/lib/enums/status";
+import { createEmptyCodeTaskReference } from "@/lib/helpers/assessments/create-empty-code-task-reference";
 import { findAssessmentSetupStepError } from "@/lib/helpers/assessments/find-assessment-setup-step-error";
 import { findRoleAssessmentContentPublishBlocker } from "@/lib/helpers/assessments/find-role-assessment-content-publish-blocker";
 import { listAssessmentSetupChapters } from "@/lib/helpers/assessments/list-assessment-setup-chapters";
+import { resolveCodeTaskType } from "@/lib/helpers/assessments/resolve-code-task-type";
 import { toRoleAssessmentSettings } from "@/lib/helpers/assessments/to-role-assessment-settings";
 import { toRoleAssessmentSettingsDraft } from "@/lib/helpers/assessments/to-role-assessment-settings-draft";
 import { createSuccessCriterionDraft } from "@/lib/helpers/assessments/create-success-criterion-draft";
@@ -39,6 +42,8 @@ import { cn } from "@/lib/helpers/common/cn";
 import { buildOrgRoleAssessmentRoute } from "@/lib/helpers/routes/build-org-route";
 import { listSimulationExerciseGaps } from "@/lib/helpers/simulations/list-simulation-exercise-gaps";
 import {
+  type CodeTaskReference,
+  codeTaskReferenceSchema,
   type RoleAssessmentSettings,
   roleAssessmentSettingsSchema,
   roleAssessmentSuccessCriteriaSchema,
@@ -100,6 +105,8 @@ type SetupFormValues = {
   title: string;
   exercise: VoiceCallExercise | null;
   brief: AssessmentSetupBriefDraft;
+  /** A code assessment's grader reference; null for a general task or a simulation. */
+  reference: CodeTaskReference | null;
   criteria: readonly SuccessCriterionDraft[];
   draft: RoleAssessmentSettingsDraft;
 };
@@ -199,6 +206,7 @@ function toSetupFormValues({
       templateRepositoryFullName:
         roleAssessment.templateRepositoryFullName ?? "",
     },
+    reference: roleAssessment.codeTaskReference,
     criteria: roleAssessment.successCriteria.map((criterion) =>
       createSuccessCriterionDraft(criterion),
     ),
@@ -211,6 +219,7 @@ function fingerprintSetupForm({
   title,
   exercise,
   brief,
+  reference,
   criteria,
   draft,
 }: SetupFormValues): string {
@@ -218,6 +227,7 @@ function fingerprintSetupForm({
     title: title.trim(),
     exercise,
     brief: { ...brief, body: brief.body.trim() },
+    reference,
     successCriteria: toRoleAssessmentSuccessCriteria(criteria),
     settings: toRoleAssessmentSettings(draft),
   });
@@ -235,6 +245,12 @@ function describeChapterCopy({
       return {
         title: "What kind of assessment?",
         description: "This can't be changed once it's created.",
+      };
+    case AssessmentSetupChapter.Task:
+      return {
+        title: "What kind of task?",
+        description:
+          "The reviewer judges the work as this kind of task. This can't be changed once it's created.",
       };
     case AssessmentSetupChapter.Basics:
       return isCreate
@@ -476,6 +492,7 @@ export function AssessmentSetupWizard(props: AssessmentSetupWizardProps) {
           title: "",
           exercise: null,
           brief: EMPTY_BRIEF,
+          reference: null,
           criteria: [],
           draft: toRoleAssessmentSettingsDraft(
             ROLE_ASSESSMENT_DEFAULT_SETTINGS,
@@ -487,10 +504,13 @@ export function AssessmentSetupWizard(props: AssessmentSetupWizardProps) {
   const [title, setTitle] = useState(baseline.title);
   const [exercise, setExercise] = useState(baseline.exercise);
   const [brief, setBrief] = useState(baseline.brief);
+  const [reference, setReference] = useState(baseline.reference);
   const [criteria, setCriteria] = useState(baseline.criteria);
+  const codeTaskType = resolveCodeTaskType(draft.codeTaskType);
   const chapters = listAssessmentSetupChapters({
     kind: draft.kind,
     mode: props.mode,
+    codeTaskType: draft.codeTaskType,
   });
   const steps = chapters.flatMap((layout) => layout.steps);
   const [chapterIndex, setChapterIndex] = useState(0);
@@ -525,6 +545,13 @@ export function AssessmentSetupWizard(props: AssessmentSetupWizardProps) {
   const criteriaError = parsedCriteria.success
     ? null
     : (parsedCriteria.error.issues[0]?.message ?? "Check the criteria above.");
+  const parsedReference = codeTaskReferenceSchema
+    .nullable()
+    .safeParse(reference);
+  const referenceError = parsedReference.success
+    ? null
+    : (parsedReference.error.issues[0]?.message ??
+      "Check the reference above.");
 
   // Only what a page edits holds it back, so going back past a later page that
   // is still half-done never strands the earlier ones.
@@ -534,6 +561,7 @@ export function AssessmentSetupWizard(props: AssessmentSetupWizardProps) {
       return "Pick a template or start blank.";
     }
     if (step === AssessmentSetupStep.Criteria) return criteriaError;
+    if (step === AssessmentSetupStep.Reference) return referenceError;
     if (step === AssessmentSetupStep.Review || parsedDraft.success)
       return draftError;
     return findAssessmentSetupStepError({
@@ -553,10 +581,22 @@ export function AssessmentSetupWizard(props: AssessmentSetupWizardProps) {
           body: brief.body,
           exercises: exercise === null ? null : [exercise],
           timeLimitMinutes: settings.timeLimitMinutes,
+          codeTaskType: settings.codeTaskType,
+          codeTaskReference: reference,
+          templateRepositoryFullName:
+            brief.templateRepositoryFullName === ""
+              ? null
+              : brief.templateRepositoryFullName,
         });
   const isDirty =
-    fingerprintSetupForm({ title, exercise, brief, criteria, draft }) !==
-    fingerprintSetupForm(baseline);
+    fingerprintSetupForm({
+      title,
+      exercise,
+      brief,
+      reference,
+      criteria,
+      draft,
+    }) !== fingerprintSetupForm(baseline);
 
   // Syncs with the browser's own unload prompt, which React can't reach.
   useEffect(() => {
@@ -572,6 +612,7 @@ export function AssessmentSetupWizard(props: AssessmentSetupWizardProps) {
     setTitle(values.title);
     setExercise(values.exercise);
     setBrief(values.brief);
+    setReference(values.reference);
     setCriteria(values.criteria);
     setDraft(values.draft);
     setErrorMessage(null);
@@ -604,6 +645,7 @@ export function AssessmentSetupWizard(props: AssessmentSetupWizardProps) {
       );
       setExercise(null);
       setBrief(EMPTY_BRIEF);
+      setReference(null);
       setCriteria([]);
       setReachedIndex(nextIndex);
     } else {
@@ -612,6 +654,16 @@ export function AssessmentSetupWizard(props: AssessmentSetupWizardProps) {
     setIsReversed(false);
     setErrorMessage(null);
     setChapterIndex(nextIndex);
+  }
+
+  // A different type starts a blank reference of its own shape; the brief and
+  // criteria carry over, since they don't depend on the type.
+  function handleTaskTypePick(nextType: CodeTaskType) {
+    if (nextType !== codeTaskType) {
+      setDraft((previous) => ({ ...previous, codeTaskType: nextType }));
+      setReference(createEmptyCodeTaskReference(nextType));
+    }
+    moveTo(chapterIndex + 1);
   }
 
   function handleFailure(message: string) {
@@ -636,6 +688,7 @@ export function AssessmentSetupWizard(props: AssessmentSetupWizardProps) {
         settings: validSettings,
         exercises: exercise === null ? null : [exercise],
         successCriteria,
+        codeTaskReference: reference,
         body: brief.body,
         stackTags: [...brief.stackTags],
         templateRepositoryFullName:
@@ -684,6 +737,7 @@ export function AssessmentSetupWizard(props: AssessmentSetupWizardProps) {
             : brief.templateRepositoryFullName,
         exercises: exercise === null ? undefined : [exercise],
         successCriteria,
+        codeTaskReference: reference,
         settings: validSettings,
         publish: intent === RoleAssessmentCreateIntent.Publish,
       });
@@ -754,10 +808,10 @@ export function AssessmentSetupWizard(props: AssessmentSetupWizardProps) {
 
       <div
         className={cn(
-          "mx-auto mt-8 w-full flex-1",
-          currentChapter.chapter === AssessmentSetupChapter.Brief
-            ? "max-w-3xl"
-            : "max-w-2xl",
+          "mx-auto mt-8 w-full flex-1 max-w-2xl",
+          currentChapter.chapter === AssessmentSetupChapter.Brief &&
+            "max-w-3xl",
+          currentChapter.chapter === AssessmentSetupChapter.Task && "max-w-5xl",
         )}
       >
         <AnimatedStepBody
@@ -808,6 +862,7 @@ export function AssessmentSetupWizard(props: AssessmentSetupWizardProps) {
                 title={title}
                 exercise={exercise}
                 brief={brief}
+                reference={reference}
                 criteria={criteria}
                 successCriteria={successCriteria}
                 savedFormat={
@@ -822,6 +877,8 @@ export function AssessmentSetupWizard(props: AssessmentSetupWizardProps) {
                 onDraftChange={setDraft}
                 onTitleChange={setTitle}
                 onKindPick={handleKindPick}
+                onTaskTypePick={handleTaskTypePick}
+                onReferenceChange={setReference}
                 onExerciseChange={setExercise}
                 onBriefChange={(update) =>
                   setBrief((previous) => ({ ...previous, ...update }))

@@ -12,17 +12,23 @@ export function toRoleAssessmentSettingsDraft(
 ): RoleAssessmentSettingsDraft {
   return {
     kind: settings.kind,
+    codeTaskType: settings.codeTaskType,
     format: settings.format,
     expectedHours: String(settings.expectedHours),
     deadlineDays: String(settings.deadlineDays),
     timeLimitMinutes:
-      settings.timeLimitMinutes === null ? "" : String(settings.timeLimitMinutes),
+      settings.timeLimitMinutes === null
+        ? ""
+        : String(settings.timeLimitMinutes),
     startWindowHours:
-      settings.startWindowHours === null ? "" : String(settings.startWindowHours),
+      settings.startWindowHours === null
+        ? ""
+        : String(settings.startWindowHours),
     environment: settings.environment ?? ASSESSMENT_DEFAULT_ENVIRONMENT,
     enabledEvals: settings.enabledEvals,
     aiKeyProviders: settings.aiKeyProviders,
-    aiBudgetUsd: settings.aiBudgetUsd === null ? "" : String(settings.aiBudgetUsd),
+    aiBudgetUsd:
+      settings.aiBudgetUsd === null ? "" : String(settings.aiBudgetUsd),
     followUpEnabled: settings.followUp.enabled,
     followUpWindowHours: String(settings.followUp.windowHours),
     followUpQuestions: settings.followUp.questions.map((question) => ({

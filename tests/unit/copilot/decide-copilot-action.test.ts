@@ -13,6 +13,7 @@ import {
   AssessmentFormat,
   AssessmentKind,
   AssessmentStatus,
+  CodeTaskType,
 } from "@/lib/enums/assessments";
 import {
   RoleCandidateSource,
@@ -33,6 +34,7 @@ import {
   RoleNotFoundError,
 } from "@/lib/errors/roles";
 import type {
+  CodeTaskReference,
   CopilotActionInput,
   CopilotActionPreview,
   CopilotActionView,
@@ -265,6 +267,7 @@ const CANCEL_PREVIEW: CopilotActionPreview = {
 
 const HOSTED_SETTINGS: RoleAssessmentSettings = {
   kind: AssessmentKind.Code,
+  codeTaskType: null,
   format: AssessmentFormat.TakeHome,
   expectedHours: 4,
   deadlineDays: 5,
@@ -298,9 +301,22 @@ const HOSTED_ROLE_ASSESSMENT: RoleAssessment = {
   exercises: null,
   exercisesLastTestedHash: null,
   successCriteria: [],
+  codeTaskReference: null,
   createdByUserId: ACTOR_ID,
   createdAt: PROPOSED_AT,
   updatedAt: PROPOSED_AT,
+};
+
+const BUG_FIX_REFERENCE: CodeTaskReference = {
+  type: CodeTaskType.BugFix,
+  bugs: [
+    {
+      symptom: "Refunds are applied twice",
+      rootCause: "The retry path skips the idempotency key",
+      location: "src/refunds.ts",
+      reproCommand: "",
+    },
+  ],
 };
 
 const ADD_SETTINGS: RoleAssessmentSettings = {
@@ -315,8 +331,10 @@ const ADD_ROLE_ASSESSMENT_INPUT: CopilotActionInput = {
   title: "Rate limiter",
   body: "Build a rate limiter.",
   stackTags: ["Go"],
+  templateRepositoryFullName: null,
   settings: ADD_SETTINGS,
   successCriteria: [],
+  codeTaskReference: null,
   activate: false,
 };
 
@@ -326,8 +344,10 @@ const ADD_ROLE_ASSESSMENT_PREVIEW: CopilotActionPreview = {
   title: "Rate limiter",
   body: "Build a rate limiter.",
   stackTags: ["Go"],
+  templateRepositoryFullName: null,
   settings: ADD_SETTINGS,
   successCriteria: [],
+  codeTaskReference: null,
   activate: false,
 };
 
@@ -348,6 +368,7 @@ const EDIT_BODY_PREVIEW: CopilotActionPreview = {
   stackTags: null,
   templateRepository: null,
   successCriteria: null,
+  codeTaskReference: null,
   settings: null,
 };
 
@@ -368,6 +389,7 @@ const UPDATE_SETTINGS_PREVIEW: CopilotActionPreview = {
   stackTags: null,
   templateRepository: null,
   successCriteria: null,
+  codeTaskReference: null,
   settings: { from: HOSTED_SETTINGS, to: NEXT_SETTINGS },
 };
 
@@ -1358,6 +1380,7 @@ describe("decideCopilotAction", () => {
         stackTags: ["Go"],
         templateRepositoryFullName: null,
         successCriteria: [],
+        codeTaskReference: null,
         intent: RoleAssessmentCreateIntent.SaveDraft,
         database: staged.fake.database,
       });
@@ -1393,6 +1416,25 @@ describe("decideCopilotAction", () => {
       expect(view.outcome).toMatchObject({
         status: RoleAssessmentStatus.Active,
       });
+    });
+
+    test("adds a bug fix with its starting repository and grader reference", async () => {
+      const settings = { ...ADD_SETTINGS, codeTaskType: CodeTaskType.BugFix };
+      const typed = {
+        templateRepositoryFullName: "acme/payments-starter",
+        settings,
+        codeTaskReference: BUG_FIX_REFERENCE,
+      };
+      const staged = confirmOn(
+        { ...ADD_ROLE_ASSESSMENT_INPUT, ...typed },
+        { ...ADD_ROLE_ASSESSMENT_PREVIEW, ...typed },
+      );
+
+      await decide({ staged, decision: CopilotActionDecision.Confirm });
+
+      expect(addRoleAssessmentMock).toHaveBeenCalledWith(
+        expect.objectContaining(typed),
+      );
     });
 
     test("edits the content onto the live row, keeping what the card leaves alone", async () => {
@@ -1508,6 +1550,60 @@ describe("decideCopilotAction", () => {
                 ...EDIT_BODY_PREVIEW,
                 body: null,
                 successCriteria: { from: [], to: successCriteria },
+              },
+            }),
+          ],
+        ],
+      });
+
+      await decide({ staged, decision: CopilotActionDecision.Confirm });
+
+      expect(updateRoleAssessmentContentMock).not.toHaveBeenCalled();
+      expect(staged.fake.updates[1]?.set).toMatchObject({
+        status: CopilotActionStatus.Failed,
+        errorCode: new CopilotActionStaleError("").code,
+      });
+    });
+
+    test("a reference edit saves through the content service", async () => {
+      const staged = confirmOn(
+        {
+          kind: CopilotActionKind.UpdateRoleAssessment,
+          roleAssessmentId: ROLE_ASSESSMENT_ID,
+          codeTaskReference: BUG_FIX_REFERENCE,
+        },
+        {
+          ...EDIT_BODY_PREVIEW,
+          body: null,
+          codeTaskReference: { from: null, to: BUG_FIX_REFERENCE },
+        },
+      );
+
+      await decide({ staged, decision: CopilotActionDecision.Confirm });
+
+      expect(updateRoleAssessmentContentMock).toHaveBeenCalledWith(
+        expect.objectContaining({ codeTaskReference: BUG_FIX_REFERENCE }),
+      );
+    });
+
+    test("a reference edit whose reference changed since the proposal fails as stale", async () => {
+      const staged = stageDecision({
+        roleAssessments: [
+          { ...HOSTED_ROLE_ASSESSMENT, codeTaskReference: BUG_FIX_REFERENCE },
+        ],
+        updateResults: [
+          [
+            claimedRow({
+              kind: CopilotActionKind.UpdateRoleAssessment,
+              input: {
+                kind: CopilotActionKind.UpdateRoleAssessment,
+                roleAssessmentId: ROLE_ASSESSMENT_ID,
+                codeTaskReference: BUG_FIX_REFERENCE,
+              },
+              preview: {
+                ...EDIT_BODY_PREVIEW,
+                body: null,
+                codeTaskReference: { from: null, to: BUG_FIX_REFERENCE },
               },
             }),
           ],

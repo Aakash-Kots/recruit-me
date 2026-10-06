@@ -10,10 +10,12 @@ import { listAssessmentSetupChapters } from "@/lib/helpers/assessments/list-asse
 export default function RoleAssessmentLoading() {
   return (
     <AssessmentSetupPageSkeleton
+      hasHeader={true}
       chapterCount={
         listAssessmentSetupChapters({
           kind: AssessmentKind.Code,
           mode: AssessmentSetupMode.Edit,
+          codeTaskType: null,
         }).length
       }
     />

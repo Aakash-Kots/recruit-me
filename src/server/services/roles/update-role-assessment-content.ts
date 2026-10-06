@@ -5,8 +5,11 @@ import { AssessmentKind } from "@/lib/enums/assessments";
 import { AssessmentKindMismatchError } from "@/lib/errors/assessments";
 import { RoleAssessmentNotFoundError } from "@/lib/errors/roles";
 import { areFollowUpQuestionsEqual } from "@/lib/helpers/assessments/are-follow-up-questions-equal";
+import { assertCodeTaskReferenceMatches } from "@/lib/helpers/assessments/assert-code-task-reference-matches";
 import { toAssessmentKindFields } from "@/lib/helpers/assessments/to-assessment-kind-fields";
+import { toCodeTaskType } from "@/lib/helpers/assessments/to-code-task-type";
 import type {
+  CodeTaskReference,
   RoleAssessmentFollowUpQuestion,
   RoleAssessmentSuccessCriterion,
   SimulationExercise,
@@ -41,6 +44,8 @@ type UpdateRoleAssessmentContentServiceInput = {
   exercises?: SimulationExercise[];
   /** Replaces a code assessment's success criteria in the same version bump; undefined keeps them. */
   successCriteria?: RoleAssessmentSuccessCriterion[];
+  /** Replaces a code assessment's grader reference in the same version bump; undefined keeps it. */
+  codeTaskReference?: CodeTaskReference | null;
   database?: DbOrTransaction;
 };
 
@@ -62,6 +67,7 @@ export async function updateRoleAssessmentContent({
   followUpQuestions,
   exercises,
   successCriteria,
+  codeTaskReference,
   database = db,
 }: UpdateRoleAssessmentContentServiceInput): Promise<SavedRoleAssessmentContent> {
   await assertOrganizationRole({
@@ -125,6 +131,15 @@ export async function updateRoleAssessmentContent({
         "Only a code assessment has success criteria",
       );
     }
+    const nextCodeTaskReference =
+      codeTaskReference === undefined
+        ? locked.codeTaskReference
+        : codeTaskReference;
+    assertCodeTaskReferenceMatches({
+      kind: toAssessmentKindFields(locked).kind,
+      codeTaskType: toCodeTaskType(locked.codeTaskType),
+      codeTaskReference: nextCodeTaskReference,
+    });
 
     // Autosave and publish both save whatever is on screen; an unchanged save
     // must not write, or an issued one would gain a version for nothing.
@@ -142,7 +157,8 @@ export async function updateRoleAssessmentContent({
         nextFollowUpQuestions,
       ) &&
       dequal(locked.exercises, nextExercises) &&
-      dequal(locked.successCriteria, nextSuccessCriteria);
+      dequal(locked.successCriteria, nextSuccessCriteria) &&
+      dequal(locked.codeTaskReference, nextCodeTaskReference);
     if (isUnchanged) {
       return {
         roleAssessment: toRoleAssessmentSummary(locked),
@@ -163,6 +179,7 @@ export async function updateRoleAssessmentContent({
         followUpQuestions: nextFollowUpQuestions,
         exercises: nextExercises,
         successCriteria: nextSuccessCriteria,
+        codeTaskReference: nextCodeTaskReference,
         version: nextVersion,
       })
       .where(eq(roleAssessment.id, roleAssessmentId))

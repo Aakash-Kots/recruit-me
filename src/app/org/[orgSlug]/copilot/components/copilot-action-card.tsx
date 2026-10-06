@@ -27,6 +27,7 @@ import { CopilotBriefBodyDiff } from "@/app/org/[orgSlug]/copilot/components/cop
 import { useLocalTimeZone } from "@/hooks/use-local-time-zone";
 import { useNow } from "@/hooks/use-now";
 import { ASSESSMENT_EVAL_CATALOG } from "@/lib/constants/assessment-evals";
+import { CODE_TASK_TYPE_POLICIES } from "@/lib/constants/code-task-types";
 import { SUCCESS_CRITERION_PRIORITY_LABELS } from "@/lib/constants/success-criteria";
 import {
   ROLE_ASSESSMENT_STATUS_LABELS,
@@ -45,6 +46,7 @@ import { AssessmentEval } from "@/lib/enums/assessment-evals";
 import {
   RoleAssessmentStatus,
   AssessmentStatus,
+  CodeTaskType,
 } from "@/lib/enums/assessments";
 import {
   CopilotActionDecision,
@@ -58,6 +60,7 @@ import {
 } from "@/lib/enums/role-candidates";
 import { areFollowUpQuestionsEqual } from "@/lib/helpers/assessments/are-follow-up-questions-equal";
 import { describeAssessmentSettings } from "@/lib/helpers/assessments/describe-assessment-settings";
+import { describeCodeTaskReference } from "@/lib/helpers/assessments/describe-code-task-reference";
 import { cn } from "@/lib/helpers/common/cn";
 import { formatDateTime } from "@/lib/helpers/common/format-date-time";
 import { formatTimeDistance } from "@/lib/helpers/common/format-time-distance";
@@ -70,6 +73,7 @@ import {
   buildOrgRoleRoute,
 } from "@/lib/helpers/routes/build-org-route";
 import type {
+  CodeTaskReference,
   CopilotActionOutcome,
   CopilotActionPreview,
   CopilotActionView,
@@ -120,6 +124,10 @@ type FollowUpQuestionsRowProps = {
 
 type SuccessCriteriaRowProps = {
   successCriteria: RoleAssessmentSuccessCriterion[];
+};
+
+type CodeTaskReferenceRowProps = {
+  reference: CodeTaskReference | null;
 };
 
 type ActionFieldsProps = {
@@ -478,6 +486,16 @@ function SuccessCriteriaRow({ successCriteria }: SuccessCriteriaRowProps) {
   );
 }
 
+/** The grader reference a card sets, summarised and marked as never shown to the candidate. */
+function CodeTaskReferenceRow({ reference }: CodeTaskReferenceRowProps) {
+  return (
+    <ActionFieldRow label="Reference">
+      {reference === null ? "Cleared" : describeCodeTaskReference(reference)}
+      <span className="text-muted-foreground"> · grader only</span>
+    </ActionFieldRow>
+  );
+}
+
 /** The warning a hiring decision carries above its destructive button. */
 function HiringDecisionWarning({ candidateName }: HiringDecisionWarningProps) {
   return (
@@ -556,6 +574,9 @@ function RoleAssessmentEditFields({ preview }: RoleAssessmentEditFieldsProps) {
       )}
       {preview.successCriteria !== null && (
         <SuccessCriteriaRow successCriteria={preview.successCriteria.to} />
+      )}
+      {preview.codeTaskReference !== null && (
+        <CodeTaskReferenceRow reference={preview.codeTaskReference.to} />
       )}
       {preview.bumpsVersion && (
         <ActionFieldRow label="Version">
@@ -775,12 +796,26 @@ function ActionFields({ action, viewer, timeZone }: ActionFieldsProps) {
     case CopilotActionKind.AddRoleAssessment:
       return (
         <>
+          {preview.settings.codeTaskType !== null &&
+            preview.settings.codeTaskType !== CodeTaskType.General && (
+              <ActionFieldRow label="Task">
+                {CODE_TASK_TYPE_POLICIES[preview.settings.codeTaskType].label}
+              </ActionFieldRow>
+            )}
           <ActionFieldRow label="Given as">
             {describeAssessmentSettings(preview.settings).join(" · ")}
           </ActionFieldRow>
           <ActionFieldRow label="Evals">
             {toEvalsLine(preview.settings.enabledEvals)}
           </ActionFieldRow>
+          {preview.templateRepositoryFullName !== null && (
+            <ActionFieldRow label="Starts from">
+              {preview.templateRepositoryFullName}
+            </ActionFieldRow>
+          )}
+          {preview.codeTaskReference !== null && (
+            <CodeTaskReferenceRow reference={preview.codeTaskReference} />
+          )}
           {preview.settings.followUp.enabled && (
             <FollowUpQuestionsRow
               questions={preview.settings.followUp.questions}

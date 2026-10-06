@@ -18,6 +18,8 @@ type TemplateRepositoryFieldProps = {
   organizationId: string;
   /** The saved-or-checked repository, or "" for a blank one. */
   value: string;
+  /** Why the task needs starting code, which hides the blank option; null when blank is fine. */
+  requiredReason: string | null;
   onChange: (value: string) => void;
 };
 
@@ -54,11 +56,14 @@ const REPOSITORY_SOURCE_OPTIONS: readonly RepositorySourceOption[] = [
 export function TemplateRepositoryField({
   organizationId,
   value,
+  requiredReason,
   onChange,
 }: TemplateRepositoryFieldProps) {
-  const [source, setSource] = useState(
+  const [pickedSource, setSource] = useState(
     value === "" ? BriefRepositorySource.Blank : BriefRepositorySource.Template,
   );
+  const source =
+    requiredReason === null ? pickedSource : BriefRepositorySource.Template;
   const [typed, setTyped] = useState(value);
   const [check, setCheck] = useState<TemplateRepositoryCheck | null>(null);
   const [isChecking, setIsChecking] = useState(false);
@@ -111,6 +116,9 @@ export function TemplateRepositoryField({
   return (
     <div className="flex flex-col gap-3">
       <span className="text-sm font-medium">Candidates start from</span>
+      {requiredReason === null ? null : (
+        <p className="text-muted-foreground text-xs">{requiredReason}</p>
+      )}
       <RadioGroup
         value={source}
         className="grid gap-2 sm:grid-cols-2"
@@ -121,7 +129,11 @@ export function TemplateRepositoryField({
           if (option !== undefined) handleSourceChange(option.source);
         }}
       >
-        {REPOSITORY_SOURCE_OPTIONS.map((option) => (
+        {REPOSITORY_SOURCE_OPTIONS.filter(
+          (option) =>
+            requiredReason === null ||
+            option.source === BriefRepositorySource.Template,
+        ).map((option) => (
           <Label
             key={option.source}
             htmlFor={`brief-repository-${option.source}`}
@@ -134,7 +146,9 @@ export function TemplateRepositoryField({
             />
             <span className="flex flex-col gap-0.5">
               <span className="text-sm font-medium">{option.label}</span>
-              <span className="text-muted-foreground text-xs">{option.description}</span>
+              <span className="text-muted-foreground text-xs">
+                {option.description}
+              </span>
             </span>
           </Label>
         ))}
@@ -152,7 +166,10 @@ export function TemplateRepositoryField({
           />
 
           {isChecking ? (
-            <span role="status" className="text-muted-foreground font-mono text-xs">
+            <span
+              role="status"
+              className="text-muted-foreground font-mono text-xs"
+            >
               Checking with GitHub…
             </span>
           ) : null}
@@ -168,7 +185,10 @@ export function TemplateRepositoryField({
           )}
 
           {errorMessage === null ? null : (
-            <p role="alert" className="text-status-red flex items-start gap-1.5 text-xs">
+            <p
+              role="alert"
+              className="text-status-red flex items-start gap-1.5 text-xs"
+            >
               <Warning aria-hidden className="mt-px size-3.5 shrink-0" />
               {errorMessage}
             </p>

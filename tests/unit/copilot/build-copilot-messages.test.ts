@@ -622,6 +622,7 @@ describe("buildCopilotMessages", () => {
         stackTags: null,
         templateRepository: null,
         successCriteria: null,
+        codeTaskReference: null,
         settings: null,
       },
       outcome: {

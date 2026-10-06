@@ -6,6 +6,7 @@ import {
   AssessmentEnvironment,
   AssessmentFormat,
   AssessmentSetupStep,
+  CodeTaskType,
 } from "@/lib/enums/assessments";
 import { describeAssessmentSetupStep } from "@/lib/helpers/assessments/describe-assessment-setup-step";
 import type { RoleAssessmentSettings } from "@/lib/schemas";
@@ -196,15 +197,39 @@ describe("describeAssessmentSetupStep", () => {
     ).toBe("2 questions · within 3 days");
   });
 
-  test("has nothing to report for the review step", () => {
+  test("labels the task type, reading a missing one as General", () => {
     expect(
       describeAssessmentSetupStep({
-        step: AssessmentSetupStep.Review,
-        settings: TAKE_HOME,
-        title: "x",
+        step: AssessmentSetupStep.TaskType,
+        settings: { ...TAKE_HOME, codeTaskType: CodeTaskType.BugFix },
+        title: "",
         exercise: null,
         successCriteria: [],
       }),
-    ).toBeNull();
+    ).toBe("Fix a bug");
+    expect(
+      describeAssessmentSetupStep({
+        step: AssessmentSetupStep.TaskType,
+        settings: { ...TAKE_HOME, codeTaskType: null },
+        title: "",
+        exercise: null,
+        successCriteria: [],
+      }),
+    ).toBe("General");
   });
+
+  test.each([AssessmentSetupStep.Review, AssessmentSetupStep.Reference])(
+    "has nothing to report for the %s step",
+    (step) => {
+      expect(
+        describeAssessmentSetupStep({
+          step,
+          settings: TAKE_HOME,
+          title: "x",
+          exercise: null,
+          successCriteria: [],
+        }),
+      ).toBeNull();
+    },
+  );
 });
