@@ -1857,6 +1857,7 @@ export const assessmentEvalRunEvent = pgTable(
 
 // One copilot conversation, owned by the member who started it. `lastMessageAt`
 // stays null until the first send, so an opened-but-unused thread never lists.
+// `deletedAt` soft-deletes it; a nightly job hard-deletes it once retention lapses.
 export const copilotThread = pgTable(
   "copilot_thread",
   {
@@ -1871,6 +1872,7 @@ export const copilotThread = pgTable(
       .references(() => user.id, { onDelete: "cascade" }),
     title: text("title").notNull(),
     lastMessageAt: timestamp("last_message_at"),
+    deletedAt: timestamp("deleted_at"),
     createdAt: timestamp("created_at").notNull().defaultNow(),
     updatedAt: timestamp("updated_at")
       .notNull()
@@ -1878,6 +1880,7 @@ export const copilotThread = pgTable(
       .$onUpdate(() => new Date()),
   },
   (table) => [
+    index("copilot_thread_deleted_at_idx").on(table.deletedAt),
     index("copilot_thread_org_author_last_message_idx").on(
       table.organizationId,
       table.createdByUserId,
