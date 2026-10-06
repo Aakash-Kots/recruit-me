@@ -18,7 +18,7 @@ The functions are **pure, over the L1 row types**, and don't know where the rows
 
 `CaptureRowSet` is the row part of `SessionRecord`. 04's record holds one beside `meta` and `recording`.
 
-A view is always loaded from a session record, `{ kind: "record", sessionRecordId, annotationRunIds }`, by `loadCaptureView`: `loadSessionRecord` ([04](04-session-record.md#reading-it)), plus the frozen metrics and the given model runs' rows. Readers differ only in which record they pass:
+A view is always loaded from a session record, `{ kind: "record", sessionRecordId, annotationRuns }`, by `loadCaptureView`: `loadSessionRecord` ([04](04-session-record.md#reading-it)), plus the frozen metrics and the given model runs' rows. Readers differ only in which record they pass:
 
 | Reader | Record | Runs |
 |---|---|---|
@@ -31,7 +31,7 @@ The load is a whole record (well under a megabyte). The copilot builds its tools
 
 ### Annotations in a view
 
-The frozen rule metrics, keyed by `session_record_id`, and the rows of each model run in `annotationRunIds`. A consumer that stores lineage passes exactly the runs it pins, so what it queried is what it stored. The copilot passes the newest completed run of each kind, so a record whose labelling hasn't finished has none of that kind's labels yet.
+The frozen rule metrics, keyed by `session_record_id`, and the rows of each model run in `annotationRuns` (`{ id, kind }`), which the view also carries, so a reader can tell a run that labelled nothing from no run. A consumer that stores lineage passes exactly the runs it pins, so what it queried is what it stored. The copilot passes the newest completed run of each kind, so a record whose labelling hasn't finished has none of that kind's labels yet.
 
 Model kinds are `prompt_intent` and `recording_observation` ([11](11-recording-observations.md)). Observation rows carry a time range instead of (or as well as) a subject key, so the functions below match them by overlap.
 
@@ -95,7 +95,7 @@ It replaces `resolve-assessment-evidence.ts`. The eval report, the detail page s
 
 ## Rendering and budgets
 
-The functions return typed rows. LLM callers render them with `renderCaptureRows({ rows, bodies, budgetChars, toTimeLabel })` in `src/lib/helpers/capture-query/`: one compact line per row, keyed, indented under its turn, the way the transcript window renders today. L1 rows carry body hashes, not text, so the caller loads the bodies its rows name with `loadCaptureBodies` and passes them in. `toTimeLabel` lets the recording labeller print clip-relative times where the copilot prints the wall clock.
+The functions return typed rows. LLM callers render them with `renderCaptureRows({ rows, bodies, budgetChars, toTimeLabel, include, intents })` in `src/lib/helpers/capture-query/`: one compact line per row, keyed, indented under its turn, the way the transcript window renders today. L1 rows carry body hashes, not text, so the caller loads the bodies its rows name with `loadCaptureBodies` and passes them in. `toTimeLabel` lets the recording labeller print clip-relative times where the copilot prints the wall clock. `include: { patches, checkOutput }` is all off for the labeller, so its context doesn't change; `intents` adds `prompt_intent` labels to turn lines.
 
 Budgets:
 
@@ -128,7 +128,7 @@ Today's assessment tools are replaced at the cut over. All read the newest ready
 
 `CopilotToolName` is TS-only, and stored threads label old tool calls by name, so the retired values stay with a comment, as `get_reasoning_graph` does. Old threads keep their old keys in their stored results; after the [purge](08-migration.md#deleting-the-old-data) those keys resolve `missing` and render as plain text.
 
-Tool descriptions teach the pattern in one line each: find with `list_turns`, `list_changes` or `search_activity`, then read with `get_window` or `resolve_evidence`. The system prompt's tool section says the same once.
+Tool descriptions teach the pattern in one line each: find with `list_turns`, `list_changes` or `search_activity`, then read with `get_window` or `resolve_evidence`. The system prompt says the same once, as rule 18.
 
 The workspace MCP server picks the tools up through `build-copilot-tools.ts`, unchanged.
 

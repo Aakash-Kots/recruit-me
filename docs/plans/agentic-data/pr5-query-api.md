@@ -6,7 +6,7 @@ Part of [pr-plan](pr-plan.md). Builds the rest of [07](07-query-api.md): the cop
 
 After this PR, the copilot answers questions about a submitted attempt from its session record: the L1 rows it froze, with L3's intent labels and recording observations. It finds what matters with `list_turns`, `list_changes` or `search_activity`, then reads only that with `get_window` or `resolve_evidence`, and cites `S:`, `E:`, `D:`, `R:` and `O:` keys. While an attempt is in progress, every tool that reads the candidate's session says so instead of answering, the old ones included. The workspace MCP server gets the same tools. **Nothing else switches.** Evals, the judges' citation check, the eval report, the answer board and every page still read today's tables, and today's copilot tools stay registered until PR 6 deletes them ([Out of scope](#out-of-scope)).
 
-**Status: planned.** No code yet.
+**Status: built, unverified on dev.** All four checkpoints are on the branch and pass `bun run check`; the [dev-stack checks](#done-when) are still owed. [As built](#as-built) lists where the code differs from the plan below.
 
 ## Decisions
 
@@ -37,13 +37,18 @@ Places where the code, or a closer look, differs from 07, 08 or the pr-plan. For
 - **The workspace MCP doesn't pick the tools up unchanged.** `buildWorkspaceMcpServer` keeps only tools named in `WORKSPACE_MCP_TOOL_DESCRIPTIONS`, typed by the `WorkspaceMcpToolName` allowlist. New tools need an entry in both, and in `WORKSPACE_MCP_CANDIDATE_TEXT_TOOLS`, or the MCP drops them silently. The same goes for 08's "picks the tools up unchanged".
 - **The copilot's citation rule names only old keys.** `SYSTEM_PROMPT_RULES` rule 8 says "the key(s) it rests on (E:, M:, C:)". It gains `S:`, `D:`, `R:` and `O:`, and the tool section gains the find-then-read pattern.
 - **`COPILOT_LIST_LIMIT_*` can't move.** 07 moves the copilot list limits to `capture.ts`, but `build-workspace-tools.ts` uses them for workspace lists too. They stay, and `CAPTURE_QUERY_LIST_LIMIT_DEFAULT` and `_MAX` are added beside them. `COPILOT_TRANSCRIPT_WINDOW_MAX_ROWS` stays until PR 6 with `get_transcript_window`. `COPILOT_RESOLVE_EVIDENCE_MAX_KEYS` becomes `CAPTURE_QUERY_MAX_KEYS` now, since `resolve_evidence` switches in this PR.
+- **The view can't tell "no run" from "a run that labelled nothing".** `CaptureView` carried annotation rows, not runs, so a completed run with zero rows looked like no run, which breaks both `no_intent_labels` and `no_observation_run`. `CaptureViewSource.annotationRunIds` became `annotationRuns: { id, kind }[]`, and `loadCaptureView` copies them onto a new `CaptureView.annotationRuns`. The labeller passes `[]`.
+- **The check-output line would change the labeller's prompt.** The renderer takes `include: { patches, checkOutput }`, not `includePatches`. The copilot passes `{ patches: input.includePatches, checkOutput: true }`; the labeller passes both off, so its context is byte-identical to PR 4b's. `listCaptureWindowBodyHashes` takes the same `include`.
+- **Row placement and row lines were file-local.** `resolveCaptureKeys` reuses both, so `toWindowRows` moved out of `get-window.ts` into `list-capture-window-rows.ts`, and `toRowLines` out of `render-capture-rows.ts` into `to-capture-row-lines.ts`. `KIND_ORDER` became `CAPTURE_WINDOW_ROW_KIND_ORDER` in `constants/capture.ts`, since cursors and the renderer rank by it too.
+- **Stored observation values had no schema.** `recordingObservationValueSchema` (a discriminated union on `item`) and `captureObservationIdSchema` (`z.uuid()`, for `O:` parsing) were added to `schemas.ts`. The hand-written types in `types/capture.ts` stay.
+- **The system prompt has no tool section.** `SYSTEM_PROMPT_RULES` is one numbered list, so the find-then-read sentence, "not watched" and the in-progress rule are rules 18, 19 and 20.
 - **`parseEvalEvidenceKey` is left alone.** The judges, `verifyEvidenceKeyCitations` and `classifyEvidenceKey` all parse with it, and none of them switch until PR 6. Capture keys get their own parser ([3.1](#31-one-key-module)). PR 6 merges the two when the old `E:`, `M:` and `O:<n>.<n>` keys go.
 
 ## Scope
 
 ### Checkpoint 1 — The copilot's record view
 
-The copilot reads a record, never live L1, so this checkpoint only picks *which* record and runs to read. PR 4b's record arm of `loadCaptureView` does the loading. `CaptureView`, `CaptureViewSource` and `loadCaptureView` are unchanged.
+The copilot reads a record, never live L1, so this checkpoint only picks *which* record and runs to read. PR 4b's record arm of `loadCaptureView` does the loading. Its query is unchanged; it now takes the runs as `annotationRuns` and returns them on the view ([Corrections](#corrections-to-07-08-and-the-pr-plan)).
 
 #### 1.1 `loadLatestCaptureView`
 
@@ -54,8 +59,8 @@ The copilot reads a record, never live L1, so this checkpoint only picks *which*
    - a record still building, about 15 minutes after submission;
    - a failed build;
    - an attempt submitted before PR 4, which never got one.
-3. **The model runs:** for each `CaptureModelAnnotationKind`, the newest `completed` `capture_annotation_run` on that record, by `completed_at` desc. This is one `DISTINCT ON (kind)` query. A kind with no completed run yet is left out: the view has none of its labels, and a filter on them says so ([2.2](#22-listturns)).
-4. **The view:** `loadCaptureView({ kind: Record, sessionRecordId, annotationRunIds })`.
+3. **The model runs:** for each `CaptureModelAnnotationKind`, the newest `completed` `capture_annotation_run` on that record. One plain select of the record's completed runs by `completed_at` desc; the first row of each kind is kept in JS. A record has a handful of runs, and `DISTINCT ON` buys nothing. A kind with no completed run yet is left out: the view has none of its labels, and a filter on them says so ([2.2](#22-listturns)).
+4. **The view:** `loadCaptureView({ kind: Record, sessionRecordId, annotationRuns })`.
 
 There's no transaction. A ready record and a completed run's rows never change, so reads a moment apart can't disagree. A run that completes after step 3 is seen on the copilot's next turn.
 
@@ -164,11 +169,13 @@ Rows are placed by `rangeStart`/`rangeEnd`, overlap as for L1 rows. Window rows 
 
 **Paging.** Rows before `cursor`'s position are skipped. Positions use `KIND_ORDER` as the rank, so a cursor from one call places exactly against the next.
 
-**The labeller** (`observe-recording-observation-window.ts`) passes `include: { observations: false }` and no cursor. Its context is unchanged.
+**The labeller** (`observe-recording-observation-window.ts`) passes `include: { observations: false }` and `cursor: null`. Its context is unchanged.
+
+**A single turn.** `toTurnKey` may be null, meaning the same turn as `fromTurnKey`.
 
 #### 2.5 Paging and budgets
 
-`renderCaptureRows({ rows, bodies, budgetChars, toTimeLabel, includePatches })`:
+`renderCaptureRows({ rows, bodies, budgetChars, toTimeLabel, include, intents })`, where `include` is `{ patches, checkOutput }` and `intents` is `listTurnIntents(view)`:
 
 - It returns `{ text, truncated, keptRowCount, nextCursor }`. `nextCursor` is the position of the first dropped row, or null.
 - **Observation lines**, keyed `O:<id>`:
@@ -177,11 +184,11 @@ Rows are placed by `rangeStart`/`rangeEnd`, overlap as for L1 rows. Window rows 
   - `said aloud "<quote>"`.
 - **Not watched:** `not watched (<reason sentence>)`, with no key, since there's nothing to cite.
 - **Intent:** a turn's first line gains `[intent: <intent>]` when the view has its label.
-- **Checks:** a span with a `verificationCategory` and an `outputTail` gains one indented `output "<tail>"` line, clipped to `CAPTURE_QUERY_PREVIEW_CHARS`. 07 promised "its output tail", and the row had nowhere to show it.
-- **Patches:** with `includePatches`, a code change gains its patch below its line, from `patchSha256`. A patch is the one thing clipped instead of dropped. It gets what's left of the budget after the rows before it, minus the rest of the row and the omission note, and ends `(patch clipped)`. A change whose `patchTruncated` is set already says `(patch truncated at capture)`.
+- **Checks:** with `include.checkOutput`, a span with a `verificationCategory` and an `outputTail` gains one indented `output "<tail>"` line, clipped to `CAPTURE_QUERY_PREVIEW_CHARS`. 07 promised "its output tail", and the row had nowhere to show it.
+- **Patches:** with `include.patches`, a code change gains its patch below its line, from `patchSha256`. A patch is the one thing clipped instead of dropped. It gets what's left of the budget after the rows before it, minus the rest of the row and the omission note, and ends `(patch clipped)`. A change whose `patchTruncated` is set already says `(patch truncated at capture)`.
 - The omission note becomes `(N later rows omitted; page with the cursor)` when `nextCursor` is set.
 
-`listCaptureWindowBodyHashes({ rows, includePatches })` adds patch hashes when asked.
+`listCaptureWindowBodyHashes({ rows, include })` adds patch hashes when `include.patches` is set.
 
 Constants added to `src/lib/constants/capture.ts`:
 
@@ -195,7 +202,7 @@ Constants added to `src/lib/constants/capture.ts`:
 
 `CAPTURE_QUERY_PREVIEW_CHARS` (300) and `CAPTURE_QUERY_WINDOW_MAX_ROWS` (60) are already there.
 
-Lists aren't rendered as text. They're JSON items, so the tool fits them with `countLeadingFitting` over each item's serialised length and sets `nextCursor` at the first item it drops. `COPILOT_TOOL_RESULT_MAX_CHARS` (12,000) is the outer cap. Each tool's budget is that, minus `COPILOT_RESULT_ENVELOPE_CHARS` (600, new in `src/lib/constants/copilot.ts`) for the other fields of its result. So `truncateToolResult` never fires on a capture tool.
+Lists aren't rendered as text. They're JSON items, so the tool fits them with `fitCaptureQueryPage` (`src/lib/helpers/capture-query/fit-capture-query-page.ts`), which adds up each item's `JSON.stringify` length directly, since a nested item's escaped cost isn't a block's, and sets `nextCursor` to the first item it drops. Search hits go through it too, with no cursors, so a dropped hit only sets `truncated`. `COPILOT_TOOL_RESULT_MAX_CHARS` (12,000) is the outer cap. Each tool's budget is that, minus `COPILOT_RESULT_ENVELOPE_CHARS` (600, new in `src/lib/constants/copilot.ts`) for the other fields of its result. So `truncateToolResult` never fires on a capture tool.
 
 #### 2.6 `searchCapture`
 
@@ -225,7 +232,7 @@ A body missing from `bodies` is skipped, not matched, as "text unavailable" is i
 
 #### 3.2 Resolving capture keys, purely
 
-`resolveCaptureKeys({ view, refs, bodies })` in `src/lib/helpers/capture-query/resolve-capture-keys.ts` looks each ref up in the view:
+`findCaptureKeyRows({ view, refs })` (`find-capture-key-rows.ts`) builds the view's window rows once, with observations, and maps each requested key to its row. `resolveCaptureKeys({ view, refs, rows, bodies })` in `src/lib/helpers/capture-query/resolve-capture-keys.ts` then resolves each ref:
 
 | Ref | Found in | Resolution |
 |---|---|---|
@@ -244,7 +251,7 @@ Each resolution is a `CaptureEvidenceResolution`, discriminated on `CaptureEvide
 1. Parses each key with `parseCaptureKey`.
 2. Loads the bodies its turn refs need (`loadCaptureBodies`), and resolves capture refs with `resolveCaptureKeys`.
 3. For any `O:` that resolved, reads the live recording stamp once (`readRecordingEvalStamp`). If the footage has been deleted, `watchAt` is null; otherwise it's the item's `rangeStart`.
-4. Sends everything else to `resolveAssessmentEvidence({ assessmentId: view.assessmentId, keys })`: `C:`, `P:`, `T:`, old `M:` and `O:<n>.<n>`, and any `E:` the view didn't have. `E:` is one prefix for both generations, and an L1 row id never equals an `assessment_session_event` id (both are random UUIDs), so a key resolves in at most one place.
+4. Sends everything else to `resolveAssessmentEvidence({ assessmentId: view.meta.assessmentId, keys })`: `C:`, `P:`, `T:`, old `M:` and `O:<n>.<n>`, and any `E:` the view didn't have. `E:` is one prefix for both generations, and an L1 row id never equals an `assessment_session_event` id (both are random UUIDs), so a key resolves in at most one place.
 5. Returns one `ResolvedEvidence` per key, in the order asked: `{ kind: Capture; resolution } | { kind: Legacy; resolution: AssessmentEvidenceResolution }`.
 
 The `Legacy` arm and step 4's fallback are deleted in PR 6, when C/P/T lookups move into this file and the old one goes.
@@ -262,7 +269,7 @@ In `src/server/services/copilot/build-assessment-tools.ts`:
   - the four that change;
   - `list_prompts`, `get_transcript_window` and `list_terminal_commands`, which read today's tables until PR 6.
 
-  `get_assessment_overview`, `list_commits` and `get_pull_requests` stay ungated, because they read the assessment and its repository, not the session. Until the attempt is submitted, the overview's `capture` block is `unavailable` / `not_submitted`.
+  `get_assessment_overview`, `list_commits` and `get_pull_requests` stay ungated, because they read the assessment and its repository, not the session. Until the attempt is submitted, the overview's `capture` block is `unavailable` / `not_submitted`. Without behavioral disclosure (V1) it is `null`, as `workbenchMetrics` is, and the record isn't loaded.
 - **One record view per assessment per build.** `const views = new Map<string, Promise<CaptureQueryResult<CaptureView>>>()` inside `buildAssessmentTools`. The copilot builds tools per turn (`run-copilot-turn.ts`), and the MCP server builds them per request (`buildWorkspaceMcpServer`). So a ten-call turn loads the record once, and the next turn picks up a record or label run that finished in between.
 - **`requireCaptureView(assessmentId)`.** It runs `requireBehavioral`, then the memoised `loadLatestCaptureView` ([1.1](#11-loadlatestcaptureview)).
 - Time labels are the wall clock in UTC, `HH:MM:SS`. Each window result carries the date of its first row, so the model can name the day.
@@ -271,15 +278,15 @@ In `src/server/services/copilot/build-assessment-tools.ts`:
 
 | Tool | Input schema (`src/lib/schemas.ts`) | Does | Result |
 |---|---|---|---|
-| `get_assessment_overview` | `copilotAssessmentInputSchema` (unchanged) | As today, plus a `capture` block from the record view: the record's L1 counts (sessions, sub-agents, turns, landed and rejected changes, human actions, commits); streams with source, capabilities and whether the record caught them up (`projectedEventCount = eventCount`); the frozen rule metrics by name; and whether `prompt_intent` and `recording_observation` labels exist. With a record, `counts.prompts` and `counts.agentSessions` come from it | `CopilotOverview` with `capture: CopilotCaptureOverview \| CaptureQueryUnavailable`. `workbenchMetrics` stays until PR 6 drops its table |
+| `get_assessment_overview` | `copilotAssessmentInputSchema` (unchanged) | As today, plus a `capture` block from the record view: the record's L1 counts (sessions, sub-agents, turns, landed and rejected changes, human actions, commits); streams with source, capabilities and whether the record caught them up (`projectedEventCount = eventCount`); the frozen rule metrics by name; and whether `prompt_intent` and `recording_observation` labels exist. With a record, `counts.prompts` and `counts.agentSessions` come from it | `CopilotOverview` with `capture: CopilotCaptureOverview \| CaptureQueryUnavailable \| null` (null on V1). `workbenchMetrics` stays until PR 6 drops its table |
 | `list_agent_sessions` | `copilotAssessmentInputSchema` | The record's sessions with `S:` keys, provider, sub-agent type, parent turn key, turn count, tokens and times | `{ sessions: CopilotCaptureSession[] \| CaptureQueryUnavailable, transcriptSessions }`. `transcriptSessions` is today's list, kept only because `get_transcript_window` takes its ids. Both go in PR 6 |
 | `list_turns` | `listTurnsInputSchema`: assessment, the [2.2](#22-listturns) filter fields as nullable, `cursor`, `limit` | `listTurns`, then that page's prompt bodies | Items with `promptPreview` (clipped to `CAPTURE_QUERY_PREVIEW_CHARS`) in place of the hash, `nextCursor`, `totalCount`; or unavailable |
-| `get_window` | `getWindowInputSchema`: assessment; `fromTurnKey`, `toTurnKey`, `from`, `to`, all nullable, with exactly one pair set (a `refine`); `includePatches`; `cursor` | `getWindow` with observations on, then its bodies, then `renderCaptureRows` | `{ date, text, truncated, nextCursor }`; or unavailable |
-| `list_changes` | `listChangesInputSchema`: assessment, `path`, `cursor`, `limit` | `listChanges`, then that page's prompt bodies | Items with `promptPreview`, `nextCursor`; or unavailable |
-| `search_activity` | `searchActivityInputSchema` (unchanged) | With a ready record: `searchCapture` over every turn's bodies. Without one (no capture scope, or no ready record yet): today's search | `CopilotSearchResults`, whose hits gain `field` and `at` |
+| `get_window` | `getWindowInputSchema`: assessment; `fromTurnKey`, `toTurnKey`, `from`, `to`, all nullable, with `fromTurnKey` (and optionally `toTurnKey`) or both `from` and `to`, never both (a `refine`); `includePatches`; `cursor` | `getWindow` with observations on, then its bodies, then `renderCaptureRows` | `{ date, text, truncated, nextCursor }`; or unavailable |
+| `list_changes` | `listChangesInputSchema`: assessment, `path`, `cursor`, `limit` | `listChanges`, then that page's prompt bodies | Items with `promptPreview`, `nextCursor`, `totalCount`; or unavailable |
+| `search_activity` | `searchActivityInputSchema` (unchanged) | With a ready record: `searchCapture` over every turn's bodies. Without one (no capture scope, or no ready record yet): today's search | `CopilotSearchResults`, whose hits gain `field` and `at` (null on today's search), plus `truncated`. Screen and said-aloud hits get a new `CopilotSearchHitKind.Recording` |
 | `resolve_evidence` | `resolveEvidenceInputSchema`, max `CAPTURE_QUERY_MAX_KEYS` | With a ready record: `resolveEvidence` over the record view. Without one: today's `resolveAssessmentEvidence` | `CopilotEvidenceResolution[]` |
 
-`get_window` uses flat nullable fields and a refine, not a top-level union, matching today's flat tool schemas: a tool's parameters must be one JSON Schema object.
+`get_window` uses flat nullable fields and a refine, not a top-level union, matching today's flat tool schemas: a tool's parameters must be one JSON Schema object. In zod v4 a refined object is still a `ZodObject`, so the MCP's nullable-key fill keeps working. `from` and `to` (here and on `list_turns`) are plain strings that the tool parses, throwing `CaptureQueryRangeInvalidError` on a bad time; `z.iso.datetime()` would put a long regex in every strict tool schema.
 
 `list_prompts`, `get_transcript_window` and `list_terminal_commands` are unchanged apart from the submitted gate ([4.1](#41-wiring)). Their descriptions gain one sentence: "Prefer list_turns / get_window / search_activity; this reads the older workbench record and is going away." Without it, a model might find the old tool first and quote `E:<session event>` keys the new tools can't page from.
 
@@ -296,9 +303,9 @@ In `src/server/services/copilot/build-assessment-tools.ts`:
   - `EVIDENCE_TOOL_SECTION` in `shape-workspace-mcp-result.ts` covers them.
 - **System prompt** (`build-copilot-messages.ts`):
   - Rule 8 becomes "(S:, E:, D:, R:, O:, C:, P:, T:; M: on older attempts)".
-  - The tool section gains the find-then-read sentence: "To answer what a candidate did, find it with list_turns, list_changes or search_activity, then read it with get_window or resolve_evidence. An `unavailable` answer means the record can't show it; say so, never that it didn't happen."
-  - A rule that "not watched" is not idle.
-  - A rule for an attempt in progress: "If a tool says the attempt is still in progress, say you can answer once it's submitted. Don't piece its activity together from the overview."
+  - Rule 18 is the find-then-read sentence: "To answer what a candidate did, find it with list_turns, list_changes or search_activity, then read it with get_window or resolve_evidence. An `unavailable` answer means the record can't show it; say so, never that it didn't happen."
+  - Rule 19: "not watched" is not idle.
+  - Rule 20, for an attempt in progress: "If a tool says the attempt is still in progress, say you can answer once it's submitted. Don't piece its activity together from the overview."
 
 #### 4.4 Errors the model sees
 
@@ -355,6 +362,8 @@ Updated elsewhere:
 - `tests/unit/copilot/build-copilot-messages.test.ts`: rule 8's keys, the find-then-read sentence and the in-progress rule.
 - `tests/unit/workspace-mcp/build-workspace-mcp-server.test.ts`: the three new tools are listed.
 - `tests/unit/recording-observations/build-observation-context.test.ts` (or the labeller's test that renders context): the context is unchanged with `observations: false`.
+- `tests/unit/workspace-mcp/to-mcp-input-schema.test.ts`: `getWindowInputSchema`'s refine, its MCP nullable keys, and its strict JSON-schema conversion.
+- New: `tests/unit/capture-query/fit-capture-query-page.test.ts`, and `tests/unit/copilot/to-copilot-capture-overview.test.ts` for the overview and session shapers.
 
 `loadLatestCaptureView` and `resolveEvidence` are DB services, which the unit suite doesn't run against a database. The [dev-stack checks](#done-when) cover them.
 
@@ -375,6 +384,14 @@ Updated elsewhere:
 - On an attempt from before PR 1, the new tools say `no_capture_scope`. On one submitted before PR 4, they say `record_not_ready`. In both, `search_activity` and `resolve_evidence` answer as they do today.
 - An old copilot thread still renders its retired and unchanged tool calls by name.
 - Over Claude Code's MCP connection, `list_turns`, `get_window` and `list_changes` are listed and answer.
+
+## As built
+
+Beyond the corrections above:
+
+- **Shared pieces the plan didn't name.** `toParentTurnKey` (`to-parent-turn-key.ts`) gives a sub-agent session's launching turn to `listTurns`, `resolveCaptureKeys` and `list_agent_sessions`. `toCapturePreview` (`to-capture-preview.ts`) is the one whitespace-flatten-and-clip used by row lines and the tools' prompt previews. The copilot's result shapes come from `toCopilotCaptureOverview` and `toCopilotCaptureSessions` in `src/lib/helpers/copilot/`.
+- **`get_window` loads only the bodies it can print.** It loads bodies for the first `CAPTURE_QUERY_WINDOW_MAX_ROWS` rows, since the renderer never keeps more, but renders every row so the omitted count stays right.
+- **`search_activity` loads every turn's prompt, plan and reply** for a ready record, then fits the hits to the budget.
 
 ## Docs updated with this PR
 
