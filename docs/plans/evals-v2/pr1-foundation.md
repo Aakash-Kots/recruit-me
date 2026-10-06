@@ -147,28 +147,33 @@ Behaviour is unchanged. The function still claims, then settles `not_assessable`
 - Its schema, `assessmentEvalRunFinishedEventSchema` (`{ runId, assessmentId, eval, headSha, attempt, status }`), goes in `schemas.ts`. Register it in the event map in `inngest-client.ts`.
 - Event id: `eval-run-finished-${runId}-${attempt}`.
 
-**Announcing.** `announceEvalRunFinished({ runId, database })` in `src/server/services/assessment-evals/helpers.ts` reads the row and sends the event. It's called after a guarded update actually changed a row, and outside any transaction, by:
+**Announcing.** `announceEvalRunFinished({ runId, attempt, database })` in `src/server/services/assessment-evals/helpers.ts` reads the row back. It sends the event only if the row is still at `attempt` and terminal. Writers call it after every guarded write, whether or not the update changed a row:
 
-- `settle-eval-run.ts`, `store-eval-run-result.ts` and `fail-eval-run.ts`;
-- `store-code-review-verdict.ts`, after its transaction commits;
-- `abandon-code-review-batch.ts` and `reconcile-stuck-code-reviews.ts`, once for each row they change.
+- **Why always:** a writer whose `inngest.send` threw is retried by its step. The retry's guarded update then matches nothing. Because the helper re-reads the row, the retry still announces, and the event id dedupes the repeat. A newer attempt or a row still in flight announces nothing.
+- **Outside any transaction.** Never call it before the write commits.
 
-`create-eval-runs.ts` doesn't announce runs born terminal. `run-evals` reads them through the gate (Correction 3).
+The writers that call it:
+
+- `settle-eval-run.ts` and `fail-eval-run.ts`. Through them, so do `abandon-code-review-batch.ts`, `claim-code-review-batch.ts`, `start-code-review-batch.ts`, and the Settled and Failed paths of `store-code-review-verdict.ts`.
+- `store-code-review-verdict.ts`'s Judged path, once its transaction commits. `storeEvalRunResult` itself doesn't announce, because its only caller runs it inside that transaction.
+- `reconcile-stuck-code-reviews.ts`, for each row its update returns (`.returning({ id, attempt })`). A retry after its update can't see those rows again, so reconcile's guarantee is weaker. The next sweep doesn't re-find them either, because they're already terminal.
+
+`create-eval-runs.ts` doesn't announce runs born terminal. It returns every run for the head (`CreatedEvalRuns.runs`), and `run-evals` reads them through the gate (Correction 3).
 
 **The after-run function.** `assessment-evals-after-run` lives in `workers/workflows/assessment-evals/after-run.ts`:
 
 - **Trigger:** `eval-run.finished`.
 - **Concurrency:** key `event.data.assessmentId`, limit 1, queued. Two quick finishes must each be seen.
 - **Steps:**
-  1. Load the assessment's pinned evals and its runs for `headSha`.
-  2. For each eval that lists `event.data.eval` as an upstream, and whose run is `pending` with the gate open, send `eval-run.requested` with id `eval-run-${runId}-${attempt}`. A downstream that is running or terminal is left alone, because re-runs never cascade on their own.
+  1. Load the assessment's pinned evals and its runs for `headSha` (`loadEvalChainState`).
+  2. Send `eval-run.requested`, with id `eval-run-${runId}-${attempt}`, for every run `listRequestableEvalRuns` returns: the `pending` runs whose gate is open. A run that is running or terminal is left alone, because re-runs never cascade on their own. A run already requested resends under its own id, which dedupes it.
 - **The activity** goes in `workers/activities/assessment-evals/`. The loader is a service beside `load-eval-orchestration-context.ts`.
 
 **The requesters:**
 
-- **`run-evals`:** sends only for pending runs whose gate is open. Code has no upstream, so it's still requested at submit and still batched by `review-code-batch.ts`.
-- **`rerunEvalRun`:** resets as today, then sends only if the gate is open. Otherwise the run stays `pending` until after-run requests it.
-- **`scripts/ops/run-evals.ts`:** uses the same gate.
+- **`run-evals`:** sends only the runs `listRequestableEvalRuns` returns. Code has no upstream, so it's still requested at submit and still batched by `review-code-batch.ts`.
+- **`rerunEvalRun`:** resets, then reads the siblings once the reset commits, and sends only if `areEvalUpstreamsSettled` holds. Otherwise the run stays `pending` until after-run requests it. If an upstream finishes in between, one of the two sees it, and the event id dedupes the case where both do.
+- **`scripts/ops/run-evals.ts`:** uses `listRequestableEvalRuns` too.
 
 ### 5. Run history
 
@@ -196,12 +201,12 @@ Behaviour is unchanged. The function still claims, then settles `not_assessable`
 
 **Who reads it:**
 
-- `listEvalRunAttempts({ runId, database })` returns the history rows, newest first. Validation tooling ([09](09-validation.md)) builds on it later.
+- `listEvalRunAttempts({ runIds, database })` returns a summary of each history row, keyed by run and newest first. It takes several run ids so the board loads with one query. Validation tooling ([09](09-validation.md)) builds on it later.
 - `assessment_eval_run_event` is already keyed by `(run_id, attempt)`, so each earlier attempt's live-stream events are kept.
 
 **UI:**
 
-- "About this run" (`eval-report-about.tsx`) gains an **Earlier runs** list, one line per attempt: attempt number, status or level, prompt version, model and finish time. It's hidden when there are none.
+- "About this run" (`eval-report-about.tsx`) gains an **Earlier runs** list, one line per attempt: attempt number, status or level, prompt version, model and finish time. It's hidden when there are none. It renders only on completed reports, because that component does.
 - It's read-only. Opening an earlier attempt's full report is out of scope.
 - The board loader (`load-assessment-evals.ts`) and the run view gain `earlierAttempts`.
 
@@ -238,16 +243,18 @@ The agent edits `schema.ts` only: the enum, and the new `assessment_eval_run_att
 1. `ALTER TYPE assessment_eval RENAME VALUE 'ai_collaboration' TO 'steering'`
 2. `UPDATE role_assessment SET enabled_evals = array_remove(enabled_evals, 'engineering_process')`, and the same on `assessment.evals`
 3. `DELETE FROM assessment_eval_run WHERE eval = 'engineering_process'`
-4. `DROP DEFAULT` on `role_assessment.enabled_evals` and `assessment.evals`
-5. Cast the three columns to `text[]`, `text[]` and `text`
-6. `DROP TYPE assessment_eval`, then `CREATE TYPE assessment_eval AS ENUM ('code', 'steering')`
-7. Cast them back with `USING ...::assessment_eval[]` (and `::assessment_eval`)
-8. Restore both defaults to `enum_range(null::assessment_eval)`
-9. The generated `CREATE TABLE assessment_eval_run_attempt`, unchanged
+4. `ALTER TABLE assessment_eval_run DROP CONSTRAINT assessment_eval_run_code_profile_check`. Migration 0104's check compares `eval = 'code'`, so the casts below fail while it's in place. 0090 predates the check, which is why its pattern lacks this step.
+5. `DROP DEFAULT` on `role_assessment.enabled_evals` and `assessment.evals`
+6. Cast the three columns to `text[]`, `text[]` and `text`
+7. `DROP TYPE assessment_eval`, then `CREATE TYPE assessment_eval AS ENUM ('code', 'steering')`
+8. Cast them back with `USING ...::assessment_eval[]` (and `::assessment_eval`)
+9. Restore both defaults to `enum_range(null::assessment_eval)`
+10. Re-add `assessment_eval_run_code_profile_check`, with the same expression as in `schema.ts`
+11. The generated `CREATE TABLE assessment_eval_run_attempt`, unchanged
 
 Push the hand-fixed migration to `main` before `db:migrate`, or migrate syncs the generated version back over it. Dev data for Engineering process runs is lost. Steering runs keep their rows.
 
-**Deploy:** no template rebuild. The Inngest function id `assessment-evals-ai-collaboration` disappears on deploy. Any `eval-run.requested` still queued for `ai_collaboration` finds no consumer, and its run stays `pending`. On dev that's harmless. In production, deploy when no submission is mid-eval.
+**Deploy:** no template rebuild. The Inngest function ids `assessment-evals-ai-collaboration` and `assessment-evals-engineering-process` disappear on deploy, and `assessment-evals-steering` and `assessment-evals-after-run` appear. Any `eval-run.requested` still queued for `ai_collaboration` finds no consumer, and its run stays `pending`. On dev that's harmless. In production, deploy when no submission is mid-eval.
 
 ## Tests
 
@@ -256,8 +263,12 @@ Push the hand-fixed migration to `main` before `db:migrate`, or migrate syncs th
   - an upstream not enabled;
   - an upstream pending, running and terminal;
   - an upstream with no run for the head.
-- **After-run decisions:** the downstream is pending with the gate open (requested), pending with the gate closed (not), running (not), and terminal (not).
-- **Terminal writers:** a test lists the six writers and asserts each calls `announceEvalRunFinished` only when its update changed a row.
+- **`list-requestable-eval-runs.test.ts`:** a downstream that is pending with the gate open (requested), pending with the gate closed (not), running (not), and terminal (not).
+- **`announce-eval-run-finished.test.ts`:**
+  - `settleEvalRun`, `failEvalRun` and `reconcileStuckCodeReviews` announce a row that is terminal at their attempt, including on a retried no-op;
+  - they don't announce for a newer attempt, a row still in flight, or a row that's gone;
+  - a failed send throws.
+- **`store-code-review-verdict.test.ts`:** the Judged path announces once its transaction commits, and never after a rolled-back store.
 - **`rerunEvalRun`:**
   - writes a history row with the replaced attempt's result and stamps;
   - clears the stamps;
