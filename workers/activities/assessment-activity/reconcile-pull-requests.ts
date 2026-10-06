@@ -1,4 +1,5 @@
 import { AssessmentNotFoundError } from "@/lib/errors/assessments";
+import { AssessmentActivitySignalSource } from "@/lib/enums/assessment-activity";
 import { toAssessmentPullRequest } from "@/lib/helpers/assessments/to-assessment-pull-request";
 import { toAssessmentPullRequestReview } from "@/lib/helpers/assessments/to-assessment-review";
 import {
@@ -6,6 +7,7 @@ import {
   githubPullRequestReviewObjectSchema,
 } from "@/lib/schemas";
 import { db } from "@/server/db/client";
+import { publishAssessmentActivitySignal } from "@/server/assessment-activity-bus";
 import { createInstallationOctokit } from "@/server/github/app-auth";
 import { toGithubRestError } from "@/server/github/to-github-rest-error";
 import {
@@ -139,6 +141,10 @@ export async function executeReconcilePullRequestsActivity({
       }
     }
 
+    await publishAssessmentActivitySignal({
+      assessmentId: context.assessmentId,
+      source: AssessmentActivitySignalSource.Github,
+    });
     return { pullRequestCount, reviewCount };
   } catch (error) {
     throw toInngestError(error);

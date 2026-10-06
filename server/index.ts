@@ -3,6 +3,7 @@ import { websocket } from "hono/bun";
 import { cors } from "hono/cors";
 import { serve as serveInngest } from "inngest/hono";
 import { AI_KEY_PROXY_PATH } from "@/lib/constants/ai-keys";
+import { ASSESSMENT_ACTIVITY_STREAM_ROUTE_PREFIX } from "@/lib/constants/assessment-activity";
 import {
   COPILOT_WS_PING_INTERVAL_MS,
   COPILOT_WS_PONG_TIMEOUT_MS,
@@ -14,6 +15,7 @@ import {
 import { inngest, functions } from "../workers/workflows/functions";
 import { requestLogger } from "./middleware/logger";
 import { aiKeyProxyRoutes } from "./routes/ai-key-proxy";
+import { assessmentActivityStreamRoutes } from "./routes/assessment-activity-stream";
 import { copilotWsRoutes } from "./routes/copilot-ws";
 import { evalModelProxyRoutes } from "./routes/eval-model-proxy";
 import { githubWebhookRoutes } from "./routes/github-webhooks";
@@ -76,6 +78,10 @@ app.route("/api/harness", harnessRoutes);
 app.route("/api/evals/model", evalModelProxyRoutes);
 app.route("/api/copilot", copilotWsRoutes);
 app.route("/api/simulations", simulationCallWsRoutes);
+app.route(
+  ASSESSMENT_ACTIVITY_STREAM_ROUTE_PREFIX,
+  assessmentActivityStreamRoutes,
+);
 app.route(AI_KEY_PROXY_PATH, aiKeyProxyRoutes);
 app.route("/", workspaceMcpRoutes);
 

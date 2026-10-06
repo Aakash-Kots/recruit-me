@@ -1,6 +1,8 @@
 import { WebhookDeliveryNotFoundError } from "@/lib/errors/webhooks";
+import { AssessmentActivitySignalSource } from "@/lib/enums/assessment-activity";
 import { toAssessmentPullRequestReview } from "@/lib/helpers/assessments/to-assessment-review";
 import { githubPullRequestReviewDeliverySchema } from "@/lib/schemas";
+import { publishAssessmentActivitySignal } from "@/server/assessment-activity-bus";
 import { db } from "@/server/db/client";
 import { findAssessmentActivityContext } from "@/server/services/assessment-activity/helpers";
 import { upsertAssessmentReview } from "@/server/services/assessment-activity/upsert-review";
@@ -46,10 +48,17 @@ export async function executeApplyPullRequestReviewWebhookActivity({
     });
     if (review === null) return false;
 
-    return upsertAssessmentReview({
+    const written = await upsertAssessmentReview({
       assessmentRepositoryId: context.assessmentRepositoryId,
       review,
     });
+    if (!written) return false;
+
+    await publishAssessmentActivitySignal({
+      assessmentId: context.assessmentId,
+      source: AssessmentActivitySignalSource.Github,
+    });
+    return true;
   } catch (error) {
     throw toInngestError(error);
   }

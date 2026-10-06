@@ -1,6 +1,8 @@
 import { WebhookDeliveryNotFoundError } from "@/lib/errors/webhooks";
+import { AssessmentActivitySignalSource } from "@/lib/enums/assessment-activity";
 import { toAssessmentCheckRun } from "@/lib/helpers/assessments/to-assessment-check-run";
 import { githubCheckRunDeliverySchema } from "@/lib/schemas";
+import { publishAssessmentActivitySignal } from "@/server/assessment-activity-bus";
 import { db } from "@/server/db/client";
 import { findAssessmentActivityContext } from "@/server/services/assessment-activity/helpers";
 import { upsertAssessmentCheckRuns } from "@/server/services/assessment-activity/upsert-check-run";
@@ -41,6 +43,10 @@ export async function executeApplyCheckRunWebhookActivity({
     await upsertAssessmentCheckRuns({
       assessmentRepositoryId: context.assessmentRepositoryId,
       checkRuns: [toAssessmentCheckRun(parsed.data.check_run)],
+    });
+    await publishAssessmentActivitySignal({
+      assessmentId: context.assessmentId,
+      source: AssessmentActivitySignalSource.Github,
     });
     return true;
   } catch (error) {
