@@ -10,6 +10,7 @@ import { listAssessmentSetupChapters } from "@/lib/helpers/assessments/list-asse
 export default function NewRoleAssessmentLoading() {
   return (
     <AssessmentSetupPageSkeleton
+      hasHeader={false}
       chapterCount={
         listAssessmentSetupChapters({
           kind: AssessmentKind.Code,

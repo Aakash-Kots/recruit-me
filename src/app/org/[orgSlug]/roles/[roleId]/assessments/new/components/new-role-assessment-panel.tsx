@@ -12,7 +12,6 @@ import { requireWorkspaceRole } from "@/server/organizations";
 import { listOrganizationAiKeys } from "@/server/services/organizations/list-organization-ai-keys";
 import { loadRoleSettings } from "@/server/services/roles/load-role-settings";
 import { BreadcrumbTrailSetter } from "@/shared-components/breadcrumb-trail-setter";
-import { PageHeader } from "@/shared-components/page-header";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -27,7 +26,7 @@ type NewRoleAssessmentPanelProps = {
 /* Component */
 // /////////////////////////////////////////////
 
-/** Gates access to adding an assessment and frames the setup flow under the role's name. */
+/** Gates access to adding an assessment and opens the setup flow under the role's breadcrumb. */
 export async function NewRoleAssessmentPanel({
   orgSlug,
   roleId,
@@ -63,8 +62,6 @@ export async function NewRoleAssessmentPanel({
           { label: "New assessment", href: null },
         ]}
       />
-      <PageHeader title="New assessment" meta={role.name} />
-
       <AssessmentSetupWizard
         mode={AssessmentSetupMode.Create}
         organizationId={workspace.organizationId}

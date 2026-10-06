@@ -7,6 +7,8 @@ import { Skeleton } from "@/shadcn-components/skeleton";
 type AssessmentSetupPageSkeletonProps = {
   /** How many pages the stepper shows, so its dots line up with the real page. */
   chapterCount: number;
+  /** Whether the page has a title header above the stepper; the new-assessment page does not. */
+  hasHeader: boolean;
 };
 
 type ChapterCountProps = {
@@ -113,9 +115,10 @@ function FooterSkeleton() {
 /* Component */
 // /////////////////////////////////////////////
 
-/** Placeholder shaped like an assessment setup page: header, dots, a page of sections and the footer pinned to the bottom. */
+/** Placeholder shaped like an assessment setup page: an optional header, dots, a page of sections and the footer pinned to the bottom. */
 export function AssessmentSetupPageSkeleton({
   chapterCount,
+  hasHeader,
 }: AssessmentSetupPageSkeletonProps) {
   return (
     <div
@@ -124,7 +127,7 @@ export function AssessmentSetupPageSkeleton({
       className="flex w-full flex-1 flex-col gap-6"
     >
       <span className="sr-only">Loading</span>
-      <HeaderSkeleton />
+      {hasHeader ? <HeaderSkeleton /> : null}
       <div className="flex flex-1 flex-col">
         <DotStepperSkeleton chapterCount={chapterCount} />
         <ChapterBodySkeleton />

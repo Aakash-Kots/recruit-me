@@ -73,17 +73,17 @@ export const CODE_TASK_TYPE_POLICIES: Readonly<
 };
 
 // Every type outside production; production waits on each type's fixtures.
-/** The task types the setup wizard and the copilot can create. */
+/** The task types the setup wizard and the copilot can create, General first as the default. */
 export const CODE_TASK_TYPES_AVAILABLE: readonly CodeTaskType[] =
   process.env.NODE_ENV === "production"
     ? [CodeTaskType.General]
     : [
+        CodeTaskType.General,
         CodeTaskType.Greenfield,
         CodeTaskType.ExtendCodebase,
         CodeTaskType.BugFix,
         CodeTaskType.Refactor,
         CodeTaskType.Performance,
-        CodeTaskType.General,
       ];
 
 /** Most planted bugs one bug-fix reference can describe. */

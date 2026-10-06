@@ -808,10 +808,10 @@ export function AssessmentSetupWizard(props: AssessmentSetupWizardProps) {
 
       <div
         className={cn(
-          "mx-auto mt-8 w-full flex-1",
-          currentChapter.chapter === AssessmentSetupChapter.Brief
-            ? "max-w-3xl"
-            : "max-w-2xl",
+          "mx-auto mt-8 w-full flex-1 max-w-2xl",
+          currentChapter.chapter === AssessmentSetupChapter.Brief &&
+            "max-w-3xl",
+          currentChapter.chapter === AssessmentSetupChapter.Task && "max-w-5xl",
         )}
       >
         <AnimatedStepBody

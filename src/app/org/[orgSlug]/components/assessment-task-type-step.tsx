@@ -88,7 +88,7 @@ export function AssessmentTaskTypeStep({
   onPick,
 }: AssessmentTaskTypeStepProps) {
   return (
-    <div className="grid gap-3 sm:grid-cols-2">
+    <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
       {CODE_TASK_TYPES_AVAILABLE.map((codeTaskType) => (
         <TaskTypeCard
           key={codeTaskType}
