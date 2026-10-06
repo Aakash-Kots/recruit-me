@@ -54,16 +54,16 @@ const COPILOT_MARKDOWN_COMPONENTS: StreamdownProps["components"] = {
 // /////////////////////////////////////////////
 
 // Full strength while optimistic: the send is not in doubt until it fails.
-/** A recruiter's prompt with its pinned chips, right-aligned in a filled bubble. */
+/** A recruiter's prompt, right-aligned in a tinted bubble with its pinned chips beneath. */
 function UserMessage({ message }: UserMessageProps) {
   const isFailed = message.status === CopilotMessageStatus.Failed;
 
   return (
     <div className="flex flex-col items-end gap-1.5">
-      <CopilotFocusChips entities={message.focus} onRemove={null} />
-      <p className="max-w-[80%] whitespace-pre-wrap rounded-lg bg-primary px-3 py-2 text-sm text-primary-foreground">
+      <p className="max-w-[75%] whitespace-pre-wrap rounded-2xl rounded-br-md bg-accent px-4 py-2.5 text-sm text-accent-foreground">
         {message.text}
       </p>
+      <CopilotFocusChips entities={message.focus} onRemove={null} />
       {isFailed && <p className="text-xs text-muted-foreground">Not sent.</p>}
     </div>
   );
@@ -101,7 +101,9 @@ function AssistantMessage({ message, citationLinks }: AssistantMessageProps) {
         </p>
       )}
       {isFailed && text !== "" && (
-        <p className="text-xs text-muted-foreground">The answer was interrupted.</p>
+        <p className="text-xs text-muted-foreground">
+          The answer was interrupted.
+        </p>
       )}
     </div>
   );

@@ -186,7 +186,10 @@ function CopilotThreadSkeleton() {
           {SKELETON_TURNS.map((turn, turnIndex) => (
             <div key={turnIndex} className="flex flex-col gap-4">
               <Skeleton
-                className={cn("h-9 self-end rounded-lg", turn.questionWidth)}
+                className={cn(
+                  "h-11 self-end rounded-2xl rounded-br-md",
+                  turn.questionWidth,
+                )}
               />
               <div className="flex flex-col gap-2">
                 {turn.answerWidths.map((width, lineIndex) => (
