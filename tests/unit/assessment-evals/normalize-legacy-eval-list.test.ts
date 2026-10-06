@@ -18,9 +18,19 @@ describe("normalizeLegacyEvalList", () => {
         "runnability",
         "code_quality",
         "observed_workflow",
-        AssessmentEval.AiCollaboration,
+        AssessmentEval.Steering,
       ]),
-    ).toEqual([AssessmentEval.Code, AssessmentEval.AiCollaboration]);
+    ).toEqual([AssessmentEval.Code, AssessmentEval.Steering]);
+  });
+
+  test("renames ai_collaboration to steering and drops engineering_process", () => {
+    expect(
+      normalizeLegacyEvalList([
+        "code",
+        "ai_collaboration",
+        "engineering_process",
+      ]),
+    ).toEqual([AssessmentEval.Code, AssessmentEval.Steering]);
   });
 
   test("passes unknown values and non-lists through for the schema to judge", () => {

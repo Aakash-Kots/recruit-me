@@ -1,14 +1,10 @@
 import { describe, expect, test } from "vitest";
 import { CODE_EVAL_PROFILES } from "@/lib/constants/code-eval-profiles";
-import {
-  CodeDimension,
-  EngineeringProcessDimension,
-} from "@/lib/enums/assessment-evals";
+import { CodeDimension } from "@/lib/enums/assessment-evals";
 import { CodeTaskType } from "@/lib/enums/assessments";
 import {
   buildCodeEvalAgentOutputSchema,
   type CodeEvalAgentOutput,
-  untimedEngineeringProcessJudgeOutputSchema,
 } from "@/lib/schemas";
 
 // /////////////////////////////////////////////
@@ -167,44 +163,6 @@ describe("codeEvalAgentOutputSchema", () => {
       codeEvalAgentOutputSchema.safeParse({
         ...VALID,
         summary: "x".repeat(400),
-      }).success,
-    ).toBe(false);
-  });
-});
-
-describe("untimedEngineeringProcessJudgeOutputSchema", () => {
-  const KEY = `C:${"c".repeat(40)}`;
-  const JUDGED = {
-    level: 3,
-    summary: "Steady, small commits.",
-    dimensions: [
-      EngineeringProcessDimension.IncrementalProgress,
-      EngineeringProcessDimension.CommitHygiene,
-      EngineeringProcessDimension.Prioritisation,
-    ].map((key, index) => ({
-      key,
-      level: 2 + index,
-      rationale: "Seen in the history.",
-      citations: [KEY],
-    })),
-    strengths: [],
-    concerns: [],
-  };
-
-  test("keeps the judge's overall level, which must lie within the dimension levels", () => {
-    expect(
-      untimedEngineeringProcessJudgeOutputSchema.safeParse(JUDGED).success,
-    ).toBe(true);
-    expect(
-      untimedEngineeringProcessJudgeOutputSchema.safeParse({
-        ...JUDGED,
-        level: 5,
-      }).success,
-    ).toBe(false);
-    expect(
-      untimedEngineeringProcessJudgeOutputSchema.safeParse({
-        ...JUDGED,
-        level: 1,
       }).success,
     ).toBe(false);
   });

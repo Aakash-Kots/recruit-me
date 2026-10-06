@@ -1,6 +1,5 @@
 import type { InngestFunction } from "inngest";
-import { evaluateAiCollaborationFunction } from "./assessment-evals/evaluate-ai-collaboration";
-import { evaluateEngineeringProcessFunction } from "./assessment-evals/evaluate-engineering-process";
+import { evaluateSteeringFunction } from "./assessment-evals/evaluate-steering";
 import { reconcileStuckCodeReviewsFunction } from "./assessment-evals/reconcile-stuck-code-reviews";
 import { reviewCodeBatchFunction } from "./assessment-evals/review-code-batch";
 import { runEvalsFunction } from "./assessment-evals/run-evals";
@@ -37,10 +36,9 @@ import { pauseIdleSandboxesFunction } from "./workbench/pause-idle-sandboxes";
 // Flat list of every Inngest function the serve handler registers.
 // Add functions here as they are created — one import per function, no globbing.
 export const functions: InngestFunction.Any[] = [
-  evaluateAiCollaborationFunction,
+  evaluateSteeringFunction,
   reviewCodeBatchFunction,
   reconcileStuckCodeReviewsFunction,
-  evaluateEngineeringProcessFunction,
   runEvalsFunction,
   reconcileAssessmentActivityFunction,
   finalizeAssessmentRecordingFunction,

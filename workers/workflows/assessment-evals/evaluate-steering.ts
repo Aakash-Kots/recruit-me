@@ -20,10 +20,10 @@ import { inngest } from "../inngest-client";
 
 // The judge is being rebuilt on the capture layers, so every run settles as not
 // assessable and the answer board says why.
-/** Settle one AI-collaboration run as not assessable while the judge is rebuilt. */
-export const evaluateAiCollaborationFunction = inngest.createFunction(
+/** Settle one steering run as not assessable while the judge is rebuilt. */
+export const evaluateSteeringFunction = inngest.createFunction(
   {
-    id: "assessment-evals-ai-collaboration",
+    id: "assessment-evals-steering",
     retries: ASSESSMENT_EVAL_RETRIES,
     concurrency: [
       {
@@ -43,7 +43,7 @@ export const evaluateAiCollaborationFunction = inngest.createFunction(
   },
   {
     event: INNGEST_EVENT_ASSESSMENT_EVAL_RUN_REQUESTED,
-    if: `event.data.eval == '${AssessmentEval.AiCollaboration}'`,
+    if: `event.data.eval == '${AssessmentEval.Steering}'`,
   },
   async ({ event, step }) => {
     const { runId, attempt } = event.data;

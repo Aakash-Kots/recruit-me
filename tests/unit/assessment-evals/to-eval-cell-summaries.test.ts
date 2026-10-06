@@ -10,11 +10,7 @@ import { toEvalCellSummaries } from "@/lib/helpers/assessment-evals/to-eval-cell
 /* Constants */
 // /////////////////////////////////////////////
 
-const COLUMNS = [
-  AssessmentEval.Code,
-  AssessmentEval.AiCollaboration,
-  AssessmentEval.EngineeringProcess,
-] as const;
+const COLUMNS = [AssessmentEval.Code, AssessmentEval.Steering] as const;
 
 const CODE_EVAL_VERSION =
   ASSESSMENT_EVAL_PROMPT_VERSIONS[AssessmentEval.Code] ?? 1;
@@ -24,11 +20,11 @@ const CODE_EVAL_VERSION =
 // /////////////////////////////////////////////
 
 describe("toEvalCellSummaries", () => {
-  test("gives one cell per column, in column order: off, not run, or the run", () => {
+  test("gives one cell per column, in column order: the run or not run", () => {
     expect(
       toEvalCellSummaries({
         columns: COLUMNS,
-        visible: [AssessmentEval.EngineeringProcess, AssessmentEval.Code],
+        visible: [AssessmentEval.Steering, AssessmentEval.Code],
         runs: [
           {
             eval: AssessmentEval.Code,
@@ -50,8 +46,7 @@ describe("toEvalCellSummaries", () => {
           isPromptStale: false,
         },
       },
-      { eval: AssessmentEval.AiCollaboration, isVisible: false, run: null },
-      { eval: AssessmentEval.EngineeringProcess, isVisible: true, run: null },
+      { eval: AssessmentEval.Steering, isVisible: true, run: null },
     ]);
   });
 
@@ -61,7 +56,7 @@ describe("toEvalCellSummaries", () => {
       visible: [],
       runs: [
         {
-          eval: AssessmentEval.AiCollaboration,
+          eval: AssessmentEval.Steering,
           status: AssessmentEvalRunStatus.Completed,
           level: 2,
           promptVersion: null,
@@ -72,7 +67,7 @@ describe("toEvalCellSummaries", () => {
     });
 
     expect(cell).toEqual({
-      eval: AssessmentEval.AiCollaboration,
+      eval: AssessmentEval.Steering,
       isVisible: false,
       run: null,
     });
@@ -98,9 +93,9 @@ describe("toEvalCellSummaries", () => {
   });
 
   test("flags a run judged under an older prompt, and passes other statuses through", () => {
-    const [codeEval, aiCollaboration] = toEvalCellSummaries({
+    const [codeEval, steering] = toEvalCellSummaries({
       columns: COLUMNS,
-      visible: [AssessmentEval.Code, AssessmentEval.AiCollaboration],
+      visible: [AssessmentEval.Code, AssessmentEval.Steering],
       runs: [
         {
           eval: AssessmentEval.Code,
@@ -111,7 +106,7 @@ describe("toEvalCellSummaries", () => {
           profileVersion: null,
         },
         {
-          eval: AssessmentEval.AiCollaboration,
+          eval: AssessmentEval.Steering,
           status: AssessmentEvalRunStatus.NotAssessable,
           level: null,
           promptVersion: null,
@@ -126,7 +121,7 @@ describe("toEvalCellSummaries", () => {
       level: 3,
       isPromptStale: true,
     });
-    expect(aiCollaboration?.run).toEqual({
+    expect(steering?.run).toEqual({
       status: AssessmentEvalRunStatus.NotAssessable,
     });
   });

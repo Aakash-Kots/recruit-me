@@ -12,7 +12,7 @@ import type { AssessmentSectionPill } from "@/lib/types/assessments";
 
 // These evals spend most of a run waiting on or reading the recording and telemetry, not judging.
 const RUNNING_LABELS: Partial<Record<AssessmentEval, string>> = {
-  [AssessmentEval.AiCollaboration]: "Waiting for late activity",
+  [AssessmentEval.Steering]: "Waiting for late activity",
 };
 
 // /////////////////////////////////////////////

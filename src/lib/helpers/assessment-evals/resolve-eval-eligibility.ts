@@ -25,18 +25,14 @@ export function resolveEvalEligibility(
       reason: AssessmentEvalSettleReason.EmptySubmission,
     };
   }
-  if (
-    (input.eval === AssessmentEval.Code ||
-      input.eval === AssessmentEval.EngineeringProcess) &&
-    input.baselineSha === null
-  ) {
+  if (input.eval === AssessmentEval.Code && input.baselineSha === null) {
     return {
       status: AssessmentEvalRunStatus.NotAssessable,
       reason: AssessmentEvalSettleReason.NoBaseline,
     };
   }
   if (
-    input.eval === AssessmentEval.AiCollaboration &&
+    input.eval === AssessmentEval.Steering &&
     input.environment === AssessmentEnvironment.Local
   ) {
     return {

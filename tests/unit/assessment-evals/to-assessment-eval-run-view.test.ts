@@ -8,8 +8,8 @@ import {
   AssessmentEvalMilestone,
   AssessmentEvalRunStatus,
   CodeDimension,
-  EngineeringProcessDimension,
   EvalCitationKind,
+  SteeringDimension,
 } from "@/lib/enums/assessment-evals";
 import { CodeTaskType } from "@/lib/enums/assessments";
 import { CriterionVerdict } from "@/lib/enums/success-criteria";
@@ -371,15 +371,15 @@ describe("toAssessmentEvalRunView", () => {
     });
   });
 
-  test("shows only the dimensions an engineering-process run stored", () => {
+  test("shows only the dimensions a steering run stored", () => {
     const view = toAssessmentEvalRunView({
       ...INPUT,
       run: {
         ...STORED_RUN,
-        eval: AssessmentEval.EngineeringProcess,
+        eval: AssessmentEval.Steering,
         dimensions: [
           {
-            key: EngineeringProcessDimension.CommitHygiene,
+            key: SteeringDimension.TaskDecomposition,
             level: 3,
             rationale: "",
             citations: ["T:started"],

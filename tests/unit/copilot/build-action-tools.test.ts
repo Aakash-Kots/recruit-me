@@ -225,7 +225,7 @@ const HOSTED_SETTINGS: RoleAssessmentSettings = {
   timeLimitMinutes: null,
   startWindowHours: null,
   environment: AssessmentEnvironment.Local,
-  enabledEvals: [AssessmentEval.Code, AssessmentEval.AiCollaboration],
+  enabledEvals: [AssessmentEval.Code, AssessmentEval.Steering],
   aiKeyProviders: [],
   aiBudgetUsd: null,
   followUp: ROLE_ASSESSMENT_DEFAULT_SETTINGS.followUp,
@@ -1911,7 +1911,7 @@ describe("buildActionTools", () => {
       [
         "the same evals in another order",
         {
-          enabledEvals: [AssessmentEval.AiCollaboration, AssessmentEval.Code],
+          enabledEvals: [AssessmentEval.Steering, AssessmentEval.Code],
         },
       ],
       [

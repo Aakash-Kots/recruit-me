@@ -1,7 +1,6 @@
 import {
-  AI_COLLABORATION_DIMENSIONS,
   CODE_DIMENSION_DEFINITIONS,
-  ENGINEERING_PROCESS_DIMENSIONS,
+  STEERING_DIMENSIONS,
 } from "@/lib/constants/assessment-evals";
 import { AssessmentEval } from "@/lib/enums/assessment-evals";
 import { resolveCodeEvalProfile } from "@/lib/helpers/assessment-evals/resolve-code-eval-profile";
@@ -24,9 +23,7 @@ export function resolveEvalDimensions({
       return resolveCodeEvalProfile(codeTaskType).dimensions.map(
         (dimension) => CODE_DIMENSION_DEFINITIONS[dimension.key],
       );
-    case AssessmentEval.AiCollaboration:
-      return AI_COLLABORATION_DIMENSIONS;
-    case AssessmentEval.EngineeringProcess:
-      return ENGINEERING_PROCESS_DIMENSIONS;
+    case AssessmentEval.Steering:
+      return STEERING_DIMENSIONS;
   }
 }

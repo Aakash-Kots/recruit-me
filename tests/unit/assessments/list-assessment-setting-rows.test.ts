@@ -18,7 +18,7 @@ const TAKE_HOME: RoleAssessmentSettings = {
   expectedHours: 6,
   deadlineDays: 7,
   environment: AssessmentEnvironment.OwnHarness,
-  enabledEvals: [AssessmentEval.Code, AssessmentEval.AiCollaboration],
+  enabledEvals: [AssessmentEval.Code, AssessmentEval.Steering],
 };
 
 const TIMED: RoleAssessmentSettings = {
@@ -38,7 +38,7 @@ describe("listAssessmentSettingRows", () => {
       { label: "Format", value: "Take-home · ~6h" },
       { label: "Deadline", value: "7 days" },
       { label: "Environment", value: "Their own machine, instrumented" },
-      { label: "Evals", value: "Code, AI collaboration" },
+      { label: "Evals", value: "Code, Steering" },
       { label: "AI keys", value: "Off" },
       { label: "Follow-up", value: "Off" },
     ]);

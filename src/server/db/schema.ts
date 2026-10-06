@@ -350,8 +350,7 @@ export const assessmentCollectionReasonEnum = pgEnum(
 
 export const assessmentEvalEnum = pgEnum("assessment_eval", [
   "code",
-  "ai_collaboration",
-  "engineering_process",
+  "steering",
 ]);
 
 export const assessmentRecordingKindEnum = pgEnum("assessment_recording_kind", [

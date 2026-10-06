@@ -77,7 +77,7 @@ describe("buildBriefInsightsSearchParams", () => {
       segment: BriefCohortSegment.InProgress,
       sort: {
         key: BriefCohortSortKey.Eval,
-        eval: AssessmentEval.AiCollaboration,
+        eval: AssessmentEval.Steering,
       },
     } as const;
     const params = new URLSearchParams(

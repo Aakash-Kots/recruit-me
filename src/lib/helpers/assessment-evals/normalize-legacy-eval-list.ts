@@ -9,6 +9,8 @@ const LEGACY_EVAL_REPLACEMENTS = new Map<string, AssessmentEval | null>([
   ["code_quality", AssessmentEval.Code],
   ["runnability", null],
   ["observed_workflow", null],
+  ["ai_collaboration", AssessmentEval.Steering],
+  ["engineering_process", null],
 ]);
 
 // /////////////////////////////////////////////

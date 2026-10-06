@@ -138,7 +138,6 @@ import {
 import {
   AssessmentEval,
   CodeDimension,
-  EngineeringProcessDimension,
   EvalRunEventKind,
 } from "@/lib/enums/assessment-evals";
 import { AiKeyProvider } from "@/lib/enums/ai-keys";
@@ -2695,49 +2694,6 @@ function describeJudgedDimensionsIssue(
   return `Judge each dimension exactly once: ${dimensionKeys.join(", ")}.`;
 }
 
-// Refinements never reach the JSON schema the model sees, but safeParse
-// enforces them and the structured completion feeds the error back.
-/** Builds one eval's judge output schema from its dimension keys and citation kind. */
-export function buildEvalJudgeOutputSchema<
-  TDimension extends z.core.util.EnumLike,
-  TCitation extends z.ZodType,
->(input: BuildEvalJudgeOutputSchemaInput<TDimension, TCitation>) {
-  const { dimensionKeys, shape } = buildEvalJudgeOutputShape(input);
-  return z
-    .object({
-      level: evalLevelSchema.describe(
-        "The overall level, between the lowest and highest dimension level.",
-      ),
-      ...shape,
-    })
-    .superRefine((output, context) => {
-      const dimensionsIssue = describeJudgedDimensionsIssue(
-        dimensionKeys,
-        output.dimensions.map((dimension) => String(dimension.key)),
-      );
-      if (dimensionsIssue !== null) {
-        context.addIssue({
-          code: "custom",
-          path: ["dimensions"],
-          message: dimensionsIssue,
-        });
-      }
-      const levels = output.dimensions.map((dimension) => dimension.level);
-      if (
-        levels.length > 0 &&
-        (output.level < Math.min(...levels) ||
-          output.level > Math.max(...levels))
-      ) {
-        context.addIssue({
-          code: "custom",
-          path: ["level"],
-          message:
-            "The overall level must lie between the lowest and highest dimension level.",
-        });
-      }
-    });
-}
-
 // No overall level: it is computed from the dimension levels and the profile's
 // weights. zod refuses `.omit` on a refined object, hence a builder of its own.
 /** What the agent code reviewer returns for one profile's dimensions. */
@@ -2978,22 +2934,6 @@ export const evidenceKeyCitationSchema = z
   .max(ASSESSMENT_EVAL_EVIDENCE_KEY_MAX_CHARS)
   .describe("An evidence key exactly as written inside its [brackets].");
 export type EvidenceKeyCitation = z.infer<typeof evidenceKeyCitationSchema>;
-
-// Time management needs to know whether a timed assessment was submitted or
-// collected at time-up, which nothing records yet, so every run is untimed.
-/** What the engineering-process judge returns for an untimed submission. */
-export const untimedEngineeringProcessJudgeOutputSchema =
-  buildEvalJudgeOutputSchema({
-    dimension: z.enum([
-      EngineeringProcessDimension.IncrementalProgress,
-      EngineeringProcessDimension.CommitHygiene,
-      EngineeringProcessDimension.Prioritisation,
-    ]).enum,
-    citation: evidenceKeyCitationSchema,
-  });
-export type UntimedEngineeringProcessJudgeOutput = z.infer<
-  typeof untimedEngineeringProcessJudgeOutputSchema
->;
 
 // Loose on purpose: the body is forwarded, not modelled, so a field OpenRouter
 // adds tomorrow still reaches it.
