@@ -263,14 +263,6 @@ export type CopilotTurnRetry = {
   onRetry: () => void;
 };
 
-/** What a turn's collapsed steps line says about its tool calls. */
-export type CopilotStepsSummary = {
-  /** e.g. "Looked at 3 candidates and 1 role · 6.2s". */
-  label: string;
-  /** Tool calls that returned an error, shown apart in the destructive tone. */
-  failedCount: number;
-};
-
 /** The author of a listed copilot thread. */
 export type CopilotThreadAuthor = {
   userId: string;

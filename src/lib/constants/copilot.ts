@@ -398,6 +398,53 @@ export const COPILOT_TOOL_LIVE_LABELS: Record<CopilotToolName, string> = {
   [CopilotToolName.SearchCompanyContext]: "Searching company docs…",
 };
 
+// Exhaustive so a new tool must say how it fails. The error the model saw is never
+// shown: it is model-facing text, kept in the row and the server logs.
+/** The line the activity log shows for each copilot tool call that failed or was cut off. */
+export const COPILOT_TOOL_FAILED_LABELS: Record<CopilotToolName, string> = {
+  [CopilotToolName.SearchWorkspace]: "Couldn't search the workspace",
+  [CopilotToolName.GetAssessmentOverview]: "Couldn't open an assessment",
+  [CopilotToolName.ListCommits]: "Couldn't list commits",
+  [CopilotToolName.GetPullRequests]: "Couldn't read pull requests",
+  [CopilotToolName.ListPrompts]: "Couldn't list prompts",
+  [CopilotToolName.ListAgentSessions]: "Couldn't list agent sessions",
+  [CopilotToolName.GetTranscriptWindow]: "Couldn't read a transcript",
+  [CopilotToolName.ListTerminalCommands]: "Couldn't list terminal commands",
+  [CopilotToolName.GetReasoningGraph]: "Couldn't read the reasoning graph",
+  [CopilotToolName.ResolveEvidence]: "Couldn't check cited evidence",
+  [CopilotToolName.SearchActivity]: "Couldn't search a candidate's activity",
+  [CopilotToolName.ListTurns]: "Couldn't find prompts",
+  [CopilotToolName.GetWindow]: "Couldn't read part of a session",
+  [CopilotToolName.ListChanges]: "Couldn't list file changes",
+  [CopilotToolName.ListRoles]: "Couldn't list roles",
+  [CopilotToolName.GetRole]: "Couldn't open a role",
+  [CopilotToolName.GetRoleCandidate]: "Couldn't open a candidate on a role",
+  [CopilotToolName.ListRoleAssessments]: "Couldn't list role assessments",
+  [CopilotToolName.GetRoleAssessment]: "Couldn't open a role assessment",
+  [CopilotToolName.ListCandidates]: "Couldn't list candidates",
+  [CopilotToolName.GetCandidate]: "Couldn't open a candidate",
+  [CopilotToolName.GetCandidateResume]: "Couldn't read a resume",
+  [CopilotToolName.ListAssessments]: "Couldn't list assessments",
+  [CopilotToolName.Compare]: "Couldn't compare side by side",
+  [CopilotToolName.SetRoleCandidateStatus]: "Couldn't propose a status change",
+  [CopilotToolName.AddRoleCandidateNote]: "Couldn't propose a note",
+  [CopilotToolName.CreateRole]: "Couldn't propose a role",
+  [CopilotToolName.ShortlistCandidate]: "Couldn't propose a shortlist",
+  [CopilotToolName.IssueAssessment]: "Couldn't propose sending an assessment",
+  [CopilotToolName.UpdateRole]: "Couldn't propose a role edit",
+  [CopilotToolName.CancelAssessment]: "Couldn't propose a cancellation",
+  [CopilotToolName.CompleteAssessment]:
+    "Couldn't propose completing an assessment",
+  [CopilotToolName.AddRoleAssessment]:
+    "Couldn't propose adding an assessment to a role",
+  [CopilotToolName.RemoveRoleAssessment]:
+    "Couldn't propose taking an assessment off a role",
+  [CopilotToolName.UpdateRoleAssessment]: "Couldn't propose an assessment edit",
+  [CopilotToolName.SetRoleAssessmentStatus]:
+    "Couldn't propose publishing or archiving an assessment",
+  [CopilotToolName.SearchCompanyContext]: "Couldn't search company docs",
+};
+
 // Exhaustive so a new tool must decide whether it writes: a proposal renders as an
 // action card, is kept on replay and is rewritten to its action's current state.
 /** Whether each copilot tool only reads or proposes a change for the recruiter to confirm. */

@@ -2,11 +2,13 @@ import {
   COPILOT_ENTITY_ARG_KEY,
   COPILOT_TOOL_ENTITY_ARG,
 } from "@/lib/constants/copilot";
-import { CopilotEntityKind } from "@/lib/enums/copilot";
-import type {
-  CopilotStepsSummary,
-  CopilotToolMessageView,
-} from "@/lib/types/copilot";
+import {
+  CopilotEntityKind,
+  CopilotMessageStatus,
+  CopilotStepFailure,
+} from "@/lib/enums/copilot";
+import { toCopilotStepFailure } from "@/lib/helpers/copilot/to-copilot-step-failure";
+import type { CopilotToolMessageView } from "@/lib/types/copilot";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -91,14 +93,18 @@ function formatStepsDuration(durationMs: number): string {
 // /////////////////////////////////////////////
 
 // Records are counted once however many calls read them, so six calls over one
-// assessment read "Looked at 1 assessment"; searches and lists name no record.
-/** The one-line label a turn's collapsed tool calls show, plus how many failed. */
+// assessment read "Looked at 1 assessment"; searches and lists name no record. Only
+// calls that came back count, so a not-found id is never reported as looked at.
+/** The one-line label a turn's collapsed tool calls show. */
 export function summarizeCopilotSteps({
   steps,
   durationMs,
-}: SummarizeCopilotStepsInput): CopilotStepsSummary {
+}: SummarizeCopilotStepsInput): string {
   const reads = steps.flatMap((step) => {
-    const read = toEntityRead(step);
+    const hasSucceeded =
+      step.status === CopilotMessageStatus.Completed &&
+      toCopilotStepFailure(step) === CopilotStepFailure.None;
+    const read = hasSucceeded ? toEntityRead(step) : null;
     return read === null ? [] : [read];
   });
   const entityCounts = Object.values(CopilotEntityKind).flatMap((kind) => {
@@ -116,8 +122,5 @@ export function summarizeCopilotSteps({
     durationMs === null ? null : formatStepsDuration(durationMs),
   ].filter((part): part is string => part !== null);
 
-  return {
-    label: parts.join(" · "),
-    failedCount: steps.filter((step) => step.isError).length,
-  };
+  return parts.join(" · ");
 }

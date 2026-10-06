@@ -101,6 +101,15 @@ export enum CopilotActionDecision {
   Dismiss = "dismiss",
 }
 
+// TS-only: derived from a tool row's error, never stored. Self-corrections are the
+// model fixing its own arguments, so the activity log hides them.
+/** Why a copilot tool call failed, as the activity log shows it. */
+export enum CopilotStepFailure {
+  None = "none",
+  SelfCorrected = "self_corrected",
+  Domain = "domain",
+}
+
 // DB-backed: mirror of the `copilot_message_role` pgEnum in schema.ts.
 /** Who authored a persisted copilot message. */
 export enum CopilotMessageRole {

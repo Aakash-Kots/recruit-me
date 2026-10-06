@@ -1,4 +1,5 @@
 import { describe, expect, test } from "vitest";
+import { TOOL_INVALID_ARGUMENTS_PREFIX } from "@/lib/constants/ai";
 import {
   CopilotMessagePayloadKind,
   CopilotMessageStatus,
@@ -15,7 +16,6 @@ function step(
   ordinal: number,
   name: CopilotToolName,
   args: unknown,
-  isError = false,
 ): CopilotToolMessageView {
   return {
     kind: CopilotMessagePayloadKind.Tool,
@@ -26,9 +26,18 @@ function step(
     args,
     result: "{}",
     truncated: false,
-    isError,
+    isError: false,
     action: null,
   };
+}
+
+function failedStep(
+  ordinal: number,
+  name: CopilotToolName,
+  args: unknown,
+  result: string,
+): CopilotToolMessageView {
+  return { ...step(ordinal, name, args), result, isError: true };
 }
 
 // /////////////////////////////////////////////
@@ -49,10 +58,7 @@ describe("summarizeCopilotSteps", () => {
       durationMs: 4_200,
     });
 
-    expect(summary).toEqual({
-      label: "Looked at 2 assessments · 4.2s",
-      failedCount: 0,
-    });
+    expect(summary).toBe("Looked at 2 assessments · 4.2s");
   });
 
   test("joins several record kinds into one list", () => {
@@ -68,7 +74,7 @@ describe("summarizeCopilotSteps", () => {
       durationMs: 6_200,
     });
 
-    expect(summary.label).toBe(
+    expect(summary).toBe(
       "Looked at 1 assessment, 2 candidates and 1 role · 6.2s",
     );
   });
@@ -79,7 +85,7 @@ describe("summarizeCopilotSteps", () => {
       durationMs: null,
     });
 
-    expect(summary.label).toBe("Searched the workspace");
+    expect(summary).toBe("Searched the workspace");
   });
 
   test("ignores args that carry no usable id", () => {
@@ -91,31 +97,56 @@ describe("summarizeCopilotSteps", () => {
       durationMs: null,
     });
 
-    expect(summary.label).toBe("Searched the workspace");
+    expect(summary).toBe("Searched the workspace");
   });
 
-  test("counts the calls that failed", () => {
+  test("a read that failed or the model's own bad call is not looked at", () => {
     const summary = summarizeCopilotSteps({
       steps: [
         step(1, CopilotToolName.GetAssessmentOverview, { assessmentId: "a1" }),
-        step(2, CopilotToolName.ListCommits, { assessmentId: "a1" }, true),
+        failedStep(
+          2,
+          CopilotToolName.GetCandidate,
+          { candidateProfileId: "c1" },
+          '{"error":{"code":"NOT_FOUND","message":"No such candidate"}}',
+        ),
+        failedStep(
+          3,
+          CopilotToolName.GetRole,
+          { roleId: "r1" },
+          `${TOOL_INVALID_ARGUMENTS_PREFIX}✖ Invalid UUID`,
+        ),
       ],
       durationMs: 800,
     });
 
-    expect(summary).toEqual({
-      label: "Looked at 1 assessment · 0.8s",
-      failedCount: 1,
+    expect(summary).toBe("Looked at 1 assessment · 0.8s");
+  });
+
+  test("a read still in flight is not looked at yet", () => {
+    const summary = summarizeCopilotSteps({
+      steps: [
+        {
+          ...step(1, CopilotToolName.GetCandidate, {
+            candidateProfileId: "c1",
+          }),
+          status: CopilotMessageStatus.Streaming,
+          result: null,
+        },
+      ],
+      durationMs: null,
     });
+
+    expect(summary).toBe("Searched the workspace");
   });
 
   test("switches to minutes at a minute, rounding up to it from just under", () => {
     const steps = [step(1, CopilotToolName.SearchWorkspace, { query: "x" })];
 
-    expect(summarizeCopilotSteps({ steps, durationMs: 59_960 }).label).toBe(
+    expect(summarizeCopilotSteps({ steps, durationMs: 59_960 })).toBe(
       "Searched the workspace · 1m 0s",
     );
-    expect(summarizeCopilotSteps({ steps, durationMs: 65_400 }).label).toBe(
+    expect(summarizeCopilotSteps({ steps, durationMs: 65_400 })).toBe(
       "Searched the workspace · 1m 5s",
     );
   });

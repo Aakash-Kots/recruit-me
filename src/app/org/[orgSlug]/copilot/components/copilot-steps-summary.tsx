@@ -10,10 +10,12 @@ import {
 } from "@phosphor-icons/react";
 import {
   COPILOT_TOOL_DONE_LABELS,
+  COPILOT_TOOL_FAILED_LABELS,
   COPILOT_TOOL_LIVE_LABELS,
 } from "@/lib/constants/copilot";
-import { CopilotMessageStatus } from "@/lib/enums/copilot";
+import { CopilotMessageStatus, CopilotStepFailure } from "@/lib/enums/copilot";
 import { summarizeCopilotSteps } from "@/lib/helpers/copilot/summarize-copilot-steps";
+import { toCopilotStepFailure } from "@/lib/helpers/copilot/to-copilot-step-failure";
 import type { CopilotToolMessageView } from "@/lib/types/copilot";
 import { AnimatedShinyText } from "@/shadcn-components/animated-shiny-text";
 import {
@@ -75,15 +77,20 @@ function StepLine({ step }: StepLineProps) {
       </li>
     );
   }
-  const didFail = step.isError || step.status === CopilotMessageStatus.Failed;
+  if (toCopilotStepFailure(step) === CopilotStepFailure.Domain) {
+    return (
+      <li className="flex items-center gap-2">
+        <CircleDashed className="shrink-0" />
+        <span className="truncate">
+          {COPILOT_TOOL_FAILED_LABELS[step.name]}
+        </span>
+      </li>
+    );
+  }
 
   return (
     <li className="flex items-center gap-2">
-      {didFail ? (
-        <CircleDashed className="shrink-0" />
-      ) : (
-        <Check className="shrink-0" />
-      )}
+      <Check className="shrink-0" />
       <span className="truncate">{COPILOT_TOOL_DONE_LABELS[step.name]}</span>
     </li>
   );
@@ -93,7 +100,8 @@ function StepLine({ step }: StepLineProps) {
 /* Component */
 // /////////////////////////////////////////////
 
-// Folded by default and never opened for the recruiter, so the prose leads.
+// Folded by default and never opened for the recruiter, so the prose leads. Calls
+// the model made with bad arguments are its own retries, so they leave no trace.
 /** A turn's tool calls as one collapsible line that expands to an activity log. */
 export function CopilotStepsSummary({
   steps,
@@ -101,7 +109,11 @@ export function CopilotStepsSummary({
   isStreaming,
 }: CopilotStepsSummaryProps) {
   const [isOpen, setIsOpen] = useState(false);
-  const { label } = summarizeCopilotSteps({ steps, durationMs });
+  const visibleSteps = steps.filter(
+    (step) => toCopilotStepFailure(step) !== CopilotStepFailure.SelfCorrected,
+  );
+  if (visibleSteps.length === 0) return null;
+  const label = summarizeCopilotSteps({ steps: visibleSteps, durationMs });
 
   return (
     <Collapsible open={isOpen} onOpenChange={setIsOpen}>
@@ -112,14 +124,14 @@ export function CopilotStepsSummary({
           <CaretRight className="shrink-0" />
         )}
         {isStreaming ? (
-          <LiveStepsLabel steps={steps} />
+          <LiveStepsLabel steps={visibleSteps} />
         ) : (
           <span className="truncate">{label}</span>
         )}
       </CollapsibleTrigger>
       <CollapsibleContent>
         <ul className="mt-2 flex flex-col gap-1.5 pl-5 text-xs text-muted-foreground">
-          {steps.map((step) => (
+          {visibleSteps.map((step) => (
             <StepLine key={step.ordinal} step={step} />
           ))}
         </ul>
