@@ -1,5 +1,7 @@
 "use client";
 
+import type { ComponentProps } from "react";
+import type { ExtraProps } from "react-markdown";
 import { Streamdown, type StreamdownProps } from "streamdown";
 import { CopilotAnswerLink } from "@/app/org/[orgSlug]/copilot/components/copilot-entity-link";
 import { CopilotFocusChips } from "@/app/org/[orgSlug]/copilot/components/copilot-focus-chips";
@@ -36,6 +38,9 @@ type AssistantMessageProps = {
   citationLinks: ReadonlyMap<string, string>;
 };
 
+type AnswerTablePartProps = Pick<ComponentProps<"table">, "children"> &
+  ExtraProps;
+
 // /////////////////////////////////////////////
 /* Constants */
 // /////////////////////////////////////////////
@@ -48,11 +53,57 @@ const NO_REHYPE_PLUGINS: StreamdownProps["rehypePlugins"] = [];
 const COPILOT_MARKDOWN_COMPONENTS: StreamdownProps["components"] = {
   ...MARKDOWN_COMPONENTS,
   a: CopilotAnswerLink,
+  table: AnswerTable,
+  thead: AnswerTableHead,
+  tbody: AnswerTableBody,
+  tr: AnswerTableRow,
+  th: AnswerTableHeaderCell,
+  td: AnswerTableCell,
 };
 
 // /////////////////////////////////////////////
 /* Sub-components */
 // /////////////////////////////////////////////
+
+// Streamdown merges these over its own table renderers, so every part is set
+// here; the first column is the row label, so it reads muted.
+/** A comparison table in a rounded frame that scrolls sideways when wide. */
+function AnswerTable({ children }: AnswerTablePartProps) {
+  return (
+    <div className="overflow-hidden rounded-xl border border-border">
+      <div className="overflow-x-auto">
+        <table className="w-full border-collapse text-left text-sm [&_td:first-child]:text-muted-foreground">
+          {children}
+        </table>
+      </div>
+    </div>
+  );
+}
+
+/** A table's tinted header band. */
+function AnswerTableHead({ children }: AnswerTablePartProps) {
+  return <thead className="bg-muted">{children}</thead>;
+}
+
+/** A table's body, striped by its rows instead of ruled. */
+function AnswerTableBody({ children }: AnswerTablePartProps) {
+  return <tbody>{children}</tbody>;
+}
+
+/** One table row, every second one faintly tinted. */
+function AnswerTableRow({ children }: AnswerTablePartProps) {
+  return <tr className="even:bg-muted/40">{children}</tr>;
+}
+
+/** One column heading. */
+function AnswerTableHeaderCell({ children }: AnswerTablePartProps) {
+  return <th className="px-3 py-2 font-medium">{children}</th>;
+}
+
+/** One table cell. */
+function AnswerTableCell({ children }: AnswerTablePartProps) {
+  return <td className="px-3 py-2 align-top">{children}</td>;
+}
 
 // Full strength while optimistic: the send is not in doubt until it fails.
 /** A recruiter's prompt, right-aligned in a tinted bubble with its pinned chips beneath. */
