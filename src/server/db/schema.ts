@@ -39,6 +39,8 @@ import { PlatformRole } from "@/lib/enums/platform";
 import type {
   AgentSpanDetail,
   CaptureBodyRefs,
+  CodeTaskReference,
+  CodeTaskReferenceSnapshot,
   CopilotActionInput,
   CopilotActionOutcome,
   CopilotActionPreview,
@@ -325,6 +327,15 @@ export const assessmentEnvironmentEnum = pgEnum("assessment_environment", [
 export const assessmentKindEnum = pgEnum("assessment_kind", [
   "code",
   "simulation",
+]);
+
+export const codeTaskTypeEnum = pgEnum("code_task_type", [
+  "greenfield",
+  "extend_codebase",
+  "bug_fix",
+  "refactor",
+  "performance",
+  "general",
 ]);
 
 export const assessmentFormatEnum = pgEnum("assessment_format", [
@@ -1094,6 +1105,12 @@ export const roleAssessment = pgTable(
     // Where the candidate writes code; a code assessment always has one and a
     // simulation never does.
     environment: assessmentEnvironmentEnum("environment"),
+    // What kind of coding work it asks for, fixed at creation like `kind`.
+    // Null on a code assessment created before task types reads as General.
+    codeTaskType: codeTaskTypeEnum("code_task_type"),
+    // Grader-only facts the task type needs, such as a planted bug's root cause.
+    // Content: an edit after the first issue bumps the version.
+    codeTaskReference: jsonb("code_task_reference").$type<CodeTaskReference>(),
     // A simulation's exercises in the order the candidate meets them; null for
     // a code assessment. Content: an edit after the first issue bumps the version.
     exercises: jsonb("exercises").$type<SimulationExercise[]>(),
@@ -1174,6 +1191,10 @@ export const roleAssessment = pgTable(
     check(
       "role_assessment_simulation_timed_check",
       sql`${table.kind} <> 'simulation' or ${table.format} = 'timed'`,
+    ),
+    check(
+      "role_assessment_kind_code_task_check",
+      sql`${table.kind} = 'code' or (${table.codeTaskType} is null and ${table.codeTaskReference} is null)`,
     ),
   ],
 );
@@ -1452,6 +1473,13 @@ export const assessment = pgTable(
     // in-flight attempt is graded on. Null means none were set, or a simulation.
     successCriteria:
       jsonb("success_criteria").$type<SuccessCriterionSnapshot>(),
+    // Pinned at issue, resolved so a new code attempt is never null; null on a
+    // simulation or an attempt issued before task types, which reads as General.
+    codeTaskType: codeTaskTypeEnum("code_task_type"),
+    // Pinned at issue with bug ids `B1…Bn`, never shown to the candidate.
+    codeTaskReference: jsonb(
+      "code_task_reference",
+    ).$type<CodeTaskReferenceSnapshot>(),
     // Pinned from the role assessment at issue. Spend accrues per proxied
     // request in nano-USD and is checked against the budget before each one.
     aiKeyProviders: aiKeyProviderEnum("ai_key_providers")
@@ -1551,6 +1579,10 @@ export const assessment = pgTable(
     check(
       "assessment_simulation_timed_check",
       sql`${table.kind} <> 'simulation' or ${table.format} = 'timed'`,
+    ),
+    check(
+      "assessment_kind_code_task_check",
+      sql`${table.kind} = 'code' or (${table.codeTaskType} is null and ${table.codeTaskReference} is null)`,
     ),
   ],
 );
