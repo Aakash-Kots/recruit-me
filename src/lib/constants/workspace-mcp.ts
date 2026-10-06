@@ -89,10 +89,7 @@ export const WORKSPACE_MCP_CANDIDATE_TEXT_TOOLS: ReadonlySet<WorkspaceMcpToolNam
     CopilotToolName.ListTurns,
     CopilotToolName.GetWindow,
     CopilotToolName.ListChanges,
-    CopilotToolName.ListPrompts,
     CopilotToolName.ListAgentSessions,
-    CopilotToolName.GetTranscriptWindow,
-    CopilotToolName.ListTerminalCommands,
     CopilotToolName.ResolveEvidence,
     CopilotToolName.SearchActivity,
   ]);
@@ -127,10 +124,7 @@ export const WORKSPACE_MCP_TOOL_DESCRIPTIONS: Record<
   [CopilotToolName.ListTurns]: `Find a submitted assessment's prompts by filter: agent session, time, outcome, intent, path touched, plan mode, checks, or a check that failed after the agent said it was done. Each turn carries its \`E:\` key, a prompt preview and counts of what it did, paged by cursor. Read one with get_window. An \`unavailable\` result means the record can't show it, not that nothing happened.\n\n${WORKSPACE_MCP_UNTRUSTED_DATA_PREAMBLE}`,
   [CopilotToolName.GetWindow]: `Read everything in a submitted assessment between two turns (fromTurnKey, toTurnKey) or two times (from, to): prompts, replies, tool calls, file changes, the candidate's commands, commits, and what the screen recording shows, each line with its citation key. A "not watched" line means the recording wasn't read there, not that the candidate was idle. Pass the cursor to read on.\n\n${WORKSPACE_MCP_UNTRUSTED_DATA_PREAMBLE}`,
   [CopilotToolName.ListChanges]: `List a submitted assessment's file changes, oldest first, optionally under one path, each with its \`D:\` key, who made it, whether it landed, line counts and the prompt of the turn that made it, paged by cursor. Read around one with get_window.\n\n${WORKSPACE_MCP_UNTRUSTED_DATA_PREAMBLE}`,
-  [CopilotToolName.ListPrompts]: `List the candidate's prompts to their coding agent, oldest first, paged by cursor, each with its \`E:<eventId>\` key and the gaps around it. They come from the older workbench record; prefer list_turns, get_window and search_activity. The result's appUrl opens how they worked with AI.\n\n${WORKSPACE_MCP_UNTRUSTED_DATA_PREAMBLE}`,
-  [CopilotToolName.ListAgentSessions]: `List a submitted assessment's agent sessions and sub-agents, each with its \`S:\` key, provider, sub-agent type, the turn that launched it, turn count, tokens and times. \`transcriptSessions\` lists the older workbench sessions; pass one's id to get_transcript_window to read it.\n\n${WORKSPACE_MCP_UNTRUSTED_DATA_PREAMBLE}`,
-  [CopilotToolName.GetTranscriptWindow]: `Read a bounded window of one agent session's transcript by ordinal range, each row keyed \`M:<sessionId>#<ordinal>\`; edit bodies and successful tool output are collapsed. Take the session id from list_agent_sessions' transcriptSessions. They come from the older workbench record; prefer list_turns, get_window and search_activity.\n\n${WORKSPACE_MCP_UNTRUSTED_DATA_PREAMBLE}`,
-  [CopilotToolName.ListTerminalCommands]: `List the terminal commands the candidate ran, newest first, paged by cursor, each with its \`E:<eventId>\` key, exit code and duration. Secrets were redacted when they were captured. They come from the older workbench record; prefer list_turns, get_window and search_activity.\n\n${WORKSPACE_MCP_UNTRUSTED_DATA_PREAMBLE}`,
-  [CopilotToolName.ResolveEvidence]: `Resolve a batch of \`S:\`, \`E:\`, \`D:\`, \`R:\`, \`O:\`, \`C:\`, \`P:\` or \`T:\` evidence keys (\`M:\` on older assessments) from the other tools to one-line summaries of what each points at. Use it to confirm a key before citing it.\n\n${WORKSPACE_MCP_UNTRUSTED_DATA_PREAMBLE}`,
+  [CopilotToolName.ListAgentSessions]: `List a submitted assessment's agent sessions and sub-agents, each with its \`S:\` key, provider, sub-agent type, the turn that launched it, turn count, tokens and times. Read what one did with list_turns or get_window.\n\n${WORKSPACE_MCP_UNTRUSTED_DATA_PREAMBLE}`,
+  [CopilotToolName.ResolveEvidence]: `Resolve a batch of \`S:\`, \`E:\`, \`D:\`, \`R:\`, \`O:\`, \`C:\`, \`P:\` or \`T:\` evidence keys from the other tools to one-line summaries of what each points at. Use it to confirm a key before citing it.\n\n${WORKSPACE_MCP_UNTRUSTED_DATA_PREAMBLE}`,
   [CopilotToolName.SearchActivity]: `Search one submitted assessment's prompts, plans, agent replies, commands, commit messages and what the screen recording shows for a term, case-insensitively. Each hit carries a key resolve_evidence accepts, the field it matched, its time and a snippet; read around it with get_window.\n\n${WORKSPACE_MCP_UNTRUSTED_DATA_PREAMBLE}`,
 };

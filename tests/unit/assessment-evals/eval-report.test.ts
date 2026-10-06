@@ -98,7 +98,6 @@ const COMPLETED_RUN = {
   baseSha: null,
   wasTruncated: false,
   unreviewedPaths: [],
-  judgedSessionCount: null,
   status: AssessmentEvalRunStatus.Completed,
   level: 3,
   levelLabel: "Competent",
@@ -184,7 +183,6 @@ describe("describeCitationChip", () => {
       describeCitationChip({
         citation: RETRY_LINES,
         displayTimeZone: UTC,
-        clockStartedAt: null,
       }),
     ).toEqual({
       label: "retry.ts:12–30",
@@ -197,7 +195,6 @@ describe("describeCitationChip", () => {
       describeCitationChip({
         citation: RETRY_OTHER_LINES,
         displayTimeZone: UTC,
-        clockStartedAt: null,
       }).label,
     ).toBe("retry.ts:40");
   });
@@ -207,24 +204,8 @@ describe("describeCitationChip", () => {
       describeCitationChip({
         citation: FIRST_COMMIT,
         displayTimeZone: UTC,
-        clockStartedAt: null,
       }).label,
     ).toBe("a1b2c3d add retry");
-  });
-
-  test("labels a recording moment by its offset into the clock", () => {
-    expect(
-      describeCitationChip({
-        citation: {
-          kind: EvalCitationKind.RecordingMoment,
-          key: "O:1",
-          at: new Date("2026-09-30T10:12:04Z"),
-          label: "approved edit",
-        },
-        displayTimeZone: UTC,
-        clockStartedAt: new Date("2026-09-30T10:00:00Z"),
-      }).label,
-    ).toBe("12:04 approved edit");
   });
 
   test("marks an unresolved key as not found", () => {
@@ -232,7 +213,6 @@ describe("describeCitationChip", () => {
       describeCitationChip({
         citation: { kind: EvalCitationKind.Unresolved, key: "E:9" },
         displayTimeZone: UTC,
-        clockStartedAt: null,
       }).label,
     ).toBe("E:9 · not found");
   });

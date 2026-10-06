@@ -27,8 +27,6 @@ type UseAssessmentDetailUrlStateResult = {
   /** The instant the Recording sheet was asked to open at, or null unless it is open. */
   recordingAt: Date | null;
   showSection: (section: AssessmentDetailSection) => void;
-  /** Swaps any open sheet for the Recording sheet, playing from the instant. */
-  showRecordingAt: (at: Date) => void;
   closeSection: () => void;
 };
 
@@ -81,15 +79,6 @@ export function useAssessmentDetailUrlState(): UseAssessmentDetailUrlStateResult
         null,
         "",
         buildHref({ section, recordingAt: null }),
-      ),
-    showRecordingAt: (at) =>
-      window.history.pushState(
-        null,
-        "",
-        buildHref({
-          section: AssessmentDetailSection.Recording,
-          recordingAt: at,
-        }),
       ),
     closeSection: () =>
       window.history.replaceState(

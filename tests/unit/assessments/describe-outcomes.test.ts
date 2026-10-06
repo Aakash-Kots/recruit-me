@@ -29,7 +29,6 @@ const RUN_META: AssessmentEvalRunMeta = {
   baseSha: "base",
   wasTruncated: false,
   unreviewedPaths: [],
-  judgedSessionCount: null,
 };
 
 const CRITERIA: SuccessCriterionSnapshot = [

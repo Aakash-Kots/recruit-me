@@ -45,10 +45,7 @@ const EVIDENCE_TOOL_SECTION: Partial<
   [CopilotToolName.ListTurns]: AssessmentDetailSection.WorkingWithAi,
   [CopilotToolName.GetWindow]: AssessmentDetailSection.WorkingWithAi,
   [CopilotToolName.ListChanges]: AssessmentDetailSection.WorkingWithAi,
-  [CopilotToolName.ListPrompts]: AssessmentDetailSection.WorkingWithAi,
   [CopilotToolName.ListAgentSessions]: AssessmentDetailSection.WorkingWithAi,
-  [CopilotToolName.GetTranscriptWindow]: AssessmentDetailSection.WorkingWithAi,
-  [CopilotToolName.ListTerminalCommands]: AssessmentDetailSection.WorkingWithAi,
   [CopilotToolName.ResolveEvidence]: AssessmentDetailSection.WorkingWithAi,
   [CopilotToolName.SearchActivity]: AssessmentDetailSection.WorkingWithAi,
 };

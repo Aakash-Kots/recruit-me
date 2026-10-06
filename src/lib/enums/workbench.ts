@@ -665,14 +665,6 @@ export enum DwellTransitionKind {
   Ended = "ended",
 }
 
-// TS-only: lives inside evidence refs, never a column.
-/** Which recorded source an evidence ref cites. */
-export enum ReasoningEvidenceKind {
-  SessionEvent = "session_event",
-  AgentMessage = "agent_message",
-  Commit = "commit",
-}
-
 // TS-only: a display grouping of workbench metrics, never stored.
 /** One way of working with the agent the detail page reads the metrics as. */
 export enum WorkingHabitKind {

@@ -4,7 +4,6 @@ import {
   CODE_EVAL_PROMPT_VERSION,
 } from "@/lib/constants/assessment-evals";
 import {
-  AiCollaborationDimension,
   AssessmentEval,
   AssessmentEvalMilestone,
   AssessmentEvalRunStatus,
@@ -98,7 +97,6 @@ const INPUT: ToAssessmentEvalRunViewInput = {
   headSha: HEAD_SHA,
   repositoryHtmlUrl: HTML_URL,
   resolutions: RESOLUTIONS,
-  judgedSessionCount: null,
 };
 
 // /////////////////////////////////////////////
@@ -341,37 +339,5 @@ describe("toAssessmentEvalRunView", () => {
     expect(view.dimensions[0]?.citations[0]?.kind).toBe(
       EvalCitationKind.Milestone,
     );
-  });
-
-  test("resolves recording-moment citations and keeps a missing one unresolved", () => {
-    const moment = {
-      kind: EvalCitationKind.RecordingMoment,
-      key: "O:1.2",
-      at: new Date("2026-09-26T09:30:00Z"),
-      label: "Edit: src/queue.ts",
-    } as const;
-    const view = toAssessmentEvalRunView({
-      ...INPUT,
-      run: {
-        ...STORED_RUN,
-        eval: AssessmentEval.AiCollaboration,
-        dimensions: [
-          {
-            key: AiCollaborationDimension.VerificationOfAiOutput,
-            level: 3,
-            rationale: "Read most diffs.",
-            citations: ["O:1.2", "O:9.9"],
-          },
-        ],
-        strengths: [],
-      },
-      resolutions: new Map([["O:1.2", moment]]),
-    });
-    if (view.status !== AssessmentEvalRunStatus.Completed)
-      throw new Error("expected completed");
-    expect(view.dimensions[0]?.citations).toEqual([
-      moment,
-      { kind: EvalCitationKind.Unresolved, key: "O:9.9" },
-    ]);
   });
 });

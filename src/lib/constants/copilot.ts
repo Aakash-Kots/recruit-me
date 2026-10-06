@@ -57,15 +57,11 @@ export const COPILOT_TIMEOUT_MS = 60_000;
 /** Longest a client turn may go without any server frame before it self-fails. */
 export const COPILOT_TURN_WATCHDOG_MS = COPILOT_TIMEOUT_MS + 30_000;
 
-/** Most transcript rows `get_transcript_window` returns in one call. */
-export const COPILOT_TRANSCRIPT_WINDOW_MAX_ROWS = 60;
-
 /** Default and ceiling page sizes for the cursor-paged list tools. */
 export const COPILOT_LIST_LIMIT_DEFAULT = 20;
 export const COPILOT_LIST_LIMIT_MAX = 50;
 
-/** Default and ceiling result counts for `search_activity`. */
-export const COPILOT_SEARCH_LIMIT_DEFAULT = 20;
+/** Ceiling result count for `search_activity`. */
 export const COPILOT_SEARCH_LIMIT_MAX = 50;
 
 /** Longest a note body gets in `get_role_candidate` before it is clipped. */

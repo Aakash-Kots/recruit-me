@@ -1,13 +1,10 @@
 import {
   and,
-  asc,
   count,
   desc,
   eq,
-  gte,
   ilike,
   inArray,
-  lte,
   max,
   or,
   type SQL,
@@ -19,11 +16,10 @@ import {
 import { CAPTURE_QUERY_UNAVAILABLE_SENTENCES } from "@/lib/constants/capture";
 import { CaptureQueryUnavailableReason } from "@/lib/enums/capture-query";
 import { ORGANIZATION_MANAGER_ROLES } from "@/lib/constants/organizations";
-import { ReasoningEvidenceKind } from "@/lib/enums/workbench";
+import { EvalEvidenceKind } from "@/lib/enums/assessment-evals";
 import {
   CopilotActionStatus,
   CopilotEntityKind,
-  CopilotSearchHitKind,
   CopilotThreadAccess,
 } from "@/lib/enums/copilot";
 import {
@@ -35,34 +31,19 @@ import { hasBehavioralDisclosure } from "@/lib/helpers/assessments/has-behaviora
 import { toRoleAssessmentStatus } from "@/lib/helpers/assessments/to-role-assessment-status";
 import { resolveDisclosureVersion } from "@/lib/helpers/assessments/resolve-disclosure-version";
 import { toAssessmentStatus } from "@/lib/helpers/assessments/to-assessment-status";
+import { toEvalEvidenceKey } from "@/lib/helpers/assessment-evals/to-eval-evidence-key";
 import { escapeLikePattern } from "@/lib/helpers/common/escape-like-pattern";
 import { toOrganizationRole } from "@/lib/helpers/organizations/to-organization-role";
-import {
-  clipActivitySnippet,
-  toFirstLineSnippet,
-} from "@/lib/helpers/workbench/clip-activity-snippet";
-import { renderTranscriptEntry } from "@/lib/helpers/workbench/render-transcript-entry";
-import { toAgentMessageRole } from "@/lib/helpers/workbench/to-agent-message-role";
-import { toReasoningEvidenceKey } from "@/lib/helpers/workbench/to-reasoning-evidence-key";
+import { toFirstLineSnippet } from "@/lib/helpers/workbench/clip-activity-snippet";
 import type { CopilotActionView } from "@/lib/schemas";
 import type {
   CopilotAssessmentScope,
   CopilotCommitPage,
   CopilotEntityMatch,
-  CopilotSearchHit,
-  CopilotSearchResults,
-  CopilotTranscriptRow,
-  CopilotTranscriptWindow,
 } from "@/lib/types/copilot";
-import type {
-  WorkbenchPromptView,
-  WorkbenchTerminalCommandView,
-} from "@/lib/types/workbench";
 import type { DbOrTransaction } from "@/server/db/client";
 import {
   assessment,
-  assessmentAgentMessage,
-  assessmentAgentSession,
   assessmentCommit,
   assessmentRepository,
   candidateProfile,
@@ -118,26 +99,6 @@ type ListAssessmentCommitPageInput = {
   /** An opaque offset cursor; null starts at the newest commit. */
   cursor: string | null;
   limit: number;
-  database: DbOrTransaction;
-};
-
-type LoadAssessmentTranscriptWindowInput = {
-  scope: CopilotAssessmentScope;
-  agentSessionId: string;
-  fromOrdinal: number;
-  toOrdinal: number;
-  maxRows: number;
-  database: DbOrTransaction;
-};
-
-type SearchAssessmentActivityInput = {
-  scope: CopilotAssessmentScope;
-  query: string;
-  limit: number;
-  /** The disclosed prompts, already loaded so their text never re-reads jsonb here. */
-  prompts: readonly WorkbenchPromptView[];
-  /** One page of terminal commands, whose text lives in event jsonb upstream. */
-  terminalCommands: readonly WorkbenchTerminalCommandView[];
   database: DbOrTransaction;
 };
 
@@ -349,11 +310,6 @@ async function findCopilotRoles({
   }));
 }
 
-/** Does a haystack contain the already-lowercased query, case-insensitively? */
-function matches(haystack: string, lowerQuery: string): boolean {
-  return haystack.toLowerCase().includes(lowerQuery);
-}
-
 // /////////////////////////////////////////////
 /* Service — scope guards */
 // /////////////////////////////////////////////
@@ -543,10 +499,7 @@ export async function listAssessmentCommitPage({
   const consumed = offset + rows.length;
   return {
     commits: rows.map((row) => ({
-      key: toReasoningEvidenceKey({
-        kind: ReasoningEvidenceKind.Commit,
-        sha: row.sha,
-      }),
+      key: toEvalEvidenceKey({ kind: EvalEvidenceKind.Commit, sha: row.sha }),
       sha: row.sha,
       summary: toFirstLineSnippet(row.message),
       authoredAt: row.authoredAt.toISOString(),
@@ -558,171 +511,4 @@ export async function listAssessmentCommitPage({
     nextCursor: consumed < totalCount ? String(consumed) : null,
     totalCount,
   };
-}
-
-// /////////////////////////////////////////////
-/* Service — transcript window */
-// /////////////////////////////////////////////
-
-// The model supplies the session id, so membership is re-checked against the
-// assessment before any row is read: a window can never span another assessment.
-/** A bounded, compacted window of one agent session's transcript. */
-export async function loadAssessmentTranscriptWindow({
-  scope: { assessmentId },
-  agentSessionId,
-  fromOrdinal,
-  toOrdinal,
-  maxRows,
-  database,
-}: LoadAssessmentTranscriptWindowInput): Promise<CopilotTranscriptWindow> {
-  const [session] = await database
-    .select({ id: assessmentAgentSession.id })
-    .from(assessmentAgentSession)
-    .where(
-      and(
-        eq(assessmentAgentSession.id, agentSessionId),
-        eq(assessmentAgentSession.assessmentId, assessmentId),
-      ),
-    )
-    .limit(1);
-  if (session === undefined) return { rows: [], clampedToLimit: false };
-
-  const low = Math.min(fromOrdinal, toOrdinal);
-  const high = Math.max(fromOrdinal, toOrdinal);
-
-  // One row over the cap so a fully consumed window can be told from a clamped one.
-  const rows = await database
-    .select({
-      ordinal: assessmentAgentMessage.ordinal,
-      role: assessmentAgentMessage.role,
-      occurredAt: assessmentAgentMessage.occurredAt,
-      payload: assessmentAgentMessage.payload,
-    })
-    .from(assessmentAgentMessage)
-    .where(
-      and(
-        eq(assessmentAgentMessage.agentSessionId, agentSessionId),
-        gte(assessmentAgentMessage.ordinal, low),
-        lte(assessmentAgentMessage.ordinal, high),
-      ),
-    )
-    .orderBy(asc(assessmentAgentMessage.ordinal))
-    .limit(maxRows + 1);
-
-  const clampedToLimit = rows.length > maxRows;
-  const kept = clampedToLimit ? rows.slice(0, maxRows) : rows;
-
-  const windowRows: CopilotTranscriptRow[] = kept.map((row) => ({
-    key: toReasoningEvidenceKey({
-      kind: ReasoningEvidenceKind.AgentMessage,
-      agentSessionId,
-      ordinal: row.ordinal,
-    }),
-    ordinal: row.ordinal,
-    role: toAgentMessageRole(row.role),
-    occurredAt: row.occurredAt.toISOString(),
-    text: renderTranscriptEntry(row.payload),
-  }));
-
-  return { rows: windowRows, clampedToLimit };
-}
-
-// /////////////////////////////////////////////
-/* Service — search activity */
-// /////////////////////////////////////////////
-
-// Commit messages are a text column, so they are searched with `ILIKE` here;
-// prompts and terminal commands live in jsonb and are handed in already loaded,
-// so this never runs a query over jsonb.
-/** Case-insensitive search across an assessment's commits, prompts and commands. */
-export async function searchAssessmentActivity({
-  scope: { assessmentId },
-  query,
-  limit,
-  prompts,
-  terminalCommands,
-  database,
-}: SearchAssessmentActivityInput): Promise<CopilotSearchResults> {
-  const lowerQuery = query.toLowerCase();
-
-  const promptHits: CopilotSearchHit[] = prompts
-    .filter((prompt) => matches(prompt.text, lowerQuery))
-    .map((prompt) => ({
-      key: toReasoningEvidenceKey({
-        kind: ReasoningEvidenceKind.SessionEvent,
-        eventId: prompt.sessionEventId,
-      }),
-      kind: CopilotSearchHitKind.Prompt,
-      field: null,
-      at: null,
-      snippet: clipActivitySnippet(prompt.text),
-    }));
-
-  const commandHits: CopilotSearchHit[] = terminalCommands
-    .filter((command) => matches(command.command, lowerQuery))
-    .map((command) => ({
-      key: toReasoningEvidenceKey({
-        kind: ReasoningEvidenceKind.SessionEvent,
-        eventId: command.id,
-      }),
-      kind: CopilotSearchHitKind.TerminalCommand,
-      field: null,
-      at: null,
-      snippet: clipActivitySnippet(command.command),
-    }));
-
-  const commitHits = await searchCommitMessages({
-    assessmentId,
-    lowerQuery,
-    limit,
-    database,
-  });
-
-  const hits = [...promptHits, ...commitHits, ...commandHits];
-  return { hits: hits.slice(0, limit), truncated: hits.length > limit };
-}
-
-type SearchCommitMessagesInput = {
-  assessmentId: string;
-  lowerQuery: string;
-  limit: number;
-  database: DbOrTransaction;
-};
-
-/** Search commit messages under the assessment's repository, newest first. */
-async function searchCommitMessages({
-  assessmentId,
-  lowerQuery,
-  limit,
-  database,
-}: SearchCommitMessagesInput): Promise<CopilotSearchHit[]> {
-  const rows = await database
-    .select({
-      sha: assessmentCommit.sha,
-      message: assessmentCommit.message,
-    })
-    .from(assessmentCommit)
-    .innerJoin(
-      assessmentRepository,
-      eq(assessmentRepository.id, assessmentCommit.assessmentRepositoryId),
-    )
-    .where(
-      and(
-        eq(assessmentRepository.assessmentId, assessmentId),
-        ilike(assessmentCommit.message, `%${lowerQuery}%`),
-      ),
-    )
-    .orderBy(desc(assessmentCommit.committedAt))
-    .limit(limit);
-
-  return rows.map((row) => ({
-    key: toReasoningEvidenceKey({
-      kind: ReasoningEvidenceKind.Commit,
-      sha: row.sha,
-    }),
-    kind: CopilotSearchHitKind.Commit,
-    field: null,
-    at: null,
-    snippet: toFirstLineSnippet(row.message),
-  }));
 }

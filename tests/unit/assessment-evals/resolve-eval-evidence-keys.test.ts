@@ -1,12 +1,9 @@
 import { describe, expect, test, vi } from "vitest";
 import {
   assessment,
-  assessmentAgentMessage,
-  assessmentAgentSession,
   assessmentCommit,
   assessmentPullRequest,
   assessmentRepository,
-  assessmentSessionEvent,
 } from "@/server/db/schema";
 import { resolveEvalEvidenceKeys } from "@/server/services/assessment-evals/resolve-eval-evidence-keys";
 import {
@@ -44,8 +41,6 @@ describe("resolveEvalEvidenceKeys", () => {
         [assessmentCommit, [{ sha: shaOf("a") }]],
         [assessmentPullRequest, [{ number: 3 }]],
         [assessment, [MILESTONE_ROW]],
-        [assessmentSessionEvent, [{ id: "evt_1" }]],
-        [assessmentAgentMessage, [{ agentSessionId: "ses_1", ordinal: 2 }]],
       ]),
     );
 
@@ -60,7 +55,6 @@ describe("resolveEvalEvidenceKeys", () => {
         "T:started",
         "E:evt_1",
         "M:ses_1#2",
-        "M:ses_1#5",
         "P:abc",
       ],
       database: fake.database,
@@ -70,7 +64,8 @@ describe("resolveEvalEvidenceKeys", () => {
       `C:${shaOf("b")}`,
       "P:99",
       "T:started",
-      "M:ses_1#5",
+      "E:evt_1",
+      "M:ses_1#2",
       "P:abc",
     ]);
   });
@@ -80,7 +75,7 @@ describe("resolveEvalEvidenceKeys", () => {
 
     await resolveEvalEvidenceKeys({
       assessmentId: ASSESSMENT_ID,
-      keys: [`C:${shaOf("a")}`, "P:3", "T:started", "E:evt_1", "M:ses_1#2"],
+      keys: [`C:${shaOf("a")}`, "P:3", "T:started"],
       database: fake.database,
     });
 
@@ -88,12 +83,9 @@ describe("resolveEvalEvidenceKeys", () => {
       assessmentCommit,
       assessmentPullRequest,
       assessment,
-      assessmentSessionEvent,
-      assessmentAgentMessage,
     ]);
     expect(fake.queries[0]?.joins).toEqual([assessmentRepository]);
     expect(fake.queries[1]?.joins).toEqual([assessmentRepository]);
-    expect(fake.queries[4]?.joins).toEqual([assessmentAgentSession]);
     for (const query of fake.queries) {
       expect(renderCondition(query.where).params).toContain(ASSESSMENT_ID);
     }
@@ -112,16 +104,16 @@ describe("resolveEvalEvidenceKeys", () => {
     expect(fake.queries).toEqual([]);
   });
 
-  test("leaves recording moments unresolved, with nothing stored to resolve them against", async () => {
+  test("leaves retired workbench and recording-moment keys unresolved without a query", async () => {
     const fake = fakeCopilotDatabase(new Map());
 
     const unresolved = await resolveEvalEvidenceKeys({
       assessmentId: ASSESSMENT_ID,
-      keys: ["O:1.1"],
+      keys: ["E:evt_1", "M:ses_1#2", "O:1.1"],
       database: fake.database,
     });
 
-    expect(unresolved).toEqual(["O:1.1"]);
+    expect(unresolved).toEqual(["E:evt_1", "M:ses_1#2", "O:1.1"]);
     expect(fake.queries).toEqual([]);
   });
 });

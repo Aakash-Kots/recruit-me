@@ -220,7 +220,6 @@ import {
   FsClientFrameKind,
   FsServerFrameKind,
   PreviewBindScope,
-  ReasoningEvidenceKind,
   SandboxProviderKind,
   SandboxPurpose,
   SandboxTerminationReason,
@@ -3090,25 +3089,6 @@ export const listCandidateWorkbenchTerminalCommandsSchema = z.object({
 export type ListCandidateWorkbenchTerminalCommandsInput = z.infer<
   typeof listCandidateWorkbenchTerminalCommandsSchema
 >;
-
-// /////////////////////////////////////////////
-/* Evidence refs */
-// /////////////////////////////////////////////
-
-/** One recorded source a piece of evidence was read from. */
-export const reasoningEvidenceRefSchema = z.discriminatedUnion("kind", [
-  z.object({
-    kind: z.literal(ReasoningEvidenceKind.SessionEvent),
-    eventId: z.string(),
-  }),
-  z.object({
-    kind: z.literal(ReasoningEvidenceKind.AgentMessage),
-    agentSessionId: z.string(),
-    ordinal: z.number().int(),
-  }),
-  z.object({ kind: z.literal(ReasoningEvidenceKind.Commit), sha: z.string() }),
-]);
-export type ReasoningEvidenceRef = z.infer<typeof reasoningEvidenceRefSchema>;
 
 // Parsed rather than trusted even though we minted it: the signature proves the
 // bytes are ours, not that an older version of us wrote the fields we expect.
@@ -6223,17 +6203,6 @@ export const copilotPageInputSchema = copilotAssessmentInputSchema.extend({
   limit: z.number().int().min(1).max(COPILOT_LIST_LIMIT_MAX).nullable(),
 });
 export type CopilotPageInput = z.infer<typeof copilotPageInputSchema>;
-
-/** A bounded window of one agent session's transcript rows. */
-export const getTranscriptWindowInputSchema =
-  copilotAssessmentInputSchema.extend({
-    agentSessionId: z.string().min(1),
-    fromOrdinal: z.number().int().nonnegative(),
-    toOrdinal: z.number().int().nonnegative(),
-  });
-export type GetTranscriptWindowInput = z.infer<
-  typeof getTranscriptWindowInputSchema
->;
 
 /** A batch of evidence keys to resolve back to their underlying items. */
 export const resolveEvidenceInputSchema = copilotAssessmentInputSchema.extend({

@@ -21,7 +21,7 @@ type EvalEvidenceChipRowProps = {
 /** The evidence one finding or dimension cites, as a wrapping row of chips. */
 export function EvalEvidenceChipRow({
   evidence,
-  chipContext: { defaultEvidenceId, displayTimeZone, clockStartedAt },
+  chipContext: { defaultEvidenceId, displayTimeZone },
 }: EvalEvidenceChipRowProps) {
   if (evidence.length === 0) return null;
 
@@ -32,7 +32,7 @@ export function EvalEvidenceChipRow({
           <EvalEvidenceChip
             evidenceId={id}
             kind={citation.kind}
-            chip={describeCitationChip({ citation, displayTimeZone, clockStartedAt })}
+            chip={describeCitationChip({ citation, displayTimeZone })}
             isDefault={id === defaultEvidenceId}
           />
         </li>

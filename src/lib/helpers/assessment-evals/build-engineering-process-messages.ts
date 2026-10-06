@@ -9,11 +9,7 @@ import {
 } from "@/lib/constants/assessment-evals";
 import { MessageRole } from "@/lib/enums/ai";
 import { EvalEvidenceKind } from "@/lib/enums/assessment-evals";
-import {
-  CheckRunConclusion,
-  CheckRunStatus,
-} from "@/lib/enums/assessments";
-import { ReasoningEvidenceKind } from "@/lib/enums/workbench";
+import { CheckRunConclusion, CheckRunStatus } from "@/lib/enums/assessments";
 import { buildEvalSystemTurn } from "@/lib/helpers/assessment-evals/build-eval-system-turn";
 import { flagCommitTimeAnomalies } from "@/lib/helpers/assessment-evals/flag-commit-time-anomalies";
 import { renderEvidenceKeyRetry } from "@/lib/helpers/assessment-evals/render-evidence-key-retry";
@@ -89,7 +85,9 @@ function toIsoSecond(at: Date): string {
 
 /** Candidate-written text clipped and quoted onto one line. */
 function quoteCandidateText(text: string): string {
-  return quoteUntrustedText(text.slice(0, ASSESSMENT_EVAL_PROCESS_TEXT_MAX_CHARS));
+  return quoteUntrustedText(
+    text.slice(0, ASSESSMENT_EVAL_PROCESS_TEXT_MAX_CHARS),
+  );
 }
 
 /** One check run's name and verdict. */
@@ -104,10 +102,19 @@ function renderCheckRun(run: EngineeringProcessCheckRun): string {
 }
 
 /** One commit's line, opened by its citable key. */
-function renderCommit({ commit, position, anomalies }: RenderCommitInput): RenderedCommit {
-  const key = toEvalEvidenceKey({ kind: ReasoningEvidenceKind.Commit, sha: commit.sha });
+function renderCommit({
+  commit,
+  position,
+  anomalies,
+}: RenderCommitInput): RenderedCommit {
+  const key = toEvalEvidenceKey({
+    kind: EvalEvidenceKind.Commit,
+    sha: commit.sha,
+  });
   const files =
-    commit.changedFileCount === null ? "files unknown" : `in ${commit.changedFileCount} files`;
+    commit.changedFileCount === null
+      ? "files unknown"
+      : `in ${commit.changedFileCount} files`;
   const checks =
     commit.checkRuns.length === 0
       ? "no checks"
@@ -135,8 +142,12 @@ function renderPullRequest(pullRequest: EngineeringProcessPullRequest): string {
   });
   const times = [
     `opened ${toIsoSecond(pullRequest.openedAt)}`,
-    ...(pullRequest.mergedAt === null ? [] : [`merged ${toIsoSecond(pullRequest.mergedAt)}`]),
-    ...(pullRequest.closedAt === null ? [] : [`closed ${toIsoSecond(pullRequest.closedAt)}`]),
+    ...(pullRequest.mergedAt === null
+      ? []
+      : [`merged ${toIsoSecond(pullRequest.mergedAt)}`]),
+    ...(pullRequest.closedAt === null
+      ? []
+      : [`closed ${toIsoSecond(pullRequest.closedAt)}`]),
   ].join(" ");
   return [
     `[${key}] ${pullRequest.state}${pullRequest.isDraft ? " draft" : ""}`,
@@ -213,7 +224,10 @@ export function buildEngineeringProcessMessages({
     renderCommit({
       commit,
       position: index + 1,
-      anomalies: anomalies[index] ?? { isTimeBeforePrevious: false, isPossiblyRewritten: false },
+      anomalies: anomalies[index] ?? {
+        isTimeBeforePrevious: false,
+        isPossiblyRewritten: false,
+      },
     }),
   );
   const pullRequestLines = inputs.pullRequests.map(renderPullRequest);
@@ -240,9 +254,14 @@ export function buildEngineeringProcessMessages({
     .reverse()
     .reduce(
       (kept, lineChars) =>
-        kept.isFull || kept.chars + lineChars > ASSESSMENT_EVAL_PROCESS_MAX_CHARS - fixedChars
+        kept.isFull ||
+        kept.chars + lineChars > ASSESSMENT_EVAL_PROCESS_MAX_CHARS - fixedChars
           ? { ...kept, isFull: true }
-          : { count: kept.count + 1, chars: kept.chars + lineChars, isFull: false },
+          : {
+              count: kept.count + 1,
+              chars: kept.chars + lineChars,
+              isFull: false,
+            },
       { count: 0, chars: 0, isFull: false },
     ).count;
   const keptCommits = commits.slice(commits.length - keptCount);
@@ -262,7 +281,10 @@ export function buildEngineeringProcessMessages({
       ...milestoneLines.map(({ key }) => key),
       ...keptCommits.map((commit) => commit.key),
       ...inputs.pullRequests.map((pullRequest) =>
-        toEvalEvidenceKey({ kind: EvalEvidenceKind.PullRequest, number: pullRequest.number }),
+        toEvalEvidenceKey({
+          kind: EvalEvidenceKind.PullRequest,
+          number: pullRequest.number,
+        }),
       ),
     ]),
   };

@@ -132,10 +132,8 @@ export async function AssessmentDetailPanel({
                 content: (
                   <Suspense fallback={<EvalReportSkeleton />}>
                     <EvalReportPanel
-                      organizationId={workspace.organizationId}
                       detail={detail}
                       view={view}
-                      playbackPromise={recordingPromise}
                       isManager={isManager}
                     />
                   </Suspense>

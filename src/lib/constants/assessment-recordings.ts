@@ -44,32 +44,30 @@ export const ASSESSMENT_RECORDING_DISPLAY_MEDIA_REQUEST: DisplayMediaRequest = {
 };
 
 /** The share surfaces a work-session recording accepts. */
-export const ASSESSMENT_RECORDING_ACCEPTED_DISPLAY_SURFACES: readonly DisplaySurface[] = [
-  DisplaySurface.Monitor,
-];
+export const ASSESSMENT_RECORDING_ACCEPTED_DISPLAY_SURFACES: readonly DisplaySurface[] =
+  [DisplaySurface.Monitor];
 
 // Chromium offers the follow-up tab itself; browsers that ignore `preferCurrentTab`
 // fall back to their own picker, where only the entire screen is accepted.
 /** The screen capture the follow-up pre-flight asks the browser for. */
-export const ASSESSMENT_FOLLOW_UP_DISPLAY_MEDIA_REQUEST: CurrentTabDisplayMediaRequest = {
-  video: {
-    displaySurface: DisplaySurface.Browser,
-    width: { max: ASSESSMENT_RECORDING_VIDEO_WIDTH },
-    height: { max: ASSESSMENT_RECORDING_VIDEO_HEIGHT },
-    frameRate: { max: ASSESSMENT_RECORDING_FRAME_RATE },
-  },
-  audio: false,
-  monitorTypeSurfaces: DisplayMonitorTypeSurfaces.Include,
-  preferCurrentTab: true,
-  selfBrowserSurface: DisplaySelfBrowserSurface.Include,
-  surfaceSwitching: DisplaySurfaceSwitching.Exclude,
-};
+export const ASSESSMENT_FOLLOW_UP_DISPLAY_MEDIA_REQUEST: CurrentTabDisplayMediaRequest =
+  {
+    video: {
+      displaySurface: DisplaySurface.Browser,
+      width: { max: ASSESSMENT_RECORDING_VIDEO_WIDTH },
+      height: { max: ASSESSMENT_RECORDING_VIDEO_HEIGHT },
+      frameRate: { max: ASSESSMENT_RECORDING_FRAME_RATE },
+    },
+    audio: false,
+    monitorTypeSurfaces: DisplayMonitorTypeSurfaces.Include,
+    preferCurrentTab: true,
+    selfBrowserSurface: DisplaySelfBrowserSurface.Include,
+    surfaceSwitching: DisplaySurfaceSwitching.Exclude,
+  };
 
 /** The share surfaces a follow-up recording accepts: this tab, or the entire screen. */
-export const ASSESSMENT_FOLLOW_UP_ACCEPTED_DISPLAY_SURFACES: readonly DisplaySurface[] = [
-  DisplaySurface.Browser,
-  DisplaySurface.Monitor,
-];
+export const ASSESSMENT_FOLLOW_UP_ACCEPTED_DISPLAY_SURFACES: readonly DisplaySurface[] =
+  [DisplaySurface.Browser, DisplaySurface.Monitor];
 
 // The camera only shows who is speaking, so it is kept small beside the screen.
 /** The camera capture a recording asks the browser for, audio aside. */
@@ -114,7 +112,8 @@ export const WORK_SESSION_RECORDING_LIVE_PREFIX = "recording-live";
 // a slow upload after the last, so the flag outlives two of them before lapsing.
 /** How long a work session counts as recording after its last sign of life, in seconds. */
 export const WORK_SESSION_RECORDING_LIVE_TTL_SECONDS =
-  (2 * (ASSESSMENT_RECORDING_SEGMENT_MS + ASSESSMENT_RECORDING_SEGMENT_SLACK_MS)) /
+  (2 *
+    (ASSESSMENT_RECORDING_SEGMENT_MS + ASSESSMENT_RECORDING_SEGMENT_SLACK_MS)) /
   1_000;
 
 /** How long a prompt waits on the recording flag before it is let through, in milliseconds. */
@@ -152,7 +151,9 @@ export const ASSESSMENT_RECORDING_SUBMIT_FLUSH_TIMEOUT_MS = 30_000;
 export const ASSESSMENT_RECORDING_ALERT_REMINDER_MS = 60_000;
 
 /** The notes of the chime an interrupted recording plays, in hertz, in order. */
-export const ASSESSMENT_RECORDING_ALERT_TONES_HZ: readonly number[] = [880, 660];
+export const ASSESSMENT_RECORDING_ALERT_TONES_HZ: readonly number[] = [
+  880, 660,
+];
 
 /** How long each note of the interruption chime sounds, in milliseconds. */
 export const ASSESSMENT_RECORDING_ALERT_TONE_MS = 180;
@@ -162,11 +163,14 @@ export const ASSESSMENT_RECORDING_INTERRUPTION_TITLES: Record<
   AssessmentRecordingEndReason,
   string
 > = {
-  [AssessmentRecordingEndReason.ShareStopped]: "You stopped sharing your screen",
+  [AssessmentRecordingEndReason.ShareStopped]:
+    "You stopped sharing your screen",
   [AssessmentRecordingEndReason.DeviceLost]: "Your microphone disconnected",
-  [AssessmentRecordingEndReason.PageClosed]: "Recording paused when the page reloaded",
+  [AssessmentRecordingEndReason.PageClosed]:
+    "Recording paused when the page reloaded",
   [AssessmentRecordingEndReason.Completed]: "Your recording stopped",
-  [AssessmentRecordingEndReason.UploadWindowClosed]: "The recording window has closed",
+  [AssessmentRecordingEndReason.UploadWindowClosed]:
+    "The recording window has closed",
 };
 
 // The handoff between two rotations leaves a few hundred milliseconds uncovered,
@@ -236,34 +240,31 @@ export const ASSESSMENT_RECORDING_PERMANENT_UPLOAD_FAILURE_CODES: ReadonlySet<st
 // The version a candidate agreed to is stamped on their assessment. A change of
 // wording is a new entry here, never an edit to an existing one.
 /** Every version of the recording consent, oldest first. */
-export const ASSESSMENT_RECORDING_CONSENTS: readonly AssessmentRecordingConsent[] = [
-  {
-    version: AssessmentRecordingConsentVersion.V1,
-    points: [
-      "your entire screen and your microphone are recorded from the moment you press Start until your work is collected",
-      "anything on that screen is captured, including notifications, messages and other applications, so close what you would not want seen",
-      "the recording is seen by the hiring team in the company's workspace, alongside the rest of your assessment",
-    ],
-  },
-  {
-    version: AssessmentRecordingConsentVersion.V2,
-    points: [
-      "your entire screen and your microphone are recorded from the moment you press Start until your work is collected",
-      "anything on that screen is captured, including notifications, messages and other applications, so close what you would not want seen",
-      "the recording is seen by the hiring team in the company's workspace, alongside the rest of your assessment",
-      "the recording, including its audio, is analysed by an AI model provided by Google (Gemini) to describe how you worked, and the result is shown to the hiring team",
-      "the files sent for analysis are deleted as soon as the analysis finishes; the written analysis is kept with your assessment",
-    ],
-  },
-];
+export const ASSESSMENT_RECORDING_CONSENTS: readonly AssessmentRecordingConsent[] =
+  [
+    {
+      version: AssessmentRecordingConsentVersion.V1,
+      points: [
+        "your entire screen and your microphone are recorded from the moment you press Start until your work is collected",
+        "anything on that screen is captured, including notifications, messages and other applications, so close what you would not want seen",
+        "the recording is seen by the hiring team in the company's workspace, alongside the rest of your assessment",
+      ],
+    },
+    {
+      version: AssessmentRecordingConsentVersion.V2,
+      points: [
+        "your entire screen and your microphone are recorded from the moment you press Start until your work is collected",
+        "anything on that screen is captured, including notifications, messages and other applications, so close what you would not want seen",
+        "the recording is seen by the hiring team in the company's workspace, alongside the rest of your assessment",
+        "the recording, including its audio, is analysed by an AI model provided by Google (Gemini) to describe how you worked, and the result is shown to the hiring team",
+        "the files sent for analysis are deleted as soon as the analysis finishes; the written analysis is kept with your assessment",
+      ],
+    },
+  ];
 
 /** The recording consent a candidate accepting today agrees to. */
 export const ASSESSMENT_RECORDING_CONSENT_VERSION =
   AssessmentRecordingConsentVersion.V2;
-
-/** What a reviewer is told once a recording's footage is gone; its text analysis stays. */
-export const ASSESSMENT_RECORDING_FOOTAGE_DELETED_NOTE =
-  "The footage was deleted under the recording retention policy.";
 
 // Worded for the hiring team, unlike the interruption titles the candidate sees.
 /** What a reviewer is told about a gap in the recording, keyed by why it is there. */
@@ -277,11 +278,12 @@ export const RECORDING_GAP_REASON_LABELS: Record<RecordingGapReason, string> = {
 };
 
 /** Display copy for each kind of marker on the recording timeline. */
-export const RECORDING_MARKER_KIND_LABELS: Record<RecordingMarkerKind, string> = {
-  [RecordingMarkerKind.Commit]: "Commit",
-  [RecordingMarkerKind.Prompt]: "Prompt",
-  [RecordingMarkerKind.Question]: "Question",
-};
+export const RECORDING_MARKER_KIND_LABELS: Record<RecordingMarkerKind, string> =
+  {
+    [RecordingMarkerKind.Commit]: "Commit",
+    [RecordingMarkerKind.Prompt]: "Prompt",
+    [RecordingMarkerKind.Question]: "Question",
+  };
 
 /** Share of the clock below which a recording with gaps reads as partial rather than gappy. */
 export const ASSESSMENT_RECORDING_PARTIAL_COVERAGE_RATIO = 0.9;

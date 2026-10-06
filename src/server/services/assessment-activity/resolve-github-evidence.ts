@@ -3,42 +3,29 @@ import {
   EvalCitationKind,
   EvalEvidenceKind,
 } from "@/lib/enums/assessment-evals";
-import {
-  AssessmentSessionEventKind,
-  ReasoningEvidenceKind,
-} from "@/lib/enums/workbench";
 import { listAssessmentEvalMilestones } from "@/lib/helpers/assessment-evals/list-assessment-eval-milestones";
 import {
   parseEvalEvidenceKey,
   toEvalEvidenceKey,
 } from "@/lib/helpers/assessment-evals/to-eval-evidence-key";
-import {
-  clipActivitySnippet,
-  toFirstLineSnippet,
-} from "@/lib/helpers/workbench/clip-activity-snippet";
-import { renderTranscriptEntry } from "@/lib/helpers/workbench/render-transcript-entry";
-import { toAssessmentSessionEventKind } from "@/lib/helpers/workbench/to-assessment-session-event-kind";
+import { toFirstLineSnippet } from "@/lib/helpers/workbench/clip-activity-snippet";
 import type {
   AssessmentEvidenceResolution,
   EvalEvidenceRef,
 } from "@/lib/types/assessment-evals";
-import type { PromptSubmittedPayload } from "@/lib/types/workbench";
 import { dbRead, type DbOrTransaction } from "@/server/db/client";
 import {
   assessment,
-  assessmentAgentMessage,
-  assessmentAgentSession,
   assessmentCommit,
   assessmentPullRequest,
   assessmentRepository,
-  assessmentSessionEvent,
 } from "@/server/db/schema";
 
 // /////////////////////////////////////////////
 /* Types */
 // /////////////////////////////////////////////
 
-type ResolveAssessmentEvidenceInput = {
+type ResolveGithubEvidenceInput = {
   assessmentId: string;
   keys: readonly string[];
   database?: DbOrTransaction;
@@ -54,60 +41,6 @@ type LookupEvidenceInput = {
 /* Helpers */
 // /////////////////////////////////////////////
 
-/** The session events among `refs` recorded for the assessment, prompts carrying their text. */
-async function lookupSessionEvents({
-  assessmentId,
-  refs,
-  database,
-}: LookupEvidenceInput): Promise<AssessmentEvidenceResolution[]> {
-  const eventIds = refs.flatMap((ref) =>
-    ref.kind === ReasoningEvidenceKind.SessionEvent ? [ref.eventId] : [],
-  );
-  if (eventIds.length === 0) return [];
-  const rows = await database
-    .select({
-      id: assessmentSessionEvent.id,
-      kind: assessmentSessionEvent.kind,
-      occurredAt: assessmentSessionEvent.occurredAt,
-      payload: assessmentSessionEvent.payload,
-    })
-    .from(assessmentSessionEvent)
-    .where(
-      and(
-        eq(assessmentSessionEvent.assessmentId, assessmentId),
-        inArray(assessmentSessionEvent.id, eventIds),
-      ),
-    );
-  return rows.flatMap((row): AssessmentEvidenceResolution[] => {
-    const eventKind = toAssessmentSessionEventKind(row.kind);
-    if (eventKind === null) return [];
-    const key = toEvalEvidenceKey({
-      kind: ReasoningEvidenceKind.SessionEvent,
-      eventId: row.id,
-    });
-    return eventKind === AssessmentSessionEventKind.PromptSubmitted
-      ? [
-          {
-            kind: EvalCitationKind.Prompt,
-            key,
-            eventId: row.id,
-            text: clipActivitySnippet(
-              (row.payload as PromptSubmittedPayload).text,
-            ),
-            occurredAt: row.occurredAt,
-          },
-        ]
-      : [
-          {
-            kind: EvalCitationKind.Event,
-            key,
-            eventKind,
-            occurredAt: row.occurredAt,
-          },
-        ];
-  });
-}
-
 /** The commits among `refs` stored on the assessment's repository. */
 async function lookupCommits({
   assessmentId,
@@ -115,7 +48,7 @@ async function lookupCommits({
   database,
 }: LookupEvidenceInput): Promise<AssessmentEvidenceResolution[]> {
   const shas = refs.flatMap((ref) =>
-    ref.kind === ReasoningEvidenceKind.Commit ? [ref.sha] : [],
+    ref.kind === EvalEvidenceKind.Commit ? [ref.sha] : [],
   );
   if (shas.length === 0) return [];
   const rows = await database
@@ -133,54 +66,9 @@ async function lookupCommits({
     );
   return rows.map(({ sha, message }) => ({
     kind: EvalCitationKind.Commit,
-    key: toEvalEvidenceKey({ kind: ReasoningEvidenceKind.Commit, sha }),
+    key: toEvalEvidenceKey({ kind: EvalEvidenceKind.Commit, sha }),
     sha,
     subject: toFirstLineSnippet(message),
-  }));
-}
-
-// The session join is the scoping: a crafted `M:` key naming another
-// assessment's session never resolves.
-/** The agent messages among `refs` whose session belongs to the assessment, as one line each. */
-async function lookupAgentMessages({
-  assessmentId,
-  refs,
-  database,
-}: LookupEvidenceInput): Promise<AssessmentEvidenceResolution[]> {
-  const messageRefs = refs.flatMap((ref) =>
-    ref.kind === ReasoningEvidenceKind.AgentMessage ? [ref] : [],
-  );
-  if (messageRefs.length === 0) return [];
-  const rows = await database
-    .select({
-      agentSessionId: assessmentAgentMessage.agentSessionId,
-      ordinal: assessmentAgentMessage.ordinal,
-      payload: assessmentAgentMessage.payload,
-    })
-    .from(assessmentAgentMessage)
-    .innerJoin(
-      assessmentAgentSession,
-      eq(assessmentAgentSession.id, assessmentAgentMessage.agentSessionId),
-    )
-    .where(
-      and(
-        eq(assessmentAgentSession.assessmentId, assessmentId),
-        inArray(assessmentAgentMessage.agentSessionId, [
-          ...new Set(messageRefs.map((ref) => ref.agentSessionId)),
-        ]),
-        inArray(assessmentAgentMessage.ordinal, [
-          ...new Set(messageRefs.map((ref) => ref.ordinal)),
-        ]),
-      ),
-    );
-  return rows.map(({ agentSessionId, ordinal, payload }) => ({
-    kind: EvalCitationKind.Message,
-    key: toEvalEvidenceKey({
-      kind: ReasoningEvidenceKind.AgentMessage,
-      agentSessionId,
-      ordinal,
-    }),
-    snippet: renderTranscriptEntry(payload),
   }));
 }
 
@@ -252,12 +140,12 @@ async function lookupMilestones({
 
 // Every lookup is scoped to the assessment or its repository, so a key naming
 // real evidence of another assessment is as unresolved as an invented one.
-/** What each evidence key names in the assessment, in the order asked, unresolved when nothing. */
-export async function resolveAssessmentEvidence({
+/** What each `C:`, `P:` or `T:` key names in the assessment, in the order asked, unresolved when nothing. */
+export async function resolveGithubEvidence({
   assessmentId,
   keys,
   database = dbRead,
-}: ResolveAssessmentEvidenceInput): Promise<AssessmentEvidenceResolution[]> {
+}: ResolveGithubEvidenceInput): Promise<AssessmentEvidenceResolution[]> {
   const parsed = keys.map((key) => ({ key, ref: parseEvalEvidenceKey(key) }));
   const input = {
     assessmentId,
@@ -266,9 +154,7 @@ export async function resolveAssessmentEvidence({
   };
 
   const found = await Promise.all([
-    lookupSessionEvents(input),
     lookupCommits(input),
-    lookupAgentMessages(input),
     lookupPullRequests(input),
     lookupMilestones(input),
   ]);

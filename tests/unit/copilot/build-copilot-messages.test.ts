@@ -201,9 +201,7 @@ describe("buildCopilotMessages", () => {
       now: NOW,
       history: [],
     });
-    expect(system?.content).toContain(
-      "(S:, E:, D:, R:, O:, C:, P:, T:; M: on older attempts)",
-    );
+    expect(system?.content).toContain("(S:, E:, D:, R:, O:, C:, P:, T:)");
     expect(system?.content).toContain(
       "then read it with get_window or resolve_evidence",
     );

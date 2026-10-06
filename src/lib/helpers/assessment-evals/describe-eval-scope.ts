@@ -63,13 +63,7 @@ export function describeEvalScope({
       };
     }
     case AssessmentEval.AiCollaboration:
-      return {
-        isNarrow: false,
-        lines:
-          run.judgedSessionCount === null
-            ? []
-            : [`${pluralize(run.judgedSessionCount, "session")} judged.`],
-      };
+      return { isNarrow: false, lines: [] };
     case AssessmentEval.EngineeringProcess:
       if (detail.format !== AssessmentFormat.Timed)
         return { isNarrow: false, lines: [] };

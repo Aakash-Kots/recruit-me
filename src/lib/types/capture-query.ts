@@ -401,14 +401,14 @@ export type CaptureEvidenceResolution =
   | CaptureObservationEvidence
   | CaptureMissingEvidence;
 
-/** One evidence key resolved by the capture view, or by the pre-capture resolver. */
+/** One evidence key resolved by the capture view, or by the GitHub resolver. */
 export type ResolvedEvidence =
   | {
       kind: ResolvedEvidenceKind.Capture;
       resolution: CaptureEvidenceResolution;
     }
   | {
-      kind: ResolvedEvidenceKind.Legacy;
+      kind: ResolvedEvidenceKind.Github;
       resolution: AssessmentEvidenceResolution;
     };
 

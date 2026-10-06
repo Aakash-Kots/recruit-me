@@ -1385,12 +1385,6 @@ export type TerminalCommandExecutedPayload = Extract<
   { kind: AssessmentSessionEventKind.TerminalCommandExecuted }
 >["payload"];
 
-/** The payload of an agent_config_changed event. */
-export type AgentConfigChangedPayload = Extract<
-  SessionEventInput,
-  { kind: AssessmentSessionEventKind.AgentConfigChanged }
->["payload"];
-
 /** The events a prompt's timing gaps are measured against, all in one agent session. */
 export type ComputePromptGapsInput = {
   promptOccurredAt: Date;
@@ -1548,45 +1542,6 @@ export type ActivityMetrics = {
   lastActivityAt: Date | null;
   /** The largest receivedAt folded in, the watermark a later rollup compares against. */
   computedThroughReceivedAt: Date | null;
-};
-
-// /////////////////////////////////////////////
-/* Activity slice */
-// /////////////////////////////////////////////
-
-/** One chunk of compacted activity, keyed by its first line's evidence key. */
-export type ReasoningSliceChunk = {
-  /** The evidence key of the chunk's first line, its stable id across retries. */
-  key: string;
-  text: string;
-};
-
-/** Recorded activity compacted into keyed, prompt-bounded chunks. */
-export type ReasoningSlice = {
-  chunks: ReasoningSliceChunk[];
-  /** Every evidence key across all chunks, and each key's derived ISO timestamp. */
-  refIndex: Map<string, string>;
-};
-
-/** One stored session event as the slice builder reads it, carrying its row id. */
-export type ReasoningSliceEvent = StoredSessionEvent & { id: string };
-
-/** One agent transcript row as the slice builder reads it, cited by session and ordinal. */
-export type ReasoningSliceMessage = {
-  agentSessionId: string;
-  ordinal: number;
-  occurredAt: Date;
-  entry: AgentTranscriptEntry;
-};
-
-/** The recorded activity the slice builder compacts into chunks. */
-export type BuildReasoningSliceInput = {
-  events: ReasoningSliceEvent[];
-  messages: ReasoningSliceMessage[];
-  /** The running size past which the next prompt starts a new chunk. */
-  chunkMaxChars: number;
-  /** The sessions whose transcript has tool calls, when known beyond the rows passed in. */
-  toolTranscriptSessionIds?: ReadonlySet<string>;
 };
 
 // /////////////////////////////////////////////

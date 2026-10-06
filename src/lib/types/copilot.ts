@@ -35,10 +35,7 @@ import type {
 import type { RoleCandidateStatus } from "@/lib/enums/role-candidates";
 import type { ChangeEvent, KeyboardEvent, SyntheticEvent } from "react";
 import type { RoleCategory, RoleStatus } from "@/lib/enums/roles";
-import type {
-  AgentMessageRole,
-  AgentProviderKind,
-} from "@/lib/enums/workbench";
+import type { AgentProviderKind } from "@/lib/enums/workbench";
 import type {
   BriefBodyEdit,
   CopilotActionPreview,
@@ -60,15 +57,10 @@ import type {
 } from "@/lib/types/capture";
 import type {
   CaptureChangeListItem,
-  CaptureMetricValues,
   CaptureQueryUnavailable,
   CaptureTurnListItem,
 } from "@/lib/types/capture-query";
 import type { CandidateSimulationExercise } from "@/lib/types/simulations";
-import type {
-  AgentSessionView,
-  WorkbenchPromptView,
-} from "@/lib/types/workbench";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -511,8 +503,6 @@ export type CopilotOverview = {
   isOverdue: boolean;
   milestones: AssessmentMilestones;
   metrics: AssessmentMetrics;
-  /** Present only once a behavioral assessment's session record is ready. */
-  workbenchMetrics: CaptureMetricValues | null;
   counts: CopilotOverviewCounts;
   /** Null on an assessment without behavioral disclosure. */
   capture: CopilotCaptureOverview | CaptureQueryUnavailable | null;
@@ -576,10 +566,9 @@ export type CopilotCaptureSession = {
   endedAt: string | null;
 };
 
-/** What `list_agent_sessions` returns: the record's sessions, beside the transcript ids `get_transcript_window` takes. */
+/** What `list_agent_sessions` returns: the session record's sessions and sub-agents. */
 export type CopilotAgentSessions = {
   sessions: CopilotCaptureSession[] | CaptureQueryUnavailable;
-  transcriptSessions: AgentSessionView[];
 };
 
 /** One turn as `list_turns` returns it, its prompt previewed in place of the hash. */
@@ -648,56 +637,6 @@ export type CopilotCommitPage = {
   /** The cursor to pass for the next page, or null at the end. */
   nextCursor: string | null;
   totalCount: number;
-};
-
-/** One prompt as `list_prompts` returns it, keyed by its session event. */
-export type CopilotPromptEntry = {
-  /** `E:<sessionEventId>`. */
-  key: string;
-  prompt: WorkbenchPromptView;
-};
-
-/** One cursor-paged page of prompts. */
-export type CopilotPromptPage = {
-  prompts: CopilotPromptEntry[];
-  nextCursor: string | null;
-  totalCount: number;
-};
-
-/** One terminal command as `list_terminal_commands` returns it, keyed by its event. */
-export type CopilotTerminalCommand = {
-  /** `E:<sessionEventId>`. */
-  key: string;
-  command: string;
-  worktreeName: string | null;
-  exitCode: number | null;
-  durationMs: number | null;
-  occurredAt: string;
-};
-
-/** One cursor-paged page of terminal commands. */
-export type CopilotTerminalCommandPage = {
-  commands: CopilotTerminalCommand[];
-  nextCursor: string | null;
-  totalCount: number;
-};
-
-/** One compacted transcript row as `get_transcript_window` returns it. */
-export type CopilotTranscriptRow = {
-  /** `M:<agentSessionId>#<ordinal>`. */
-  key: string;
-  ordinal: number;
-  role: AgentMessageRole;
-  occurredAt: string;
-  /** A single collapsed line; edit bodies and non-error tool output are dropped. */
-  text: string;
-};
-
-/** A bounded window of one agent session's compacted transcript. */
-export type CopilotTranscriptWindow = {
-  rows: CopilotTranscriptRow[];
-  /** True when the requested span was clamped to the row cap. */
-  clampedToLimit: boolean;
 };
 
 /** One key `resolve_evidence` was asked about and what it points at. */

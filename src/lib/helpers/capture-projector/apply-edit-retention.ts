@@ -75,8 +75,8 @@ function isRetentionKnown(change: ProjectedCodeChangeRow): boolean {
 /* Helper */
 // /////////////////////////////////////////////
 
-// Mirrors summarize-agent-edit-retention.ts: lines match as a multiset per path and
-// a later change of any origin counts, so an agent rewriting its own output is a rewrite.
+// Lines match as a multiset per path, and a later change of any origin counts,
+// so an agent rewriting its own output is a rewrite.
 /** Stamp each landed agent change with how many of its lines were kept, rewritten or reverted. */
 export function applyEditRetention(
   changes: readonly ProjectedCodeChangeRow[],

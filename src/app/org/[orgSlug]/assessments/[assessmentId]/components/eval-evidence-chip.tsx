@@ -1,15 +1,11 @@
 "use client";
 
 import {
-  ChatText,
-  ChatsCircle,
   FileCode,
   Flag,
   GitCommit,
   GitPullRequest,
   type Icon,
-  Lightning,
-  PlayCircle,
   Question,
 } from "@phosphor-icons/react";
 import { useEvalReportUrlState } from "@/hooks/use-eval-report-url-state";
@@ -36,13 +32,9 @@ type EvalEvidenceChipProps = {
 const CITATION_KIND_ICONS: Record<EvalCitationKind, Icon> = {
   [EvalCitationKind.Code]: FileCode,
   [EvalCitationKind.CodeLines]: FileCode,
-  [EvalCitationKind.Prompt]: ChatText,
-  [EvalCitationKind.Event]: Lightning,
-  [EvalCitationKind.Message]: ChatsCircle,
   [EvalCitationKind.Commit]: GitCommit,
   [EvalCitationKind.PullRequest]: GitPullRequest,
   [EvalCitationKind.Milestone]: Flag,
-  [EvalCitationKind.RecordingMoment]: PlayCircle,
   [EvalCitationKind.Unresolved]: Question,
 };
 
@@ -57,9 +49,9 @@ export function EvalEvidenceChip({
   chip,
   isDefault,
 }: EvalEvidenceChipProps) {
-  const { selection, selectEvidence } = useEvalReportUrlState();
+  const { selectedEvidenceId, selectEvidence } = useEvalReportUrlState();
   const isActive =
-    selection === null ? isDefault : selection.evidenceId === evidenceId;
+    selectedEvidenceId === null ? isDefault : selectedEvidenceId === evidenceId;
   const KindIcon = CITATION_KIND_ICONS[kind];
 
   return (

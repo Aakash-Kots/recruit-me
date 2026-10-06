@@ -75,19 +75,6 @@ export enum AiCollaborationDigestScope {
   Session = "session",
 }
 
-// TS-only: returned to the workflow, which logs every outcome but `Digested`.
-/** How one window's digest step ended. */
-export enum AiCollaborationWindowDigestOutcome {
-  /** Digested from the rows its bounds cover. */
-  Digested = "digested",
-  /** Digested, but only after the bounded read failed its check and the whole session was read. */
-  DigestedFromFullLoad = "digested_from_full_load",
-  /** Every attempt's items lost their citations, so nothing was stored. */
-  CitationsRejected = "citations_rejected",
-  /** Neither read found the window. */
-  WindowNotFound = "window_not_found",
-}
-
 // TS-only: a run settled for a reason stores the reason's fixed sentence in `summary`.
 /** Why a run was settled `skipped` or `not_assessable` without a judgement. */
 export enum AssessmentEvalSettleReason {
@@ -97,7 +84,8 @@ export enum AssessmentEvalSettleReason {
   CompareUnavailable = "compare_unavailable",
   NoCandidateCommits = "no_candidate_commits",
   LocalEnvironment = "local_environment",
-  NoCapturedPrompts = "no_captured_prompts",
+  /** The AI-collaboration judge is paused while it is rebuilt on the capture layers. */
+  BeingRebuilt = "being_rebuilt",
   NoRecording = "no_recording",
   RecordingConsentPredatesAnalysis = "recording_consent_predates_analysis",
   FootageDeleted = "footage_deleted",
@@ -123,14 +111,12 @@ export enum CodeLineCitationRejection {
   QuoteNotInRange = "quote_not_in_range",
 }
 
-// TS-only: eval-scoped evidence kinds beside `ReasoningEvidenceKind`, which the
-// reasoning graph, copilot and graph UI read and so must not widen.
-/** A kind of evidence only an eval cites: a pull request, an assessment milestone or a recording moment. */
+// TS-only: lives inside evidence refs, never a column.
+/** A kind of GitHub or lifecycle evidence an eval cites: a commit, a pull request or an assessment milestone. */
 export enum EvalEvidenceKind {
+  Commit = "commit",
   PullRequest = "pull_request",
   Milestone = "milestone",
-  /** One observed moment of a screen-recording window, keyed `O:<window>.<index>`. */
-  RecordingMoment = "recording_moment",
 }
 
 // TS-only: the body of a `T:` evidence key. Completed and closed come after
@@ -186,14 +172,9 @@ export enum EvalCitationKind {
   Code = "code",
   /** A line range of a file at the submitted head. */
   CodeLines = "code_lines",
-  Prompt = "prompt",
-  Event = "event",
-  Message = "message",
   Commit = "commit",
   PullRequest = "pull_request",
   Milestone = "milestone",
-  /** A moment the observed-workflow eval saw in the screen recording. */
-  RecordingMoment = "recording_moment",
   /** A key that no longer names evidence of this assessment. */
   Unresolved = "unresolved",
 }

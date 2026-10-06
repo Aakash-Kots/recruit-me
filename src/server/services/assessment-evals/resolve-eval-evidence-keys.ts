@@ -1,6 +1,5 @@
 import { and, eq, inArray } from "drizzle-orm";
 import { EvalEvidenceKind } from "@/lib/enums/assessment-evals";
-import { ReasoningEvidenceKind } from "@/lib/enums/workbench";
 import { listAssessmentEvalMilestones } from "@/lib/helpers/assessment-evals/list-assessment-eval-milestones";
 import {
   parseEvalEvidenceKey,
@@ -10,12 +9,9 @@ import type { EvalEvidenceRef } from "@/lib/types/assessment-evals";
 import { db, type DbOrTransaction } from "@/server/db/client";
 import {
   assessment,
-  assessmentAgentMessage,
-  assessmentAgentSession,
   assessmentCommit,
   assessmentPullRequest,
   assessmentRepository,
-  assessmentSessionEvent,
 } from "@/server/db/schema";
 
 // /////////////////////////////////////////////
@@ -45,7 +41,7 @@ async function findCommitKeys({
   database,
 }: FindEvidenceInput): Promise<string[]> {
   const shas = refs.flatMap((ref) =>
-    ref.kind === ReasoningEvidenceKind.Commit ? [ref.sha] : [],
+    ref.kind === EvalEvidenceKind.Commit ? [ref.sha] : [],
   );
   if (shas.length === 0) return [];
   const rows = await database
@@ -62,7 +58,7 @@ async function findCommitKeys({
       ),
     );
   return rows.map(({ sha }) =>
-    toEvalEvidenceKey({ kind: ReasoningEvidenceKind.Commit, sha }),
+    toEvalEvidenceKey({ kind: EvalEvidenceKind.Commit, sha }),
   );
 }
 
@@ -119,75 +115,6 @@ async function findMilestoneKeys({
   );
 }
 
-/** The keys of the session events among `refs` recorded for the assessment. */
-async function findSessionEventKeys({
-  assessmentId,
-  refs,
-  database,
-}: FindEvidenceInput): Promise<string[]> {
-  const eventIds = refs.flatMap((ref) =>
-    ref.kind === ReasoningEvidenceKind.SessionEvent ? [ref.eventId] : [],
-  );
-  if (eventIds.length === 0) return [];
-  const rows = await database
-    .select({ id: assessmentSessionEvent.id })
-    .from(assessmentSessionEvent)
-    .where(
-      and(
-        eq(assessmentSessionEvent.assessmentId, assessmentId),
-        inArray(assessmentSessionEvent.id, eventIds),
-      ),
-    );
-  return rows.map(({ id }) =>
-    toEvalEvidenceKey({
-      kind: ReasoningEvidenceKind.SessionEvent,
-      eventId: id,
-    }),
-  );
-}
-
-// The session join is the scoping: a crafted `M:` key naming another
-// assessment's session never resolves.
-/** The keys of the agent messages among `refs` whose session belongs to the assessment. */
-async function findAgentMessageKeys({
-  assessmentId,
-  refs,
-  database,
-}: FindEvidenceInput): Promise<string[]> {
-  const messageRefs = refs.flatMap((ref) =>
-    ref.kind === ReasoningEvidenceKind.AgentMessage ? [ref] : [],
-  );
-  if (messageRefs.length === 0) return [];
-  const rows = await database
-    .select({
-      agentSessionId: assessmentAgentMessage.agentSessionId,
-      ordinal: assessmentAgentMessage.ordinal,
-    })
-    .from(assessmentAgentMessage)
-    .innerJoin(
-      assessmentAgentSession,
-      eq(assessmentAgentSession.id, assessmentAgentMessage.agentSessionId),
-    )
-    .where(
-      and(
-        eq(assessmentAgentSession.assessmentId, assessmentId),
-        inArray(assessmentAgentMessage.agentSessionId, [
-          ...new Set(messageRefs.map((ref) => ref.agentSessionId)),
-        ]),
-        inArray(assessmentAgentMessage.ordinal, [
-          ...new Set(messageRefs.map((ref) => ref.ordinal)),
-        ]),
-      ),
-    );
-  return rows.map(({ agentSessionId, ordinal }) =>
-    toEvalEvidenceKey({
-      kind: ReasoningEvidenceKind.AgentMessage,
-      agentSessionId,
-      ordinal,
-    }),
-  );
-}
-
 // /////////////////////////////////////////////
 /* Service */
 // /////////////////////////////////////////////
@@ -210,8 +137,6 @@ export async function resolveEvalEvidenceKeys({
     findCommitKeys(input),
     findPullRequestKeys(input),
     findMilestoneKeys(input),
-    findSessionEventKeys(input),
-    findAgentMessageKeys(input),
   ]);
   const foundKeys = new Set(found.flat());
 

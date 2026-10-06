@@ -590,27 +590,6 @@ export const WORKBENCH_REVIEW_MIN_DWELL_MS = 3_000;
 /** The most characters of one collapsed activity snippet. */
 export const ACTIVITY_SNIPPET_MAX_CHARS = 240;
 
-// /////////////////////////////////////////////
-/* Activity slice */
-// /////////////////////////////////////////////
-
-/** An idle gap at or above this is kept as one line; shorter idles vanish. */
-export const WORKBENCH_REASONING_GAP_MIN_MS = 10 * 60 * 1000;
-
-/** The most characters of one prompt the slice echoes. */
-export const WORKBENCH_REASONING_FULL_PROMPT_MAX_CHARS = 8_000;
-
-/** The most characters of one assistant message the slice echoes. */
-export const WORKBENCH_REASONING_FULL_ASSISTANT_MAX_CHARS = 4_000;
-
-/** The most characters of a tool's input (a command, a pattern) the slice echoes. */
-export const WORKBENCH_REASONING_FULL_TOOL_INPUT_MAX_CHARS = 400;
-
-// Head and tail are both kept: a test run's verdict and a stack trace's cause
-// sit at opposite ends of the output.
-/** The most characters of a failed or shell tool's output the slice echoes. */
-export const WORKBENCH_REASONING_FULL_TOOL_OUTPUT_MAX_CHARS = 600;
-
 /** Display copy for each working habit. */
 export const WORKING_HABIT_LABELS: Record<WorkingHabitKind, string> = {
   [WorkingHabitKind.Steering]: "Steering",

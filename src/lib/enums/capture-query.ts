@@ -98,10 +98,10 @@ export enum CaptureEvidenceResolutionKind {
   Missing = "missing",
 }
 
-/** Which resolver answered an evidence key: the capture view or the pre-capture tables. */
+/** Which resolver answered an evidence key: the capture view or the assessment's GitHub record. */
 export enum ResolvedEvidenceKind {
   Capture = "capture",
-  Legacy = "legacy",
+  Github = "github",
 }
 
 // TS-only: how a resolved dashboard's "how they worked" section renders.

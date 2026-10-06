@@ -19,8 +19,8 @@ export function toCaptureKey({ kind, id }: CaptureEvidenceRef): string {
   return `${CAPTURE_EVIDENCE_KEY_PREFIXES[kind]}${id}`;
 }
 
-// A retired `O:<n>.<n>` key or a `C:`, `P:`, `T:` or `M:` key comes back null,
-// so the caller can hand it to the legacy resolver.
+// A retired `O:<n>.<n>` or `M:` key comes back null, as does a GitHub key
+// (`C:`, `P:`, `T:`), which the GitHub resolver answers instead.
 /** What a capture evidence key points at, or null when it isn't one. */
 export function parseCaptureKey(key: string): CaptureEvidenceRef | null {
   const kind = KINDS.find((candidate) =>

@@ -11,9 +11,12 @@ export enum CopilotToolName {
   GetAssessmentOverview = "get_assessment_overview",
   ListCommits = "list_commits",
   GetPullRequests = "get_pull_requests",
+  /** Retired workbench prompt list; kept so stored threads still label it. */
   ListPrompts = "list_prompts",
   ListAgentSessions = "list_agent_sessions",
+  /** Retired workbench transcript read; kept so stored threads still label it. */
   GetTranscriptWindow = "get_transcript_window",
+  /** Retired workbench terminal log; kept so stored threads still label it. */
   ListTerminalCommands = "list_terminal_commands",
   /** Retired reasoning-graph read; kept so stored threads still label it. */
   GetReasoningGraph = "get_reasoning_graph",
