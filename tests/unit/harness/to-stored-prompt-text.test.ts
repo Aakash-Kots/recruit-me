@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { WORKBENCH_PROMPT_TEXT_MAX_CHARS } from "@/lib/constants/workbench";
+import { CAPTURE_PROMPT_TEXT_MAX_CHARS } from "@/lib/constants/capture";
 import { toStoredPromptText } from "@/lib/helpers/harness/to-stored-prompt-text";
 
 // /////////////////////////////////////////////
@@ -16,10 +16,10 @@ describe("toStoredPromptText", () => {
 
   test("text over the cap is truncated to the cap and marked truncated", () => {
     const result = toStoredPromptText(
-      "x".repeat(WORKBENCH_PROMPT_TEXT_MAX_CHARS + 100),
+      "x".repeat(CAPTURE_PROMPT_TEXT_MAX_CHARS + 100),
     );
 
-    expect(result.text).toHaveLength(WORKBENCH_PROMPT_TEXT_MAX_CHARS);
+    expect(result.text).toHaveLength(CAPTURE_PROMPT_TEXT_MAX_CHARS);
     expect(result.textTruncated).toBe(true);
   });
 

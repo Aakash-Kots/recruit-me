@@ -12,11 +12,6 @@ type CreateFileWatcherInput = {
   onPaths: (paths: string[]) => void;
 };
 
-/** One worktree's recursive watch, coalesced into debounced batches of paths. */
-export type FileWatcher = {
-  close: () => void;
-};
-
 // /////////////////////////////////////////////
 /* Watcher */
 // /////////////////////////////////////////////
@@ -27,7 +22,7 @@ export type FileWatcher = {
 export function createFileWatcher({
   worktreePath,
   onPaths,
-}: CreateFileWatcherInput): FileWatcher {
+}: CreateFileWatcherInput): void {
   const pending = new Set<string>();
   let timer: ReturnType<typeof setTimeout> | null = null;
 
@@ -51,25 +46,21 @@ export function createFileWatcher({
     timer = setTimeout(flush, WORKBENCH_FS_WATCH_DEBOUNCE_MS);
   }
 
-  let watcher: ReturnType<typeof watch> | null = null;
   try {
-    watcher = watch(worktreePath, { recursive: true }, (_event, filename) => {
-      if (filename === null) return;
-      record(filename);
-    });
+    const watcher = watch(
+      worktreePath,
+      { recursive: true },
+      (_event, filename) => {
+        if (filename === null) return;
+        record(filename);
+      },
+    );
     watcher.on("error", (error) => {
       console.error("[fs] watch error", worktreePath, error);
     });
   } catch (error) {
-    // A kernel without recursive watch leaves the diff to refresh on turns,
-    // saves, and the manual button rather than taking the daemon down.
+    // A kernel without recursive watch leaves the diff to refresh on saves and
+    // the manual button rather than taking the daemon down.
     console.error("[fs] recursive watch unavailable", worktreePath, error);
   }
-
-  return {
-    close: () => {
-      if (timer !== null) clearTimeout(timer);
-      watcher?.close();
-    },
-  };
 }

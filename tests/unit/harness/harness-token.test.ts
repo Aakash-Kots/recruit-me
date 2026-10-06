@@ -9,9 +9,6 @@ import {
 vi.mock("@/env", () => ({
   env: { WORKBENCH_DAEMON_SECRET: "workbench-root-secret" },
 }));
-// `helpers.ts` imports the db client for default parameters the token path never
-// uses; a bare stub keeps this a unit test of the signing, not the database.
-vi.mock("@/server/db/client", () => ({ db: {}, dbRead: {} }));
 
 const { mintHarnessTokens } = await import(
   "@/server/services/harness/mint-harness-tokens"
@@ -20,7 +17,7 @@ const { mintHarnessRepoToken } = await import(
   "@/server/services/harness/mint-harness-repo-token"
 );
 const { deriveAssessmentPushSecret } = await import(
-  "@/server/services/workbench/helpers"
+  "@/server/services/harness/derive-assessment-secrets"
 );
 
 // /////////////////////////////////////////////

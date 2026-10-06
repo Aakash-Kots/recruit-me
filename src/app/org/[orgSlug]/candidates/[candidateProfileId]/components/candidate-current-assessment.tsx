@@ -15,7 +15,8 @@ import {
   DashboardAudience,
 } from "@/lib/enums/assessments";
 import { AssessmentFollowUpStatus } from "@/lib/enums/assessment-follow-ups";
-import { WorkbenchDisclosureKind } from "@/lib/enums/workbench";
+import { CaptureMetricName } from "@/lib/enums/capture";
+import { WorkingWithAiKind } from "@/lib/enums/capture-query";
 import { buildAssessmentTimeWindow } from "@/lib/helpers/assessments/build-assessment-time-window";
 import { cn } from "@/lib/helpers/common/cn";
 import { formatCalendarDate } from "@/lib/helpers/common/format-calendar-date";
@@ -59,7 +60,7 @@ type AssessmentHeadingProps = {
 type WindowCaptionProps = {
   assessment: AssessmentSummary;
   timeWindow: AssessmentTimeWindow | null;
-  /** Null when no workbench time was captured. */
+  /** Null when no active time was captured. */
   activeMs: number | null;
   pullRequestCount: number;
   now: Date;
@@ -106,7 +107,9 @@ function describeFollowUpState(followUp: AssessmentFollowUpSummary): string {
         ? "completed"
         : `completed in ${formatDurationMs(followUp.completedAt.getTime() - followUp.startedAt.getTime())}`;
     case AssessmentFollowUpStatus.Expired:
-      return followUp.startedAt === null ? "expired unstarted" : "ran out of time";
+      return followUp.startedAt === null
+        ? "expired unstarted"
+        : "ran out of time";
   }
 }
 
@@ -305,8 +308,8 @@ export async function CandidateCurrentAssessment({
     assessment.status !== AssessmentStatus.Completed;
   const activeMs =
     dashboard.disclosureVersion !== AssessmentDisclosureVersion.V1 &&
-    dashboard.workbench.kind === WorkbenchDisclosureKind.Available
-      ? dashboard.workbench.metrics.activeMs
+    dashboard.workingWithAi.kind === WorkingWithAiKind.Available
+      ? (dashboard.workingWithAi.metrics[CaptureMetricName.ActiveMs] ?? null)
       : null;
   // Drafts are left out, as they are from the PR count beside the bar.
   const timeWindow = buildAssessmentTimeWindow({

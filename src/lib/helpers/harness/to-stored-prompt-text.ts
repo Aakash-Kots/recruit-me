@@ -1,4 +1,4 @@
-import { WORKBENCH_PROMPT_TEXT_MAX_CHARS } from "@/lib/constants/workbench";
+import { CAPTURE_PROMPT_TEXT_MAX_CHARS } from "@/lib/constants/capture";
 import { redactSecrets } from "@/lib/helpers/workbench/redact-secrets";
 import type { StoredPromptText } from "@/lib/types/harness";
 
@@ -12,6 +12,6 @@ import type { StoredPromptText } from "@/lib/types/harness";
 /** The single redacted, capped string a pushed prompt stores in both its rows. */
 export function toStoredPromptText(rawText: string): StoredPromptText {
   const redacted = redactSecrets(rawText);
-  const text = redacted.slice(0, WORKBENCH_PROMPT_TEXT_MAX_CHARS);
+  const text = redacted.slice(0, CAPTURE_PROMPT_TEXT_MAX_CHARS);
   return { text, textTruncated: text.length < redacted.length };
 }

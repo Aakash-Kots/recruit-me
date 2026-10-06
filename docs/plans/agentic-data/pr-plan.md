@@ -13,8 +13,8 @@ The area docs hold the detail: file lists, schemas, rules. This doc says what ea
 | 3 | Transcript + editor extension | [10](10-claude-code-transcript.md); the extension's L0 mapping and its L1 projection; snapshots around each Bash call; V9/V10 disclose all three. Build doc: [pr3](pr3-transcript-and-extension.md) | Generated, `ADD VALUE` on PR 1's enums | 2 |
 | 4 | Session record + frozen metrics + `prompt_intent` | [04](04-session-record.md); [05](05-annotations.md)'s model labels. Build doc: [pr4](pr4-session-record.md). **Merged 2026-10-05** | Generated | 3 |
 | 4b | Recording observations | [11](11-recording-observations.md); 07's `CaptureView` record source, `getWindow` and `renderCaptureRows`. Build doc: [pr4b](pr4b-recording-observations.md). **Merged 2026-10-05** | Generated, `ADD VALUE` + column adds | 4 |
-| 5 | Query API + copilot tools | [07](07-query-api.md), the rest. Build doc: [pr5](pr5-query-api.md) | None | 4b |
-| 6 | Cut over | [08](08-migration.md): every reader switches, [06](06-insight-lineage.md) lineage, the AI-collaboration pause, drops, the purge | Generated; answer **create** at every rename prompt | 5 |
+| 5 | Query API + copilot tools | [07](07-query-api.md), the rest. Build doc: [pr5](pr5-query-api.md). **Merged via #197** | None | 4b |
+| 6 | Cut over + workbench removal | [08](08-migration.md): every reader switches, the AI-collaboration pause, live rule rows dropped, the workbench removed (follow-up kept), drops, the purge. Build doc: [pr6](pr6-cut-over.md) | Generated, drops only; purge **before** `db:migrate` | 5 |
 
 ```text
 1 ──► 2 ──► 3 ──► 4 ──► 4b ──► 5 ──► 6
@@ -32,7 +32,7 @@ Every PR with a migration: the agent edits `schema.ts` only. You run `db:generat
 - **PR 6 is the one hard cut.** It switches every reader, stops the old writes, drops the tables and runs the purge. No data needs preserving (decided 2026-10-02), so nothing is backfilled into L0 or L1.
 - **Exception: the extension is cut from PR 1.** No own-harness disclosure (V3–V8) tells the candidate about saves, terminal commands, idle time or diff views (`src/lib/constants/assessments.ts`). V7 and V8 list "keystrokes" among what is not seen. From PR 1, `/api/harness/telemetry` accepts the batch and stores nothing, in both the old and the new tables. PR 3 adds V9/V10, which disclose the extension, and maps it into L0.
 - **The capture CLI is deleted in PR 1.** `harness-cli/` (`@telos/cli`) posts pre-mapped events, transcript entries and sessions to `/telemetry`. The committed settings and transcript sync (PR 3) cover everything it captures, with nothing to install. The [candidate CLI plan](../candidate-cli/README.md) recreates a package for login and submit later, without capture.
-- **The workbench is untouched.** Its daemon still writes `assessment_session_event` through `ingestTelemetryBatch` and `recordSessionEvents`. No PR here designs for, tests or extends it.
+- **The workbench is untouched until PR 6, which removes it.** Until then its daemon still writes `assessment_session_event` through `ingestTelemetryBatch` and `recordSessionEvents`. No PR here designs for, tests or extends it. PR 6 deletes the in-attempt workbench and keeps the follow-up sandbox ([pr6](pr6-cut-over.md#decisions)).
 
 ---
 
@@ -90,7 +90,7 @@ Build doc: [pr2-canonical-model.md](pr2-canonical-model.md).
   - `projectScope`, with one projector file per source and per external input (recording, GitHub);
   - the keyless-hook dedup;
   - versioning and replay.
-- The mapping helpers (`map-claude-hook-event.ts`, `map-claude-edit-hook.ts`, `merge-code-edit.ts`, `classify-snapshot-window.ts`, `subtract-explained-hunks.ts`, `split-snapshot-patch.ts`, `to-snapshot-code-edits.ts`) are **copied** into `src/lib/helpers/capture-projector/` and adapted there. The originals stay until PR 6 deletes the old path.
+- The mapping helpers (`map-claude-hook-event.ts`, `map-claude-edit-hook.ts`, `merge-code-edit.ts`, `classify-snapshot-window.ts`, `subtract-explained-hunks.ts`, `split-snapshot-patch.ts`, `to-snapshot-code-edits.ts`) are **copied** into `src/lib/helpers/capture-projector/` and adapted there. The originals stay until PR 6 deletes the old path. (As built, the snapshot helpers went with the old snapshot path before PR 6, and the projector imports `subtract-explained-hunks.ts` from `helpers/harness/`, which stays; see [pr6, Corrections](pr6-cut-over.md#corrections-to-05-06-08-and-the-pr-plan).)
 - `capture/scope.appended`, sent by `appendCaptureEvents` after commit, plus the debounced projector function. The external-input writers send it too: `confirmSegment`, the recording finalize and the GitHub commit ingest. Check-run upserts don't, because CI isn't projected. Otherwise a commit or a finished recording landing after the last hook is never projected until PR 4's record build forces it.
 - **Large texts move to `capture_body`** ([02](02-raw-capture.md#capture_body)). One table keyed by `(scope_id, sha256)` replaces PR 1's Storage blobs, the Redis blob cache and the orphan sweep. Placement is by field: prompts, replies, compact summaries, tool output, plans, edit input and response, and snapshot patches all leave the payload (hook and snapshot `payload_version` 2). Ingest writes an event's bodies in its own transaction and names them in `capture_event.body_refs`; `agent_turn` and `code_change` hold `*_sha256` refs with composite foreign keys, so the diff compares hashes and a replay resends no text. The projector loads the bodies its events name in the same repeatable-read snapshot.
 - The watermark columns (`projected_event_count`, `projected_version`, `projected_at`) on `capture_stream`, plus the external-input counts on `capture_scope`. `capture_event.ingest_ordinal` (unique per stream, gapless, assigned under the stream row lock) makes the watermark a position: `projected_event_count` is the highest ordinal read.
@@ -260,30 +260,38 @@ None.
 
 ## PR 6 — Cut over
 
-`refactor(capture): switch readers to the capture layers and drop the old tables`
+`refactor(capture): cut over to the capture layers and remove the workbench`
+
+Build doc: [pr6-cut-over.md](pr6-cut-over.md). One PR in four checkpoints.
 
 ### Scope
 
-- [08](08-migration.md):
-  - every row in [Readers that switch](08-migration.md#readers-that-switch);
-  - [06](06-insight-lineage.md) lineage (`session_record_id`, `inputs_pinned`);
-  - the AI-collaboration pause (`BeingRebuilt`);
-  - the drops.
-- **Dual-write removed:** the hook and snapshot routes stop calling `ingestClaudeHookEvent`'s mapping and `recordSnapshotWindow`. The old mapping services and helpers are deleted.
-- Today's copilot tools that 07 replaces are deleted.
-- `scripts/ops/purge-pre-capture-data.ts` runs 08's purge steps 1 and 2. Step 3 (scopes for accepted assessments) already shipped in PR 1's backfill.
+- **Readers switch:**
+  - the Working with AI loader (`loadWorkingWithAi`) over the newest ready record's frozen metrics;
+  - `/me` and the harness activity card read L1 and `capture_stream`;
+  - the recording's unrecorded counts come from the record's metrics (v2);
+  - the activity SSE signal moves into `captureClaudeHookEvent`.
+- **Live rule rows are dropped:** the projector stops writing `capture_annotation`, and `session_record_id` becomes `NOT NULL`.
+- **Evals, evidence and copilot:**
+  - AI collaboration settles `BeingRebuilt`, and the digest pipeline is deleted;
+  - the old `E:`, `M:` and `O:<n>.<n>` keys are deleted, and `C:` moves into the eval key module;
+  - the copilot's `list_prompts`, `get_transcript_window` and `list_terminal_commands` and their fallbacks are deleted.
+- **The in-attempt workbench is removed.** Gone: its route, agent chat, credentials, worktrees, preview, browser and daemon telemetry, and the rollup. The follow-up sandbox, daemon pty/fs/git and final diff stay.
+- **Dual-write removed:** the hook route stops calling `ingestClaudeHookEvent`; the old mapping services and helpers are deleted. The snapshot route is already capture-only.
+- `scripts/ops/purge-pre-capture-data.ts` deletes the rows the migration would trip on: live annotation rows, work sandboxes, workbench attempts, and AI-collaboration runs.
+- [06](06-insight-lineage.md) lineage moves to [eval-chain PR 3](../eval-chain/pr-plan.md#pr-3--chain--incidents), its first writer.
 
 ### Migration
 
-Generated; answer **create** at every rename prompt ([08](08-migration.md#the-migration)). Generate from a branch rebased onto the latest `main`, right before merging.
+Generated, and drops only, so there are no rename prompts. Two enum types are recreated without a value (`assessment_environment` loses `workbench`; `sandbox_termination_reason` loses `assessment_frozen` and `assessment_closed`). Generate from a branch rebased onto the latest `main`, right before merging.
 
 ### After merge
 
-`db:generate` (answering create), merge, `db:migrate`, then `bun run ops:purge-pre-capture-data`.
+`db:generate`, merge, stop the stack, `bun run ops:purge-pre-capture-data`, **then** `db:migrate`, then rebuild the E2B daemon template ([pr6](pr6-cut-over.md#after-merge)).
 
 ### Done when
 
-[08](08-migration.md#done-when)'s list.
+[pr6](pr6-cut-over.md#done-when)'s list.
 
 ---
 
@@ -302,6 +310,9 @@ Generated; answer **create** at every rename prompt ([08](08-migration.md#the-mi
 | A check (test, build, lint, typecheck) is a `verification_category` label on the span or terminal command that ran it; there is no `verification_run` table, and CI check runs stay in `assessment_check_run` | Decided 2026-10-03 |
 | ~~The projector reads L0 blobs through a Redis cache keyed by blob key~~ Superseded: large texts live once per scope in `capture_body`, read in the projection load; Storage blobs, the cache and the sweep are gone | Decided 2026-10-04 |
 | The recording and GitHub writers send `capture/scope.appended`, so external inputs are projected without waiting for a hook | Decided 2026-10-03 |
-| Live rule rows stay beside the frozen ones; revisit at PR 6 ([05](05-annotations.md#open-questions)) | Decided 2026-10-05 |
+| ~~Live rule rows stay beside the frozen ones; revisit at PR 6~~ Superseded: PR 6 drops them; rule metrics exist only on a session record ([pr6](pr6-cut-over.md#decisions)) | Decided 2026-10-05 |
+| PR 6 removes the in-attempt workbench and keeps the follow-up sandbox; its tables, enums and daemon agent go with the cut over | Decided 2026-10-05 |
+| [06](06-insight-lineage.md) lineage ships with eval-chain PR 3, the first eval that reads the session record, not with PR 6 | Decided 2026-10-05 |
+| The purge runs before `db:migrate`, so the enum recreation and `NOT NULL` find no offending rows | Decided 2026-10-05 |
 | The copilot answers only about submitted attempts, from the newest ready session record; 07's `live` view source is dropped ([pr5](pr5-query-api.md#decisions)) | Decided 2026-10-05 |
 | Whole-session recording observations ship as PR 4b, between PRs 4 and 5, taking 07's record view, `getWindow` and `renderCaptureRows` with them | Decided 2026-10-04 |

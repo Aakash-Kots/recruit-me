@@ -238,18 +238,19 @@ We add no analytics infrastructure until a concrete query is too slow in Postgre
 
 | Today | Becomes |
 |---|---|
-| `assessment_session_event` | Own-harness capture becomes L0 `capture_event`, projected into L1 `agent_turn`, `agent_span`, `human_action`. The table stays as the workbench's own ([08](08-migration.md#workbench-only-from-the-cut-over)) |
-| `assessment_agent_session` | L0 `capture_stream` + L1 `agent_session` (no `worktree_id`). The table stays as the workbench's own |
-| `assessment_agent_message` | L0 `capture_event` (transcript entries; bodies in `capture_body`); projected into `agent_turn` and `agent_span`. The table stays as the workbench's own |
+| `assessment_session_event` | Own-harness capture becomes L0 `capture_event`, projected into L1 `agent_turn`, `agent_span`, `human_action`. Dropped in PR 6 with the workbench ([08](08-migration.md#removed-with-the-workbench)) |
+| `assessment_agent_session` | L0 `capture_stream` + L1 `agent_session` (no `worktree_id`). Dropped in PR 6 with the workbench |
+| `assessment_agent_message` | L0 `capture_event` (transcript entries; bodies in `capture_body`); projected into `agent_turn` and `agent_span`. Dropped in PR 6 with the workbench |
 | `assessment_code_edit` | L1 `code_change` (no `worktree_id`); its ingest becomes L0 events |
 | `assessment_commit`, `assessment_pull_request`, `assessment_check_run` | Stay as GitHub mirrors; commits projected into L1 `commit`, check runs read in place |
 | `assessment_activity_metrics` | L3 `metric` annotations |
 | `assessment_recording`, `assessment_recording_segment` | Stay; read by the projector as an external input |
 | `assessment_recording_coverage` | Stays as the recording's finalize stamp, minus the unrecorded counts (frozen metrics, [04](04-session-record.md#derived-values)); projected into L1 `media_coverage` ([08](08-migration.md#stays-unchanged)) |
-| `assessment_ai_collaboration_digest` | Deleted (eval-chain 07) |
-| `assessment_eval_run`, `assessment_eval_run_event` | L4, gaining input-lineage columns |
+| `assessment_ai_collaboration_digest` | Deleted in PR 6 with the AI-collaboration pause |
+| `assessment_eval_run`, `assessment_eval_run_event` | L4, gaining input-lineage columns with eval-chain PR 3 ([06](06-insight-lineage.md)) |
 | `simulation_conversation_turn`, `simulation_conversation_event` | Stay; an external input to the simulation attempt's `assessment` scope |
-| `assessment_sandbox`, `assessment_worktree` | Untouched: workbench infrastructure, not capture data |
+| `assessment_sandbox` | Stays for the follow-up, minus `purpose` (PR 6) |
+| `assessment_worktree`, `candidate_agent_credential` | Dropped in PR 6 with the workbench |
 | `agentic_capture_*` | **Deleted 2026-10-02** with the agentic profile |
 
 ## Docs
@@ -265,17 +266,18 @@ Organised by area, not by PR. The PR split comes after.
 | [05 — Annotations (L3)](05-annotations.md) | `capture_annotation` and `capture_annotation_run`, live and frozen rule metrics, `prompt_intent` |
 | [06 — Insight lineage (L4)](06-insight-lineage.md) | What each insight records about its inputs, per-attempt pinning, citations resolved against the frozen record |
 | [07 — Query API](07-query-api.md) | Pure read functions over a session record, rendering budgets, the copilot tools that replace today's |
-| [08 — Cut over from today's tables](08-migration.md) | One cut over for the whole series: what's dropped, what stays workbench-only, every reader that switches, the AI-collaboration pause, the migration, the purge script, the build order |
+| [08 — Cut over from today's tables](08-migration.md) | One cut over for the whole series: what's dropped, what's removed with the workbench, every reader that switches, the AI-collaboration pause, the migration, the purge script, the build order |
 | [09 — Analytics export](09-analytics-export.md) | Shape rules 01–05 keep now; when and how to export; free text stays in Postgres |
 | [10 — Claude Code transcript sync](10-claude-code-transcript.md) | The `agent_transcript` source end to end: committed-script upload, ingest, projection into L1, disclosure. Moved from own-harness 08e |
 | [11 — Recording observations (L3)](11-recording-observations.md) | The `recording_observation` model kind: whole-session Gemini windows, neutral schema, time-ranged rows, `O:` keys, model and cost, retention |
 | [PR plan](pr-plan.md) | How 01–08, 10 and 11 ship: six stacked PRs plus 4b, dual-write until the cut over |
 | [PR 1 — Scope + raw capture](pr1-scope-and-raw-capture.md) | Build doc for PR 1, checked against the code |
+| [PR 6 — Cut over](pr6-cut-over.md) | Build doc for PR 6: readers switch, live rule rows dropped, the workbench removed (follow-up kept), drops and the purge |
 
 ## Sequencing
 
-1. **Six stacked PRs ship the series** (01–08 and 10), one layer each, checked on real sessions before the next is built ([pr-plan](pr-plan.md)). PR 4b (11, recording observations) goes between PRs 4 and 5. Today's tables are written beside L0 until PR 6, the one hard cut. There, the AI-collaboration eval is paused until eval-chain 07, and the copilot switches to 07's tools.
-2. **Eval-chain PR 3 onward build on it.** PR 3a (session record) is doc 04 here and is folded into the cut over. PRs 3–7 read L1, L2 and L3 instead of the raw tables, and pin their inputs as 06 says.
+1. **Six stacked PRs ship the series** (01–08 and 10), one layer each, checked on real sessions before the next is built ([pr-plan](pr-plan.md)). PR 4b (11, recording observations) goes between PRs 4 and 5. Today's tables are written beside L0 until PR 6, the one hard cut. There, the AI-collaboration eval is paused until eval-chain 07, the copilot's old tools go, and the in-attempt workbench is removed ([pr6](pr6-cut-over.md)).
+2. **Eval-chain PR 3 onward build on it.** PR 3a (session record) is doc 04 here and is folded into the cut over. PRs 3–7 read L1, L2 and L3 instead of the raw tables, and pin their inputs as 06 says; PR 3 ships 06's lineage columns.
 3. **The analytics export (09) waits for a real need.**
 
 Eval-chain PRs 1 and 2 are already merged and unaffected.
@@ -315,7 +317,7 @@ Eval-chain PRs 1 and 2 are already merged and unaffected.
 | Transcript sync ships as optional enrichment ([10](10-claude-code-transcript.md)); without it L1's token and intermediate-text columns are null and the scope lacks those capabilities | Proposed |
 | Recordings, GitHub data and voice calls are external inputs read by the projector, not L0 streams | Proposed |
 | The session record is a frozen copy of L1 rows, keyed by projector version as well, so a projector fix reaches the next eval run ([04](04-session-record.md#storage)) | Proposed |
-| `assessment_session_event`, `assessment_agent_session` and `assessment_agent_message` stay as the workbench's own tables; own-harness stops writing them and every non-workbench reader switches ([08](08-migration.md#workbench-only-from-the-cut-over)) | Proposed |
+| ~~`assessment_session_event`, `assessment_agent_session` and `assessment_agent_message` stay as the workbench's own tables~~ Superseded: PR 6 removes the in-attempt workbench and drops them; the follow-up sandbox stays ([pr6](pr6-cut-over.md#decisions)) | Decided 2026-10-05 |
 | One `agent_span` table with a `kind` column, not a table per kind | Proposed |
 | L0 is source-faithful: every mapping into our vocabulary (turns, edits, snapshot classification) moves from ingest routes into the projector | Proposed |
 | Snapshot streams are keyed by checkout (`worktreeKey`), not session: the snapshot chain belongs to the folder ([01](01-scope-and-streams.md#sources)) | Proposed |
@@ -328,4 +330,4 @@ Each area doc keeps its own. The ones that cut across the series:
 
 1. ~~**Retire the capture CLI**~~ Resolved 2026-10-02: `harness-cli/` is deleted in PR 1 ([pr-plan](pr-plan.md#pr-1--scope--raw-capture-l0)).
 2. **Can a brief require transcript sync, or turn it off** ([10](10-claude-code-transcript.md#open-questions)).
-3. **Keep the workbench's tables, or remove the workbench with the cut over** ([08](08-migration.md#open-questions)). Recommendation: keep them; remove the workbench in its own plan.
+3. ~~**Keep the workbench's tables, or remove the workbench with the cut over** ([08](08-migration.md#open-questions)). Recommendation: keep them; remove the workbench in its own plan.~~ **Decided 2026-10-05: removed in PR 6**, follow-up kept.

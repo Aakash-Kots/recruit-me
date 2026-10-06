@@ -1,15 +1,10 @@
-import Link from "next/link";
 import { AssessmentProgressHeader } from "@/app/dashboard/(shell)/assessments/[assessmentId]/components/assessment-progress-header";
 import { AiKeyToolCard } from "@/app/dashboard/(shell)/assessments/[assessmentId]/components/ai-key-card";
-import { CandidateWorkbenchSection } from "@/app/dashboard/(shell)/assessments/[assessmentId]/components/candidate-workbench-section";
+import { CandidateWorkingWithAiSection } from "@/app/dashboard/(shell)/assessments/[assessmentId]/components/candidate-working-with-ai-section";
 import { OwnHarnessToolCard } from "@/app/dashboard/(shell)/assessments/[assessmentId]/components/own-harness-tool-card";
 import { RepositoryToolCard } from "@/app/dashboard/(shell)/assessments/[assessmentId]/components/repository-tool-card";
 import { SubmitAssessmentFooter } from "@/app/dashboard/(shell)/assessments/[assessmentId]/components/submit-assessment-footer";
-import {
-  AssessmentEnvironment,
-  AssessmentFormat,
-} from "@/lib/enums/assessments";
-import { buildWorkbenchRoute } from "@/lib/helpers/routes/build-workbench-route";
+import { AssessmentFormat } from "@/lib/enums/assessments";
 import type {
   AssessmentDashboard,
   CandidateSuccessCriterion,
@@ -25,7 +20,6 @@ import {
 import { AssessmentMetricTiles } from "@/shared-components/assessment-metric-tiles";
 import { AssessmentSizeDistribution } from "@/shared-components/assessment-size-distribution";
 import { MarkdownContent } from "@/shared-components/markdown-content";
-import { PrimaryCtaButton } from "@/shared-components/primary-cta-button";
 import { SuccessCriteriaChecklist } from "@/shared-components/success-criteria-checklist";
 
 // /////////////////////////////////////////////
@@ -57,7 +51,6 @@ type BriefPaneProps = {
 };
 
 type EvidencePaneProps = {
-  assessmentId: string;
   workspaceName: string;
   dashboard: AssessmentDashboard | null;
 };
@@ -87,11 +80,7 @@ function BriefPane({ briefBody, successCriteria }: BriefPaneProps) {
   );
 }
 
-function EvidencePane({
-  assessmentId,
-  workspaceName,
-  dashboard,
-}: EvidencePaneProps) {
+function EvidencePane({ workspaceName, dashboard }: EvidencePaneProps) {
   if (dashboard === null) {
     return (
       <p className="text-muted-foreground text-sm text-pretty">
@@ -111,36 +100,19 @@ function EvidencePane({
       </div>
       <AssessmentMetricTiles metrics={dashboard.metrics} />
       <AssessmentSizeDistribution metrics={dashboard.metrics} />
-      <CandidateWorkbenchSection
-        assessmentId={assessmentId}
-        dashboard={dashboard}
-      />
+      <CandidateWorkingWithAiSection dashboard={dashboard} />
     </div>
   );
 }
 
 // Each card shows only once its data exists, so a take-home without a paid key
-// or an in-browser workbench attempt simply has fewer cards.
+// simply has fewer cards.
 function ToolRail({ detail, harnessActivity }: ToolRailProps) {
   return (
     <aside className="flex flex-col gap-3 lg:sticky lg:top-25 lg:col-start-2 lg:row-start-1 lg:self-start">
       {detail.repository === null ? null : (
         <RepositoryToolCard repository={detail.repository} />
       )}
-      {detail.environment === AssessmentEnvironment.Workbench ? (
-        <PrimaryCtaButton asChild className="w-full cursor-pointer">
-          {/* The recorder lives on this page, so a recorded attempt keeps it
-              capturing by opening the workbench beside it. */}
-          <Link
-            href={buildWorkbenchRoute({ assessmentId: detail.id })}
-            {...(detail.recordingConsent === null
-              ? {}
-              : { target: "_blank", rel: "noreferrer" })}
-          >
-            Open workbench
-          </Link>
-        </PrimaryCtaButton>
-      ) : null}
       {harnessActivity === null ? null : (
         <OwnHarnessToolCard
           assessmentId={detail.id}
@@ -208,7 +180,6 @@ export function AssessmentWorkScreen({
             </TabsContent>
             <TabsContent value={AssessmentWorkTab.Evidence}>
               <EvidencePane
-                assessmentId={detail.id}
                 workspaceName={detail.workspaceName}
                 dashboard={dashboard}
               />

@@ -9,11 +9,13 @@ import {
   AssessmentStatus,
 } from "@/lib/enums/assessments";
 import {
+  CaptureEvidenceResolutionKind,
   CaptureQueryResultKind,
   CaptureQueryUnavailableReason,
+  ResolvedEvidenceKind,
+  WorkingWithAiKind,
 } from "@/lib/enums/capture-query";
 import { CopilotToolName } from "@/lib/enums/copilot";
-import { WorkbenchDisclosureKind } from "@/lib/enums/workbench";
 import {
   CopilotEntityNotFoundError,
   CopilotToolUnavailableError,
@@ -27,15 +29,11 @@ import type {
 import type { CaptureView } from "@/lib/types/capture-query";
 import { assessment } from "@/server/db/schema";
 import { loadBusinessAssessmentDashboard } from "@/server/services/assessment-activity/load-assessment-dashboard";
-import { resolveAssessmentEvidence } from "@/server/services/assessment-activity/resolve-assessment-evidence";
 import { loadBusinessAssessment } from "@/server/services/assessments/load-assessment";
 import { loadCaptureBodies } from "@/server/services/capture/load-capture-bodies";
 import { loadLatestCaptureView } from "@/server/services/capture-query/load-latest-capture-view";
 import { resolveEvidence } from "@/server/services/capture-query/resolve-evidence";
 import { buildAssessmentTools } from "@/server/services/copilot/build-assessment-tools";
-import { listAgentSessions } from "@/server/services/workbench/list-agent-sessions";
-import { listBusinessWorkbenchTerminalCommands } from "@/server/services/workbench/list-business-workbench-terminal-commands";
-import { listWorkbenchPromptViews } from "@/server/services/workbench/list-workbench-prompt-views";
 import {
   session,
   SESSION_ID,
@@ -60,10 +58,6 @@ vi.mock("@/server/services/capture-query/resolve-evidence", () => ({
 vi.mock("@/server/services/capture/load-capture-bodies", () => ({
   loadCaptureBodies: vi.fn(),
 }));
-vi.mock(
-  "@/server/services/assessment-activity/resolve-assessment-evidence",
-  () => ({ resolveAssessmentEvidence: vi.fn() }),
-);
 vi.mock("@/server/services/assessments/load-assessment", () => ({
   loadBusinessAssessment: vi.fn(),
 }));
@@ -71,16 +65,6 @@ vi.mock(
   "@/server/services/assessment-activity/load-assessment-dashboard",
   () => ({ loadBusinessAssessmentDashboard: vi.fn() }),
 );
-vi.mock("@/server/services/workbench/list-agent-sessions", () => ({
-  listAgentSessions: vi.fn(),
-}));
-vi.mock(
-  "@/server/services/workbench/list-business-workbench-terminal-commands",
-  () => ({ listBusinessWorkbenchTerminalCommands: vi.fn() }),
-);
-vi.mock("@/server/services/workbench/list-workbench-prompt-views", () => ({
-  listWorkbenchPromptViews: vi.fn(),
-}));
 
 // /////////////////////////////////////////////
 /* Types */
@@ -113,10 +97,7 @@ const BEHAVIORAL_TOOLS = [
   CopilotToolName.ListTurns,
   CopilotToolName.GetWindow,
   CopilotToolName.ListChanges,
-  CopilotToolName.ListPrompts,
   CopilotToolName.ListAgentSessions,
-  CopilotToolName.GetTranscriptWindow,
-  CopilotToolName.ListTerminalCommands,
   CopilotToolName.ResolveEvidence,
   CopilotToolName.SearchActivity,
 ];
@@ -180,7 +161,7 @@ function assessmentRow(
     id: ASSESSMENT_ID,
     organizationId: ORGANIZATION_ID,
     kind: AssessmentKind.Code,
-    environment: AssessmentEnvironment.Workbench,
+    environment: AssessmentEnvironment.OwnHarness,
     status: AssessmentStatus.Submitted,
     disclosureVersion: AssessmentDisclosureVersion.V5,
     ...overrides,
@@ -228,18 +209,6 @@ describe("buildAssessmentTools", () => {
         async ({ sha256s }) =>
           new Map(sha256s.map((sha256) => [sha256, `${sha256} ${LONG_TEXT}`])),
       );
-    vi.mocked(resolveAssessmentEvidence)
-      .mockReset()
-      .mockImplementation(async ({ keys }) =>
-        keys.map((key) => ({ kind: EvalCitationKind.Unresolved, key })),
-      );
-    vi.mocked(listAgentSessions).mockReset().mockResolvedValue([]);
-    vi.mocked(listWorkbenchPromptViews).mockReset().mockResolvedValue([]);
-    vi.mocked(listBusinessWorkbenchTerminalCommands)
-      .mockReset()
-      .mockResolvedValue({ commands: [] } as unknown as Awaited<
-        ReturnType<typeof listBusinessWorkbenchTerminalCommands>
-      >);
     vi.mocked(loadBusinessAssessment)
       .mockReset()
       .mockResolvedValue({
@@ -251,14 +220,14 @@ describe("buildAssessmentTools", () => {
       .mockResolvedValue({
         disclosureVersion: AssessmentDisclosureVersion.V5,
         metrics: { commitCount: 0, pullRequestCount: 0 },
-        workbench: { kind: WorkbenchDisclosureKind.NoActivity },
+        workingWithAi: { kind: WorkingWithAiKind.NoCapture },
       } as unknown as AssessmentDashboard);
   });
 
-  test("registers all twelve tools regardless of any assessment", () => {
+  test("registers all nine tools regardless of any assessment", () => {
     const { tools } = buildTools([]);
 
-    expect(tools).toHaveLength(12);
+    expect(tools).toHaveLength(9);
     expect(
       tools.some((tool) => tool.name === CopilotToolName.SearchWorkspace),
     ).toBe(false);
@@ -341,7 +310,7 @@ describe("buildAssessmentTools", () => {
     CaptureQueryUnavailableReason.NoCaptureScope,
     CaptureQueryUnavailableReason.RecordNotReady,
   ])(
-    "with %s the new tools say so, and search and resolve fall back",
+    "with %s every session tool says so, and resolve answers no capture key",
     async (reason) => {
       vi.mocked(loadLatestCaptureView).mockResolvedValue(
         toCaptureQueryUnavailable(reason),
@@ -372,27 +341,53 @@ describe("buildAssessmentTools", () => {
           { assessmentId: ASSESSMENT_ID },
           CONTEXT,
         ),
-      ).resolves.toMatchObject({
-        sessions: unavailable,
-        transcriptSessions: [],
-      });
+      ).resolves.toMatchObject({ sessions: unavailable });
       await expect(
         toolNamed(tools, CopilotToolName.SearchActivity).execute(
           { assessmentId: ASSESSMENT_ID, query: "limiter", limit: null },
           CONTEXT,
         ),
-      ).resolves.toEqual({ hits: [], truncated: false });
-      await toolNamed(tools, CopilotToolName.ResolveEvidence).execute(
-        { assessmentId: ASSESSMENT_ID, keys: ["E:t0"] },
-        CONTEXT,
-      );
+      ).resolves.toMatchObject(unavailable);
+      await expect(
+        toolNamed(tools, CopilotToolName.ResolveEvidence).execute(
+          { assessmentId: ASSESSMENT_ID, keys: ["E:t0"] },
+          CONTEXT,
+        ),
+      ).resolves.toMatchObject(unavailable);
 
       expect(resolveEvidence).not.toHaveBeenCalled();
-      expect(resolveAssessmentEvidence).toHaveBeenCalledWith(
-        expect.objectContaining({ keys: ["E:t0"] }),
-      );
     },
   );
+
+  test("resolve_evidence answers a GitHub key before the session record is ready", async () => {
+    vi.mocked(resolveEvidence).mockResolvedValue([
+      {
+        kind: ResolvedEvidenceKind.Github,
+        resolution: { kind: EvalCitationKind.Unresolved, key: "C:abc123" },
+      },
+      {
+        kind: ResolvedEvidenceKind.Capture,
+        resolution: {
+          kind: CaptureEvidenceResolutionKind.Missing,
+          key: "E:t0",
+        },
+      },
+    ]);
+    const { tools } = buildTools([assessmentRow()]);
+
+    await toolNamed(tools, CopilotToolName.ResolveEvidence).execute(
+      { assessmentId: ASSESSMENT_ID, keys: ["C:abc123", "E:t0"] },
+      CONTEXT,
+    );
+
+    expect(resolveEvidence).toHaveBeenCalledWith(
+      expect.objectContaining({
+        assessmentId: ASSESSMENT_ID,
+        view: null,
+        keys: ["C:abc123", "E:t0"],
+      }),
+    );
+  });
 
   test("a turn's tools load the session record once", async () => {
     vi.mocked(loadLatestCaptureView).mockResolvedValue({
@@ -478,7 +473,6 @@ describe("buildAssessmentTools", () => {
       truncated: false,
       hits: [{ key: "E:t1", at: expect.any(String) }],
     });
-    expect(listWorkbenchPromptViews).not.toHaveBeenCalled();
   });
 
   test("list_commits answers for a local assessment", async () => {

@@ -84,15 +84,12 @@ describe("resolveEvalEligibility", () => {
     });
   });
 
-  test.each([
-    AssessmentEnvironment.Workbench,
-    AssessmentEnvironment.OwnHarness,
-  ])("leaves AI collaboration pending on a %s assessment", (environment) => {
+  test("leaves AI collaboration pending on an own-harness assessment", () => {
     expect(
       resolveEvalEligibility({
         ...BASE_INPUT,
         eval: AssessmentEval.AiCollaboration,
-        environment,
+        environment: AssessmentEnvironment.OwnHarness,
       }),
     ).toEqual({ status: AssessmentEvalRunStatus.Pending });
   });

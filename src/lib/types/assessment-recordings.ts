@@ -19,7 +19,7 @@ import type {
 } from "@/lib/enums/assessments";
 import type { EndAssessmentRecordingInput } from "@/lib/schemas";
 import type { AssessmentSectionPill } from "@/lib/types/assessments";
-import type { WorkbenchPromptView } from "@/lib/types/workbench";
+import type { WorkingWithAiPrompt } from "@/lib/types/capture-query";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -155,17 +155,10 @@ export type UnrecordedAgentActivity = {
   editCount: number;
 };
 
-/** Input to counting the agent activity that fell inside a recording's gaps. */
-export type CountUnrecordedAgentActivityInput = {
-  gaps: readonly RecordingSpan[];
-  promptTimes: readonly Date[];
-  editTimes: readonly Date[];
-};
-
 /** A recording's coverage as stamped once its upload window closed. */
 export type RecordingCoverageStamp = {
   gaps: RecordingGapView[];
-  /** Null on a stamp written before unrecorded activity was counted. */
+  /** Null until the session record is ready, and on any recording but the work session's. */
   unrecordedActivity: UnrecordedAgentActivity | null;
   finalizedAt: Date;
   /** When retention deleted the footage; null while it can still be replayed. */
@@ -208,9 +201,6 @@ export type SweptOrphanedRecordingFootage = {
 /** Moves a recording player's playhead to an instant, in epoch milliseconds. */
 export type RecordingSeek = (atMs: number) => void;
 
-/** Shows the recording at a moment an eval saw on screen. */
-export type RecordingMomentJump = (at: Date) => void;
-
 /** A labelled instant the player pins to its timeline. */
 export type RecordingMarker = {
   kind: RecordingMarkerKind;
@@ -251,7 +241,7 @@ export type RecordingCommitView = {
 /** Input to building the recording timeline's markers from commits and prompts. */
 export type BuildRecordingMarkersInput = {
   commits: readonly RecordingCommitView[];
-  prompts: readonly Pick<WorkbenchPromptView, "occurredAt" | "text">[];
+  prompts: readonly Pick<WorkingWithAiPrompt, "startedAt" | "text">[];
   clockWindow: RecordingSpan;
 };
 
@@ -276,7 +266,7 @@ export type RecordingCoverageReading =
       isStillUploading: boolean;
       /** When retention deleted the footage, leaving only the stamped coverage. */
       footageDeletedAt: Date | null;
-      /** Null until finalized, and on a stamp written before it was counted. */
+      /** Null until finalized and the session record is ready. */
       unrecordedActivity: UnrecordedAgentActivity | null;
     };
 

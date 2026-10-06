@@ -32,7 +32,10 @@ import type {
   TelemetryQueue,
   TelemetryQueueConfig,
 } from "@/lib/types/workbench";
-import { toDiffFileViewedDraft, toDiffPanelDwellDraft } from "./emitters/diffs.ts";
+import {
+  toDiffFileViewedDraft,
+  toDiffPanelDwellDraft,
+} from "./emitters/diffs.ts";
 import { toHeartbeatDraft } from "./emitters/presence.ts";
 import { toIdleDraft } from "./emitters/idle.ts";
 import { isAgentCausedSave, toFileSavedDraft } from "./emitters/saves.ts";
@@ -59,14 +62,12 @@ const CONNECTION_SECRET_KEY = "telos.connection";
 const TELEMETRY_ROUTE = "/api/harness/telemetry";
 const IDENTITY_ROUTE = "/api/harness/me";
 
-// The extension is long-lived like the daemon, so it mirrors the daemon's queue:
-// no byte budget, only the batch-size cap, since it never sends from a teardown.
+// The extension is long-lived like the daemon was, so it keeps the daemon's bounds.
 const EXTENSION_TELEMETRY_QUEUE_CONFIG: TelemetryQueueConfig = {
   flushEventCount: WORKBENCH_DAEMON_TELEMETRY_FLUSH_EVENT_COUNT,
   flushIntervalMs: WORKBENCH_DAEMON_TELEMETRY_FLUSH_INTERVAL_MS,
   maxEvents: WORKBENCH_DAEMON_TELEMETRY_BUFFER_MAX_EVENTS,
   maxBatchEvents: WORKBENCH_TELEMETRY_MAX_BATCH_EVENTS,
-  beaconMaxBytes: null,
 };
 
 // /////////////////////////////////////////////
@@ -85,7 +86,11 @@ function workspaceFolderPath(): string | null {
 /** A workspace file's path relative to the worktree root, or null if outside it. */
 function toWorktreeRelativePath(uri: vscode.Uri): string | null {
   const relative = vscode.workspace.asRelativePath(uri, false);
-  if (relative === "" || relative.startsWith("..") || relative.startsWith("/")) {
+  if (
+    relative === "" ||
+    relative.startsWith("..") ||
+    relative.startsWith("/")
+  ) {
     return null;
   }
   return relative;
@@ -127,7 +132,11 @@ function readTokenClaims(token: string): ExtensionConnection | null {
 function startCaptureSession(
   connection: ExtensionConnection,
   onStatusChange: () => void,
-): { stop: () => Promise<void>; sentCount: () => number; lastFlushAt: () => Date | null } {
+): {
+  stop: () => Promise<void>;
+  sentCount: () => number;
+  lastFlushAt: () => Date | null;
+} {
   const cwd = workspaceFolderPath();
   let identity: HarnessIdentity | null = null;
   let sentCount = 0;
@@ -136,20 +145,23 @@ function startCaptureSession(
   const queue: TelemetryQueue = createTelemetryQueue({
     config: EXTENSION_TELEMETRY_QUEUE_CONFIG,
     transport: async (batch) => {
-      const response = await fetch(`${connection.apiOrigin}${TELEMETRY_ROUTE}`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${connection.pushToken}`,
+      const response = await fetch(
+        `${connection.apiOrigin}${TELEMETRY_ROUTE}`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${connection.pushToken}`,
+          },
+          body: JSON.stringify({
+            sentAt: new Date().toISOString(),
+            events: batch.events,
+          }),
+          signal: AbortSignal.timeout(
+            WORKBENCH_DAEMON_TELEMETRY_FLUSH_INTERVAL_MS,
+          ),
         },
-        body: JSON.stringify({
-          sentAt: new Date().toISOString(),
-          events: batch.events,
-          transcript: [],
-          sessions: [],
-        }),
-        signal: AbortSignal.timeout(WORKBENCH_DAEMON_TELEMETRY_FLUSH_INTERVAL_MS),
-      });
+      );
       sentCount += batch.events.length;
       lastFlushAt = new Date();
       onStatusChange();
@@ -169,7 +181,9 @@ function startCaptureSession(
       if (cwd !== null) url.searchParams.set("cwd", cwd);
       const response = await fetch(url, {
         headers: { Authorization: `Bearer ${connection.pushToken}` },
-        signal: AbortSignal.timeout(WORKBENCH_DAEMON_TELEMETRY_FLUSH_INTERVAL_MS),
+        signal: AbortSignal.timeout(
+          WORKBENCH_DAEMON_TELEMETRY_FLUSH_INTERVAL_MS,
+        ),
       });
       if (!response.ok) return;
       const body: unknown = await response.json();
@@ -182,7 +196,10 @@ function startCaptureSession(
     }
   };
 
-  let idleState: IdleMachineState = { lastInputAt: Date.now(), idleSince: null };
+  let idleState: IdleMachineState = {
+    lastInputAt: Date.now(),
+    idleSince: null,
+  };
   let diffPanelState: DwellMachineState = { attendingSince: null };
   let diffFileState: DwellMachineState = { attendingSince: null };
   let attendingDiffPath: string | null = null;
@@ -230,23 +247,33 @@ function startCaptureSession(
     const now = Date.now();
     const path = activeDiffPath();
     feedDiffPanel({
-      kind: path !== null
-        ? DwellMachineInputKind.AttentionGained
-        : DwellMachineInputKind.AttentionLost,
+      kind:
+        path !== null
+          ? DwellMachineInputKind.AttentionGained
+          : DwellMachineInputKind.AttentionLost,
       at: now,
     });
     if (path === attendingDiffPath) return;
     if (attendingDiffPath !== null) {
-      feedDiffFile({ kind: DwellMachineInputKind.Stopped, at: now }, attendingDiffPath);
+      feedDiffFile(
+        { kind: DwellMachineInputKind.Stopped, at: now },
+        attendingDiffPath,
+      );
     }
     if (path !== null) {
-      feedDiffFile({ kind: DwellMachineInputKind.AttentionGained, at: now }, path);
+      feedDiffFile(
+        { kind: DwellMachineInputKind.AttentionGained, at: now },
+        path,
+      );
     }
     attendingDiffPath = path;
   };
 
   const savedContent = new Map<string, string>();
-  const startedShellExecutions = new Map<vscode.TerminalShellExecution, number>();
+  const startedShellExecutions = new Map<
+    vscode.TerminalShellExecution,
+    number
+  >();
 
   const disposables: vscode.Disposable[] = [
     vscode.workspace.onDidChangeTextDocument(() =>
@@ -318,7 +345,10 @@ function startCaptureSession(
     feedIdle({ kind: IdleMachineInputKind.Tick, at: now });
     feedDiffPanel({ kind: DwellMachineInputKind.Tick, at: now });
     if (attendingDiffPath !== null) {
-      feedDiffFile({ kind: DwellMachineInputKind.Tick, at: now }, attendingDiffPath);
+      feedDiffFile(
+        { kind: DwellMachineInputKind.Tick, at: now },
+        attendingDiffPath,
+      );
     }
     if (vscode.window.state.focused) {
       queue.track(
@@ -341,7 +371,10 @@ function startCaptureSession(
       const now = Date.now();
       feedDiffPanel({ kind: DwellMachineInputKind.Stopped, at: now });
       if (attendingDiffPath !== null) {
-        feedDiffFile({ kind: DwellMachineInputKind.Stopped, at: now }, attendingDiffPath);
+        feedDiffFile(
+          { kind: DwellMachineInputKind.Stopped, at: now },
+          attendingDiffPath,
+        );
       }
       await queue.drain();
       queue.dispose();
@@ -463,7 +496,9 @@ export function activate(context: vscode.ExtensionContext): void {
     const sent = session?.sentCount() ?? 0;
     const choice = await vscode.window.showInformationMessage(
       `Telos: connected to ${connection.assessmentId}. ${sent} events sent` +
-        (lastFlush === null ? "." : `, last at ${lastFlush.toLocaleTimeString()}.`),
+        (lastFlush === null
+          ? "."
+          : `, last at ${lastFlush.toLocaleTimeString()}.`),
       "Disconnect",
     );
     if (choice === "Disconnect") await disconnect();
@@ -471,8 +506,14 @@ export function activate(context: vscode.ExtensionContext): void {
 
   context.subscriptions.push(
     vscode.commands.registerCommand("telos.connect", () => void connect()),
-    vscode.commands.registerCommand("telos.disconnect", () => void disconnect()),
-    vscode.commands.registerCommand("telos.showStatus", () => void showStatus()),
+    vscode.commands.registerCommand(
+      "telos.disconnect",
+      () => void disconnect(),
+    ),
+    vscode.commands.registerCommand(
+      "telos.showStatus",
+      () => void showStatus(),
+    ),
   );
 
   void readConnection().then((connection) => {

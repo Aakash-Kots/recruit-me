@@ -3,7 +3,6 @@ import type { z } from "zod/v4";
 import type { AiKeyProvider } from "@/lib/enums/ai-keys";
 import type {
   AssessmentCollectionReason,
-  AssessmentDisclosureVersion,
   AssessmentEnvironment,
   AssessmentFormat,
   CheckRunConclusion,
@@ -11,7 +10,6 @@ import type {
   PullRequestState,
 } from "@/lib/enums/assessments";
 import type {
-  AiCollaborationDimension,
   AssessmentEval,
   AssessmentEvalMilestone,
   AssessmentEvalRunStatus,
@@ -25,27 +23,18 @@ import type {
   EvalEvidenceKind,
   EvidenceKeyRejection,
 } from "@/lib/enums/assessment-evals";
-import type { CodeEditOrigin, CodeEditStatus } from "@/lib/enums/harness";
 import type { CriterionVerdict } from "@/lib/enums/success-criteria";
-import type { AssessmentSessionEventKind } from "@/lib/enums/workbench";
 import type {
-  AiCollaborationDigest,
   CodeCitation,
   CodeCriterionAnswer,
   CodeLineCitation,
   CodeEvalAgentOutput,
   EvidenceKeyCitation,
-  ReasoningEvidenceRef,
   StoredCriterionVerdict,
   SuccessCriterionSnapshot,
 } from "@/lib/schemas";
 import type { CompletionMessage } from "@/lib/types/ai";
 import type { AssessmentSummary } from "@/lib/types/assessments";
-import type {
-  ReasoningSliceChunk,
-  ReasoningSliceEvent,
-  ReasoningSliceMessage,
-} from "@/lib/types/workbench";
 
 // /////////////////////////////////////////////
 /* Catalog */
@@ -362,6 +351,12 @@ export type RenderCodeReviewScopeInput = {
 /* Evidence keys */
 // /////////////////////////////////////////////
 
+/** A commit on the assessment's repository, cited as `C:<sha>`. */
+export type CommitEvidenceRef = {
+  kind: EvalEvidenceKind.Commit;
+  sha: string;
+};
+
 /** A pull request on the assessment's repository, cited as `P:<number>`. */
 export type PullRequestEvidenceRef = {
   kind: EvalEvidenceKind.PullRequest;
@@ -374,19 +369,11 @@ export type MilestoneEvidenceRef = {
   milestone: AssessmentEvalMilestone;
 };
 
-/** One observed moment of a screen-recording window, cited as `O:<windowOrdinal>.<index>`. */
-export type RecordingMomentEvidenceRef = {
-  kind: EvalEvidenceKind.RecordingMoment;
-  windowOrdinal: number;
-  index: number;
-};
-
-/** Any evidence an eval can cite by key: the reasoning-graph kinds plus the eval-only ones. */
+/** Any GitHub or lifecycle evidence an eval can cite by key. */
 export type EvalEvidenceRef =
-  | ReasoningEvidenceRef
+  | CommitEvidenceRef
   | PullRequestEvidenceRef
-  | MilestoneEvidenceRef
-  | RecordingMomentEvidenceRef;
+  | MilestoneEvidenceRef;
 
 /** One evidence-key citation that did not check out, and why. */
 export type RejectedEvidenceKey = {
@@ -571,355 +558,8 @@ export type CommitTimes = {
 };
 
 // /////////////////////////////////////////////
-/* AI collaboration */
-// /////////////////////////////////////////////
-
-/** When the late-telemetry grace ends. */
-export type AiCollaborationSettleState = {
-  /** An ISO timestamp, since it crosses a step boundary. */
-  settleAt: string;
-};
-
-/** One agent session with the prompts captured in it, as the session list reads it. */
-export type AiCollaborationSessionCandidate = {
-  agentSessionId: string;
-  promptCount: number;
-  createdAt: Date;
-};
-
-/** One agent session chosen to be digested. */
-export type AiCollaborationSessionRef = {
-  agentSessionId: string;
-  promptCount: number;
-};
-
-/** What a run knows of the sessions it does not digest, and of the prompts across all of them. */
-export type AiCollaborationSessionCounts = {
-  /** Prompted sessions dropped by the session cap. */
-  omittedSessionCount: number;
-  /** Sessions with no captured prompt, such as sub-agents. */
-  unpromptedSessionCount: number;
-  /** Prompts across every session, whether or not it is digested. */
-  promptCount: number;
-};
-
-/** The sessions a run digests, and the sessions it leaves out. */
-export type AiCollaborationSessionList = AiCollaborationSessionCounts & {
-  sessions: AiCollaborationSessionRef[];
-};
-
-/** A session's prompt-bounded chunks, the most characters one window holds, and the most windows kept. */
-export type GroupReasoningChunksIntoWindowsInput = {
-  chunks: ReasoningSliceChunk[];
-  windowMaxChars: number;
-  maxWindows: number;
-};
-
-/** One window of a session's activity: the lines one digest call reads, and the keys they show. */
-export type ReasoningWindow = {
-  /** The key of its first line, stable for as long as the session's records are. */
-  key: string;
-  text: string;
-  shownKeys: ReadonlySet<string>;
-  /** Whether it opens partway through a turn too long for one window, rather than at a prompt. */
-  continuesTurn: boolean;
-  /** The key of the next window's first line, omitted windows included; null for the session's last. */
-  nextKey: string | null;
-};
-
-/** A session's windows in order, and how many were dropped past the window cap. */
-export type ReasoningWindowGroup = {
-  windows: ReasoningWindow[];
-  omittedWindowCount: number;
-};
-
-/** What a session's render is bounded by, fixed when its windows are listed. ISO timestamps, since it crosses a step boundary. */
-export type AiCollaborationSessionWatermark = {
-  worktreeId: string;
-  /** The earliest and latest session item, between which the worktree's own events are read. */
-  spanStartAt: string;
-  spanEndAt: string;
-  /** The latest time any loaded row was recorded; a row recorded after it arrived too late to count. */
-  recordedThroughAt: string;
-  /** Whether any transcript row is a tool call, which drops the name-only tool events session-wide. */
-  hasTranscriptToolCalls: boolean;
-};
-
-/** Where one kept window sits in its session's rendered lines, and its size to check a re-render against. */
-export type AiCollaborationWindowBounds = {
-  key: string;
-  startAt: string;
-  /** The next window's first line, omitted windows included; null for the session's last window. */
-  endKey: string | null;
-  endAt: string | null;
-  lineCount: number;
-  charCount: number;
-  continuesTurn: boolean;
-};
-
-/** One agent transcript row as a window is rendered from it, with when it was recorded. */
-export type RecordedReasoningSliceMessage = ReasoningSliceMessage & {
-  createdAt: Date;
-};
-
-/** A session's recorded rows, as its windows are rendered from. */
-export type AiCollaborationSessionRows = {
-  events: ReasoningSliceEvent[];
-  messages: ReasoningSliceMessage[];
-};
-
-/** A session's windows, with the bounds a later step re-renders each one from. */
-export type AiCollaborationSessionRender = ReasoningWindowGroup & {
-  bounds: AiCollaborationWindowBounds[];
-};
-
-/** A session's windows, their bounds, and the watermark they were rendered under. */
-export type AiCollaborationSessionWindows = AiCollaborationSessionRender & {
-  /** Null when the session recorded nothing. */
-  watermark: AiCollaborationSessionWatermark | null;
-};
-
-/** A session's windows as a run steps through them: bounds only, so no session text enters run state. */
-export type AiCollaborationWindowList = {
-  /** Null when the session recorded nothing. */
-  watermark: AiCollaborationSessionWatermark | null;
-  windows: AiCollaborationWindowBounds[];
-  omittedWindowCount: number;
-};
-
-/** Where one window sits in its session, and what the session's render was bounded by. */
-export type ReasoningWindowPlacement = {
-  watermark: AiCollaborationSessionWatermark;
-  bounds: AiCollaborationWindowBounds;
-};
-
-/** The recorded rows one window covers, and where to find the window among them. */
-export type RenderReasoningWindowInput = AiCollaborationSessionRows &
-  ReasoningWindowPlacement & {
-    agentSessionId: string;
-  };
-
-/** The times a window's rows are read between, as Dates to query with. */
-export type ReasoningWindowRange = {
-  /** Inclusive; a millisecond early, so the first line's whole millisecond is read. */
-  from: Date;
-  /** Exclusive; a millisecond late, so the next window's first millisecond is read whole. */
-  to: Date;
-  /** Inclusive, as the full load reads the worktree's own events. */
-  spanStart: Date;
-  spanEnd: Date;
-  /** Exclusive; nothing recorded at or after it is read. */
-  recordedBefore: Date;
-};
-
-/** One window digest attempt's window, where it sits in its session, and the keys to name back on a retry. */
-export type BuildWindowDigestMessagesInput = {
-  window: ReasoningWindow;
-  /** 1-based, among the windows kept. */
-  windowNumber: number;
-  windowCount: number;
-  omittedWindowCount: number;
-  /** Null on the first attempt. */
-  retry: RejectedEvidenceKey[] | null;
-};
-
-/** One session rollup attempt's window digests in order, and the keys to name back on a retry. */
-export type BuildSessionRollupMessagesInput = {
-  windowDigests: AiCollaborationDigest[];
-  /** Windows the rollup has no digest for: failed, or dropped past the window cap. */
-  missingWindowCount: number;
-  /** Null on the first attempt. */
-  retry: RejectedEvidenceKey[] | null;
-};
-
-/** One digest, and the keys its source showed. */
-export type VerifySessionDigestCitationsInput = {
-  digest: AiCollaborationDigest;
-  shownKeys: ReadonlySet<string>;
-};
-
-/** A digest with bad keys and uncited items dropped, and what was dropped. */
-export type SessionDigestCitationVerification = {
-  digest: AiCollaborationDigest;
-  rejected: RejectedEvidenceKey[];
-  /** Items the model wrote, before any were dropped. */
-  itemCount: number;
-  droppedItemCount: number;
-};
-
-/** Which window of its session a stored digest condenses. */
-export type StoredDigestWindow = {
-  key: string;
-  /** 0-based, among the windows kept. */
-  ordinal: number;
-};
-
-/** One digest to store, of a window or of a whole session. */
-export type StoreAiCollaborationDigestInput = {
-  runId: string;
-  attempt: number;
-  assessmentId: string;
-  agentSessionId: string;
-  /** Null for a session digest. */
-  window: StoredDigestWindow | null;
-  modelId: string;
-  providerSlug: string | null;
-  digest: AiCollaborationDigest;
-  /** Characters of activity or window digests the digest condensed. */
-  sourceCharCount: number;
-};
-
-/** How one session fared through the map: its windows, how many were digested, and whether it rolled up. */
-export type AiCollaborationSessionOutcome = AiCollaborationSessionRef & {
-  windowCount: number;
-  digestedWindowCount: number;
-  omittedWindowCount: number;
-  isRolledUp: boolean;
-};
-
-/** One session with a stored session digest, as the judge reads it. */
-export type AiCollaborationDigestedSession = AiCollaborationSessionOutcome & {
-  digest: AiCollaborationDigest;
-};
-
-/** Turn-level counts over every turn of one or more sessions, computed without a model. */
-export type AiCollaborationTurnFeatures = {
-  promptCount: number;
-  medianPromptChars: number;
-  shortPromptCount: number;
-  /** Prompts carrying pasted text or a code block. */
-  pastedPromptCount: number;
-  /** Prompts naming a file or path. */
-  fileNamingPromptCount: number;
-  /** Prompts sent in plan mode or asking for a plan. */
-  planPromptCount: number;
-  /** Turns in which the agent edited or wrote a file. */
-  editTurnCount: number;
-  /** Edit turns after which the candidate read a diff, ran a command or saved a file before prompting again. */
-  checkedEditTurnCount: number;
-  interruptedTurnCount: number;
-  failedTurnCount: number;
-  agentToolCallCount: number;
-  agentToolErrorCount: number;
-  /** Terminal commands the candidate ran themselves during the session's turns. */
-  candidateCommandCount: number;
-  /** Of those, the ones that test, build, lint or typecheck. */
-  candidateVerifyCommandCount: number;
-};
-
-/** One prompted session's turn features. */
-export type AiCollaborationSessionTurnFeatures = AiCollaborationTurnFeatures & {
-  agentSessionId: string;
-};
-
-/** Turn features for every prompted session, and across all of them. */
-export type AiCollaborationTurnFeatureSummary = {
-  sessions: AiCollaborationSessionTurnFeatures[];
-  totals: AiCollaborationTurnFeatures;
-};
-
-/** One ledger row as the edit-retention summary reads it. */
-export type AgentEditRetentionRow = {
-  origin: CodeEditOrigin;
-  status: CodeEditStatus;
-  path: string;
-  patch: string;
-  patchTruncated: boolean;
-  linesAdded: number;
-  /** When the edit resolved, else when it was proposed, else when the row was written. */
-  occurredAt: Date;
-};
-
-/** An assessment's ledger rows, and the disclosure it was captured under. */
-export type SummarizeAgentEditRetentionInput = {
-  rows: AgentEditRetentionRow[];
-  disclosureVersion: AssessmentDisclosureVersion;
-};
-
-/** How much of what the agent wrote survived to the end, from the edit ledger. */
-export type AgentEditRetentionSummary = {
-  /** Agent-tool edits by status. */
-  statusCounts: Record<CodeEditStatus, number>;
-  keptLines: number;
-  /** Agent lines a later edit removed while adding others. */
-  rewrittenLines: number;
-  /** Agent lines a later edit removed without adding any. */
-  revertedLines: number;
-  /** Agent lines behind a truncated patch or a sensitive path. */
-  unknownLines: number;
-  /** Whether hand edits were captured; without them the kept count may be overstated. */
-  humanRowsCaptured: boolean;
-};
-
-/** The behavioral counts the metrics rollup recorded, null where the capture predates the field. */
-export type AiCollaborationMetrics = {
-  interruptCount: number | null;
-  failedTurnCount: number | null;
-  diffReviewMs: number | null;
-  reviewAfterTurnRate: number | null;
-  subagentCount: number | null;
-  permissionPromptCount: number | null;
-  compactionCount: number | null;
-  planModePromptCount: number | null;
-  rejectedEditCount: number | null;
-  modifiedEditCount: number | null;
-};
-
-/** What the judge is told about the sessions and windows it does not read. */
-export type AiCollaborationCoverage = AiCollaborationSessionCounts & {
-  /** Sessions the run tried to digest that have no session digest. */
-  undigestedSessionCount: number;
-  /** Windows of the digested sessions that no window digest covers, including those past the cap. */
-  undigestedWindowCount: number;
-};
-
-/** Everything the AI-collaboration judge reads for one submission. */
-export type AiCollaborationInputs = {
-  briefTitle: string;
-  briefBody: string;
-  environment: AssessmentEnvironment;
-  digests: AiCollaborationDigestedSession[];
-  metrics: AiCollaborationMetrics | null;
-  turnFeatures: AiCollaborationTurnFeatureSummary;
-  /** Null outside own-harness, or before the ledger was captured. */
-  editRetention: AgentEditRetentionSummary | null;
-  coverage: AiCollaborationCoverage;
-};
-
-/** One AI-collaboration attempt's inputs, and the failures to correct on a retry. */
-export type BuildAiCollaborationMessagesInput = {
-  inputs: AiCollaborationInputs;
-  /** Null on the first attempt. */
-  retry: EvidenceKeyRetryFeedback<AiCollaborationDimension> | null;
-};
-
-// /////////////////////////////////////////////
 /* Results display */
 // /////////////////////////////////////////////
-
-/** A prompt the candidate submitted, cited by its `E:` key. */
-export type PromptEvidenceResolution = {
-  kind: EvalCitationKind.Prompt;
-  key: string;
-  eventId: string;
-  text: string;
-  occurredAt: Date;
-};
-
-/** A session event other than a prompt, cited by its `E:` key. */
-export type EventEvidenceResolution = {
-  kind: EvalCitationKind.Event;
-  key: string;
-  eventKind: AssessmentSessionEventKind;
-  occurredAt: Date;
-};
-
-/** One agent transcript entry, cited by its `M:` key and collapsed to a line. */
-export type MessageEvidenceResolution = {
-  kind: EvalCitationKind.Message;
-  key: string;
-  snippet: string;
-};
 
 /** A commit on the assessment's repository, cited by its `C:` key. */
 export type CommitEvidenceResolution = {
@@ -946,14 +586,6 @@ export type MilestoneEvidenceResolution = {
   at: Date;
 };
 
-/** A moment seen in the screen recording, cited by its `O:` key. */
-export type RecordingMomentEvidenceResolution = {
-  kind: EvalCitationKind.RecordingMoment;
-  key: string;
-  at: Date;
-  label: string;
-};
-
 /** A key naming no evidence of this assessment: malformed, or deleted since it was cited. */
 export type UnresolvedEvidenceResolution = {
   kind: EvalCitationKind.Unresolved;
@@ -962,13 +594,9 @@ export type UnresolvedEvidenceResolution = {
 
 /** What one evidence key names in an assessment, resolved for display. */
 export type AssessmentEvidenceResolution =
-  | PromptEvidenceResolution
-  | EventEvidenceResolution
-  | MessageEvidenceResolution
   | CommitEvidenceResolution
   | PullRequestEvidenceResolution
   | MilestoneEvidenceResolution
-  | RecordingMomentEvidenceResolution
   | UnresolvedEvidenceResolution;
 
 /** A GitHub link for a citation, null when the assessment has no repository. */
@@ -1000,13 +628,9 @@ export type PullRequestEvalCitationView = PullRequestEvidenceResolution &
 export type AssessmentEvalCitationView =
   | CodeEvalCitationView
   | CodeLinesEvalCitationView
-  | PromptEvidenceResolution
-  | EventEvidenceResolution
-  | MessageEvidenceResolution
   | CommitEvalCitationView
   | PullRequestEvalCitationView
   | MilestoneEvidenceResolution
-  | RecordingMomentEvidenceResolution
   | UnresolvedEvidenceResolution;
 
 /** One graded dimension of a completed run, in the order its eval defines. */
@@ -1064,8 +688,6 @@ export type AssessmentEvalRunMeta = {
   wasTruncated: boolean;
   /** Code eval only: the paths left unread when the diff overflowed. */
   unreviewedPaths: AssessmentEvalPathView[];
-  /** AI collaboration only: the sessions digested at this attempt; null for other evals. */
-  judgedSessionCount: number | null;
 };
 
 /** A run queued or being judged. */
@@ -1182,28 +804,9 @@ export type EvalScopeReading = {
   isNarrow: boolean;
 };
 
-/** An eval report's evidence pane showing one cited item. */
-export type CitedEvidenceSelection = {
-  evidenceId: string;
-  momentAt: null;
-};
-
-/** An eval report's evidence pane showing the recording at a moment no citation names. */
-export type RecordingMomentSelection = {
-  evidenceId: null;
-  momentAt: Date;
-};
-
-/** What an eval report's evidence pane shows. */
-export type EvalReportSelection =
-  | CitedEvidenceSelection
-  | RecordingMomentSelection;
-
 /** One citation's evidence-pane content, drawn on the server and picked by id on the client. */
 export type EvalEvidencePaneEntry = {
   id: string;
-  /** Where a recording-moment citation sits on the clock, so the pane plays it; null for any other kind. */
-  momentAt: Date | null;
   content: ReactNode;
 };
 
@@ -1212,8 +815,6 @@ export type EvalEvidenceChipContext = {
   /** The citation the pane shows when nothing is selected, or null when the report cites none. */
   defaultEvidenceId: string | null;
   displayTimeZone: string;
-  /** Where the recording clock starts, so a moment reads as an offset; null for evals without a recording. */
-  clockStartedAt: Date | null;
 };
 
 /** A citation's short label for an evidence chip, and the full text behind it. */
@@ -1252,7 +853,6 @@ export type ToAssessmentEvalRunViewInput = {
   repositoryHtmlUrl: string | null;
   /** Every evidence key the run cites, by key. */
   resolutions: ReadonlyMap<string, AssessmentEvidenceResolution>;
-  judgedSessionCount: number | null;
 };
 
 /** The visible evals, and the run each has on the submitted head. */

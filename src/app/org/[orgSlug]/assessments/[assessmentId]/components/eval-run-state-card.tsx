@@ -1,14 +1,10 @@
 import { EvalReportReadingSkeleton } from "@/app/org/[orgSlug]/assessments/[assessmentId]/components/eval-report-skeleton";
 import { RerunEvalButton } from "@/app/org/[orgSlug]/assessments/[assessmentId]/components/eval-rerun-controls";
 import {
-  ASSESSMENT_EVAL_AI_WAITING_NOTE,
   ASSESSMENT_EVAL_NOT_RUN_NOTE,
   ASSESSMENT_EVAL_RUN_STATUS_NOTES,
 } from "@/lib/constants/assessment-evals";
-import {
-  AssessmentEval,
-  AssessmentEvalRunStatus,
-} from "@/lib/enums/assessment-evals";
+import { AssessmentEvalRunStatus } from "@/lib/enums/assessment-evals";
 import { isEvalRerunOffered } from "@/lib/helpers/assessment-evals/is-eval-rerun-offered";
 import { toEvalRunPill } from "@/lib/helpers/assessment-evals/to-eval-run-pill";
 import type { AssessmentEvalView } from "@/lib/types/assessment-evals";
@@ -26,15 +22,6 @@ type EvalRunStateCardProps = {
 
 type EvalRunStateDetailProps = {
   view: AssessmentEvalView;
-};
-
-// /////////////////////////////////////////////
-/* Constants */
-// /////////////////////////////////////////////
-
-// These evals wait on late data before judging, so a bare "running" undersells the wait.
-const RUNNING_NOTES: Partial<Record<AssessmentEval, string>> = {
-  [AssessmentEval.AiCollaboration]: ASSESSMENT_EVAL_AI_WAITING_NOTE,
 };
 
 // /////////////////////////////////////////////
@@ -58,9 +45,7 @@ function EvalRunStateDetail({ view }: EvalRunStateDetailProps) {
     case AssessmentEvalRunStatus.Running:
       return (
         <p className="text-muted-foreground text-sm text-pretty">
-          {(run.status === AssessmentEvalRunStatus.Running
-            ? RUNNING_NOTES[view.eval]
-            : undefined) ?? ASSESSMENT_EVAL_RUN_STATUS_NOTES[run.status]}
+          {ASSESSMENT_EVAL_RUN_STATUS_NOTES[run.status]}
         </p>
       );
     case AssessmentEvalRunStatus.CitationFailed:

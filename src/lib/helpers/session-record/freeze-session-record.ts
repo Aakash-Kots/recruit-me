@@ -1,10 +1,10 @@
 import { toStreamInputDigest } from "@/lib/helpers/session-record/to-stream-input-digest";
+import type { StoredCaptureRowSet } from "@/lib/types/capture";
 import type {
   SessionRecordInputs,
   SessionRecordMeta,
   SessionRecordRecording,
   SessionRecordStreamSource,
-  StoredCaptureRowSet,
   StoredJson,
   StoredSessionRecord,
 } from "@/lib/types/session-record";

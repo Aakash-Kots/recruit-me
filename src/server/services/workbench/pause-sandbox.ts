@@ -1,5 +1,4 @@
 import {
-  type SandboxPurpose,
   SandboxTerminationReason,
   WorkbenchSandboxStatus,
 } from "@/lib/enums/workbench";
@@ -12,7 +11,6 @@ import {
   findLiveSandbox,
   markSandboxPaused,
   markSandboxTerminated,
-  requestDaemonPreparePause,
 } from "@/server/services/workbench/helpers";
 
 // /////////////////////////////////////////////
@@ -21,7 +19,6 @@ import {
 
 type PauseSandboxInput = {
   assessmentId: string;
-  purpose: SandboxPurpose;
   database?: DbOrTransaction;
 };
 
@@ -34,10 +31,9 @@ type PauseSandboxInput = {
 /** Pause an assessment's running sandbox, freeing its compute until it is reopened. */
 export async function pauseSandbox({
   assessmentId,
-  purpose,
   database = db,
 }: PauseSandboxInput): Promise<void> {
-  const sandbox = await findLiveSandbox({ assessmentId, purpose, database });
+  const sandbox = await findLiveSandbox({ assessmentId, database });
   if (!sandbox) return;
   if (
     toWorkbenchSandboxStatus(sandbox.status) !== WorkbenchSandboxStatus.Running
@@ -51,10 +47,6 @@ export async function pauseSandbox({
   const provider = resolveSandboxProvider(
     toSandboxProviderKind(sandbox.provider),
   );
-
-  // The last chance to get the candidate's commits off the box: pushed here they
-  // survive the snapshot, so a pause never silently strands committed work.
-  await requestDaemonPreparePause({ sandbox });
 
   try {
     await provider.pause(providerSandboxId);

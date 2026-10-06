@@ -1,8 +1,6 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { useTelemetry } from "@/hooks/use-telemetry";
-import { AssessmentSessionEventKind } from "@/lib/enums/workbench";
 import type { WorkbenchFsHandle } from "@/lib/types/workbench";
 import {
   CommandDialog,
@@ -39,7 +37,6 @@ const EMPTY_PATHS: readonly string[] = [];
 // the keydown listener because nothing else should, and re-lists on every open.
 /** A fuzzy file finder over the active worktree's index, opened by Cmd/Ctrl+P. */
 export function QuickOpenDialog({ worktreeId, fs }: QuickOpenDialogProps) {
-  const track = useTelemetry();
   const [isOpen, setIsOpen] = useState(false);
 
   const paths = useWorkbenchStore(
@@ -48,7 +45,10 @@ export function QuickOpenDialog({ worktreeId, fs }: QuickOpenDialogProps) {
 
   useEffect(() => {
     function handleKeyDown(event: KeyboardEvent): void {
-      if (!(event.metaKey || event.ctrlKey) || event.key.toLowerCase() !== "p") {
+      if (
+        !(event.metaKey || event.ctrlKey) ||
+        event.key.toLowerCase() !== "p"
+      ) {
         return;
       }
       event.preventDefault();
@@ -67,12 +67,6 @@ export function QuickOpenDialog({ worktreeId, fs }: QuickOpenDialogProps) {
 
   function handleSelect(path: string): void {
     setIsOpen(false);
-    track({
-      kind: AssessmentSessionEventKind.FileOpened,
-      worktreeId,
-      agentSessionId: null,
-      payload: { path },
-    });
     fs.openFile({ worktreeId, path });
   }
 

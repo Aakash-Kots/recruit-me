@@ -8,9 +8,8 @@ import { EvalReportScorecard } from "@/app/org/[orgSlug]/assessments/[assessment
 import { EvalReportVerdict } from "@/app/org/[orgSlug]/assessments/[assessmentId]/components/eval-report-verdict";
 import { EvalRunStateCard } from "@/app/org/[orgSlug]/assessments/[assessmentId]/components/eval-run-state-card";
 import {
-  AssessmentEval,
+  type AssessmentEval,
   AssessmentEvalRunStatus,
-  EvalCitationKind,
 } from "@/lib/enums/assessment-evals";
 import { TourTarget } from "@/lib/enums/onboarding";
 import { buildEvalReport } from "@/lib/helpers/assessment-evals/build-eval-report";
@@ -20,7 +19,6 @@ import type {
   CompletedEvalRunView,
   EvalEvidencePaneEntry,
 } from "@/lib/types/assessment-evals";
-import type { AssessmentRecordingPlayback } from "@/lib/types/assessment-recordings";
 import type { AssessmentBusinessDetail } from "@/lib/types/assessments";
 
 // /////////////////////////////////////////////
@@ -28,19 +26,12 @@ import type { AssessmentBusinessDetail } from "@/lib/types/assessments";
 // /////////////////////////////////////////////
 
 type EvalReportPanelProps = {
-  organizationId: string;
   detail: AssessmentBusinessDetail;
   view: AssessmentEvalView;
-  /** The work-session recording, shared with the answer board; only AI collaboration plays it. */
-  playbackPromise: Promise<AssessmentRecordingPlayback | null>;
   isManager: boolean;
 };
 
-type EvalReportBodyProps = Omit<EvalReportPanelProps, "playbackPromise"> & {
-  playback: AssessmentRecordingPlayback | null;
-};
-
-type CompletedEvalReportProps = Omit<EvalReportBodyProps, "view"> & {
+type CompletedEvalReportProps = Omit<EvalReportPanelProps, "view"> & {
   eval: AssessmentEval;
   run: CompletedEvalRunView;
 };
@@ -52,11 +43,9 @@ type CompletedEvalReportProps = Omit<EvalReportBodyProps, "view"> & {
 // Two columns at lg (reading, evidence) and one below, where the evidence pane
 // becomes a bottom sheet opened by a chip.
 function CompletedEvalReport({
-  organizationId,
   detail,
   eval: assessmentEval,
   run,
-  playback,
   isManager,
 }: CompletedEvalReportProps) {
   const report = buildEvalReport(run);
@@ -64,27 +53,18 @@ function CompletedEvalReport({
   const chipContext = {
     defaultEvidenceId: report.evidence[0]?.id ?? null,
     displayTimeZone: detail.displayTimeZone,
-    clockStartedAt: playback?.clockWindow.startedAt ?? null,
   };
   const paneEntries: EvalEvidencePaneEntry[] = report.evidence.map(
     (evidence) => ({
       id: evidence.id,
-      momentAt:
-        evidence.citation.kind === EvalCitationKind.RecordingMoment
-          ? evidence.citation.at
-          : null,
       content: (
         <EvalEvidenceContent
           evidence={evidence}
           displayTimeZone={detail.displayTimeZone}
-          recording={playback}
         />
       ),
     }),
   );
-  const isPlayable =
-    playback !== null && playback.stamp?.footageDeletedAt == null;
-
   return (
     <div className="grid grid-cols-1 gap-8 lg:grid-cols-[minmax(0,1fr)_22rem] xl:grid-cols-[minmax(0,1fr)_26rem]">
       <div
@@ -115,19 +95,12 @@ function CompletedEvalReport({
           isManager={isManager}
         />
       </div>
-      <EvalEvidencePane
-        entries={paneEntries}
-        recording={
-          isPlayable
-            ? { organizationId, assessmentId: detail.id, playback }
-            : null
-        }
-      />
+      <EvalEvidencePane entries={paneEntries} />
     </div>
   );
 }
 
-function EvalReportBody({ view, ...props }: EvalReportBodyProps) {
+function EvalReportBody({ view, ...props }: EvalReportPanelProps) {
   const { run } = view;
   if (run?.status !== AssessmentEvalRunStatus.Completed) {
     return (
@@ -145,26 +118,17 @@ function EvalReportBody({ view, ...props }: EvalReportBodyProps) {
 // /////////////////////////////////////////////
 
 /** One eval's report on the assessment page: what it concluded, why, and the evidence behind it. */
-export async function EvalReportPanel({
-  playbackPromise,
+export function EvalReportPanel({
   view,
   isManager,
   ...props
 }: EvalReportPanelProps) {
-  const playback =
-    view.eval === AssessmentEval.AiCollaboration ? await playbackPromise : null;
-
   return (
     <QueueableEval
       view={view}
       isManager={isManager}
       render={(shown) => (
-        <EvalReportBody
-          {...props}
-          view={shown}
-          playback={playback}
-          isManager={isManager}
-        />
+        <EvalReportBody {...props} view={shown} isManager={isManager} />
       )}
     />
   );

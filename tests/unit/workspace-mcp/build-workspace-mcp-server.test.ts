@@ -273,25 +273,17 @@ describe("buildWorkspaceMcpServer", () => {
 
   test("attaches the evidence link and untrusted-content notice", async () => {
     executeMock.mockResolvedValue({
-      prompts: [
-        {
-          key: "E:evt_1",
-          prompt: {
-            text: "add tests",
-          },
-        },
-      ],
-      nextCursor: null,
-      totalCount: 1,
+      hits: [{ key: "E:t1", snippet: "add tests" }],
+      truncated: false,
     });
 
-    const { body } = await callTool(CopilotToolName.ListPrompts, {
+    const { body } = await callTool(CopilotToolName.SearchActivity, {
       assessmentId: "asm_1",
+      query: "tests",
+      limit: null,
     });
 
-    expect(body.prompts).toEqual([
-      { key: "E:evt_1", prompt: { text: "add tests" } },
-    ]);
+    expect(body.hits).toEqual([{ key: "E:t1", snippet: "add tests" }]);
     expect(body.appUrl).toBe(
       `https://app.test${buildOrgAssessmentSectionRoute({
         slug: ACTOR.organizationSlug,

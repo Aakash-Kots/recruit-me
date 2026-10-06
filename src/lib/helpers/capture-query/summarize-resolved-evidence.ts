@@ -2,7 +2,7 @@ import {
   CaptureEvidenceResolutionKind,
   ResolvedEvidenceKind,
 } from "@/lib/enums/capture-query";
-import { summarizeAssessmentEvidence } from "@/lib/helpers/assessment-evals/summarize-assessment-evidence";
+import { summarizeGithubEvidence } from "@/lib/helpers/assessment-evals/summarize-github-evidence";
 import type {
   CaptureCodeChangeEvidence,
   CaptureEvidenceResolution,
@@ -71,12 +71,12 @@ function toCaptureSummary(
 /* Helper */
 // /////////////////////////////////////////////
 
-/** Collapse one resolved evidence key, capture or legacy, to the one-line summary `resolve_evidence` returns. */
+/** Collapse one resolved evidence key, capture or GitHub, to the one-line summary `resolve_evidence` returns. */
 export function summarizeResolvedEvidence(
   resolved: ResolvedEvidence,
 ): CopilotEvidenceResolution {
-  if (resolved.kind === ResolvedEvidenceKind.Legacy) {
-    return summarizeAssessmentEvidence(resolved.resolution);
+  if (resolved.kind === ResolvedEvidenceKind.Github) {
+    return summarizeGithubEvidence(resolved.resolution);
   }
   const summary = toCaptureSummary(resolved.resolution);
   return { key: resolved.resolution.key, found: summary !== null, summary };

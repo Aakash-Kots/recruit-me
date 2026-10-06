@@ -1,8 +1,10 @@
+import { AssessmentActivitySignalSource } from "@/lib/enums/assessment-activity";
 import { CaptureScopeKind, CaptureSource } from "@/lib/enums/capture";
 import type { AgentProviderKind } from "@/lib/enums/workbench";
 import { toHookCaptureEvent } from "@/lib/helpers/capture/to-hook-capture-event";
 import type { ClaudeHookEvent } from "@/lib/schemas";
 import type { AuthenticatedHarness } from "@/lib/types/harness";
+import { publishAssessmentActivitySignal } from "@/server/assessment-activity-bus";
 import { appendCaptureEvents } from "@/server/services/capture/append-capture-events";
 
 // /////////////////////////////////////////////
@@ -10,7 +12,10 @@ import { appendCaptureEvents } from "@/server/services/capture/append-capture-ev
 // /////////////////////////////////////////////
 
 type CaptureClaudeHookEventInput = {
-  harness: Pick<AuthenticatedHarness, "scopeId" | "disclosureVersion">;
+  harness: Pick<
+    AuthenticatedHarness,
+    "assessmentId" | "scopeId" | "disclosureVersion"
+  >;
   event: ClaudeHookEvent;
   /** The agent the hook's User-Agent names. */
   provider: AgentProviderKind;
@@ -40,7 +45,7 @@ export async function captureClaudeHookEvent({
   });
   if (!captured) return;
 
-  await appendCaptureEvents({
+  const appendedCount = await appendCaptureEvents({
     scopeId: harness.scopeId,
     scopeKind: CaptureScopeKind.Assessment,
     source: CaptureSource.AgentHooks,
@@ -49,4 +54,13 @@ export async function captureClaudeHookEvent({
     disclosureVersion: harness.disclosureVersion,
     events: [captured],
   });
+
+  // Not awaited: the hook route holds the candidate's Claude turn open until it
+  // answers, and the publish never rejects.
+  if (!blocked && appendedCount > 0) {
+    void publishAssessmentActivitySignal({
+      assessmentId: harness.assessmentId,
+      source: AssessmentActivitySignalSource.Harness,
+    });
+  }
 }

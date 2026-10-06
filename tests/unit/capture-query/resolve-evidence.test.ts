@@ -11,7 +11,7 @@ import {
 } from "@/lib/enums/capture-query";
 import { CaptureQueryTooManyKeysError } from "@/lib/errors/capture";
 import type { CaptureView } from "@/lib/types/capture-query";
-import { resolveAssessmentEvidence } from "@/server/services/assessment-activity/resolve-assessment-evidence";
+import { resolveGithubEvidence } from "@/server/services/assessment-activity/resolve-github-evidence";
 import { readRecordingEvalStamp } from "@/server/services/assessment-evals/read-recording-eval-stamp";
 import { loadCaptureBodies } from "@/server/services/capture/load-capture-bodies";
 import { resolveEvidence } from "@/server/services/capture-query/resolve-evidence";
@@ -35,8 +35,10 @@ vi.mock("@/server/services/assessment-evals/read-recording-eval-stamp", () => ({
   readRecordingEvalStamp: vi.fn(),
 }));
 vi.mock(
-  "@/server/services/assessment-activity/resolve-assessment-evidence",
-  () => ({ resolveAssessmentEvidence: vi.fn() }),
+  "@/server/services/assessment-activity/resolve-github-evidence",
+  () => ({
+    resolveGithubEvidence: vi.fn(),
+  }),
 );
 
 // /////////////////////////////////////////////
@@ -80,7 +82,7 @@ describe("resolveEvidence", () => {
     vi.mocked(readRecordingEvalStamp)
       .mockReset()
       .mockResolvedValue({ isStamped: true, settleReason: null });
-    vi.mocked(resolveAssessmentEvidence)
+    vi.mocked(resolveGithubEvidence)
       .mockReset()
       .mockImplementation(async ({ keys }) =>
         keys.map((key) => ({ kind: EvalCitationKind.Unresolved, key })),
@@ -94,40 +96,79 @@ describe("resolveEvidence", () => {
     );
 
     await expect(
-      resolveEvidence({ view: await toEvidenceView(), keys }),
+      resolveEvidence({
+        assessmentId: "assessment_1",
+        view: await toEvidenceView(),
+        keys,
+      }),
     ).rejects.toThrow(CaptureQueryTooManyKeysError);
   });
 
-  test("keys the view can't answer go to the legacy resolver once, in key order", async () => {
+  test("GitHub keys go to the GitHub resolver once, by prefix, in key order", async () => {
     const view = await toEvidenceView();
 
     const resolved = await resolveEvidence({
+      assessmentId: view.meta.assessmentId,
       view,
-      keys: ["P:7", "E:t1", "E:gone"],
+      keys: ["P:7", "E:t1", "E:gone", "C:abc"],
     });
 
-    expect(resolveAssessmentEvidence).toHaveBeenCalledTimes(1);
-    expect(resolveAssessmentEvidence).toHaveBeenCalledWith(
+    expect(resolveGithubEvidence).toHaveBeenCalledTimes(1);
+    expect(resolveGithubEvidence).toHaveBeenCalledWith(
       expect.objectContaining({
         assessmentId: view.meta.assessmentId,
-        keys: ["P:7", "E:gone"],
+        keys: ["P:7", "C:abc"],
       }),
     );
-    expect(resolved.map(({ kind }) => kind)).toEqual([
-      ResolvedEvidenceKind.Legacy,
-      ResolvedEvidenceKind.Capture,
-      ResolvedEvidenceKind.Legacy,
+    expect(
+      resolved.map(({ kind, resolution }) => [kind, resolution.kind]),
+    ).toEqual([
+      [ResolvedEvidenceKind.Github, EvalCitationKind.Unresolved],
+      [ResolvedEvidenceKind.Capture, CaptureEvidenceResolutionKind.Turn],
+      [ResolvedEvidenceKind.Capture, CaptureEvidenceResolutionKind.Missing],
+      [ResolvedEvidenceKind.Github, EvalCitationKind.Unresolved],
     ]);
-    expect(resolved[1]?.resolution.kind).toBe(
-      CaptureEvidenceResolutionKind.Turn,
-    );
   });
 
-  test("the legacy resolver isn't called when the view answers every key", async () => {
-    await resolveEvidence({ view: await toEvidenceView(), keys: ["E:t1"] });
+  test("the GitHub resolver isn't called when every key is a capture key", async () => {
+    const view = await toEvidenceView();
+    await resolveEvidence({
+      assessmentId: view.meta.assessmentId,
+      view,
+      keys: ["E:t1"],
+    });
 
-    expect(resolveAssessmentEvidence).not.toHaveBeenCalled();
+    expect(resolveGithubEvidence).not.toHaveBeenCalled();
     expect(readRecordingEvalStamp).not.toHaveBeenCalled();
+  });
+
+  test("with no record, capture keys are missing and GitHub keys still resolve", async () => {
+    const resolved = await resolveEvidence({
+      assessmentId: "assessment_1",
+      view: null,
+      keys: ["E:t1", "C:abc"],
+    });
+
+    expect(loadCaptureBodies).not.toHaveBeenCalled();
+    expect(resolveGithubEvidence).toHaveBeenCalledWith(
+      expect.objectContaining({
+        assessmentId: "assessment_1",
+        keys: ["C:abc"],
+      }),
+    );
+    expect(resolved).toEqual([
+      {
+        kind: ResolvedEvidenceKind.Capture,
+        resolution: {
+          kind: CaptureEvidenceResolutionKind.Missing,
+          key: "E:t1",
+        },
+      },
+      {
+        kind: ResolvedEvidenceKind.Github,
+        resolution: { kind: EvalCitationKind.Unresolved, key: "C:abc" },
+      },
+    ]);
   });
 
   test("an observation loses its watch time once the footage is deleted", async () => {
@@ -136,8 +177,10 @@ describe("resolveEvidence", () => {
       settleReason: AssessmentEvalSettleReason.FootageDeleted,
     });
 
+    const view = await toEvidenceView();
     const [resolved] = await resolveEvidence({
-      view: await toEvidenceView(),
+      assessmentId: view.meta.assessmentId,
+      view,
       keys: [STEP_KEY],
     });
 

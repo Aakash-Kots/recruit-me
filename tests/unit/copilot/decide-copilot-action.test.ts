@@ -270,7 +270,7 @@ const HOSTED_SETTINGS: RoleAssessmentSettings = {
   deadlineDays: 5,
   timeLimitMinutes: null,
   startWindowHours: null,
-  environment: AssessmentEnvironment.Workbench,
+  environment: AssessmentEnvironment.OwnHarness,
   enabledEvals: [AssessmentEval.Code, AssessmentEval.AiCollaboration],
   aiKeyProviders: [],
   aiBudgetUsd: null,

@@ -12,51 +12,14 @@ import type {
   ClaudeTranscriptBlockType,
   ClaudeTranscriptLineType,
   ClaudeTranscriptSystemSubtype,
-  CodeEditOrigin,
-  CodeEditStatus,
   HarnessHookTransport,
   HarnessTokenPurpose,
-  WorktreeBindingKind,
 } from "@/lib/enums/harness";
-import type {
-  AgentTranscriptEntryInput,
-  SessionEventInput,
-  SnapshotManifestFile,
-} from "@/lib/schemas";
+import type { SnapshotManifestFile } from "@/lib/schemas";
 
 // /////////////////////////////////////////////
 /* Types */
 // /////////////////////////////////////////////
-
-// A hook carries no turn timing of its own, so a Stop's duration and tool count
-// are recovered from the stored prompt row and passed into the mapper.
-/** The turn timing the ingest service reconstructs and hands the mapper for a Stop hook. */
-export type HarnessStopMetrics = {
-  durationMs: number;
-  toolUseCount: number;
-};
-
-// Transcript ordinals are 0-based and local to this one hook; the service offsets
-// them past the session's current max before the rows land.
-/** What one Claude hook maps to: session events, unstamped transcript rows, and whether it closes the session. */
-export type MappedClaudeHookEvent = {
-  sessionEvents: SessionEventInput[];
-  transcriptEntries: AgentTranscriptEntryInput[];
-  closesSession: boolean;
-};
-
-// Null fields are ones the result did not report, and are left untouched on the
-// row; a background agent reports only its id and model.
-/** What a parent's `Agent` tool result says about the child session it started. */
-export type SubagentSessionPatch = {
-  agentId: string;
-  model: string | null;
-  inputTokens: number | null;
-  outputTokens: number | null;
-  cacheReadTokens: number | null;
-  cacheCreationTokens: number | null;
-  totalDurationMs: number | null;
-};
 
 /** A minted pair of harness tokens with the epoch-ms instants each expires at. */
 export type MintedHarnessTokens = {
@@ -193,53 +156,6 @@ export type ClaudeCaptureSettings = {
   allowedHttpHookUrls?: string[];
   hooks: Partial<Record<ClaudeHookEventName, ClaudeHookMatcherGroup[]>>;
 };
-
-// Harness-neutral, so any agent's mapper can describe an edit the same way; the
-// ledger service owns the ids the row hangs off (assessment, worktree, session).
-/** One agent file edit as a hook reports it, ready to insert or merge onto its ledger row. */
-export type CodeEditUpsert = {
-  clientEditId: string;
-  origin: CodeEditOrigin;
-  status: CodeEditStatus;
-  toolUseId: string;
-  promptId: string | null;
-  toolName: string;
-  /** Relative to the hook's working directory. */
-  path: string;
-  proposedAt: Date | null;
-  resolvedAt: Date | null;
-  beforeSha256: string | null;
-  afterSha256: string | null;
-  /** Redacted unified diff: the proposal while proposed, what landed once resolved. */
-  patch: string;
-  /** The agent's own proposal, kept only when the candidate modified it. */
-  proposedPatch: string | null;
-  patchTruncated: boolean;
-  linesAdded: number;
-  linesRemoved: number;
-};
-
-/** The ledger columns the merge reads off an existing row to decide what an incoming edit changes. */
-export type CodeEditState = Pick<
-  CodeEditUpsert,
-  "status" | "proposedAt" | "patch" | "proposedPatch"
->;
-
-/** The columns a merge writes onto an existing edit-ledger row. */
-export type CodeEditChanges = Partial<CodeEditUpsert>;
-
-/** The worktree row fields a snapshot's binding decision reads. */
-export type WorktreeBindingCandidate = {
-  id: string;
-  slug: string;
-  gitWorktreeKey: string | null;
-};
-
-/** Which worktree row a snapshot's git worktree key lands on. */
-export type WorktreeBinding =
-  | { kind: WorktreeBindingKind.Keyed; worktreeId: string }
-  | { kind: WorktreeBindingKind.AdoptDefault }
-  | { kind: WorktreeBindingKind.InsertKeyed; slug: string };
 
 /** One file provisioning commits into an own-harness repository in a single tree. */
 export type HarnessCaptureTreeEntry = {

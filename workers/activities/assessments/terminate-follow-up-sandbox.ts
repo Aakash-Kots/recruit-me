@@ -1,7 +1,4 @@
-import {
-  SandboxPurpose,
-  SandboxTerminationReason,
-} from "@/lib/enums/workbench";
+import { SandboxTerminationReason } from "@/lib/enums/workbench";
 import { terminateSandbox } from "@/server/services/workbench/terminate-sandbox";
 import { toInngestError } from "./to-inngest-error";
 
@@ -17,7 +14,6 @@ type TerminateFollowUpSandboxActivityInput = {
 /* Activity */
 // /////////////////////////////////////////////
 
-// Follow-up only: the work box was already killed by the freeze at submit.
 /** Kill the assessment's follow-up box once its follow-up has closed. */
 export async function executeTerminateFollowUpSandboxActivity({
   assessmentId,
@@ -25,7 +21,6 @@ export async function executeTerminateFollowUpSandboxActivity({
   try {
     await terminateSandbox({
       assessmentId,
-      purpose: SandboxPurpose.FollowUp,
       reason: SandboxTerminationReason.FollowUpClosed,
     });
   } catch (error) {

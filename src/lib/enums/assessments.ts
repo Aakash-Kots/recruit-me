@@ -113,10 +113,9 @@ export enum AssessmentKind {
 }
 
 // Mirrors the `assessment_environment` pgEnum in schema.ts.
-/** Where a candidate does the work: their own machine, a browser sandbox, or their own instrumented harness. */
+/** Where a candidate does the work: their own machine, or their own instrumented harness. */
 export enum AssessmentEnvironment {
   Local = "local",
-  Workbench = "workbench",
   OwnHarness = "own_harness",
 }
 

@@ -21,7 +21,7 @@ import type { AuthenticatedAiKey } from "@/lib/types/ai-keys";
 import { db, type DbOrTransaction } from "@/server/db/client";
 import { assessment, organizationAiKey } from "@/server/db/schema";
 import { decryptSecret } from "@/server/lib/crypto/encrypt-secret";
-import { deriveAssessmentAiKeySecret } from "@/server/services/workbench/helpers";
+import { deriveAssessmentAiKeySecret } from "@/server/services/harness/derive-assessment-secrets";
 
 // /////////////////////////////////////////////
 /* Types */

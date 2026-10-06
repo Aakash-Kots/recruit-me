@@ -10,9 +10,7 @@ import {
   WORKBENCH_WS_RECONNECT_MAX_MS,
 } from "@/lib/constants/workbench";
 import {
-  AgentSessionDispatchKind,
   ControlClientFrameKind,
-  SandboxPurpose,
   WorkbenchChannel,
   WorkbenchDispatchKind,
 } from "@/lib/enums/workbench";
@@ -25,7 +23,6 @@ import type {
   WorkbenchChannelSubscription,
   WorkbenchSocketHandle,
 } from "@/lib/types/workbench";
-import { useAgentSessionsStore } from "@/stores/agent-sessions-store";
 import { useWorkbenchStore } from "@/stores/workbench-store";
 
 // /////////////////////////////////////////////
@@ -38,8 +35,6 @@ type UseWorkbenchSocketInput = {
   daemonUrl: string | null;
   /** The token minted when the workbench was opened; refreshes replace it. */
   accessToken: string | null;
-  /** Which of the candidate's sandboxes the socket's refreshed tokens are for. */
-  purpose: SandboxPurpose;
 };
 
 type ToAttachFrameInput = {
@@ -120,7 +115,6 @@ function toServerFrameChannelRef(
     case WorkbenchChannel.Control:
       return CONTROL_CHANNEL_REF;
     case WorkbenchChannel.Terminal:
-    case WorkbenchChannel.Agent:
     case WorkbenchChannel.Fs:
       return { channel: frame.channel, channelId: frame.channelId };
   }
@@ -137,10 +131,8 @@ export function useWorkbenchSocket({
   assessmentId,
   daemonUrl,
   accessToken,
-  purpose,
 }: UseWorkbenchSocketInput): WorkbenchSocketHandle {
   const dispatch = useWorkbenchStore((state) => state.dispatch);
-  const agentDispatch = useAgentSessionsStore((state) => state.dispatch);
 
   // In a ref rather than a dependency: a refreshed token must not tear down the
   // socket it was minted to keep alive.
@@ -156,7 +148,7 @@ export function useWorkbenchSocket({
   const socketRef = useRef<WebSocket | null>(null);
 
   // Seeded with `control`, which the hook owns; every other channel registers itself.
-  // Control and terminal attachments never claim the seat — only the agent channel does.
+  // Only the follow-up shell's own control attach claims the page-driver seat.
   const attachmentsRef = useRef(
     new Map<string, WorkbenchChannelAttachment>([
       [
@@ -240,7 +232,10 @@ export function useWorkbenchSocket({
       if (isCancelled) return;
 
       attempt += 1;
-      retryTimer = setTimeout(() => void connect(), toReconnectDelayMs(attempt));
+      retryTimer = setTimeout(
+        () => void connect(),
+        toReconnectDelayMs(attempt),
+      );
     }
 
     // Re-attaching from the last rendered `seq` is the whole reconnect protocol:
@@ -272,13 +267,6 @@ export function useWorkbenchSocket({
       frameListeners.get(key)?.(parsed.data);
 
       dispatch({ kind: WorkbenchDispatchKind.ServerFrame, frame: parsed.data });
-
-      // Every frame, not just the agent channel's: a refused prompt and a replay
-      // gap both arrive on `control`, which the shell's one listener already owns.
-      agentDispatch({
-        kind: AgentSessionDispatchKind.ServerFrame,
-        frame: parsed.data,
-      });
     }
 
     async function connect(): Promise<void> {
@@ -291,7 +279,6 @@ export function useWorkbenchSocket({
       if (attempt > 0) {
         const refreshed = await refreshAssessmentWorkbenchAccess({
           assessmentId,
-          purpose,
         });
         if (isCancelled) return;
 
@@ -348,7 +335,7 @@ export function useWorkbenchSocket({
       socketRef.current = null;
       socket?.close();
     };
-  }, [agentDispatch, assessmentId, daemonUrl, dispatch, purpose]);
+  }, [assessmentId, daemonUrl, dispatch]);
 
   return useMemo(
     () => ({ send, subscribeChannel, attachChannel }),

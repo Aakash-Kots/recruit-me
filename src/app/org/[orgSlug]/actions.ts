@@ -45,10 +45,8 @@ import {
   issueAssessmentSchema,
   joinLinkIdSchema,
   roleCandidateNoteIdSchema,
-  listBusinessWorkbenchTerminalCommandsSchema,
   listCopilotThreadsSchema,
   loadCopilotThreadSchema,
-  loadBusinessAgentTranscriptPageSchema,
   mintCopilotAccessSchema,
   organizationIdSchema,
   organizationMemberSchema,
@@ -121,8 +119,6 @@ import { setRoleAssessmentStatus } from "@/server/services/roles/set-role-assess
 import { updateRole } from "@/server/services/roles/update-role";
 import { suggestSuccessCriteria } from "@/server/services/success-criteria/suggest-success-criteria";
 import { findCandidateResumeForOrganization } from "@/server/services/resume/find-candidate-resume-for-organization";
-import { listBusinessWorkbenchTerminalCommands } from "@/server/services/workbench/list-business-workbench-terminal-commands";
-import { loadBusinessAgentTranscript } from "@/server/services/workbench/load-business-agent-transcript";
 import { redis } from "@/server/redis";
 import { revokeWorkspaceMcpConnection } from "@/server/services/workspace-mcp/revoke-workspace-mcp-connection";
 import { createSignedUrl } from "@/server/storage";
@@ -664,33 +660,6 @@ export const completeWorkspaceAssessment = createAuthenticatedAction({
       assessmentId: input.assessmentId,
     }),
 });
-
-/** Load one newest-first page of a candidate's agent session transcript for the workspace. */
-export const loadBusinessAgentTranscriptPage = createAuthenticatedAction({
-  schema: loadBusinessAgentTranscriptPageSchema,
-  handler: ({ input, user }) =>
-    loadBusinessAgentTranscript({
-      organizationId: input.organizationId,
-      actorUserId: user.id,
-      assessmentId: input.assessmentId,
-      agentSessionId: input.agentSessionId,
-      beforeOrdinal: input.beforeOrdinal,
-    }),
-});
-
-/** Load one newest-first page of a candidate's terminal commands for the workspace. */
-export const listWorkspaceWorkbenchTerminalCommands = createAuthenticatedAction(
-  {
-    schema: listBusinessWorkbenchTerminalCommandsSchema,
-    handler: ({ input, user }) =>
-      listBusinessWorkbenchTerminalCommands({
-        organizationId: input.organizationId,
-        actorUserId: user.id,
-        assessmentId: input.assessmentId,
-        page: input.page,
-      }),
-  },
-);
 
 // `threadId` null creates the thread, which the client asks for only on the first
 // send; every reconnect re-mints for the thread it already has.

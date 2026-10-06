@@ -31,11 +31,6 @@ const CHECKS: Check[] = [
     assert: (out) => out.includes("/home/user/repo"),
   },
   {
-    label: "reference-transaction hook installed 0755",
-    command: "ls -l /home/user/repo/.git/hooks/reference-transaction",
-    assert: (out) => out.startsWith("-rwxr-xr-x"),
-  },
-  {
     label: "credential helper on PATH",
     command: "command -v git-credential-workbench",
     assert: (out) => out.trim().length > 0,

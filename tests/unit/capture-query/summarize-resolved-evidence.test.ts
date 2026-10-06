@@ -99,7 +99,7 @@ describe("summarizeResolvedEvidence", () => {
     expect(summary).toContain("2 turns, launched by E:t1");
   });
 
-  test("a missing capture key and an unresolved legacy key are not found", () => {
+  test("a missing capture key and an unresolved GitHub key are not found", () => {
     expect(
       summarizeResolvedEvidence({
         kind: ResolvedEvidenceKind.Capture,
@@ -108,7 +108,7 @@ describe("summarizeResolvedEvidence", () => {
     ).toEqual({ key: "E:x", found: false, summary: null });
     expect(
       summarizeResolvedEvidence({
-        kind: ResolvedEvidenceKind.Legacy,
+        kind: ResolvedEvidenceKind.Github,
         resolution: { kind: EvalCitationKind.Unresolved, key: "P:1" },
       }),
     ).toEqual({ key: "P:1", found: false, summary: null });

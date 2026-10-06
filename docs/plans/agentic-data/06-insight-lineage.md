@@ -1,6 +1,6 @@
 # 06 — Insight lineage (L4)
 
-Part of [README](README.md). Reads L2 ([04](04-session-record.md)) and L3 ([05](05-annotations.md)). Ships with the [cut over](08-migration.md#building-it); eval-chain PR 3 is the first eval to write its column, since AI collaboration is [paused](08-migration.md#ai-collaboration-paused-until-eval-chain-07) until then. Applies to every L4 row: eval runs, incidents ([eval-chain 05](../eval-chain/05-incidents.md)), Approach ([eval-chain 11](../eval-chain/11-approach.md)) and copilot answers.
+Part of [README](README.md). Reads L2 ([04](04-session-record.md)) and L3 ([05](05-annotations.md)). Ships with [eval-chain PR 3](../eval-chain/pr-plan.md#pr-3--chain--incidents), the first eval to write its column. It was planned for the cut over, but no eval reads the record in [PR 6](pr6-cut-over.md#decisions): AI collaboration is [paused](08-migration.md#ai-collaboration-paused-until-eval-chain-07) until then. Applies to every L4 row: eval runs, incidents ([eval-chain 05](../eval-chain/05-incidents.md)), Approach ([eval-chain 11](../eval-chain/11-approach.md)) and copilot answers.
 
 An insight is model output about a candidate. When someone disputes one ("it says they never ran the tests"), we need to answer from what the model actually read, not from what the data says today. L1 changes under a projector replay, and live metrics change with every projection, so "today" isn't good enough. This doc says what each L4 row records about its inputs, and how its citations resolve against them.
 
@@ -15,7 +15,7 @@ An insight is model output about a candidate. When someone disputes one ("it say
 
 **Typed columns per kind, not a join table.** Each consumer reads a fixed set of annotation kinds, known when it's written: Approach reads `prompt_intent` and `recording_observation` ([11](11-recording-observations.md)); nothing else in eval-chain reads a model kind. A typed fk per kind keeps referential integrity and is readable in one row. A join table is worth it only once a consumer reads kinds chosen at run time, and nothing does.
 
-**No lineage for rule metrics beyond the record.** A consumer that reads frozen metrics is pinned by its `session_record_id`. Live metrics are never read by L4; they exist for the UI before a record is built ([05](05-annotations.md#open-questions)).
+**No lineage for rule metrics beyond the record.** A consumer that reads frozen metrics is pinned by its `session_record_id`. There are no live metrics from PR 6 on ([05](05-annotations.md#open-questions)).
 
 ## Per table
 
@@ -71,12 +71,12 @@ The eval inspector ([A1](../timed-assessments/analytics/a1-answer-board-evals.md
 | `src/lib/schemas.ts` | The `inputs_pinned` payload |
 | `src/server/services/assessment-evals/pin-eval-run-inputs.ts` | **new**: writes the columns and the event in one transaction |
 | `src/server/services/assessment-evals/resolve-eval-evidence-keys.ts` | Checks against the pinned record |
-| `src/server/services/assessment-activity/resolve-assessment-evidence.ts` | Record first, then live L1 ([07](07-query-api.md#resolveevidence)) |
+| `src/server/services/capture-query/resolve-evidence.ts` | Resolves against the pinned record, with "since corrected" from live L1 ([07](07-query-api.md#resolveevidence)). PR 6 already trims the old resolver to GitHub keys (`resolveGithubEvidence`) |
 | Eval inspector component | The Inputs line |
 
 ## Done when
 
-- An eval that reads the record stores its `session_record_id` and an `inputs_pinned` event before its first model call. Until eval-chain PR 3 there's no such eval, so this is checked by a unit test on `pinEvalRunInputs`.
+- An eval that reads the record stores its `session_record_id` and an `inputs_pinned` event before its first model call. Eval-chain PR 3's AI-collaboration steps are the first such eval.
 - After a projector bump and a manager re-run, the run row points at the new record, and the event log still names the old one for the earlier attempt.
 - A citation of a row a replay deleted still resolves on the eval report, from the record, with the "since corrected" marker.
 - A judgement citing a key that exists in the pinned record but not in live L1 is accepted; one citing a key in neither is rejected.

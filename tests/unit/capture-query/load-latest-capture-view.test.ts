@@ -75,7 +75,10 @@ describe("loadLatestCaptureView", () => {
     const { database, queries } = fakeCopilotDatabase(
       new Map<unknown, unknown[]>([
         [captureScope, [{ id: "scope_1" }]],
-        [sessionRecord, [{ id: "record_1" }]],
+        [
+          sessionRecord,
+          [{ id: "record_1", builtAt: new Date("2026-10-04T10:05:00.000Z") }],
+        ],
         [
           captureAnnotationRun,
           [

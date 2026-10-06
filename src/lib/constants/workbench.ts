@@ -1,8 +1,6 @@
 import type { LayoutStorage } from "react-resizable-panels";
 import {
   AgentProviderKind,
-  AssessmentSessionEventKind,
-  SessionEventSource,
   WorkbenchSandboxStatus,
   WorkingHabitKind,
 } from "@/lib/enums/workbench";
@@ -13,33 +11,6 @@ import {
 
 /** The port the daemon listens on inside the sandbox; E2B forwards it publicly. */
 export const WORKBENCH_DAEMON_PORT = 49_152;
-
-/** How often the daemon rescans `/proc` for listening dev-server ports. */
-export const WORKBENCH_PREVIEW_PORT_SCAN_INTERVAL_MS = 2_000;
-
-// A dev server restarting on a config change reappears within a scan or two, so
-// a port is only reported closed after this many consecutive absent scans.
-/** How many consecutive scans without a port before the watcher reports it closed. */
-export const WORKBENCH_PREVIEW_PORT_CLOSE_SCANS = 2;
-
-// The daemon's own port and E2B's envd, which listen in every sandbox and are
-// never a candidate's app; widen if the spike finds more always-on listeners.
-/** Ports the preview watcher never reports, since nothing a candidate started listens there. */
-export const WORKBENCH_PREVIEW_RESERVED_PORTS: readonly number[] = [
-  WORKBENCH_DAEMON_PORT,
-  49_983,
-];
-
-/** The token the preview origin template carries where a port is substituted. */
-export const WORKBENCH_PREVIEW_PORT_PLACEHOLDER = "{port}";
-
-/** E2B's forwarding domain, the tail of every public sandbox host `getHost` builds. */
-export const WORKBENCH_PREVIEW_FORWARDING_DOMAIN = "e2b.app";
-
-// Vite rejects a `Host` it does not recognise, and the forwarded host is a
-// per-port subdomain, so the whole domain is trusted rather than one host.
-/** The wildcard suffix a candidate's Vite server must allow so its preview loads. */
-export const WORKBENCH_PREVIEW_ALLOWED_HOST_SUFFIX = `.${WORKBENCH_PREVIEW_FORWARDING_DOMAIN}`;
 
 /** How long a running sandbox may sit without activity before the cron pauses it. */
 export const WORKBENCH_IDLE_PAUSE_MS = 15 * 60 * 1000;
@@ -132,10 +103,6 @@ export const WORKBENCH_DAEMON_SOCKET_PATH = "/home/user/.workbench/daemon.sock";
 /** Where the daemon clones the assessment repository. */
 export const WORKBENCH_REPO_PATH = "/home/user/repo";
 
-/** The default worktree every workbench assessment starts with. */
-export const WORKBENCH_DEFAULT_WORKTREE_NAME = "Main";
-export const WORKBENCH_DEFAULT_WORKTREE_SLUG = "main";
-
 // Never a DB row: the follow-up box has exactly this one worktree, built from the
 // submitted commit, so the terminal, editor and diff channels have an id to key on.
 /** The single worktree a follow-up sandbox checks the submitted commit out into. */
@@ -153,24 +120,6 @@ export const WORKBENCH_FOLLOW_UP_BRANCH_NAME = "follow-up";
 export const WORKBENCH_FOLLOW_UP_PUSH_URL =
   "no-push://follow-up-edits-are-never-pushed";
 
-/** Where the daemon materializes every non-default worktree, one directory per slug. */
-export const WORKBENCH_WORKTREES_DIR = "/home/user/worktrees";
-
-/** The most active worktrees one assessment may hold at once, the default included. */
-export const WORKBENCH_MAX_WORKTREES = 8;
-
-/** The longest a worktree's derived slug may be, before the uniqueness suffix. */
-export const WORKBENCH_WORKTREE_SLUG_MAX_CHARS = 40;
-
-/** The longest display name the create dialog accepts for a worktree. */
-export const WORKBENCH_WORKTREE_NAME_MAX_CHARS = 60;
-
-/** How often the daemon recomputes and broadcasts every worktree's git status. */
-export const WORKBENCH_WORKTREE_STATUS_INTERVAL_MS = 5_000;
-
-/** The branch prefix every workbench worktree's branch carries. */
-export const WORKBENCH_BRANCH_PREFIX = "workbench/";
-
 /** The username git is handed beside an installation token. */
 export const WORKBENCH_GIT_CREDENTIAL_USERNAME = "x-access-token";
 
@@ -185,10 +134,6 @@ export const WORKBENCH_FOLLOW_UP_GIT_PERMISSIONS: Record<string, string> = {
 // which is how the candidate's git reaches the daemon without holding a token.
 /** The credential helper name written into the sandbox's global git config. */
 export const WORKBENCH_GIT_CREDENTIAL_HELPER_NAME = "workbench";
-
-/** Where the template leaves the `reference-transaction` hook for the daemon to install. */
-export const WORKBENCH_GIT_HOOK_TEMPLATE_PATH =
-  "/home/user/.workbench/reference-transaction";
 
 // A paused or terminated sandbox has no live daemon, so a token that still
 // hashes to its row is a token that outlived what it authenticated.
@@ -234,117 +179,6 @@ export const AGENT_PROVIDER_LABELS: Record<AgentProviderKind, string> = {
   [AgentProviderKind.Copilot]: "Copilot",
 };
 
-// Exhaustive on purpose: a new kind cannot compile until someone decides which
-// edges may post it, and server kinds are never accepted from any edge. The
-// agent kinds accept the harness source too, since an own-harness assessment
-// reports the same lifecycle without a sandbox daemon; the human-behavior kinds
-// accept it as well, since the editor extension is the harness's presence source.
-/** The edges each session event kind may arrive through. */
-export const SESSION_EVENT_SOURCES_BY_KIND: Record<
-  AssessmentSessionEventKind,
-  readonly SessionEventSource[]
-> = {
-  [AssessmentSessionEventKind.SandboxCreated]: [SessionEventSource.Server],
-  [AssessmentSessionEventKind.SandboxResumed]: [SessionEventSource.Server],
-  [AssessmentSessionEventKind.SandboxPaused]: [SessionEventSource.Server],
-  [AssessmentSessionEventKind.SandboxTerminated]: [SessionEventSource.Server],
-  [AssessmentSessionEventKind.SandboxBooted]: [SessionEventSource.Daemon],
-  [AssessmentSessionEventKind.TerminalCommandExecuted]: [
-    SessionEventSource.Daemon,
-    SessionEventSource.Harness,
-  ],
-  [AssessmentSessionEventKind.BranchPushed]: [SessionEventSource.Daemon],
-  [AssessmentSessionEventKind.AgentCredentialConnected]: [
-    SessionEventSource.Daemon,
-  ],
-  [AssessmentSessionEventKind.AgentSessionStarted]: [
-    SessionEventSource.Daemon,
-    SessionEventSource.Harness,
-  ],
-  [AssessmentSessionEventKind.AgentSessionClosed]: [
-    SessionEventSource.Daemon,
-    SessionEventSource.Harness,
-  ],
-  [AssessmentSessionEventKind.PromptSubmitted]: [
-    SessionEventSource.Daemon,
-    SessionEventSource.Harness,
-  ],
-  [AssessmentSessionEventKind.AgentTurnCompleted]: [
-    SessionEventSource.Daemon,
-    SessionEventSource.Harness,
-  ],
-  [AssessmentSessionEventKind.AgentTurnInterrupted]: [
-    SessionEventSource.Daemon,
-    SessionEventSource.Harness,
-  ],
-  [AssessmentSessionEventKind.AgentTurnFailed]: [
-    SessionEventSource.Daemon,
-    SessionEventSource.Harness,
-  ],
-  [AssessmentSessionEventKind.AgentToolUsed]: [
-    SessionEventSource.Daemon,
-    SessionEventSource.Harness,
-  ],
-  [AssessmentSessionEventKind.WorktreeCreated]: [SessionEventSource.Daemon],
-  [AssessmentSessionEventKind.WorktreeDeleted]: [SessionEventSource.Daemon],
-  [AssessmentSessionEventKind.FileSaved]: [
-    SessionEventSource.Daemon,
-    SessionEventSource.Harness,
-  ],
-  [AssessmentSessionEventKind.PreviewPortOpened]: [SessionEventSource.Daemon],
-  [AssessmentSessionEventKind.PreviewPortClosed]: [SessionEventSource.Daemon],
-  [AssessmentSessionEventKind.ContextCompacted]: [SessionEventSource.Harness],
-  [AssessmentSessionEventKind.AgentCommandExpanded]: [
-    SessionEventSource.Harness,
-  ],
-  [AssessmentSessionEventKind.AgentPermissionRequested]: [
-    SessionEventSource.Harness,
-  ],
-  [AssessmentSessionEventKind.AgentPermissionDenied]: [
-    SessionEventSource.Harness,
-  ],
-  [AssessmentSessionEventKind.AgentToolBatchCompleted]: [
-    SessionEventSource.Harness,
-  ],
-  [AssessmentSessionEventKind.AgentNotification]: [SessionEventSource.Harness],
-  [AssessmentSessionEventKind.AgentInstructionsLoaded]: [
-    SessionEventSource.Harness,
-  ],
-  [AssessmentSessionEventKind.AgentConfigChanged]: [SessionEventSource.Harness],
-  [AssessmentSessionEventKind.AgentModelSwitched]: [SessionEventSource.Harness],
-  [AssessmentSessionEventKind.AgentCwdChanged]: [SessionEventSource.Harness],
-  [AssessmentSessionEventKind.AgentTaskCreated]: [SessionEventSource.Harness],
-  [AssessmentSessionEventKind.AgentTaskCompleted]: [SessionEventSource.Harness],
-  [AssessmentSessionEventKind.WorkbenchOpened]: [SessionEventSource.Browser],
-  [AssessmentSessionEventKind.WorkbenchHeartbeat]: [
-    SessionEventSource.Browser,
-    SessionEventSource.Harness,
-  ],
-  [AssessmentSessionEventKind.VisibilityChanged]: [SessionEventSource.Browser],
-  [AssessmentSessionEventKind.IdleStarted]: [
-    SessionEventSource.Browser,
-    SessionEventSource.Harness,
-  ],
-  [AssessmentSessionEventKind.IdleEnded]: [
-    SessionEventSource.Browser,
-    SessionEventSource.Harness,
-  ],
-  [AssessmentSessionEventKind.PanelToggled]: [SessionEventSource.Browser],
-  [AssessmentSessionEventKind.TerminalToggled]: [SessionEventSource.Browser],
-  [AssessmentSessionEventKind.TabSwitched]: [SessionEventSource.Browser],
-  [AssessmentSessionEventKind.WorktreeSwitched]: [SessionEventSource.Browser],
-  [AssessmentSessionEventKind.FileOpened]: [SessionEventSource.Browser],
-  [AssessmentSessionEventKind.DiffPanelDwell]: [
-    SessionEventSource.Browser,
-    SessionEventSource.Harness,
-  ],
-  [AssessmentSessionEventKind.DiffFileViewed]: [
-    SessionEventSource.Browser,
-    SessionEventSource.Harness,
-  ],
-  [AssessmentSessionEventKind.PreviewOpened]: [SessionEventSource.Browser],
-};
-
 /** The longest duration any session event payload may report. */
 export const WORKBENCH_TELEMETRY_MAX_DURATION_MS = 24 * 60 * 60 * 1000;
 
@@ -354,43 +188,15 @@ export const WORKBENCH_FILE_PATH_MAX_CHARS = 1_024;
 /** The longest command line a terminal event keeps; emitters truncate to it. */
 export const WORKBENCH_TERMINAL_COMMAND_MAX_CHARS = 2_000;
 
-/** The longest prompt text an event keeps; emitters truncate to it. */
-export const WORKBENCH_PROMPT_TEXT_MAX_CHARS = 32_000;
-
-/** The most commit SHAs one `branch_pushed` event lists, newest first. */
-export const WORKBENCH_BRANCH_PUSH_MAX_SHAS = 250;
-
 /** Matches one full lowercase git object id. */
 export const GIT_SHA_PATTERN = /^[0-9a-f]{40}$/;
-
-/** The ref namespace a successful push moves in the sandbox's clone. */
-export const WORKBENCH_REMOTE_BRANCH_REF_PREFIX = "refs/remotes/origin/";
-
-// Sized above the prompt-text cap so the one legitimately large payload fits
-// with its counts beside it.
-/** The largest serialized payload the ingest service stores. */
-export const WORKBENCH_TELEMETRY_MAX_PAYLOAD_CHARS = 40_000;
 
 /** The most events one telemetry batch may carry. */
 export const WORKBENCH_TELEMETRY_MAX_BATCH_EVENTS = 200;
 
-// Covers the pagehide beacon as the candidate leaves and the daemon's last
-// flush before terminate, without letting a stale tab write for days.
-/** How long after an assessment closes its telemetry is still accepted. */
-export const WORKBENCH_TELEMETRY_LATE_GRACE_MS = 15 * 60 * 1000;
-
 // Below this the offset is indistinguishable from network latency.
 /** The smallest emitter clock skew the ingest service corrects for. */
 export const WORKBENCH_TELEMETRY_SKEW_CORRECTION_MIN_MS = 2_000;
-
-/** The largest browser telemetry request body accepted. */
-export const WORKBENCH_TELEMETRY_MAX_BODY_BYTES = 256 * 1024;
-
-/** Browser telemetry requests allowed per candidate per window. */
-export const WORKBENCH_TELEMETRY_RATE_LIMIT = 120;
-
-/** The browser telemetry rate-limit window, in seconds. */
-export const WORKBENCH_TELEMETRY_RATE_LIMIT_WINDOW_SECONDS = 60;
 
 /** How often a telemetry queue re-checks whether a batch is due. */
 export const WORKBENCH_TELEMETRY_TICK_INTERVAL_MS = 1_000;
@@ -415,34 +221,8 @@ export const WORKBENCH_DAEMON_TELEMETRY_FLUSH_INTERVAL_MS = 5_000;
 /** The most unsent events the daemon holds before dropping the oldest. */
 export const WORKBENCH_DAEMON_TELEMETRY_BUFFER_MAX_EVENTS = 5_000;
 
-/** How many buffered browser events trigger a flush. */
-export const WORKBENCH_TELEMETRY_FLUSH_EVENT_COUNT = 25;
-
-/** How long after its oldest unsent event the browser flushes anyway. */
-export const WORKBENCH_TELEMETRY_FLUSH_INTERVAL_MS = 10_000;
-
-/** The most unsent events a browser tab holds before dropping the oldest. */
-export const WORKBENCH_TELEMETRY_QUEUE_MAX_EVENTS = 1_000;
-
-// Under the 64 KiB browsers allow in flight across every keepalive request and
-// beacon a page sends, with room for the envelope around the events.
-/** The largest body one unload beacon may carry. */
-export const WORKBENCH_TELEMETRY_BEACON_MAX_BYTES = 60_000;
-
-/** How often a visible workbench reports that the candidate is still there. */
-export const WORKBENCH_HEARTBEAT_INTERVAL_MS = 15_000;
-
 /** How long without input before the candidate counts as idle. */
 export const WORKBENCH_IDLE_THRESHOLD_MS = 60_000;
-
-/** How often the browser re-checks whether the idle threshold has passed. */
-export const WORKBENCH_IDLE_CHECK_INTERVAL_MS = 5_000;
-
-/** How many session events one page of the business event log shows. */
-export const WORKBENCH_SESSION_EVENT_PAGE_SIZE = 100;
-
-/** The longest base64 command the shell hook may hand the daemon. */
-export const WORKBENCH_IPC_COMMAND_BASE64_MAX_CHARS = 1_048_576;
 
 // Replaced wherever a candidate's own typing is recorded: pasting an API key
 // into a terminal must not hand that key to the company reviewing the session.
@@ -458,41 +238,8 @@ export const WORKBENCH_SECRET_PATTERNS: readonly RegExp[] = [
 /** What a scrubbed secret reads as. */
 export const WORKBENCH_REDACTED_SECRET = "[redacted]";
 
-// Not a worktree id: the setup-token PTY is one command, not a shell, so it
-// rides its own reserved terminal channel that the shell path never claims.
-/** The terminal channelId the `claude setup-token` PTY streams on. */
-export const WORKBENCH_SETUP_TOKEN_CHANNEL_ID = "claude-setup-token";
-
-// Captures the OAuth token `claude setup-token` prints so the reader can hold it
-// for escrow; redaction of the stream still runs through WORKBENCH_SECRET_PATTERNS.
-/** The shape of the Claude Code OAuth token in the setup-token output. */
-export const WORKBENCH_AGENT_OAUTH_TOKEN_PATTERN = /sk-ant-oat[\w-]+/;
-
-/** Bounds the escrowed agent token: long enough to hold one, short enough to reject junk. */
-export const WORKBENCH_AGENT_TOKEN_MIN_CHARS = 20;
-export const WORKBENCH_AGENT_TOKEN_MAX_CHARS = 500;
-
-// Sandbox-wide, not per session: three concurrent Claude Code processes is what
-// 02's template sizes memory for; a fourth prompt queues rather than rejects.
-/** The most agent turns that may run at once across a sandbox. */
-export const WORKBENCH_MAX_RUNNING_TURNS = 3;
-
 /** The most tool-output characters a transcript row keeps; the daemon truncates to it. */
 export const WORKBENCH_TRANSCRIPT_MAX_TOOL_OUTPUT_CHARS = 16_000;
-
-/** How many transcript rows one page loads, newest first. */
-export const WORKBENCH_TRANSCRIPT_PAGE_SIZE = 100;
-
-/** How long a session sits without a turn before the daemon disposes its handle. */
-export const WORKBENCH_AGENT_IDLE_DISPOSE_MS = 5 * 60 * 1000;
-
-/** How long the daemon waits for an interrupt to land before synthesizing the result. */
-export const WORKBENCH_AGENT_INTERRUPT_TIMEOUT_MS = 15_000;
-
-// A disposed handle closes its prompt stream so the process can flush its session
-// file for the next resume, then aborts; this bounds that graceful shutdown.
-/** How long the daemon lets a disposed agent process exit before it aborts it. */
-export const WORKBENCH_AGENT_DISPOSE_GRACE_MS = 2_000;
 
 /** The longest derived session title, cut on a word boundary. */
 export const WORKBENCH_SESSION_TITLE_MAX_CHARS = 40;
@@ -523,22 +270,6 @@ export const WORKBENCH_FS_WATCH_DEBOUNCE_MS = 300;
 /** Lines of unchanged context the diff view keeps around each change before collapsing. */
 export const WORKBENCH_DIFF_COLLAPSE_MARGIN = 3;
 
-/** How stale uncommitted work must be before the header quietly warns about it. */
-export const WORKBENCH_UNCOMMITTED_WARN_MS = 10 * 60 * 1000;
-
-// A backstop for E2B's own timeout pausing a sandbox without the cron: the daemon
-// pushes existing commits after this much quiet, idempotent with the cron's push.
-/** How long the daemon stays idle before it proactively pushes committed work. */
-export const WORKBENCH_DAEMON_IDLE_PUSH_MS = 3 * 60 * 1000;
-
-// The cron pauses anyway on timeout: the commits survive E2B's snapshot and push
-// on resume, so a slow daemon never blocks the pause it was asked to prepare for.
-/** How long the pause cron waits on the daemon's prepare-pause before pausing regardless. */
-export const WORKBENCH_PREPARE_PAUSE_TIMEOUT_MS = 10_000;
-
-/** The daemon HTTP route the pause cron posts to before it pauses a sandbox. */
-export const WORKBENCH_PREPARE_PAUSE_PATH = "/prepare-pause";
-
 /** The daemon HTTP route the server reads a follow-up's final diff from before teardown. */
 export const WORKBENCH_FINAL_DIFF_PATH = "/final-diff";
 
@@ -555,8 +286,8 @@ export const WORKBENCH_FOLLOW_UP_DIFF_MAX_BYTES = 5 * 1024 * 1024;
 /** How long after a follow-up closes the sweep waits before terminating its box regardless. */
 export const WORKBENCH_FOLLOW_UP_TEARDOWN_GRACE_MS = 15 * 60 * 1000;
 
-// The daemon ignores the token's user for prepare-pause; only the sandbox and
-// assessment are checked, so a server-initiated pause names itself the actor.
+// The daemon ignores the token's user for the final diff; only the sandbox and
+// assessment are checked, so a server-initiated read names itself the actor.
 /** The actor a server-minted, user-less workbench token is attributed to. */
 export const WORKBENCH_SYSTEM_ACTOR_ID = "system";
 
@@ -566,56 +297,13 @@ export const WORKBENCH_DWELL_MIN_SEGMENT_MS = 1_000;
 /** How often the dwell machine re-checks an open segment so a long read still reports. */
 export const WORKBENCH_DWELL_TICK_INTERVAL_MS = 5_000;
 
-// Long enough that a working candidate's bursts collapse to one recompute, short
-// enough that a paused recruiter view is never more than a minute stale.
-/** How long the rollup waits for a candidate's telemetry to settle before recomputing. */
-export const ACTIVITY_METRICS_ROLLUP_DEBOUNCE = "60s";
-
-// A busy agent sends a telemetry batch every minute, so each one restarts the
-// debounce and, uncapped, the rollup never runs until the candidate stops working.
-/** The longest the rollup debounce can be extended before it recomputes anyway. */
-export const ACTIVITY_METRICS_ROLLUP_MAX_WAIT = "3m";
-
-/** Retries for the metrics rollup function. */
-export const ACTIVITY_METRICS_ROLLUP_RETRIES = 3;
-
-// A heartbeat lands every WORKBENCH_HEARTBEAT_INTERVAL_MS; a gap past this many
-// milliseconds means the tab was hidden or gone, so the span in between is not
-// active time and is capped rather than summed.
-/** The largest gap between heartbeats still counted as continuous active time. */
-export const WORKBENCH_ACTIVE_HEARTBEAT_GAP_MS = 30_000;
-
 /** The shortest post-turn diff dwell that counts as actually reviewing the change. */
 export const WORKBENCH_REVIEW_MIN_DWELL_MS = 3_000;
-
-/** The id prefix of each prompt row in the prompt timeline, followed by its session event id. */
-export const WORKBENCH_PROMPT_ANCHOR_PREFIX = "prompt-";
 
 // A single collapsed transcript or search line stays legible without spending a
 // model's window or a sheet's width on one row, so every snippet is clipped to this.
 /** The most characters of one collapsed activity snippet. */
 export const ACTIVITY_SNIPPET_MAX_CHARS = 240;
-
-// /////////////////////////////////////////////
-/* Activity slice */
-// /////////////////////////////////////////////
-
-/** An idle gap at or above this is kept as one line; shorter idles vanish. */
-export const WORKBENCH_REASONING_GAP_MIN_MS = 10 * 60 * 1000;
-
-/** The most characters of one prompt the slice echoes. */
-export const WORKBENCH_REASONING_FULL_PROMPT_MAX_CHARS = 8_000;
-
-/** The most characters of one assistant message the slice echoes. */
-export const WORKBENCH_REASONING_FULL_ASSISTANT_MAX_CHARS = 4_000;
-
-/** The most characters of a tool's input (a command, a pattern) the slice echoes. */
-export const WORKBENCH_REASONING_FULL_TOOL_INPUT_MAX_CHARS = 400;
-
-// Head and tail are both kept: a test run's verdict and a stack trace's cause
-// sit at opposite ends of the output.
-/** The most characters of a failed or shell tool's output the slice echoes. */
-export const WORKBENCH_REASONING_FULL_TOOL_OUTPUT_MAX_CHARS = 600;
 
 /** Display copy for each working habit. */
 export const WORKING_HABIT_LABELS: Record<WorkingHabitKind, string> = {

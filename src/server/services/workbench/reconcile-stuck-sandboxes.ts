@@ -39,8 +39,8 @@ const CREATE_TIMEOUT_FAILURE_REASON = "Sandbox never finished provisioning.";
 // /////////////////////////////////////////////
 
 // Two ways a sandbox strands: it never leaves `creating`, or the provider reaped
-// it while the row still reads live. Both keep the idle-and-terminal invariant
-// false, so the final rollup could run against a box that is not settled.
+// it while the row still reads live. Either way the live row blocks the next
+// open, which the one-live-sandbox index allows only once the row is retired.
 /** Fail sandboxes stuck provisioning and retire ones the provider has already dropped. */
 export async function reconcileStuckSandboxes({
   now,

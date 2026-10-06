@@ -5,17 +5,13 @@ import {
   GitHubLink,
 } from "@/app/org/[orgSlug]/assessments/[assessmentId]/components/code-line-evidence";
 import { ASSESSMENT_EVAL_MILESTONE_LABELS } from "@/lib/constants/assessment-evals";
-import { ASSESSMENT_RECORDING_FOOTAGE_DELETED_NOTE } from "@/lib/constants/assessment-recordings";
 import { SHORT_SHA_LENGTH } from "@/lib/constants/github";
 import { EvalCitationKind } from "@/lib/enums/assessment-evals";
-import { formatRecordingOffset } from "@/lib/helpers/assessment-recordings/format-recording-offset";
 import { formatDateTime } from "@/lib/helpers/common/format-date-time";
-import { formatTimeOfDay } from "@/lib/helpers/common/format-time-of-day";
 import type {
   AssessmentEvalCitationView,
   EvalReportEvidence,
 } from "@/lib/types/assessment-evals";
-import type { AssessmentRecordingPlayback } from "@/lib/types/assessment-recordings";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -24,17 +20,10 @@ import type { AssessmentRecordingPlayback } from "@/lib/types/assessment-recordi
 type EvalEvidenceContentProps = {
   evidence: EvalReportEvidence;
   displayTimeZone: string;
-  /** The work-session recording a moment sits on; null when there is none. */
-  recording: AssessmentRecordingPlayback | null;
 };
 
 type CitationBodyProps = Omit<EvalEvidenceContentProps, "evidence"> & {
   citation: AssessmentEvalCitationView;
-};
-
-type QuotedEvidenceProps = {
-  heading: string;
-  text: string;
 };
 
 type EvidenceFactProps = {
@@ -46,17 +35,6 @@ type EvidenceFactProps = {
 /* Sub-components */
 // /////////////////////////////////////////////
 
-function QuotedEvidence({ heading, text }: QuotedEvidenceProps) {
-  return (
-    <div className="flex flex-col gap-2">
-      <p className="text-muted-foreground text-xs">{heading}</p>
-      <blockquote className="bg-muted/50 rounded-lg border-l-2 p-3 text-sm whitespace-pre-wrap text-pretty">
-        {text}
-      </blockquote>
-    </div>
-  );
-}
-
 function EvidenceFact({ heading, children }: EvidenceFactProps) {
   return (
     <div className="flex flex-col gap-1">
@@ -66,11 +44,7 @@ function EvidenceFact({ heading, children }: EvidenceFactProps) {
   );
 }
 
-function CitationBody({
-  citation,
-  displayTimeZone,
-  recording,
-}: CitationBodyProps) {
+function CitationBody({ citation, displayTimeZone }: CitationBodyProps) {
   switch (citation.kind) {
     case EvalCitationKind.Code:
       return (
@@ -83,25 +57,6 @@ function CitationBody({
       );
     case EvalCitationKind.CodeLines:
       return <CodeLinesEvidence citation={citation} />;
-    case EvalCitationKind.Prompt:
-      return (
-        <QuotedEvidence
-          heading={`Prompt · ${formatTimeOfDay({ value: citation.occurredAt, timeZone: displayTimeZone })}`}
-          text={citation.text}
-        />
-      );
-    case EvalCitationKind.Message:
-      return (
-        <QuotedEvidence heading="Agent transcript" text={citation.snippet} />
-      );
-    case EvalCitationKind.Event:
-      return (
-        <EvidenceFact
-          heading={`Session event · ${formatTimeOfDay({ value: citation.occurredAt, timeZone: displayTimeZone })}`}
-        >
-          <span className="font-mono">{citation.eventKind}</span>
-        </EvidenceFact>
-      );
     case EvalCitationKind.Commit:
       return (
         <EvidenceFact heading="Commit">
@@ -132,31 +87,6 @@ function CitationBody({
         <EvidenceFact heading="Milestone">
           {ASSESSMENT_EVAL_MILESTONE_LABELS[citation.milestone]} ·{" "}
           {formatDateTime({ value: citation.at, timeZone: displayTimeZone })}
-        </EvidenceFact>
-      );
-    case EvalCitationKind.RecordingMoment:
-      return (
-        <EvidenceFact
-          heading={`On screen at ${
-            recording === null
-              ? formatTimeOfDay({
-                  value: citation.at,
-                  timeZone: displayTimeZone,
-                })
-              : formatRecordingOffset({
-                  at: citation.at,
-                  clockStartedAt: recording.clockWindow.startedAt,
-                })
-          }`}
-        >
-          <div className="flex flex-col gap-1">
-            <p>{citation.label}</p>
-            {recording?.stamp?.footageDeletedAt == null ? null : (
-              <p className="text-muted-foreground text-xs">
-                {ASSESSMENT_RECORDING_FOOTAGE_DELETED_NOTE}
-              </p>
-            )}
-          </div>
         </EvidenceFact>
       );
     case EvalCitationKind.Unresolved:

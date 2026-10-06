@@ -22,7 +22,9 @@ import { RecordingMarkerKind } from "@/lib/enums/assessment-recordings";
 import {
   AssessmentAnswerCardVariant,
   AssessmentDetailSection,
+  AssessmentDisclosureVersion,
 } from "@/lib/enums/assessments";
+import { WorkingWithAiKind } from "@/lib/enums/capture-query";
 import { describeFollowUp } from "@/lib/helpers/assessment-follow-ups/describe-follow-up";
 import { buildRecordingMarkers } from "@/lib/helpers/assessment-recordings/build-recording-markers";
 import { readWorkSessionRecording } from "@/lib/helpers/assessment-recordings/read-work-session-recording";
@@ -31,7 +33,6 @@ import { describeDelivery } from "@/lib/helpers/assessments/describe-delivery";
 import { describeOutcomes } from "@/lib/helpers/assessments/describe-outcomes";
 import { isInstrumentedEnvironment } from "@/lib/helpers/assessments/is-instrumented-environment";
 import { listAssessmentDetailSections } from "@/lib/helpers/assessments/list-assessment-detail-sections";
-import { pickAvailableWorkbench } from "@/lib/helpers/assessments/pick-available-workbench";
 import { clipActivitySnippet } from "@/lib/helpers/workbench/clip-activity-snippet";
 import type { AssessmentEvalRunView } from "@/lib/types/assessment-evals";
 import type { FollowUpReview } from "@/lib/types/assessment-follow-ups";
@@ -45,7 +46,7 @@ import type {
   AssessmentPullRequestView,
   AssessmentSubmittedCommitView,
 } from "@/lib/types/assessments";
-import type { AvailableWorkbenchDisclosure } from "@/lib/types/workbench";
+import type { WorkingWithAiPrompt } from "@/lib/types/capture-query";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -69,7 +70,7 @@ type RecordingEntryInput = {
   detail: AssessmentBusinessDetail;
   recording: AssessmentRecordingPlayback | null;
   countedCommits: readonly RecordingCommitView[];
-  workbench: AvailableWorkbenchDisclosure | null;
+  prompts: readonly WorkingWithAiPrompt[];
   now: Date;
 };
 
@@ -107,7 +108,7 @@ function buildRecordingEntry({
   detail,
   recording,
   countedCommits,
-  workbench,
+  prompts,
   now,
 }: RecordingEntryInput): AnswerBoardEntry {
   const { gaps, reading } = readWorkSessionRecording({
@@ -138,7 +139,7 @@ function buildRecordingEntry({
           reading={reading}
           markers={buildRecordingMarkers({
             commits: countedCommits,
-            prompts: workbench?.prompts ?? [],
+            prompts,
             clockWindow: recording.clockWindow,
           })}
           gaps={gaps}
@@ -251,12 +252,17 @@ export async function AssessmentDetailBody({
     followUpRecordingPromise,
   ]);
   const now = new Date();
-  const workbench = pickAvailableWorkbench(dashboard);
+  const workingWithAi =
+    dashboard.disclosureVersion === AssessmentDisclosureVersion.V1
+      ? null
+      : dashboard.workingWithAi;
+  const availableWorkingWithAi =
+    workingWithAi?.kind === WorkingWithAiKind.Available ? workingWithAi : null;
   const isStillWorking = ASSESSMENT_LIVE_STATUSES.includes(detail.status);
   // A pinned follow-up holds its card while the attempt runs, saying it opens
   // at submission; one never opened by the end has nothing left to say.
   const sections = listAssessmentDetailSections({
-    workbench,
+    workingWithAi: availableWorkingWithAi,
     isRecordingRequired: detail.isRecordingRequired,
     hasFollowUp:
       detail.followUp !== null ||
@@ -283,15 +289,16 @@ export async function AssessmentDetailBody({
           sha: detail.submissionHeadSha,
           htmlUrl: `${detail.repository.htmlUrl}/commit/${detail.submissionHeadSha}`,
         };
-  const agentWorkbench = sections.includes(
+  const agentWorkingWithAi = sections.includes(
     AssessmentDetailSection.WorkingWithAi,
   )
-    ? workbench
+    ? availableWorkingWithAi
     : null;
   // Instrumented work always has a process to tell, so its cards hold their
   // place as pending until activity lands; local work never captures one.
   const showsProcess =
-    agentWorkbench !== null || isInstrumentedEnvironment(detail.environment);
+    agentWorkingWithAi !== null ||
+    isInstrumentedEnvironment(detail.environment);
   const entries: AnswerBoardEntry[] = [
     buildOutcomesEntry({ detail, codeRun, isStillWorking }),
     {
@@ -324,16 +331,22 @@ export async function AssessmentDetailBody({
       ? ([
           {
             section: AssessmentDetailSection.WorkingWithAi,
-            isPending: agentWorkbench === null,
+            isPending: agentWorkingWithAi === null,
             card: (
               <AssessmentWorkingWithAiCard
-                workbench={agentWorkbench}
+                workingWithAi={
+                  agentWorkingWithAi ??
+                  (availableWorkingWithAi === null ? workingWithAi : null)
+                }
                 isStillWorking={isStillWorking}
+                now={now}
               />
             ),
             detail:
-              agentWorkbench === null ? null : (
-                <AssessmentWorkingWithAiDetail workbench={agentWorkbench} />
+              agentWorkingWithAi === null ? null : (
+                <AssessmentWorkingWithAiDetail
+                  workingWithAi={agentWorkingWithAi}
+                />
               ),
           },
         ] satisfies AnswerBoardEntry[])
@@ -345,7 +358,7 @@ export async function AssessmentDetailBody({
             detail,
             recording,
             countedCommits,
-            workbench,
+            prompts: availableWorkingWithAi?.prompts ?? [],
             now,
           }),
         ]

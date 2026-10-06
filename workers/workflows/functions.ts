@@ -29,7 +29,6 @@ import { parseResumeDocumentFunction } from "./resume/parse-document";
 import { sessionRecordBuildFunction } from "./session-record/build";
 import { verifyProfileClaimsFunction } from "./verification/verify-profile-claims";
 import { pauseIdleSandboxesFunction } from "./workbench/pause-idle-sandboxes";
-import { rollupActivityMetricsFunction } from "./workbench/rollup-activity-metrics";
 
 // /////////////////////////////////////////////
 /* Registry */
@@ -68,7 +67,6 @@ export const functions: InngestFunction.Any[] = [
   parseResumeDocumentFunction,
   verifyProfileClaimsFunction,
   pauseIdleSandboxesFunction,
-  rollupActivityMetricsFunction,
 ];
 
 export { inngest } from "./inngest-client";

@@ -25,7 +25,6 @@ const RUN_META: AssessmentEvalRunMeta = {
   baseSha: "base",
   wasTruncated: false,
   unreviewedPaths: [],
-  judgedSessionCount: 0,
 };
 
 const COMPLETED_RUN: AssessmentEvalRunView = {

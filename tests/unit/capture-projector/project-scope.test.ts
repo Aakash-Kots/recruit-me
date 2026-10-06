@@ -210,37 +210,6 @@ describe("projectScope", () => {
     expect(early).toEqual(await projectScenario(SCENARIO));
   });
 
-  test("an open scope's span runs to its latest event", async () => {
-    const input = await toProjectScopeInput(SCENARIO);
-    const latestMs = Math.max(
-      ...input.events.map(({ occurredAt }) => occurredAt.getTime()),
-    );
-    const { scopeSpan } = await projectScope(input);
-    expect(scopeSpan).toEqual({
-      startedAt: atOffset(0),
-      endedAt: new Date(latestMs),
-    });
-  });
-
-  test("a closed scope's span runs to its close", async () => {
-    const { scopeSpan } = await projectScope(
-      await toProjectScopeInput({ ...SCENARIO, endedAtMs: 30_000 }),
-    );
-    expect(scopeSpan.endedAt).toEqual(atOffset(30_000));
-  });
-
-  test("a started scope's span runs from the clock's start, not from accept", async () => {
-    const input = await toProjectScopeInput({ ...SCENARIO, endedAtMs: 30_000 });
-    const { scopeSpan } = await projectScope({
-      ...input,
-      scope: { ...input.scope, workStartedAt: atOffset(5_000) },
-    });
-    expect(scopeSpan).toEqual({
-      startedAt: atOffset(5_000),
-      endedAt: atOffset(30_000),
-    });
-  });
-
   test("ids are the same on every run", async () => {
     const first = toRowIds(await projectScenario(SCENARIO));
     expect(toRowIds(await projectScenario(SCENARIO))).toEqual(first);

@@ -1,4 +1,7 @@
-import { CAPTURE_LANDED_CODE_CHANGE_STATUSES } from "@/lib/constants/capture";
+import {
+  CAPTURE_AGENT_CODE_CHANGE_ORIGINS,
+  CAPTURE_LANDED_CODE_CHANGE_STATUSES,
+} from "@/lib/constants/capture";
 import {
   CaptureCapability,
   CaptureMetricName,
@@ -21,11 +24,6 @@ const UNCREDITED_ORIGINS: ReadonlySet<CodeChangeOrigin> = new Set([
   CodeChangeOrigin.Untracked,
 ]);
 
-const AGENT_ORIGINS: ReadonlySet<CodeChangeOrigin> = new Set([
-  CodeChangeOrigin.AgentTool,
-  CodeChangeOrigin.AgentShell,
-]);
-
 // /////////////////////////////////////////////
 /* Helpers */
 // /////////////////////////////////////////////
@@ -33,7 +31,7 @@ const AGENT_ORIGINS: ReadonlySet<CodeChangeOrigin> = new Set([
 function toLandedAgentChanges(rows: CaptureRowSet): CodeChangeRow[] {
   return rows.codeChanges.filter(
     ({ origin, status }) =>
-      AGENT_ORIGINS.has(origin) &&
+      CAPTURE_AGENT_CODE_CHANGE_ORIGINS.has(origin) &&
       CAPTURE_LANDED_CODE_CHANGE_STATUSES.has(status),
   );
 }

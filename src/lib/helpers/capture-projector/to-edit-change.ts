@@ -231,7 +231,6 @@ function toLineCounts(diff: StructuredPatch): LineCounts {
 /* Helper */
 // /////////////////////////////////////////////
 
-// Mirrors map-claude-edit-hook.ts, with a deterministic diff cap in place of a timeout.
 /** What an edit tool's PreToolUse, PostToolUse or PostToolUseFailure says about its change. */
 export function toEditChange({
   event,

@@ -10,7 +10,7 @@ describe("listAssessmentDetailSections", () => {
   test("always leads with Outcomes", () => {
     expect(
       listAssessmentDetailSections({
-        workbench: null,
+        workingWithAi: null,
         isRecordingRequired: false,
         hasFollowUp: true,
       })[0],
@@ -20,7 +20,7 @@ describe("listAssessmentDetailSections", () => {
   test("shows Recording after Delivered when the attempt records", () => {
     expect(
       listAssessmentDetailSections({
-        workbench: null,
+        workingWithAi: null,
         isRecordingRequired: true,
         hasFollowUp: false,
       }),
@@ -34,7 +34,7 @@ describe("listAssessmentDetailSections", () => {
   test("leaves Recording out when the attempt does not record", () => {
     expect(
       listAssessmentDetailSections({
-        workbench: null,
+        workingWithAi: null,
         isRecordingRequired: false,
         hasFollowUp: false,
       }),
@@ -47,7 +47,7 @@ describe("listAssessmentDetailSections", () => {
   test("shows Follow-up last when the attempt has one", () => {
     expect(
       listAssessmentDetailSections({
-        workbench: null,
+        workingWithAi: null,
         isRecordingRequired: true,
         hasFollowUp: true,
       }),

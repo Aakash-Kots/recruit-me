@@ -1,6 +1,9 @@
-import { CAPTURE_LANDED_CODE_CHANGE_STATUSES } from "@/lib/constants/capture";
+import {
+  CAPTURE_AGENT_CODE_CHANGE_ORIGINS,
+  CAPTURE_LANDED_CODE_CHANGE_STATUSES,
+} from "@/lib/constants/capture";
 import { AssessmentRecordingStream } from "@/lib/enums/assessment-recordings";
-import { CaptureMetricName } from "@/lib/enums/capture";
+import { AgentTurnOutcome, CaptureMetricName } from "@/lib/enums/capture";
 import type {
   CaptureRowSet,
   CaptureScopeSpan,
@@ -71,27 +74,33 @@ export const RECORDING_FEATURES: readonly RecordingCaptureFeature[] = [
       return spanMs <= 0 ? null : toCoveredMs(rows, scopeSpan) / spanMs;
     },
   },
+  // A prompt the gate blocked never reached the agent, so it did no unseen work.
   {
     name: CaptureMetricName.UnrecordedPromptCount,
-    version: 1,
+    version: 2,
     compute: (rows) =>
       countInGaps(
         rows,
-        rows.turns.map(({ startedAt }) => startedAt),
+        rows.turns
+          .filter(({ outcome }) => outcome !== AgentTurnOutcome.Blocked)
+          .map(({ startedAt }) => startedAt),
       ),
   },
-  // A change starts when it was proposed; one that landed unasked, when it did.
+  // Only the agent's edits count, at the moment they reached the file: a hand
+  // edit off camera is the candidate's own work, not unseen agent activity.
   {
     name: CaptureMetricName.UnrecordedEditCount,
-    version: 1,
+    version: 2,
     compute: (rows) =>
       countInGaps(
         rows,
         rows.codeChanges
-          .filter(({ status }) =>
-            CAPTURE_LANDED_CODE_CHANGE_STATUSES.has(status),
+          .filter(
+            ({ origin, status }) =>
+              CAPTURE_AGENT_CODE_CHANGE_ORIGINS.has(origin) &&
+              CAPTURE_LANDED_CODE_CHANGE_STATUSES.has(status),
           )
-          .map(({ proposedAt, resolvedAt }) => proposedAt ?? resolvedAt),
+          .map(({ resolvedAt }) => resolvedAt),
       ),
   },
 ];

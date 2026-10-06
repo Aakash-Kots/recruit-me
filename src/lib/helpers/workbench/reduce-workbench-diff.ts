@@ -20,7 +20,6 @@ const EMPTY_WORKTREE_DIFF: WorktreeDiffState = {
   baselineSha: null,
   files: [],
   selectedPath: null,
-  lastRefresh: null,
   isRefreshPending: false,
   fileContentByPath: {},
 };
@@ -73,9 +72,10 @@ function reduceDiffAction(
       return withWorktreeDiff(view, action.worktreeId, {
         ...state,
         status:
-          state.status === DiffLoadStatus.Idle ? DiffLoadStatus.Loading : state.status,
+          state.status === DiffLoadStatus.Idle
+            ? DiffLoadStatus.Loading
+            : state.status,
         isRefreshPending: true,
-        lastRefresh: { reason: action.reason, at: action.at },
       });
     }
 
@@ -155,36 +155,10 @@ export function reduceWorkbenchDiff(
     case WorkbenchDispatchKind.Diff:
       return reduceDiffAction(view, action.action);
 
-    case WorkbenchDispatchKind.WorktreeRemoved: {
-      if (
-        !(action.worktreeId in view.byWorktreeId) &&
-        !(action.worktreeId in view.paths)
-      ) {
-        return view;
-      }
-      return {
-        byWorktreeId: Object.fromEntries(
-          Object.entries(view.byWorktreeId).filter(
-            ([worktreeId]) => worktreeId !== action.worktreeId,
-          ),
-        ),
-        paths: Object.fromEntries(
-          Object.entries(view.paths).filter(
-            ([worktreeId]) => worktreeId !== action.worktreeId,
-          ),
-        ),
-      };
-    }
-
     case WorkbenchDispatchKind.SocketConnecting:
     case WorkbenchDispatchKind.SocketOpened:
     case WorkbenchDispatchKind.SocketClosed:
     case WorkbenchDispatchKind.ServerFrame:
-    case WorkbenchDispatchKind.WorktreeActivated:
-    case WorkbenchDispatchKind.WorktreeCreateRequested:
-    case WorkbenchDispatchKind.WorktreeCreateSucceeded:
-    case WorkbenchDispatchKind.WorktreeCreateFailed:
-    case WorkbenchDispatchKind.WorktreeRenamed:
     case WorkbenchDispatchKind.TerminalOpenSent:
     case WorkbenchDispatchKind.TerminalViewed:
     case WorkbenchDispatchKind.TerminalRestartRequested:

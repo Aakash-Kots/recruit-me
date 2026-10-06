@@ -49,10 +49,7 @@ export type WorkspaceMcpToolName = Extract<
   | CopilotToolName.ListTurns
   | CopilotToolName.GetWindow
   | CopilotToolName.ListChanges
-  | CopilotToolName.ListPrompts
   | CopilotToolName.ListAgentSessions
-  | CopilotToolName.GetTranscriptWindow
-  | CopilotToolName.ListTerminalCommands
   | CopilotToolName.ResolveEvidence
   | CopilotToolName.SearchActivity
 >;

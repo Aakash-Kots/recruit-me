@@ -1,11 +1,12 @@
-import { and, count, eq, min } from "drizzle-orm";
-import { SessionEventSource } from "@/lib/enums/workbench";
+import { and, eq, min, sum } from "drizzle-orm";
+import { CaptureScopeKind } from "@/lib/enums/capture";
 import { toCaptureConfigChange } from "@/lib/helpers/harness/to-capture-config-change";
 import type { HarnessActivity } from "@/lib/types/harness";
 import { db, type DbOrTransaction } from "@/server/db/client";
 import {
   assessmentRepository,
-  assessmentSessionEvent,
+  captureScope,
+  captureStream,
 } from "@/server/db/schema";
 
 // /////////////////////////////////////////////
@@ -29,14 +30,15 @@ export async function loadHarnessActivity({
   const [[row], [repository]] = await Promise.all([
     database
       .select({
-        eventCount: count(),
-        firstActivityAt: min(assessmentSessionEvent.occurredAt),
+        eventCount: sum(captureStream.eventCount).mapWith(Number),
+        firstActivityAt: min(captureStream.firstEventAt),
       })
-      .from(assessmentSessionEvent)
+      .from(captureStream)
+      .innerJoin(captureScope, eq(captureScope.id, captureStream.scopeId))
       .where(
         and(
-          eq(assessmentSessionEvent.assessmentId, assessmentId),
-          eq(assessmentSessionEvent.source, SessionEventSource.Harness),
+          eq(captureScope.assessmentId, assessmentId),
+          eq(captureScope.kind, CaptureScopeKind.Assessment),
         ),
       ),
     database

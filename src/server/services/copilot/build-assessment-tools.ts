@@ -11,25 +11,17 @@ import {
   COPILOT_LIST_LIMIT_DEFAULT,
   COPILOT_LIST_LIMIT_MAX,
   COPILOT_RESULT_ENVELOPE_CHARS,
-  COPILOT_SEARCH_LIMIT_DEFAULT,
-  COPILOT_SEARCH_LIMIT_MAX,
   COPILOT_TOOL_RESULT_MAX_CHARS,
-  COPILOT_TRANSCRIPT_WINDOW_MAX_ROWS,
 } from "@/lib/constants/copilot";
-import { AssessmentDisclosureVersion } from "@/lib/enums/assessments";
 import {
   CaptureQueryResultKind,
   CaptureQueryUnavailableReason,
   CaptureWindowRangeKind,
 } from "@/lib/enums/capture-query";
 import { CopilotToolName } from "@/lib/enums/copilot";
-import {
-  ReasoningEvidenceKind,
-  WorkbenchDisclosureKind,
-} from "@/lib/enums/workbench";
 import { CaptureQueryRangeInvalidError } from "@/lib/errors/capture";
 import { hasBehavioralDisclosure } from "@/lib/helpers/assessments/has-behavioral-disclosure";
-import { summarizeAssessmentEvidence } from "@/lib/helpers/assessment-evals/summarize-assessment-evidence";
+import { parseEvalEvidenceKey } from "@/lib/helpers/assessment-evals/to-eval-evidence-key";
 import { fitCaptureQueryPage } from "@/lib/helpers/capture-query/fit-capture-query-page";
 import { getWindow } from "@/lib/helpers/capture-query/get-window";
 import { listCaptureWindowBodyHashes } from "@/lib/helpers/capture-query/list-capture-window-body-hashes";
@@ -45,11 +37,9 @@ import { escapeTagDelimiters } from "@/lib/helpers/common/escape-tag-delimiters"
 import { defineTool } from "@/lib/helpers/copilot/define-tool";
 import { toCopilotCaptureOverview } from "@/lib/helpers/copilot/to-copilot-capture-overview";
 import { toCopilotCaptureSessions } from "@/lib/helpers/copilot/to-copilot-capture-sessions";
-import { toReasoningEvidenceKey } from "@/lib/helpers/workbench/to-reasoning-evidence-key";
 import {
   copilotAssessmentInputSchema,
   copilotPageInputSchema,
-  getTranscriptWindowInputSchema,
   getWindowInputSchema,
   listChangesInputSchema,
   listTurnsInputSchema,
@@ -72,7 +62,6 @@ import type {
   CopilotChangePage,
   CopilotEvidenceResolution,
   CopilotOverview,
-  CopilotPromptPage,
   CopilotSearchResults,
   CopilotTurnPage,
 } from "@/lib/types/copilot";
@@ -80,21 +69,15 @@ import { dbRead, type DbOrTransaction } from "@/server/db/client";
 import { loadBusinessAssessment } from "@/server/services/assessments/load-assessment";
 import { loadBusinessAssessmentDashboard } from "@/server/services/assessment-activity/load-assessment-dashboard";
 import { listAssessmentPullRequestViews } from "@/server/services/assessment-activity/list-pull-requests";
-import { resolveAssessmentEvidence } from "@/server/services/assessment-activity/resolve-assessment-evidence";
 import { loadCaptureBodies } from "@/server/services/capture/load-capture-bodies";
 import { loadLatestCaptureView } from "@/server/services/capture-query/load-latest-capture-view";
 import { resolveEvidence } from "@/server/services/capture-query/resolve-evidence";
 import {
   listAssessmentCommitPage,
-  loadAssessmentTranscriptWindow,
   requireBehavioralScope,
   requireCollectedScope,
   requireCopilotAssessment,
-  searchAssessmentActivity,
 } from "@/server/services/copilot/helpers";
-import { listAgentSessions } from "@/server/services/workbench/list-agent-sessions";
-import { listBusinessWorkbenchTerminalCommands } from "@/server/services/workbench/list-business-workbench-terminal-commands";
-import { listWorkbenchPromptViews } from "@/server/services/workbench/list-workbench-prompt-views";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -117,11 +100,6 @@ type CaptureToolScope = {
 // /////////////////////////////////////////////
 /* Constants */
 // /////////////////////////////////////////////
-
-// Without it a model may find an old tool first and cite workbench `E:` keys the
-// capture tools can't page from.
-const LEGACY_TOOL_NOTE =
-  "Prefer list_turns / get_window / search_activity; this reads the older workbench record and is going away.";
 
 // Each capture tool fits its items to this, leaving room for the result's other fields.
 const CAPTURE_TOOL_BUDGET_CHARS =
@@ -227,7 +205,7 @@ export function buildAssessmentTools({
       execute: async (input): Promise<CopilotOverview> => {
         const scope = await requireScope(input.assessmentId);
         const { assessmentId } = scope;
-        // Null without behavioral disclosure, as `workbenchMetrics` is.
+        // Null without behavioral disclosure.
         const loadCapture =
           async (): Promise<CaptureQueryResult<CaptureView> | null> => {
             if (!hasBehavioralDisclosure(scope.disclosureVersion)) return null;
@@ -258,12 +236,6 @@ export function buildAssessmentTools({
             ? capture.value
             : null;
 
-        const workbenchMetrics =
-          dashboard.disclosureVersion !== AssessmentDisclosureVersion.V1 &&
-          dashboard.workbench.kind === WorkbenchDisclosureKind.Available
-            ? dashboard.workbench.metrics
-            : null;
-
         return {
           title: detail.briefTitle,
           version: detail.roleAssessmentVersion,
@@ -274,14 +246,11 @@ export function buildAssessmentTools({
           isOverdue: detail.isOverdue,
           milestones: detail.milestones,
           metrics: dashboard.metrics,
-          workbenchMetrics,
           counts: {
             commits: dashboard.metrics.commitCount,
             pullRequests: dashboard.metrics.pullRequestCount,
-            prompts:
-              view?.rows.turns.length ?? workbenchMetrics?.promptCount ?? 0,
-            agentSessions:
-              view?.rows.sessions.length ?? workbenchMetrics?.sessionCount ?? 0,
+            prompts: view?.rows.turns.length ?? 0,
+            agentSessions: view?.rows.sessions.length ?? 0,
           },
           capture:
             capture === null ||
@@ -488,128 +457,46 @@ export function buildAssessmentTools({
       },
     }),
     defineTool({
-      name: CopilotToolName.ListPrompts,
-      description: `List the candidate's prompts to the agent, oldest first, paged by cursor. Each carries its \`E:<eventId>\` key and timing gaps. ${LEGACY_TOOL_NOTE}`,
-      inputSchema: copilotPageInputSchema,
-      execute: async (input): Promise<CopilotPromptPage> => {
-        const scope = await requireBehavioral(input.assessmentId);
-        const prompts = await listWorkbenchPromptViews({
-          assessmentId: scope.assessmentId,
-          database,
-        });
-        const limit = clampLimit(
-          input.limit,
-          COPILOT_LIST_LIMIT_DEFAULT,
-          COPILOT_LIST_LIMIT_MAX,
-        );
-        const offset =
-          input.cursor === null
-            ? 0
-            : Math.max(0, Number.parseInt(input.cursor, 10) || 0);
-        const page = prompts.slice(offset, offset + limit);
-        const consumed = offset + page.length;
-        return {
-          prompts: page.map((prompt) => ({
-            key: toReasoningEvidenceKey({
-              kind: ReasoningEvidenceKind.SessionEvent,
-              eventId: prompt.sessionEventId,
-            }),
-            prompt,
-          })),
-          nextCursor: consumed < prompts.length ? String(consumed) : null,
-          totalCount: prompts.length,
-        };
-      },
-    }),
-    defineTool({
       name: CopilotToolName.ListAgentSessions,
       description:
-        "List the agent sessions and sub-agents, each with its `S:` key, provider, sub-agent type, the turn that launched it, turn count, tokens and times. `transcriptSessions` lists the older workbench sessions whose ids get_transcript_window takes.",
+        "List the agent sessions and sub-agents, each with its `S:` key, provider, sub-agent type, the turn that launched it, turn count, tokens and times.",
       inputSchema: copilotAssessmentInputSchema,
       execute: async (input): Promise<CopilotAgentSessions> => {
-        const { scope, capture } = await requireCaptureView(input.assessmentId);
+        const { capture } = await requireCaptureView(input.assessmentId);
         return {
           sessions:
             capture.kind === CaptureQueryResultKind.Available
               ? toCopilotCaptureSessions(capture.value)
               : capture,
-          transcriptSessions: await listAgentSessions({
-            assessmentId: scope.assessmentId,
-            database,
-          }),
-        };
-      },
-    }),
-    defineTool({
-      name: CopilotToolName.GetTranscriptWindow,
-      description: `Read a bounded, compacted window of one agent session's transcript by ordinal range. Each row carries its \`M:<sessionId>#<ordinal>\` key; edit bodies and successful tool output are collapsed. Get the session id from list_agent_sessions' transcriptSessions first. ${LEGACY_TOOL_NOTE}`,
-      inputSchema: getTranscriptWindowInputSchema,
-      execute: async (input) =>
-        loadAssessmentTranscriptWindow({
-          scope: await requireBehavioral(input.assessmentId),
-          agentSessionId: input.agentSessionId,
-          fromOrdinal: input.fromOrdinal,
-          toOrdinal: input.toOrdinal,
-          maxRows: COPILOT_TRANSCRIPT_WINDOW_MAX_ROWS,
-          database,
-        }),
-    }),
-    defineTool({
-      name: CopilotToolName.ListTerminalCommands,
-      description: `List the terminal commands the candidate's workbench ran, newest first, paged by cursor. Each carries its \`E:<eventId>\` key, exit code, and duration. Commands are secret-redacted at capture. ${LEGACY_TOOL_NOTE}`,
-      inputSchema: copilotPageInputSchema,
-      execute: async (input) => {
-        const { assessmentId } = await requireBehavioral(input.assessmentId);
-        const requestedPage =
-          input.cursor === null
-            ? 1
-            : Math.max(1, Number.parseInt(input.cursor, 10) || 1);
-        const result = await listBusinessWorkbenchTerminalCommands({
-          organizationId,
-          actorUserId,
-          assessmentId,
-          page: requestedPage,
-          database,
-        });
-        return {
-          commands: result.commands.map((command) => ({
-            key: toReasoningEvidenceKey({
-              kind: ReasoningEvidenceKind.SessionEvent,
-              eventId: command.id,
-            }),
-            command: command.command,
-            worktreeName: command.worktreeName,
-            exitCode: command.exitCode,
-            durationMs: command.durationMs,
-            occurredAt: command.occurredAt.toISOString(),
-          })),
-          nextCursor:
-            result.page < result.pageCount ? String(result.page + 1) : null,
-          totalCount: result.totalCount,
         };
       },
     }),
     defineTool({
       name: CopilotToolName.ResolveEvidence,
       description:
-        "Resolve a batch of evidence keys (`S:`, `E:`, `D:`, `R:`, `O:`, `C:`, `P:`, `T:`, or `M:` on older attempts) to compact one-line summaries of what each points at. Use this to confirm a key before citing it.",
+        "Resolve a batch of evidence keys (`S:`, `E:`, `D:`, `R:`, `O:`, `C:`, `P:`, `T:`) to compact one-line summaries of what each points at. Use this to confirm a key before citing it.",
       inputSchema: resolveEvidenceInputSchema,
-      execute: async (input): Promise<CopilotEvidenceResolution[]> => {
+      execute: async (
+        input,
+      ): Promise<CopilotEvidenceResolution[] | CaptureQueryUnavailable> => {
         const { scope, capture } = await requireCaptureView(input.assessmentId);
-        if (capture.kind === CaptureQueryResultKind.Available) {
-          const resolved = await resolveEvidence({
-            view: capture.value,
-            keys: input.keys,
-            database,
-          });
-          return resolved.map(summarizeResolvedEvidence);
+        // GitHub keys resolve without a record, so only an all-capture batch waits on one.
+        if (
+          capture.kind === CaptureQueryResultKind.Unavailable &&
+          input.keys.every((key) => parseEvalEvidenceKey(key) === null)
+        ) {
+          return capture;
         }
-        const resolutions = await resolveAssessmentEvidence({
+        const resolved = await resolveEvidence({
           assessmentId: scope.assessmentId,
+          view:
+            capture.kind === CaptureQueryResultKind.Available
+              ? capture.value
+              : null,
           keys: input.keys,
           database,
         });
-        return resolutions.map(summarizeAssessmentEvidence);
+        return resolved.map(summarizeResolvedEvidence);
       },
     }),
     defineTool({
@@ -617,75 +504,49 @@ export function buildAssessmentTools({
       description:
         "Case-insensitively search the candidate's prompts, plans, agent replies, commands, commit messages and what the screen recording shows for a term. Each hit carries a citable key, the field it matched, its time and a snippet. Read around a hit with get_window.",
       inputSchema: searchActivityInputSchema,
-      execute: async (input): Promise<CopilotSearchResults> => {
-        const { scope, capture } = await requireCaptureView(input.assessmentId);
-        if (capture.kind === CaptureQueryResultKind.Available) {
-          const view = capture.value;
-          const bodies = await loadCaptureBodies({
-            scopeId: view.scopeId,
-            sha256s: view.rows.turns.flatMap((turn) =>
-              [
-                turn.promptSha256,
-                turn.planSha256,
-                turn.finalReplySha256,
-              ].filter((sha256): sha256 is string => sha256 !== null),
+      execute: async (
+        input,
+      ): Promise<CopilotSearchResults | CaptureQueryUnavailable> => {
+        const { capture } = await requireCaptureView(input.assessmentId);
+        if (capture.kind === CaptureQueryResultKind.Unavailable) return capture;
+        const view = capture.value;
+        const bodies = await loadCaptureBodies({
+          scopeId: view.scopeId,
+          sha256s: view.rows.turns.flatMap((turn) =>
+            [turn.promptSha256, turn.planSha256, turn.finalReplySha256].filter(
+              (sha256): sha256 is string => sha256 !== null,
             ),
-            database,
-          });
-          const results = searchCapture({
-            view,
-            bodies,
-            query: input.query,
-            limit: clampLimit(
-              input.limit,
-              CAPTURE_QUERY_SEARCH_LIMIT_DEFAULT,
-              CAPTURE_QUERY_SEARCH_LIMIT_MAX,
-            ),
-          });
-          const hits = results.hits.map(({ key, field, at, snippet }) => ({
-            key,
-            kind: COPILOT_CAPTURE_SEARCH_HIT_KINDS[field],
-            field,
-            at: at.toISOString(),
-            snippet,
-          }));
-          // Hits carry no cursor, so ones past the budget are only reported as more.
-          const fitted = fitCaptureQueryPage({
-            items: hits,
-            cursors: [],
-            nextCursor: null,
-            budgetChars: CAPTURE_TOOL_BUDGET_CHARS,
-          });
-          return {
-            hits: fitted.items,
-            truncated: results.truncated || fitted.items.length < hits.length,
-          };
-        }
-        const [prompts, terminalPage] = await Promise.all([
-          listWorkbenchPromptViews({
-            assessmentId: scope.assessmentId,
-            database,
-          }),
-          listBusinessWorkbenchTerminalCommands({
-            organizationId,
-            actorUserId,
-            assessmentId: scope.assessmentId,
-            page: 1,
-            database,
-          }),
-        ]);
-        return searchAssessmentActivity({
-          scope,
+          ),
+          database,
+        });
+        const results = searchCapture({
+          view,
+          bodies,
           query: input.query,
           limit: clampLimit(
             input.limit,
-            COPILOT_SEARCH_LIMIT_DEFAULT,
-            COPILOT_SEARCH_LIMIT_MAX,
+            CAPTURE_QUERY_SEARCH_LIMIT_DEFAULT,
+            CAPTURE_QUERY_SEARCH_LIMIT_MAX,
           ),
-          prompts,
-          terminalCommands: terminalPage.commands,
-          database,
         });
+        const hits = results.hits.map(({ key, field, at, snippet }) => ({
+          key,
+          kind: COPILOT_CAPTURE_SEARCH_HIT_KINDS[field],
+          field,
+          at: at.toISOString(),
+          snippet,
+        }));
+        // Hits carry no cursor, so ones past the budget are only reported as more.
+        const fitted = fitCaptureQueryPage({
+          items: hits,
+          cursors: [],
+          nextCursor: null,
+          budgetChars: CAPTURE_TOOL_BUDGET_CHARS,
+        });
+        return {
+          hits: fitted.items,
+          truncated: results.truncated || fitted.items.length < hits.length,
+        };
       },
     }),
   ];

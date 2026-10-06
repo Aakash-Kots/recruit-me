@@ -434,12 +434,12 @@ export type CaptureModelAnnotationKind =
   | CaptureAnnotationKind.PromptIntent
   | CaptureAnnotationKind.RecordingObservation;
 
-/** One rule value, live or frozen, or one model label; `created_at` is the database's, so a recompute never diffs on it. */
+/** One frozen rule value or one model label; `created_at` is the database's, so a recompute never diffs on it. */
 export type CaptureAnnotationRow = {
   id: string;
   scopeId: string;
-  /** The session record a frozen value or a label belongs to; null for a live one. */
-  sessionRecordId: string | null;
+  /** The session record a frozen value or a label belongs to. */
+  sessionRecordId: string;
   /** The labelling run a model row came from; null for a rule row. */
   runId: string | null;
   subjectKey: string | null;
@@ -489,7 +489,6 @@ export type CaptureFileContents = ReadonlyMap<string, string | null>;
 export type ProjectedScope = {
   rows: CaptureRowSet;
   bodies: CaptureBodyContents;
-  scopeSpan: CaptureScopeSpan;
   /** How many of each transcript stream's events matched no turn. */
   unmatchedCountByStreamId: Record<string, number>;
 };
@@ -506,15 +505,10 @@ export type CaptureRowIdentity = {
   id: string;
 };
 
-/** A scope's L1 rows with its live annotations: one side of a projection diff. */
-export type ScopeProjection = CaptureRowSet & {
-  annotations: CaptureAnnotationRow[];
-};
-
-/** A scope's projection as the load reads it back from Postgres. */
-export type StoredScopeProjection = {
-  [Table in keyof ScopeProjection]: StoredCaptureRow<
-    ScopeProjection[Table][number]
+/** Every L1 row of one scope as drizzle selects return them. */
+export type StoredCaptureRowSet = {
+  [Part in keyof CaptureRowSet]: StoredCaptureRow<
+    CaptureRowSet[Part][number]
   >[];
 };
 
@@ -523,8 +517,6 @@ export type ProjectedCaptureScope = {
   id: string;
   kind: CaptureScopeKind;
   startedAt: Date;
-  /** When the candidate started the clock, after the scope opened at accept; null before then. */
-  workStartedAt: Date | null;
   /** Null while the scope still takes work. */
   endedAt: Date | null;
 };
@@ -723,7 +715,7 @@ export type CaptureRowDiff<Row> = {
   deleteIds: string[];
 };
 
-/** What one projection run changes in a scope's L1 rows and live annotations. */
+/** What one projection run changes in a scope's L1 rows. */
 export type ScopeProjectionDiff = {
   sessions: CaptureRowDiff<AgentSessionRow>;
   turns: CaptureRowDiff<AgentTurnRow>;
@@ -732,7 +724,6 @@ export type ScopeProjectionDiff = {
   commits: CaptureRowDiff<CaptureCommitRow>;
   mediaCoverage: CaptureRowDiff<MediaCoverageRow>;
   humanActions: CaptureRowDiff<HumanActionRow>;
-  annotations: CaptureRowDiff<CaptureAnnotationRow>;
 };
 
 /** The highest ingest ordinal of one stream a projection read, for its watermark. */
@@ -744,7 +735,7 @@ export type CaptureStreamWatermark = {
 /** One read of a scope for projection: the projector's input, the rows it replaces, and what to stamp. */
 export type LoadedScopeProjection = {
   input: ProjectScopeInput;
-  current: StoredScopeProjection;
+  current: StoredCaptureRowSet;
   streamWatermarks: CaptureStreamWatermark[];
   recordingSegmentCount: number;
   commitCount: number;
@@ -757,7 +748,7 @@ export type StaleCaptureScopePage = {
   nextCursor: string | null;
 };
 
-/** How many L1 and annotation rows one projection run inserted, updated and deleted. */
+/** How many L1 rows one projection run inserted, updated and deleted. */
 export type CaptureProjectionCounts = {
   inserted: number;
   updated: number;

@@ -15,7 +15,7 @@ This file is the repo-wide briefing for coding agents. Keep it short: only rules
 - **PDFs**: `@react-pdf/renderer` writes them on the server; `react-pdf` + `pdfjs-dist` read them in the browser. Confusable names, unrelated libraries. `pdfjs-dist` is pinned to react-pdf's exact dependency version — a worker/API mismatch is a hard runtime error.
 - **Backend**: Drizzle ORM + Supabase Postgres, Supabase Storage, Better Auth, Redis, Inngest, Hono API.
 - **Topology**: Next.js web app (`:3000`) talks to the DB directly via server actions. A standalone Bun Hono server (`server/`, `:4000`) serves non-web clients, webhooks, and the Inngest handler at `/api/inngest`. The web app never fetches Hono routes.
-- **Workbench deprioritised**: the in-browser E2B workbench is no longer a focus; candidates work in their own harness. New plans and features must not design for, test, or extend the workbench.
+- **Workbench removed**: the in-attempt E2B workbench is gone; candidates work in their own harness. Only the follow-up sandbox remains. New plans and features must not reintroduce in-attempt sandboxes.
 
 ---
 

@@ -1,6 +1,6 @@
 import { AssessmentProgressHeader } from "@/app/dashboard/(shell)/assessments/[assessmentId]/components/assessment-progress-header";
 import { AssessmentWorkScreen } from "@/app/dashboard/(shell)/assessments/[assessmentId]/components/assessment-work-screen";
-import { CandidateWorkbenchSection } from "@/app/dashboard/(shell)/assessments/[assessmentId]/components/candidate-workbench-section";
+import { CandidateWorkingWithAiSection } from "@/app/dashboard/(shell)/assessments/[assessmentId]/components/candidate-working-with-ai-section";
 import { FollowUpCard } from "@/app/dashboard/(shell)/assessments/[assessmentId]/components/follow-up-card";
 import { RepositorySetupProgress } from "@/app/dashboard/(shell)/assessments/[assessmentId]/components/repository-setup-progress";
 import { SubmissionReceipt } from "@/app/dashboard/(shell)/assessments/[assessmentId]/components/submission-receipt";
@@ -142,10 +142,7 @@ export function AssessmentProgress({
         </Card>
       )}
 
-      <CandidateWorkbenchSection
-        assessmentId={detail.id}
-        dashboard={dashboard}
-      />
+      <CandidateWorkingWithAiSection dashboard={dashboard} />
     </div>
   );
 }

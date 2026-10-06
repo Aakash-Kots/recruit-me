@@ -32,7 +32,8 @@ function edit(action: EditorBuffersDispatch): WorkbenchDispatch {
 
 function bufferOf(view: EditorBuffersView): EditorBufferView {
   const buffer = view[KEY];
-  if (buffer === undefined) throw new Error("expected a buffer at the fixture key");
+  if (buffer === undefined)
+    throw new Error("expected a buffer at the fixture key");
   return buffer;
 }
 
@@ -40,7 +41,11 @@ function bufferOf(view: EditorBuffersView): EditorBufferView {
 function loadedView(content = "hello"): EditorBuffersView {
   const opened = reduceEditorBuffers(
     {},
-    edit({ kind: EditorBuffersDispatchKind.Opened, worktreeId: WORKTREE, path: PATH }),
+    edit({
+      kind: EditorBuffersDispatchKind.Opened,
+      worktreeId: WORKTREE,
+      path: PATH,
+    }),
   );
   return reduceEditorBuffers(
     opened,
@@ -64,7 +69,11 @@ describe("reduceEditorBuffers", () => {
   test("Opened creates a loading placeholder for a new path", () => {
     const view = reduceEditorBuffers(
       {},
-      edit({ kind: EditorBuffersDispatchKind.Opened, worktreeId: WORKTREE, path: PATH }),
+      edit({
+        kind: EditorBuffersDispatchKind.Opened,
+        worktreeId: WORKTREE,
+        path: PATH,
+      }),
     );
     expect(bufferOf(view).loadStatus).toBe(EditorBufferLoadStatus.Loading);
   });
@@ -81,7 +90,11 @@ describe("reduceEditorBuffers", () => {
     );
     const reopened = reduceEditorBuffers(
       dirty,
-      edit({ kind: EditorBuffersDispatchKind.Opened, worktreeId: WORKTREE, path: PATH }),
+      edit({
+        kind: EditorBuffersDispatchKind.Opened,
+        worktreeId: WORKTREE,
+        path: PATH,
+      }),
     );
     expect(reopened).toBe(dirty);
     expect(bufferOf(reopened).content).toBe("hello world");
@@ -309,7 +322,11 @@ describe("reduceEditorBuffers", () => {
   test("Closed drops the buffer", () => {
     const closed = reduceEditorBuffers(
       loadedView(),
-      edit({ kind: EditorBuffersDispatchKind.Closed, worktreeId: WORKTREE, path: PATH }),
+      edit({
+        kind: EditorBuffersDispatchKind.Closed,
+        worktreeId: WORKTREE,
+        path: PATH,
+      }),
     );
     expect(closed[KEY]).toBeUndefined();
   });
@@ -326,22 +343,5 @@ describe("reduceEditorBuffers", () => {
       }),
     );
     expect(same).toBe(view);
-  });
-
-  test("WorktreeRemoved prunes only the removed worktree's buffers", () => {
-    const opened = reduceEditorBuffers(
-      loadedView(),
-      edit({
-        kind: EditorBuffersDispatchKind.Opened,
-        worktreeId: "wt_b",
-        path: "other.ts",
-      }),
-    );
-    const pruned = reduceEditorBuffers(opened, {
-      kind: WorkbenchDispatchKind.WorktreeRemoved,
-      worktreeId: WORKTREE,
-    });
-    expect(pruned[KEY]).toBeUndefined();
-    expect(pruned[toEditorBufferKey({ worktreeId: "wt_b", path: "other.ts" })]).toBeDefined();
   });
 });

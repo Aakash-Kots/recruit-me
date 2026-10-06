@@ -1,13 +1,11 @@
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import { CAPTURE_PROJECTOR_VERSION } from "@/lib/constants/capture";
-import { CaptureCapability } from "@/lib/enums/capture";
-import { computeCaptureFeatures } from "@/lib/helpers/capture-features/compute-capture-features";
 import { projectScope } from "@/lib/helpers/capture-projector/project-scope";
 import type {
+  CaptureRowSet,
   LoadedScopeProjection,
   ProjectScopeInput,
-  ScopeProjection,
-  StoredScopeProjection,
+  StoredCaptureRowSet,
 } from "@/lib/types/capture";
 import { projectCaptureScope } from "@/server/services/capture/project-capture-scope";
 import {
@@ -42,7 +40,7 @@ vi.mock("@/server/services/capture/load-scope-projection-input", () => ({
 
 type ToLoadedInput = {
   input: ProjectScopeInput;
-  current?: StoredScopeProjection;
+  current?: StoredCaptureRowSet;
 };
 
 type ProjectionRun = {
@@ -54,7 +52,7 @@ type ProjectionRun = {
 /* Constants */
 // /////////////////////////////////////////////
 
-const NO_ROWS: StoredScopeProjection = {
+const NO_ROWS: StoredCaptureRowSet = {
   sessions: [],
   turns: [],
   spans: [],
@@ -62,13 +60,12 @@ const NO_ROWS: StoredScopeProjection = {
   commits: [],
   mediaCoverage: [],
   humanActions: [],
-  annotations: [],
 };
 
 const WATERMARK_TABLES = ["capture_stream", "capture_scope"];
 
 // Each projection table's Postgres name, parents first.
-const TABLE_NAME_BY_KEY: [keyof ScopeProjection, string][] = [
+const TABLE_NAME_BY_KEY: [keyof CaptureRowSet, string][] = [
   ["sessions", "agent_session"],
   ["turns", "agent_turn"],
   ["spans", "agent_span"],
@@ -76,7 +73,6 @@ const TABLE_NAME_BY_KEY: [keyof ScopeProjection, string][] = [
   ["commits", "commit"],
   ["mediaCoverage", "media_coverage"],
   ["humanActions", "human_action"],
-  ["annotations", "capture_annotation"],
 ];
 
 const UPSERT_ORDER = TABLE_NAME_BY_KEY.map(([, tableName]) => tableName);
@@ -107,20 +103,6 @@ function scenarioInput(): Promise<ProjectScopeInput> {
     hooks: FEATURE_HOOKS,
     snapshots: FEATURE_SNAPSHOTS,
   });
-}
-
-async function toProjection(
-  input: ProjectScopeInput,
-): Promise<ScopeProjection> {
-  const { rows, scopeSpan } = await projectScope(input);
-  const annotations = await computeCaptureFeatures({
-    scopeId: TEST_SCOPE_ID,
-    sessionRecordId: null,
-    rows,
-    scopeSpan,
-    capabilities: Object.values(CaptureCapability),
-  });
-  return { ...rows, annotations };
 }
 
 function createScopeDatabase(isScopePresent: boolean): RecordingDatabase {
@@ -155,7 +137,7 @@ function tablesOf(
     .map(({ table }) => table);
 }
 
-function rowCount(projection: ScopeProjection): number {
+function rowCount(projection: CaptureRowSet): number {
   return Object.values(projection).reduce(
     (total, rows) => total + rows.length,
     0,
@@ -173,7 +155,7 @@ describe("projectCaptureScope", () => {
 
   test("a first run locks the scope, inserts parents first, then stamps the watermark", async () => {
     const input = await scenarioInput();
-    const projection = await toProjection(input);
+    const projection = (await projectScope(input)).rows;
 
     const { queries, counts } = await runProjection(toLoaded({ input }));
 
@@ -259,7 +241,7 @@ describe("projectCaptureScope", () => {
 
   test("a rerun whose rows change sends no body a stored row already names", async () => {
     const input = await scenarioInput();
-    const projection = await toProjection(input);
+    const projection = (await projectScope(input)).rows;
     const current = {
       ...projection,
       turns: projection.turns.map((turn) => ({ ...turn, ordinal: 0 })),
@@ -304,7 +286,7 @@ describe("projectCaptureScope", () => {
 
   test("a rerun on a caught-up scope writes only the watermark", async () => {
     const input = await scenarioInput();
-    const current = await toProjection(input);
+    const current = (await projectScope(input)).rows;
 
     const { queries, counts } = await runProjection(
       toLoaded({ input, current }),
@@ -321,7 +303,7 @@ describe("projectCaptureScope", () => {
 
   test("rows no longer projected are deleted after every upsert, children first", async () => {
     const input = await scenarioInput();
-    const current = await toProjection(input);
+    const current = (await projectScope(input)).rows;
     const lastPromptAt = Math.max(
       ...current.turns.map(({ startedAt }) => startedAt.getTime()),
     );

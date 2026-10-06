@@ -9,7 +9,7 @@ import type {
   HarnessSetupTokenPayload,
 } from "@/lib/schemas";
 import type { MintedHarnessTokens } from "@/lib/types/harness";
-import { deriveAssessmentPushSecret } from "@/server/services/workbench/helpers";
+import { deriveAssessmentPushSecret } from "@/server/services/harness/derive-assessment-secrets";
 
 // /////////////////////////////////////////////
 /* Types */

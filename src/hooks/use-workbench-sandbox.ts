@@ -1,18 +1,11 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import {
-  openAssessmentFollowUpWorkbench,
-  openAssessmentWorkbench,
-} from "@/app/dashboard/actions";
+import { openAssessmentFollowUpWorkbench } from "@/app/dashboard/actions";
 import { useWorkbenchFs } from "@/hooks/use-workbench-fs";
 import { useWorkbenchSocket } from "@/hooks/use-workbench-socket";
 import { WORKBENCH_OPEN_POLL_INTERVAL_MS } from "@/lib/constants/workbench";
-import {
-  SandboxPurpose,
-  WorkbenchPane,
-  WorkbenchSandboxStatus,
-} from "@/lib/enums/workbench";
+import { WorkbenchPane, WorkbenchSandboxStatus } from "@/lib/enums/workbench";
 import type {
   WorkbenchSandboxHandle,
   WorkbenchTerminalSession,
@@ -25,7 +18,6 @@ import { useWorkbenchStore } from "@/stores/workbench-store";
 
 type UseWorkbenchSandboxInput = {
   assessmentId: string;
-  purpose: SandboxPurpose;
 };
 
 // /////////////////////////////////////////////
@@ -34,10 +26,9 @@ type UseWorkbenchSandboxInput = {
 
 // Opening is idempotent, so a reload, a second tab, and a retry all land on the
 // same sandbox: the hook asks for one and reports whatever it gets back.
-/** Open one of the candidate's sandboxes and hold its socket, fs channel, and terminals. */
+/** Open the candidate's follow-up sandbox and hold its socket, fs channel, and terminals. */
 export function useWorkbenchSandbox({
   assessmentId,
-  purpose,
 }: UseWorkbenchSandboxInput): WorkbenchSandboxHandle {
   const connection = useWorkbenchStore((state) => state.connection);
   const worktrees = useWorkbenchStore((state) => state.worktrees);
@@ -52,7 +43,6 @@ export function useWorkbenchSandbox({
     assessmentId,
     daemonUrl: connection.daemonUrl,
     accessToken,
-    purpose,
   });
 
   // Owns the fs channel for the worktree on screen: file reads and writes, the
@@ -121,10 +111,7 @@ export function useWorkbenchSandbox({
     setIsOpening(true);
     setErrorMessage(null);
 
-    const result =
-      purpose === SandboxPurpose.FollowUp
-        ? await openAssessmentFollowUpWorkbench({ assessmentId })
-        : await openAssessmentWorkbench({ assessmentId });
+    const result = await openAssessmentFollowUpWorkbench({ assessmentId });
     setIsOpening(false);
 
     if (!result.ok) {
@@ -132,7 +119,6 @@ export function useWorkbenchSandbox({
       setSandbox({
         sandboxStatus: WorkbenchSandboxStatus.Failed,
         daemonUrl: null,
-        previewOriginTemplate: null,
       });
       return;
     }
@@ -141,9 +127,8 @@ export function useWorkbenchSandbox({
     setSandbox({
       sandboxStatus: result.data.sandboxStatus,
       daemonUrl: result.data.daemonUrl,
-      previewOriginTemplate: result.data.previewOriginTemplate,
     });
-  }, [assessmentId, purpose, setSandbox]);
+  }, [assessmentId, setSandbox]);
 
   useEffect(() => {
     void openSandbox();

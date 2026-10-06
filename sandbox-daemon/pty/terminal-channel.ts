@@ -33,8 +33,6 @@ type CreateTerminalChannelInput = {
 export type TerminalChannel = {
   handleClientFrame: (input: HandleClientFrameInput) => void;
   adoptWorktrees: (worktrees: readonly WorkbenchWorktree[]) => void;
-  /** Kill a removed worktree's shell, since its path no longer exists on disk. */
-  close: (worktreeId: string) => void;
 };
 
 // /////////////////////////////////////////////
@@ -115,7 +113,6 @@ export function createTerminalChannel({
 
   return {
     adoptWorktrees: manager.adoptWorktrees,
-    close: manager.close,
 
     handleClientFrame: ({ socket, frame }) => {
       const worktreeId = frame.channelId;

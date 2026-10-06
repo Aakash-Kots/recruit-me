@@ -98,8 +98,18 @@ export enum CaptureEvidenceResolutionKind {
   Missing = "missing",
 }
 
-/** Which resolver answered an evidence key: the capture view or the pre-capture tables. */
+/** Which resolver answered an evidence key: the capture view or the assessment's GitHub record. */
 export enum ResolvedEvidenceKind {
   Capture = "capture",
-  Legacy = "legacy",
+  Github = "github",
+}
+
+// TS-only: how a resolved dashboard's "how they worked" section renders.
+/** Where an attempt's capture stands for one audience: nothing, withheld, live, being summarised, or frozen into a record. */
+export enum WorkingWithAiKind {
+  NoCapture = "no_capture",
+  PendingSubmission = "pending_submission",
+  InProgress = "in_progress",
+  Processing = "processing",
+  Available = "available",
 }

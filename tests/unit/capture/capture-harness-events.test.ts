@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, test, vi } from "vitest";
+import { AssessmentActivitySignalSource } from "@/lib/enums/assessment-activity";
 import { AssessmentDisclosureVersion } from "@/lib/enums/assessments";
 import {
   CaptureEventKind,
@@ -12,12 +13,16 @@ import { captureClaudeHookEvent } from "@/server/services/capture/capture-claude
 import { captureSnapshotWindow } from "@/server/services/capture/capture-snapshot-window";
 import { userPromptSubmitFixture } from "../harness/claude-hook-fixtures";
 
-const { appendCaptureEventsMock } = vi.hoisted(() => ({
+const { appendCaptureEventsMock, publishSignalMock } = vi.hoisted(() => ({
   appendCaptureEventsMock: vi.fn(),
+  publishSignalMock: vi.fn(() => Promise.resolve()),
 }));
 
 vi.mock("@/server/services/capture/append-capture-events", () => ({
   appendCaptureEvents: appendCaptureEventsMock,
+}));
+vi.mock("@/server/assessment-activity-bus", () => ({
+  publishAssessmentActivitySignal: publishSignalMock,
 }));
 
 // /////////////////////////////////////////////
@@ -27,6 +32,7 @@ vi.mock("@/server/services/capture/append-capture-events", () => ({
 const RECEIVED_AT = new Date("2026-10-02T12:00:00.000Z");
 
 const HARNESS = {
+  assessmentId: "assessment_1",
   scopeId: "scope_1",
   disclosureVersion: AssessmentDisclosureVersion.V8,
 };
@@ -80,6 +86,7 @@ const COMMAND_UPLOAD = harnessSnapshotUploadSchema.parse({
 describe("captureClaudeHookEvent", () => {
   beforeEach(() => {
     appendCaptureEventsMock.mockReset().mockResolvedValue(1);
+    publishSignalMock.mockClear();
   });
 
   test("appends the hook to its session's stream under the detected agent", async () => {
@@ -120,6 +127,47 @@ describe("captureClaudeHookEvent", () => {
     });
 
     expect(appendCaptureEventsMock).not.toHaveBeenCalled();
+  });
+
+  test("a stored hook announces a harness change", async () => {
+    await captureClaudeHookEvent({
+      harness: HARNESS,
+      event: userPromptSubmitFixture,
+      provider: AgentProviderKind.ClaudeCode,
+      receivedAt: RECEIVED_AT,
+      blocked: false,
+    });
+
+    expect(publishSignalMock).toHaveBeenCalledExactlyOnceWith({
+      assessmentId: "assessment_1",
+      source: AssessmentActivitySignalSource.Harness,
+    });
+  });
+
+  test("a redelivered hook announces nothing", async () => {
+    appendCaptureEventsMock.mockResolvedValue(0);
+    await captureClaudeHookEvent({
+      harness: HARNESS,
+      event: userPromptSubmitFixture,
+      provider: AgentProviderKind.ClaudeCode,
+      receivedAt: RECEIVED_AT,
+      blocked: false,
+    });
+
+    expect(publishSignalMock).not.toHaveBeenCalled();
+  });
+
+  test("a blocked hook announces nothing", async () => {
+    await captureClaudeHookEvent({
+      harness: HARNESS,
+      event: userPromptSubmitFixture,
+      provider: AgentProviderKind.ClaudeCode,
+      receivedAt: RECEIVED_AT,
+      blocked: true,
+    });
+
+    expect(appendCaptureEventsMock).toHaveBeenCalledOnce();
+    expect(publishSignalMock).not.toHaveBeenCalled();
   });
 });
 

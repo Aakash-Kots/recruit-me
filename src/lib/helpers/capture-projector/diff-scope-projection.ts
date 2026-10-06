@@ -2,9 +2,9 @@ import { toCanonicalJson } from "@/lib/helpers/common/to-canonical-json";
 import type {
   CaptureRowDiff,
   CaptureRowIdentity,
-  ScopeProjection,
+  CaptureRowSet,
   ScopeProjectionDiff,
-  StoredScopeProjection,
+  StoredCaptureRowSet,
 } from "@/lib/types/capture";
 
 // /////////////////////////////////////////////
@@ -12,8 +12,8 @@ import type {
 // /////////////////////////////////////////////
 
 type DiffScopeProjectionInput = {
-  current: StoredScopeProjection;
-  next: ScopeProjection;
+  current: StoredCaptureRowSet;
+  next: CaptureRowSet;
 };
 
 // The stored side is only ever compared serialised, so its id is all it must type.
@@ -78,10 +78,6 @@ export function diffScopeProjection({
     humanActions: diffCaptureRows({
       current: current.humanActions,
       next: next.humanActions,
-    }),
-    annotations: diffCaptureRows({
-      current: current.annotations,
-      next: next.annotations,
     }),
   };
 }

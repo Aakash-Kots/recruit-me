@@ -4,7 +4,7 @@ Part of [README](README.md). Covers moving from today's capture tables to the wh
 
 **Cut over, no backfill, old data deleted** (decided 2026-10-02). There's no dual-write window. Old rows aren't converted: nothing reads them after the switch, and the data is dev and test data. Every reader switches in the same change that drops its table, so `main` is never half-migrated.
 
-**Superseded by [pr-plan](pr-plan.md):** the series ships as six stacked PRs. Today's tables are written beside L0 until PR 6, which is this doc's cut over. The two paragraphs below describe PR 6. The purge script lives in `scripts/ops/`, and its step 3 ships early as PR 1's scope backfill.
+**Superseded by [pr-plan](pr-plan.md):** the series ships as six stacked PRs. Today's tables are written beside L0 until PR 6, which is this doc's cut over; its build doc, [pr6](pr6-cut-over.md), wins where they differ (workbench removed, live rule rows dropped, lineage moved to eval-chain PR 3, purge before migrate). The two paragraphs below describe PR 6. The purge script lives in `scripts/ops/`, and its step 3 ships early as PR 1's scope backfill.
 
 **One cut over, everything at once** (decided 2026-10-02). The product is still in testing and downtime doesn't matter, so nothing is bridged: no reader is ported to keep working until a later doc replaces it. Every doc in the series except [09](09-analytics-export.md), which has no code, ships in one PR. The AI-collaboration eval is [paused](#ai-collaboration-paused-until-eval-chain-07) rather than ported, and the copilot gets [07](07-query-api.md)'s tools directly.
 
@@ -21,25 +21,22 @@ Part of [README](README.md). Covers moving from today's capture tables to the wh
 | `assessment_ai_collaboration_digest` | Dropped now, not by [eval-chain 07](../eval-chain/07-ai-collaboration-judge.md): the digest pipeline is deleted with the [pause](#ai-collaboration-paused-until-eval-chain-07), so nothing writes it |
 | `ai_collaboration` rows of `assessment_eval_run` (and their `assessment_eval_run_event` rows) | Deleted: their `E:` and `M:` citations point into deleted data. `code` and `engineering_process` runs stay: they cite files, `C:`, `P:` and `T:`, which survive |
 
-### Workbench-only from the cut over
+### Removed with the workbench
 
-`assessment_session_event`, `assessment_agent_session` and `assessment_agent_message` **stay**, as the workbench's own tables. The workbench's live agent chat, daemon bootstrap, orphaned-session recovery and terminal log all run on them. Dropping them means rewriting the workbench, which is deprioritised ([CLAUDE.md](../../../CLAUDE.md)).
+**Superseded 2026-10-05:** this section kept `assessment_session_event`, `assessment_agent_session` and `assessment_agent_message` as the workbench's own tables. [PR 6](pr6-cut-over.md#decisions) removes the in-attempt workbench instead, so they drop with the cut over. Dropped with them:
 
-So the cut over:
+- `candidate_agent_credential` and `assessment_worktree`;
+- their enums;
+- `assessment_sandbox.purpose`, since every sandbox left is a follow-up box;
+- the `workbench` value of `assessment_environment`.
 
-- stops every **own-harness** path writing them (hooks, snapshots, the extension and CLI batch): those go to L0 ([02](02-raw-capture.md#routes));
-- switches every **reader outside the workbench** to L1 and L3 ([Readers](#readers-that-switch));
-- leaves the workbench's writers and readers alone: the daemon telemetry route, browser telemetry, sandbox lifecycle events, the chat, the transcript viewer, the terminal log.
-
-Workbench attempts still get a `capture_scope` at accept, but no streams. Outside the workbench they read as "couldn't see" everywhere. The three tables, their enums and the workbench writers are dropped together when the workbench is removed. That's its own plan.
-
-This amends [02](02-raw-capture.md#whats-deleted) and the [README](README.md#where-todays-tables-go), which listed them as dropped.
+The follow-up sandbox, its daemon pty/fs/git channels and its final diff stay. [pr6, Checkpoint 3](pr6-cut-over.md#checkpoint-3--workbench-removed) has the file list.
 
 ### Stays unchanged
 
 - **External inputs** ([02](02-raw-capture.md#external-inputs)): `assessment_recording`, `assessment_recording_segment`, the GitHub mirrors, the simulation call tables.
 - **`assessment_recording_coverage`**, minus the two counts. It's the recording's finalize stamp and carries the footage purge state (`footage_deleted_at`), so it stays with the recording subsystem. The projector reads it as part of the recording input and projects `media_coverage` from its window and gaps. This amends the README row that mapped it straight to `media_coverage`.
-- `assessment_sandbox`, `assessment_worktree` (bar `last_snapshot_at`).
+- `assessment_sandbox`, minus `purpose` ([PR 6](pr6-cut-over.md#schema-and-enums)). `assessment_worktree` is dropped with the workbench.
 
 ## Readers that switch
 
@@ -52,9 +49,9 @@ Every reader of the dropped tables, and every reader outside the workbench of th
 | `server/routes/harness.ts` (`/hooks/claude-code`, `/hooks/claude-code/snapshot`, `/telemetry`) | `appendCaptureEvents` ([02](02-raw-capture.md#ingest)) |
 | `ingest-claude-hook-event.ts` | Parse, gate, redact, reply. The mapping half goes |
 | `record-code-edits.ts`, `record-snapshot-window.ts`, `ensure-harness-agent-session.ts`, `record-redacted-on-device-notes.ts` | Deleted. Pure helpers move to the projector ([03](03-canonical-model.md#projector-layout)) |
-| `ingest-telemetry-batch.ts` | Stays for the workbench daemon route only. The harness route stops calling it. Its `sendActivityMetricsRollup` call is removed |
+| `ingest-telemetry-batch.ts` | Deleted with the workbench ([PR 6](pr6-cut-over.md#31-server-and-services)). The harness route already stopped calling it |
 | `send-activity-metrics-rollup.ts`, `src/app/api/workbench/telemetry/route.ts`'s rollup call | Rollup sends removed; `capture/scope.appended` replaces them for own-harness |
-| `load-harness-identity.ts` (`/me`) | Reads `capture_stream` |
+| `load-harness-identity.ts` (`/me`) | Reads `agent_turn` and `code_change`; `worktreeId` becomes the scope id, so the response shape stays ([PR 6, 1.3](pr6-cut-over.md#13-harness-identity-and-activity)) |
 | `load-harness-activity.ts` (candidate own-harness card) | Reads `capture_stream.last_event_at` per source |
 | `server/middleware/harness-auth.ts` | Resolves the scope ([01](01-scope-and-streams.md#resolving-the-scope-at-ingest)) |
 
@@ -62,8 +59,8 @@ Every reader of the dropped tables, and every reader outside the workbench of th
 
 | File | After |
 |---|---|
-| `recompute-activity-metrics.ts`, `upsert-activity-metrics.ts`, `workers/{workflows,activities}/workbench/rollup-activity-metrics.ts` | Deleted. Live metrics are written by the projector ([05](05-annotations.md#how-they-run)) |
-| `load-workbench-disclosure.ts` ("how they worked") | Metrics via `loadScopeMetrics`; prompts from `agent_turn`; sessions from `agent_session` |
+| `recompute-activity-metrics.ts`, `upsert-activity-metrics.ts`, `workers/{workflows,activities}/workbench/rollup-activity-metrics.ts` | Deleted. Metrics are frozen on the session record; PR 6 drops the projector's live rows ([05](05-annotations.md#how-they-run)) |
+| `load-workbench-disclosure.ts` ("how they worked") | Replaced by `loadWorkingWithAi`: frozen metrics via `loadRecordMetrics`, prompts from the record's turns, live L1 counts before submission ([PR 6, 1.1](pr6-cut-over.md#11-the-working-with-ai-loader)) |
 | `list-workbench-prompt-views.ts` | `agent_turn` |
 | `finalize-assessment-recording.ts`, `count-unrecorded-agent-activity.ts` | Finalize stops counting; the counts are frozen metrics. The helper's rule moves into the metric's feature function |
 | Recording card and sheet (`assessment-recording-section.tsx`, `assessment-recording-detail.tsx`) | Unrecorded counts from metrics |
@@ -73,7 +70,7 @@ Every reader of the dropped tables, and every reader outside the workbench of th
 
 | File | After |
 |---|---|
-| `resolve-eval-evidence-keys.ts` | Checks keys against the run's pinned session record through `resolveEvidence` ([06](06-insight-lineage.md#citations-resolve-against-the-record)): `E:` turns, spans and human actions; `S:`, `D:`, `R:` their rows; `M:` removed ([03](03-canonical-model.md#deterministic-ids)) |
+| `resolve-eval-evidence-keys.ts` | PR 6: `C:`, `P:` and `T:` only, since no judge cites capture keys yet. Eval-chain PR 3: checks keys against the run's pinned session record through `resolveEvidence` ([06](06-insight-lineage.md#citations-resolve-against-the-record)) |
 | `src/lib/helpers/assessment-evals/to-eval-evidence-key.ts`, `classify-evidence-key.ts`, `verify-evidence-key-citations.ts` | New key kinds; `M:` removed |
 | The AI-collaboration digest pipeline, including `verify-session-digest-citations.ts` | Deleted ([below](#ai-collaboration-paused-until-eval-chain-07)) |
 | `summarize-ai-collaboration-turns.ts`, `summarize-agent-edit-retention.ts` | Deleted. Their rules are in the projector and the metric feature functions |
@@ -83,7 +80,7 @@ Every reader of the dropped tables, and every reader outside the workbench of th
 
 | File | After |
 |---|---|
-| `resolve-assessment-evidence.ts` (detail page snippets, copilot `resolve_evidence`) | Replaced by `resolveEvidence` ([07](07-query-api.md#resolveevidence)): record first, then live L1. An `E:` span renders its tool name and target; a turn its prompt |
+| `resolve-assessment-evidence.ts` (detail page snippets, copilot `resolve_evidence`) | PR 6 trims it to GitHub keys as `resolveGithubEvidence`, behind `resolveEvidence`'s `Github` arm. Record-first resolution lands with eval-chain PR 3 ([06](06-insight-lineage.md)) |
 | `eval-evidence-content.tsx`, `eval-evidence-chip.tsx`, `describe-citation-chip.ts` | New key kinds; the "Agent transcript" snippet becomes a turn or span snippet |
 | Org detail page, Working with AI section, candidate person page (`candidate-person-kpi-strip.tsx`, `candidate-working-summary.tsx`, `candidate-current-assessment.tsx`) | Through `loadBusinessAssessmentDashboard`, which reads metrics and L1. "Couldn't see" from a missing metric row, never 0 ([05](05-annotations.md#seen-nothing-vs-couldnt-see)) |
 | Candidate assessment page (`assessment-progress.tsx`, `own-harness-tool-card.tsx`) | Through `loadCandidateAssessmentDashboard` and `load-harness-activity.ts` |
@@ -112,15 +109,15 @@ Today's AI-collaboration eval digests windows of `assessment_agent_message` and 
 One generated migration, from `schema.ts` alone. It needs no hand fix:
 
 - **New types and tables** (01–05): `capture_scope`, `capture_stream`, `capture_event`, the seven L1 tables, `session_record`, `capture_annotation`, `capture_annotation_run`, and every new pgEnum. All are new types, so their values can be used in the same migration; the Postgres rule against using a value added by `ADD VALUE` in the same transaction doesn't apply.
-- **Lineage** (06): `assessment_eval_run.session_record_id`, and `inputs_pinned` added to the kept `assessment_eval_run_event_kind` with `ADD VALUE`. Nothing in the migration uses the value, so the same-transaction rule isn't hit.
+- ~~**Lineage** (06)~~: moved to eval-chain PR 3 ([pr6](pr6-cut-over.md#decisions)).
 - **Drops:** `assessment_code_edit`, `assessment_activity_metrics`, `assessment_ai_collaboration_digest`, `code_edit_origin`, `code_edit_status`, the two coverage columns, `last_snapshot_at`, and any enum only the digest table used. Drizzle orders `DROP TABLE` before `DROP TYPE`.
-- **No enum value renames or removals on kept types.** The workbench-only tables keep their enums as they are, including the harness kinds nothing writes any more. Removing values from a kept enum means drizzle-kit's drop-and-recreate, which fails on existing rows and had to be hand-fixed in [migration 0090](../eval-chain/01-eval-catalog-changes.md); it waits for the workbench's removal.
+- ~~**No enum value removals on kept types.**~~ Superseded: PR 6 removes the workbench, so `assessment_environment` loses `workbench` and `sandbox_termination_reason` loses `assessment_frozen` and `assessment_closed`. drizzle-kit's drop-and-recreate fails on rows still holding a removed value, which is why the purge now runs **before** the migration ([pr6, Migration](pr6-cut-over.md#migration)).
 
-**The rename prompt.** `code_change_origin` and `code_change_status` replace `code_edit_*` with identical values, and `code_change` appears as `assessment_code_edit` disappears. drizzle-kit will ask whether each is a rename. Answer **create** for all of them: a rename would keep old rows' shape, and the cut over wants them gone. The prompt is an arrow-key menu, so generating it non-interactively needs driving the menu under `expect`, as earlier renames did. Read the SQL before it's pushed.
+**The rename prompt.** Moot as built: `code_change` and its enums shipped in PR 2, so PR 6's migration creates nothing and drizzle-kit has nothing to pair. The original note: `code_change_origin` and `code_change_status` replace `code_edit_*` with identical values, and `code_change` appears as `assessment_code_edit` disappears. drizzle-kit will ask whether each is a rename. Answer **create** for all of them: a rename would keep old rows' shape, and the cut over wants them gone. The prompt is an arrow-key menu, so generating it non-interactively needs driving the menu under `expect`, as earlier renames did. Read the SQL before it's pushed.
 
 ## Deleting the old data
 
-Rows in the workbench-only tables and the AI-collaboration runs aren't dropped by the migration. A one-off script, `scripts/db/purge-pre-capture-data.ts`, run by the user after the migration:
+**Superseded by [pr6, 4.4](pr6-cut-over.md#44-the-purge-script):** the script lives at `scripts/ops/purge-pre-capture-data.ts` and runs **before** `db:migrate`. It kills and deletes work sandboxes, deletes live annotation rows, AI-collaboration runs and workbench attempts, and switches workbench roles to own-harness. Step 3 below shipped as PR 1's backfill. The original plan, a script run after the migration:
 
 1. deletes every row of `assessment_session_event`, `assessment_agent_message` and `assessment_agent_session`;
 2. deletes the `ai_collaboration` rows of `assessment_eval_run`, cascading their events (the digest table is already dropped);
@@ -159,6 +156,8 @@ Downtime is fine, so there's no ordering to manage:
 
 After the PR is approved:
 
+Superseded by [pr6, After merge](pr6-cut-over.md#after-merge): purge before migrate, and rebuild the E2B daemon template. The original list:
+
 1. `bun run db:generate`. Answer **create** at each rename prompt, then check the SQL.
 2. Merge the PR.
 3. `bun run db:migrate`.
@@ -183,12 +182,12 @@ After the PR is approved:
 ## Done when
 
 - `grep` finds no reference to `assessmentCodeEdit`, `assessmentActivityMetrics`, `codeEditOriginEnum` or `codeEditStatusEnum`.
-- Outside `src/server/services/workbench/`, the workbench routes and the workbench pages, `grep` finds no reference to `assessmentSessionEvent`, `assessmentAgentSession` or `assessmentAgentMessage`.
+- `grep` finds no reference to `assessmentSessionEvent`, `assessmentAgentSession` or `assessmentAgentMessage` anywhere (PR 6 removes the workbench).
 - `bun run check` passes.
-- On the dev stack, after the purge: an own-harness attempt with committed settings fills L0, L1 and live metrics; submitting it builds a session record, frozen metrics and a `prompt_intent` run; the detail page, the person page, the candidate page and the copilot's new tools show it; AI collaboration settles `BeingRebuilt`; code and engineering process complete as before; a workbench attempt's chat still works.
+- On the dev stack, after the purge: an own-harness attempt with committed settings fills L0, L1 and live metrics; submitting it builds a session record, frozen metrics and a `prompt_intent` run; the detail page, the person page, the candidate page and the copilot's new tools show it; AI collaboration settles `BeingRebuilt`; code and engineering process complete as before; a follow-up still opens.
 - Every doc's own Done when list holds, except 09's.
 - The purge script, run twice, changes nothing the second time.
 
 ## Open questions
 
-1. **Workbench tables.** This doc keeps three tables alive for a deprioritised feature. The alternative is to remove the workbench in the same change, dropping them and its routes, daemon telemetry and pages. That's a larger PR but leaves one capture model. Recommendation: keep them now; remove the workbench in its own plan.
+1. ~~**Workbench tables.** This doc keeps three tables alive for a deprioritised feature. The alternative is to remove the workbench in the same change, dropping them and its routes, daemon telemetry and pages. That's a larger PR but leaves one capture model. Recommendation: keep them now; remove the workbench in its own plan.~~ **Decided 2026-10-05: remove the in-attempt workbench in PR 6**, keeping the follow-up sandbox ([pr6](pr6-cut-over.md#decisions)).

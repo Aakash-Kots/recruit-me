@@ -24,7 +24,6 @@ import {
   INNGEST_EVENT_GITHUB_ACCOUNT_INGEST,
   INNGEST_EVENT_GITHUB_WEBHOOK_PROCESS,
   INNGEST_EVENT_RESUME_PARSE,
-  INNGEST_EVENT_ACTIVITY_METRICS_ROLLUP,
 } from "@/lib/constants/inngest-events";
 import type {
   AssessmentActivityReconcileEvent,
@@ -51,7 +50,6 @@ import type {
   GithubAccountIngestEvent,
   GithubWebhookProcessEvent,
   ResumeParseEvent,
-  ActivityMetricsRollupEvent,
 } from "@/lib/schemas";
 
 // /////////////////////////////////////////////
@@ -90,9 +88,6 @@ type InngestEvents = {
   };
   [INNGEST_EVENT_ASSESSMENT_ACTIVITY_RECONCILE]: {
     data: AssessmentActivityReconcileEvent;
-  };
-  [INNGEST_EVENT_ACTIVITY_METRICS_ROLLUP]: {
-    data: ActivityMetricsRollupEvent;
   };
   [INNGEST_EVENT_ASSESSMENT_EVALS_REQUESTED]: {
     data: AssessmentEvalsRequestedEvent;

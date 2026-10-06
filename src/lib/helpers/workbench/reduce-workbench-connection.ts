@@ -10,7 +10,10 @@ import {
   WorkbenchConnectionStatus,
   WorkbenchDispatchKind,
 } from "@/lib/enums/workbench";
-import type { WorkbenchConnection, WorkbenchDispatch } from "@/lib/types/workbench";
+import type {
+  WorkbenchConnection,
+  WorkbenchDispatch,
+} from "@/lib/types/workbench";
 
 // /////////////////////////////////////////////
 /* Constants */
@@ -21,7 +24,8 @@ import type { WorkbenchConnection, WorkbenchDispatch } from "@/lib/types/workben
 const CLOSE_CODE_MESSAGES: Record<number, string> = {
   [WORKBENCH_WS_CLOSE_UNAUTHORIZED]: "The workbench connection expired",
   [WORKBENCH_WS_CLOSE_FORBIDDEN]: "This workbench belongs to someone else",
-  [WORKBENCH_WS_CLOSE_SANDBOX_GONE]: "The workbench sandbox is no longer running",
+  [WORKBENCH_WS_CLOSE_SANDBOX_GONE]:
+    "The workbench sandbox is no longer running",
   [WORKBENCH_WS_CLOSE_HEARTBEAT_TIMEOUT]: "The workbench stopped responding",
 };
 
@@ -77,12 +81,6 @@ export function reduceWorkbenchConnection(
           return connection;
       }
 
-    case WorkbenchDispatchKind.WorktreeActivated:
-    case WorkbenchDispatchKind.WorktreeCreateRequested:
-    case WorkbenchDispatchKind.WorktreeCreateSucceeded:
-    case WorkbenchDispatchKind.WorktreeCreateFailed:
-    case WorkbenchDispatchKind.WorktreeRenamed:
-    case WorkbenchDispatchKind.WorktreeRemoved:
     case WorkbenchDispatchKind.TerminalOpenSent:
     case WorkbenchDispatchKind.TerminalViewed:
     case WorkbenchDispatchKind.TerminalRestartRequested:

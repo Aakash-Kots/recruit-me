@@ -18,7 +18,6 @@ import {
   RecorderStatus,
   RecordingSetupMode,
 } from "@/lib/enums/assessment-recordings";
-import { SandboxPurpose } from "@/lib/enums/workbench";
 import { buildCandidateAssessmentRoute } from "@/lib/helpers/routes/build-candidate-assessment-route";
 import type { FollowUpWorkbenchView } from "@/lib/types/assessment-follow-ups";
 import { useAssessmentRecordingStore } from "@/stores/assessment-recording-store";
@@ -57,10 +56,14 @@ export function FollowUpSession({ view }: FollowUpSessionProps) {
   const { assessmentId, followUp } = view;
   const router = useRouter();
   // Read once: a later refresh's server clock would shift the spans mid-take.
-  const [serverClockOffsetMs] = useState(() => view.serverNow.getTime() - Date.now());
+  const [serverClockOffsetMs] = useState(
+    () => view.serverNow.getTime() - Date.now(),
+  );
   const [isFinishDialogOpen, setIsFinishDialogOpen] = useState(false);
   const [isFinishing, setIsFinishing] = useState(false);
-  const [finishErrorMessage, setFinishErrorMessage] = useState<string | null>(null);
+  const [finishErrorMessage, setFinishErrorMessage] = useState<string | null>(
+    null,
+  );
   const [isTimeUp, setIsTimeUp] = useState(false);
 
   const recorder = useSegmentedRecorder({
@@ -68,7 +71,7 @@ export function FollowUpSession({ view }: FollowUpSessionProps) {
     kind: AssessmentRecordingKind.FollowUp,
     serverClockOffsetMs,
   });
-  const sandbox = useWorkbenchSandbox({ assessmentId, purpose: SandboxPurpose.FollowUp });
+  const sandbox = useWorkbenchSandbox({ assessmentId });
 
   const { stop } = recorder;
   const isRecording = recorder.status === RecorderStatus.Recording;
@@ -136,7 +139,10 @@ export function FollowUpSession({ view }: FollowUpSessionProps) {
 
   // The external system is the camera, mic and tab share, which would otherwise
   // stay live after the candidate navigates away.
-  useEffect(() => () => useAssessmentRecordingStore.getState().releaseStreams(), []);
+  useEffect(
+    () => () => useAssessmentRecordingStore.getState().releaseStreams(),
+    [],
+  );
 
   // Every segment is saved before the follow-up completes: completing closes
   // the sandbox and starts the review, which should see the whole take.
@@ -150,7 +156,9 @@ export function FollowUpSession({ view }: FollowUpSessionProps) {
     await recorder.flush();
     useAssessmentRecordingStore.getState().releaseStreams();
     // A dropped connection rejects instead of returning a failed result.
-    const result = await finishAssessmentFollowUp({ assessmentId }).catch(() => null);
+    const result = await finishAssessmentFollowUp({ assessmentId }).catch(
+      () => null,
+    );
     if (result === null || !result.ok) {
       setFinishErrorMessage(
         result === null ? ACTION_FALLBACK_ERROR_MESSAGE : result.error.message,
@@ -193,7 +201,9 @@ export function FollowUpSession({ view }: FollowUpSessionProps) {
         isInProgress ? (
           <FollowUpPreflightScreen
             mode={RecordingSetupMode.Resume}
-            reason={recorder.lastEndReason ?? AssessmentRecordingEndReason.PageClosed}
+            reason={
+              recorder.lastEndReason ?? AssessmentRecordingEndReason.PageClosed
+            }
             assessmentId={assessmentId}
             recorder={recorder}
             onRetryWorkspace={() => void sandbox.openSandbox()}

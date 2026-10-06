@@ -334,7 +334,7 @@ const ASSESSMENT_DETAIL = {
   status: AssessmentStatus.Submitted,
   briefTitle: "Payments service",
   candidateName: "Priya Shah",
-  environment: AssessmentEnvironment.Workbench,
+  environment: AssessmentEnvironment.OwnHarness,
   roleId: ROLE_ID,
   roleName: "Backend Engineer",
 } as AssessmentBusinessDetail;
@@ -1396,19 +1396,19 @@ describe("buildActionTools", () => {
         {
           ...ROLE_ASSESSMENT_EDIT_INPUT,
           deadlineDays: 10,
-          environment: AssessmentEnvironment.Workbench,
+          environment: AssessmentEnvironment.OwnHarness,
         },
       );
 
       await expect(result).resolves.toEqual(
         proposalResult(
-          `On Backend Engineer's Payments service assessment: give 10 days to submit, run it on ${ASSESSMENT_ENVIRONMENT_LABELS[AssessmentEnvironment.Workbench].toLowerCase()}`,
+          `On Backend Engineer's Payments service assessment: give 10 days to submit, run it on ${ASSESSMENT_ENVIRONMENT_LABELS[AssessmentEnvironment.OwnHarness].toLowerCase()}`,
         ),
       );
       const next: RoleAssessmentSettings = {
         ...HOSTED_SETTINGS,
         deadlineDays: 10,
-        environment: AssessmentEnvironment.Workbench,
+        environment: AssessmentEnvironment.OwnHarness,
       };
       const values = expectOnePendingAction(fake);
       expect(values.input).toEqual({

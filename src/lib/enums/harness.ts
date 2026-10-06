@@ -124,26 +124,6 @@ export enum HarnessHookHost {
   Cursor = "cursor",
 }
 
-// Mirrors the `code_edit_origin` pgEnum in schema.ts. Human means outside a
-// captured agent turn, so another tool's edits between prompts land there too.
-/** What made a recorded file edit: the agent's edit tool, the agent's shell, or neither. */
-export enum CodeEditOrigin {
-  AgentTool = "agent_tool",
-  AgentShell = "agent_shell",
-  Human = "human",
-}
-
-// Mirrors the `code_edit_status` pgEnum in schema.ts. Proposed is the only
-// non-terminal state; a turn ending with an edit still proposed marks it rejected.
-/** Where one agent file edit stands between the agent proposing it and the file changing. */
-export enum CodeEditStatus {
-  Proposed = "proposed",
-  Applied = "applied",
-  Modified = "modified",
-  Rejected = "rejected",
-  Failed = "failed",
-}
-
 /** The hook edge a working-tree snapshot was taken at; none is a chain's first snapshot. */
 export enum SnapshotBoundary {
   Prompt = "prompt",
@@ -153,17 +133,6 @@ export enum SnapshotBoundary {
   /** Just after an agent shell command finishes or fails. */
   ToolPost = "tool_post",
   None = "none",
-}
-
-// TS-only: the decision ensure-harness-worktree acts on, never stored.
-/** How a snapshot's git worktree key binds to an assessment worktree row. */
-export enum WorktreeBindingKind {
-  /** A row already carries this key. */
-  Keyed = "keyed",
-  /** The unkeyed default row, created or found, takes this key. */
-  AdoptDefault = "adopt_default",
-  /** The default row belongs to another worktree, so this one gets its own. */
-  InsertKeyed = "insert_keyed",
 }
 
 // The Claude Code transcript JSONL is internal and unstable; these are the line
