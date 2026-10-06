@@ -49,13 +49,11 @@ type ToStoredCriterionVerdictsInput = {
 const FAILED_SLOT_SENTENCES: Record<
   Exclude<
     EndedCodeReviewSlotResult["outcome"],
-    CodeReviewSlotOutcome.NotReviewable
+    CodeReviewSlotOutcome.NotReviewable | CodeReviewSlotOutcome.BudgetExhausted
   >,
   string
 > = {
   [CodeReviewSlotOutcome.TimedOut]: "The code review ran past its time limit.",
-  [CodeReviewSlotOutcome.BudgetExhausted]:
-    "The code review ran out of its model budget.",
   [CodeReviewSlotOutcome.AgentFailed]:
     "The code reviewer failed before it could answer.",
 };
@@ -114,6 +112,16 @@ export function toCodeReviewVerdict({
       settle: {
         status: AssessmentEvalRunStatus.NotAssessable,
         reason: AssessmentEvalSettleReason.NoReviewableFiles,
+      },
+    };
+  }
+  // Spending the cap is a limit we set, not a fault, so it settles like the others.
+  if (result.outcome === CodeReviewSlotOutcome.BudgetExhausted) {
+    return {
+      kind: CodeReviewSlotVerdictKind.Settled,
+      settle: {
+        status: AssessmentEvalRunStatus.NotAssessable,
+        reason: AssessmentEvalSettleReason.CostCapReached,
       },
     };
   }

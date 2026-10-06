@@ -101,7 +101,18 @@ export const ASSESSMENT_EVAL_SETTLE_SUMMARIES: Record<
     "No part of the screen recording could be made out, so there was nothing to judge.",
   [AssessmentEvalSettleReason.RecordingNotFinalized]:
     "The screen recording was never finalized, so its footage was not analysed.",
+  [AssessmentEvalSettleReason.CostCapReached]:
+    "This eval reached its model spend cap before it finished, so it has no result.",
 };
+
+// Checked before each call is forwarded, so concurrent calls can overshoot by one
+// completion; the cap bounds a leaked token, not the bill to the cent.
+/** The most one attempt of each eval may spend on the model, in nano-USD ($2). */
+export const ASSESSMENT_EVAL_MAX_COST_NANO_USD: Record<AssessmentEval, number> =
+  {
+    [AssessmentEval.Code]: 2_000_000_000,
+    [AssessmentEval.Steering]: 2_000_000_000,
+  };
 
 /** Retries per eval function run. */
 export const ASSESSMENT_EVAL_RETRIES = 2;

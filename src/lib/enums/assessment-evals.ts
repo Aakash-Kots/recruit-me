@@ -81,6 +81,8 @@ export enum AssessmentEvalSettleReason {
   NoObservableFootage = "no_observable_footage",
   /** The recording was still unfinalized when the session record froze. */
   RecordingNotFinalized = "recording_not_finalized",
+  /** The run spent its model cap before it could answer. */
+  CostCapReached = "cost_cap_reached",
 }
 
 // TS-only: a verification outcome fed back to the agent on a retry, never stored.
