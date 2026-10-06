@@ -435,6 +435,12 @@
   }
 }
 
+@keyframes copilot-caret-blink {
+  50% {
+    opacity: 0;
+  }
+}
+
 @layer components {
   /* A bordered caret on the popover's edge, pointing at the spotlit target:
      a card-filled square turned 45deg, showing the two borders that meet at
@@ -491,6 +497,16 @@
   :is(.driver-popover, .driver-overlay, .driver-overlay *) {
     pointer-events: none !important;
   }
+
+  /* Streamdown's root only takes a class, so the caret trails its last block;
+     lists are flex columns, so it follows the last item rather than the list. */
+  .copilot-streaming-caret > :not(ul, ol):last-child::after,
+  .copilot-streaming-caret > :is(ul, ol):last-child > li:last-child::after {
+    content: "▍";
+    margin-left: 0.125rem;
+    color: color-mix(in oklab, var(--primary) 60%, transparent);
+    animation: copilot-caret-blink 1s steps(1, end) infinite;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -503,5 +519,10 @@
     background-image: none;
     color: var(--muted-foreground);
     -webkit-text-fill-color: currentColor;
+  }
+
+  .copilot-streaming-caret > :not(ul, ol):last-child::after,
+  .copilot-streaming-caret > :is(ul, ol):last-child > li:last-child::after {
+    animation: none;
   }
 }

@@ -8,6 +8,7 @@ import {
   CopilotMessagePayloadKind,
   CopilotMessageStatus,
 } from "@/lib/enums/copilot";
+import { cn } from "@/lib/helpers/common/cn";
 import { linkCompanyCitations } from "@/lib/helpers/company-context/build-company-citation-links";
 import type {
   CopilotTextMessageView,
@@ -84,7 +85,10 @@ function AssistantMessage({ message, citationLinks }: AssistantMessageProps) {
   // Live and settled prose share this renderer, so nothing reflows at the end.
   return (
     <Streamdown
-      className="flex flex-col gap-3 space-y-0 text-sm"
+      className={cn(
+        "flex flex-col gap-3 space-y-0 text-sm",
+        isRevealing && "copilot-streaming-caret",
+      )}
       components={COPILOT_MARKDOWN_COMPONENTS}
       rehypePlugins={NO_REHYPE_PLUGINS}
       parseIncompleteMarkdown={isRevealing}
