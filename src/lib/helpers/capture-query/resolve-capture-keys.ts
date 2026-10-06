@@ -10,7 +10,8 @@ import { toCaptureKey } from "@/lib/helpers/capture-query/capture-evidence-key";
 import { listObservationItems } from "@/lib/helpers/capture-query/list-observation-items";
 import { listTurnIntents } from "@/lib/helpers/capture-query/list-turn-intents";
 import { toCaptureRowLines } from "@/lib/helpers/capture-query/to-capture-row-lines";
-import type { CaptureBodyContents } from "@/lib/types/capture";
+import { toParentTurnKey } from "@/lib/helpers/capture-query/to-parent-turn-key";
+import type { AgentSpanRow, CaptureBodyContents } from "@/lib/types/capture";
 import type {
   CaptureEvidenceRef,
   CaptureEvidenceResolution,
@@ -36,6 +37,7 @@ type ToSessionEvidenceInput = {
   view: CaptureView;
   key: string;
   sessionId: string;
+  spanById: ReadonlyMap<string, AgentSpanRow>;
 };
 
 type ToRowEvidenceInput = {
@@ -54,16 +56,12 @@ function toSessionEvidence({
   view,
   key,
   sessionId,
+  spanById,
 }: ToSessionEvidenceInput): CaptureEvidenceResolution {
   const session = view.rows.sessions.find(({ id }) => id === sessionId);
   if (session === undefined) {
     return { kind: CaptureEvidenceResolutionKind.Missing, key };
   }
-  const parentTurnId =
-    session.parentSpanId === null
-      ? null
-      : (view.rows.spans.find(({ id }) => id === session.parentSpanId)
-          ?.turnId ?? null);
   return {
     kind: CaptureEvidenceResolutionKind.Session,
     key,
@@ -72,13 +70,7 @@ function toSessionEvidence({
     endedAt: session.endedAt,
     provider: session.provider,
     subagentType: session.subagentType,
-    parentTurnKey:
-      parentTurnId === null
-        ? null
-        : toCaptureKey({
-            kind: CaptureEvidenceKeyKind.Event,
-            id: parentTurnId,
-          }),
+    parentTurnKey: toParentTurnKey({ session, spanById }),
     turnCount: view.rows.turns.filter((turn) => turn.sessionId === sessionId)
       .length,
   };
@@ -143,6 +135,7 @@ export function resolveCaptureKeys({
   bodies,
 }: ResolveCaptureKeysInput): CaptureEvidenceResolution[] {
   const intents = listTurnIntents(view);
+  const spanById = new Map(view.rows.spans.map((span) => [span.id, span]));
   const windows = new Map(
     listObservationItems(view).flatMap(
       (item): [string, CaptureObservationWindow][] =>
@@ -153,7 +146,12 @@ export function resolveCaptureKeys({
   return refs.map((ref): CaptureEvidenceResolution => {
     const key = toCaptureKey(ref);
     if (ref.kind === CaptureEvidenceKeyKind.Session) {
-      return toSessionEvidence({ view, key, sessionId: ref.id });
+      return toSessionEvidence({
+        view,
+        key,
+        sessionId: ref.id,
+        spanById,
+      });
     }
     const windowRow = rows.get(key);
     if (windowRow !== undefined) {

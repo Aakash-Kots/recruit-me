@@ -155,6 +155,19 @@ describe("buildWorkspaceMcpServer", () => {
     );
   });
 
+  test("lists the session-record find and read tools", async () => {
+    const client = await connectClient();
+    const { tools } = await client.listTools();
+
+    expect(tools.map((tool) => tool.name)).toEqual(
+      expect.arrayContaining([
+        CopilotToolName.ListTurns,
+        CopilotToolName.GetWindow,
+        CopilotToolName.ListChanges,
+      ]),
+    );
+  });
+
   test("lists MCP copy, with the untrusted-data preamble on every candidate-text tool", async () => {
     const client = await connectClient();
     const { tools } = await client.listTools();

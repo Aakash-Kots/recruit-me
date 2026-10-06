@@ -58,7 +58,11 @@ import {
   AI_BUDGET_MIN_USD,
   ORGANIZATION_AI_KEY_MAX_CHARACTERS,
 } from "@/lib/constants/ai-keys";
-import { CAPTURE_EVENT_CURSOR_PATTERN } from "@/lib/constants/capture";
+import {
+  CAPTURE_EVENT_CURSOR_PATTERN,
+  CAPTURE_QUERY_LIST_LIMIT_MAX,
+  CAPTURE_QUERY_MAX_KEYS,
+} from "@/lib/constants/capture";
 import {
   CODE_REVIEW_ERROR_TAIL_CHARS,
   CODE_REVIEW_EVENT_TARGET_MAX_CHARS,
@@ -155,6 +159,7 @@ import {
 } from "@/lib/enums/recording-observations";
 import {
   AgentSpanKind,
+  AgentTurnOutcome as CaptureAgentTurnOutcome,
   CaptureAnnotationKind,
   CaptureBodyField,
   CaptureEventKind,
@@ -162,6 +167,7 @@ import {
   PromptScope,
   RecordingObservationItem,
 } from "@/lib/enums/capture";
+import { CaptureTurnVerification } from "@/lib/enums/capture-query";
 import {
   CodeReviewSlotOutcome,
   CodeReviewToolCallStatus,
@@ -256,7 +262,6 @@ import {
   COPILOT_LIST_LIMIT_MAX,
   COPILOT_MESSAGE_MAX_CHARS,
   COPILOT_PROTOCOL_VERSION,
-  COPILOT_RESOLVE_EVIDENCE_MAX_KEYS,
   COPILOT_SEARCH_LIMIT_MAX,
   COPILOT_SEARCH_QUERY_MAX_CHARS,
 } from "@/lib/constants/copilot";
@@ -6179,10 +6184,7 @@ export type GetTranscriptWindowInput = z.infer<
 
 /** A batch of evidence keys to resolve back to their underlying items. */
 export const resolveEvidenceInputSchema = copilotAssessmentInputSchema.extend({
-  keys: z
-    .array(z.string().min(1))
-    .min(1)
-    .max(COPILOT_RESOLVE_EVIDENCE_MAX_KEYS),
+  keys: z.array(z.string().min(1)).min(1).max(CAPTURE_QUERY_MAX_KEYS),
 });
 export type ResolveEvidenceInput = z.infer<typeof resolveEvidenceInputSchema>;
 
@@ -6192,6 +6194,75 @@ export const searchActivityInputSchema = copilotAssessmentInputSchema.extend({
   limit: z.number().int().min(1).max(COPILOT_SEARCH_LIMIT_MAX).nullable(),
 });
 export type SearchActivityInput = z.infer<typeof searchActivityInputSchema>;
+
+// Times are plain strings, parsed by the tool, so the model's schema carries no
+// datetime pattern.
+/** Turns in one assessment's latest session record that match every set filter. */
+export const listTurnsInputSchema = copilotAssessmentInputSchema.extend({
+  agentSessionKey: z
+    .string()
+    .min(1)
+    .nullable()
+    .describe("An S: key; null for every session."),
+  from: z.string().min(1).nullable().describe("ISO 8601 date-time."),
+  to: z.string().min(1).nullable().describe("ISO 8601 date-time."),
+  outcomes: z.array(z.enum(CaptureAgentTurnOutcome)).min(1).nullable(),
+  intents: z.array(z.enum(PromptIntent)).min(1).nullable(),
+  pathTouched: z
+    .string()
+    .min(1)
+    .nullable()
+    .describe("A file path, or a directory for everything under it."),
+  planMode: z.boolean().nullable(),
+  verification: z.enum(CaptureTurnVerification).nullable(),
+  failedVerificationAfter: z
+    .boolean()
+    .nullable()
+    .describe("A check failed after the turn ended, before the next prompt."),
+  cursor: z.string().nullable(),
+  limit: z.number().int().min(1).max(CAPTURE_QUERY_LIST_LIMIT_MAX).nullable(),
+});
+export type ListTurnsInput = z.infer<typeof listTurnsInputSchema>;
+
+/** One stretch of one assessment's latest session record, by turns or by time. */
+export const getWindowInputSchema = copilotAssessmentInputSchema
+  .extend({
+    fromTurnKey: z.string().min(1).nullable().describe("An E: turn key."),
+    toTurnKey: z
+      .string()
+      .min(1)
+      .nullable()
+      .describe("An E: turn key; null reads the from turn alone."),
+    from: z.string().min(1).nullable().describe("ISO 8601 date-time."),
+    to: z.string().min(1).nullable().describe("ISO 8601 date-time."),
+    includePatches: z.boolean(),
+    cursor: z.string().nullable(),
+  })
+  .refine(
+    ({ fromTurnKey, toTurnKey, from, to }) =>
+      fromTurnKey === null
+        ? toTurnKey === null && from !== null && to !== null
+        : from === null && to === null,
+    {
+      message:
+        "Pass fromTurnKey (and optionally toTurnKey), or both from and to, never both.",
+    },
+  );
+export type GetWindowInput = z.infer<typeof getWindowInputSchema>;
+
+/** File changes in one assessment's latest session record, optionally under one path. */
+export const listChangesInputSchema = copilotAssessmentInputSchema.extend({
+  path: z
+    .string()
+    .min(1)
+    .nullable()
+    .describe(
+      "A file path, or a directory for everything under it; null for all.",
+    ),
+  cursor: z.string().nullable(),
+  limit: z.number().int().min(1).max(CAPTURE_QUERY_LIST_LIMIT_MAX).nullable(),
+});
+export type ListChangesInput = z.infer<typeof listChangesInputSchema>;
 
 /** Every role in the workspace, optionally only those with one status. */
 export const listRolesInputSchema = z.object({

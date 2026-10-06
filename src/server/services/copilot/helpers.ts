@@ -12,7 +12,12 @@ import {
   or,
   type SQL,
 } from "drizzle-orm";
-import { ROLE_ASSESSMENT_STATUS_LABELS } from "@/lib/constants/assessments";
+import {
+  ASSESSMENT_COLLECTED_STATUSES,
+  ROLE_ASSESSMENT_STATUS_LABELS,
+} from "@/lib/constants/assessments";
+import { CAPTURE_QUERY_UNAVAILABLE_SENTENCES } from "@/lib/constants/capture";
+import { CaptureQueryUnavailableReason } from "@/lib/enums/capture-query";
 import { ORGANIZATION_MANAGER_ROLES } from "@/lib/constants/organizations";
 import { ReasoningEvidenceKind } from "@/lib/enums/workbench";
 import {
@@ -387,6 +392,16 @@ export function requireBehavioralScope(scope: CopilotAssessmentScope): void {
   );
 }
 
+/** Refuse a session tool while the attempt is in progress, since its session isn't frozen yet. */
+export function requireCollectedScope(scope: CopilotAssessmentScope): void {
+  if (ASSESSMENT_COLLECTED_STATUSES.includes(scope.status)) return;
+  throw new CopilotToolUnavailableError(
+    CAPTURE_QUERY_UNAVAILABLE_SENTENCES[
+      CaptureQueryUnavailableReason.NotSubmitted
+    ],
+  );
+}
+
 // Owners and Admins may read any member's thread but never write to it; everyone
 // else sees only their own, and a thread they cannot read reads as missing.
 /** The member's access to a copilot thread, or not-found when they have none. */
@@ -638,6 +653,8 @@ export async function searchAssessmentActivity({
         eventId: prompt.sessionEventId,
       }),
       kind: CopilotSearchHitKind.Prompt,
+      field: null,
+      at: null,
       snippet: clipActivitySnippet(prompt.text),
     }));
 
@@ -649,6 +666,8 @@ export async function searchAssessmentActivity({
         eventId: command.id,
       }),
       kind: CopilotSearchHitKind.TerminalCommand,
+      field: null,
+      at: null,
       snippet: clipActivitySnippet(command.command),
     }));
 
@@ -659,8 +678,8 @@ export async function searchAssessmentActivity({
     database,
   });
 
-  const hits = [...promptHits, ...commitHits, ...commandHits].slice(0, limit);
-  return { hits };
+  const hits = [...promptHits, ...commitHits, ...commandHits];
+  return { hits: hits.slice(0, limit), truncated: hits.length > limit };
 }
 
 type SearchCommitMessagesInput = {
@@ -702,6 +721,8 @@ async function searchCommitMessages({
       sha: row.sha,
     }),
     kind: CopilotSearchHitKind.Commit,
+    field: null,
+    at: null,
     snippet: toFirstLineSnippet(row.message),
   }));
 }

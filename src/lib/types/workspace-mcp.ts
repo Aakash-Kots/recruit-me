@@ -46,6 +46,9 @@ export type WorkspaceMcpToolName = Extract<
   | CopilotToolName.GetAssessmentOverview
   | CopilotToolName.ListCommits
   | CopilotToolName.GetPullRequests
+  | CopilotToolName.ListTurns
+  | CopilotToolName.GetWindow
+  | CopilotToolName.ListChanges
   | CopilotToolName.ListPrompts
   | CopilotToolName.ListAgentSessions
   | CopilotToolName.GetTranscriptWindow

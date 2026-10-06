@@ -8,6 +8,7 @@ import {
   HumanActionKind,
 } from "@/lib/enums/capture";
 import { CaptureWindowRowKind } from "@/lib/enums/capture-query";
+import { toCapturePreview } from "@/lib/helpers/capture-query/to-capture-preview";
 import { escapeTagDelimiters } from "@/lib/helpers/common/escape-tag-delimiters";
 import { quoteUntrustedText } from "@/lib/helpers/common/quote-untrusted-text";
 import type {
@@ -83,12 +84,7 @@ const SECONDS_SHOWN_BELOW_MS = 120_000;
 
 /** Untrusted free text as one quoted line, cut to the preview length. */
 function quoteClipped(text: string): string {
-  const flat = text.replace(/\s+/g, " ").trim();
-  return quoteUntrustedText(
-    flat.length <= CAPTURE_QUERY_PREVIEW_CHARS
-      ? flat
-      : `${flat.slice(0, CAPTURE_QUERY_PREVIEW_CHARS)}…`,
-  );
+  return quoteUntrustedText(toCapturePreview(text));
 }
 
 /** A path, tool or command name on one line, unable to open or close a tag. */

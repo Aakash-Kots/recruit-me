@@ -311,6 +311,12 @@ export type CaptureChangePage = {
   totalCount: number;
 };
 
+/** The leading list items that fit a tool result's budget, and where the next page starts. */
+export type FittedCaptureQueryPage<Item> = {
+  items: Item[];
+  nextCursor: string | null;
+};
+
 /** One text in a capture view that matched a search. */
 export type CaptureSearchHit = {
   key: string;

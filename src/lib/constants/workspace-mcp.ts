@@ -86,6 +86,9 @@ export const WORKSPACE_MCP_CANDIDATE_TEXT_TOOLS: ReadonlySet<WorkspaceMcpToolNam
     CopilotToolName.ListCandidates,
     CopilotToolName.ListCommits,
     CopilotToolName.GetPullRequests,
+    CopilotToolName.ListTurns,
+    CopilotToolName.GetWindow,
+    CopilotToolName.ListChanges,
     CopilotToolName.ListPrompts,
     CopilotToolName.ListAgentSessions,
     CopilotToolName.GetTranscriptWindow,
@@ -97,7 +100,10 @@ export const WORKSPACE_MCP_CANDIDATE_TEXT_TOOLS: ReadonlySet<WorkspaceMcpToolNam
 // Product copy, reviewed as copy: each line tells the founder's agent what a result
 // is, what it is not, and which tool to call next. Ids come from other tools, never guesses.
 /** The description each workspace MCP tool is listed with. */
-export const WORKSPACE_MCP_TOOL_DESCRIPTIONS: Record<WorkspaceMcpToolName, string> = {
+export const WORKSPACE_MCP_TOOL_DESCRIPTIONS: Record<
+  WorkspaceMcpToolName,
+  string
+> = {
   [CopilotToolName.SearchWorkspace]:
     "Find this workspace's roles, candidates, role candidates (a candidate in one role), role assessments and assessments by name, most recently changed first. Start here to turn a name into the id the other tools take; when several match, ask the user which one they mean. Each match has an appUrl to open it in Telos; role assessment matches have none, so call get_role_assessment for theirs.",
   [CopilotToolName.ListRoles]:
@@ -115,13 +121,16 @@ export const WORKSPACE_MCP_TOOL_DESCRIPTIONS: Record<WorkspaceMcpToolName, strin
   [CopilotToolName.ListAssessments]:
     "List this workspace's assessments, most recent activity first, each with its candidate, title, status, environment, due date and submission time. Filter by status, role assessment, or activity in the last N days. Each assessment has an appUrl to its answer board in Telos.",
   [CopilotToolName.Compare]: `Lay two to four assessments, or two to four tracked candidates, side by side: one row per recorded fact, one cell per subject, in the order the ids are given. A cell the record cannot fill is null with a note saying why.\n\n${WORKSPACE_MCP_EVAL_SCORE_PREAMBLE}`,
-  [CopilotToolName.GetAssessmentOverview]: `Get one assessment's headline facts: title and version, status, candidate, due date, milestones, activity metrics, and counts of commits, pull requests, prompts and agent sessions. Call this first to orient before the evidence tools. The result's appUrl opens its answer board.\n\n${WORKSPACE_MCP_EVAL_SCORE_PREAMBLE}`,
+  [CopilotToolName.GetAssessmentOverview]: `Get one assessment's headline facts: title and version, status, candidate, due date, milestones, activity metrics, and counts of commits, pull requests, prompts and agent sessions, and, once it is submitted, what the session record holds: sessions, turns, file changes and the candidate's own actions, which agents and editors it heard from, and whether prompts and the screen recording were labelled. Call this first to orient before the evidence tools. The result's appUrl opens its answer board.\n\n${WORKSPACE_MCP_EVAL_SCORE_PREAMBLE}`,
   [CopilotToolName.ListCommits]: `List the assessment repository's commits, newest first, paged by cursor. Each carries its \`C:<sha>\` key, one-line summary, size, and whether the candidate wrote it or it came from the template. The result's appUrl opens what the candidate delivered.\n\n${WORKSPACE_MCP_UNTRUSTED_DATA_PREAMBLE}`,
   [CopilotToolName.GetPullRequests]: `List every pull request on the assessment with its title, state, size, review tallies and CI verdict. The result's appUrl opens what the candidate delivered.\n\n${WORKSPACE_MCP_UNTRUSTED_DATA_PREAMBLE}`,
-  [CopilotToolName.ListPrompts]: `List the candidate's prompts to their coding agent, oldest first, paged by cursor, each with its \`E:<eventId>\` key and the gaps around it. Use it to trace how the candidate directed the agent. The result's appUrl opens how they worked with AI.\n\n${WORKSPACE_MCP_UNTRUSTED_DATA_PREAMBLE}`,
-  [CopilotToolName.ListAgentSessions]: `List the assessment's coding-agent sessions with their titles, turn counts, token totals and timestamps. Pass a session's id to get_transcript_window to read it.\n\n${WORKSPACE_MCP_UNTRUSTED_DATA_PREAMBLE}`,
-  [CopilotToolName.GetTranscriptWindow]: `Read a bounded window of one agent session's transcript by ordinal range, each row keyed \`M:<sessionId>#<ordinal>\`; edit bodies and successful tool output are collapsed. Take the session id from list_agent_sessions.\n\n${WORKSPACE_MCP_UNTRUSTED_DATA_PREAMBLE}`,
-  [CopilotToolName.ListTerminalCommands]: `List the terminal commands the candidate ran, newest first, paged by cursor, each with its \`E:<eventId>\` key, exit code and duration. Secrets were redacted when they were captured.\n\n${WORKSPACE_MCP_UNTRUSTED_DATA_PREAMBLE}`,
-  [CopilotToolName.ResolveEvidence]: `Resolve a batch of \`E:\`, \`M:\`, \`C:\`, \`P:\` or \`T:\` evidence keys from the other tools to one-line summaries of what each points at. Use it to confirm a key before citing it.\n\n${WORKSPACE_MCP_UNTRUSTED_DATA_PREAMBLE}`,
-  [CopilotToolName.SearchActivity]: `Search one assessment's commit messages, prompts and terminal commands for a term, case-insensitively. Each hit carries a key resolve_evidence accepts and a snippet.\n\n${WORKSPACE_MCP_UNTRUSTED_DATA_PREAMBLE}`,
+  [CopilotToolName.ListTurns]: `Find a submitted assessment's prompts by filter: agent session, time, outcome, intent, path touched, plan mode, checks, or a check that failed after the agent said it was done. Each turn carries its \`E:\` key, a prompt preview and counts of what it did, paged by cursor. Read one with get_window. An \`unavailable\` result means the record can't show it, not that nothing happened.\n\n${WORKSPACE_MCP_UNTRUSTED_DATA_PREAMBLE}`,
+  [CopilotToolName.GetWindow]: `Read everything in a submitted assessment between two turns (fromTurnKey, toTurnKey) or two times (from, to): prompts, replies, tool calls, file changes, the candidate's commands, commits, and what the screen recording shows, each line with its citation key. A "not watched" line means the recording wasn't read there, not that the candidate was idle. Pass the cursor to read on.\n\n${WORKSPACE_MCP_UNTRUSTED_DATA_PREAMBLE}`,
+  [CopilotToolName.ListChanges]: `List a submitted assessment's file changes, oldest first, optionally under one path, each with its \`D:\` key, who made it, whether it landed, line counts and the prompt of the turn that made it, paged by cursor. Read around one with get_window.\n\n${WORKSPACE_MCP_UNTRUSTED_DATA_PREAMBLE}`,
+  [CopilotToolName.ListPrompts]: `List the candidate's prompts to their coding agent, oldest first, paged by cursor, each with its \`E:<eventId>\` key and the gaps around it. They come from the older workbench record; prefer list_turns, get_window and search_activity. The result's appUrl opens how they worked with AI.\n\n${WORKSPACE_MCP_UNTRUSTED_DATA_PREAMBLE}`,
+  [CopilotToolName.ListAgentSessions]: `List a submitted assessment's agent sessions and sub-agents, each with its \`S:\` key, provider, sub-agent type, the turn that launched it, turn count, tokens and times. \`transcriptSessions\` lists the older workbench sessions; pass one's id to get_transcript_window to read it.\n\n${WORKSPACE_MCP_UNTRUSTED_DATA_PREAMBLE}`,
+  [CopilotToolName.GetTranscriptWindow]: `Read a bounded window of one agent session's transcript by ordinal range, each row keyed \`M:<sessionId>#<ordinal>\`; edit bodies and successful tool output are collapsed. Take the session id from list_agent_sessions' transcriptSessions. They come from the older workbench record; prefer list_turns, get_window and search_activity.\n\n${WORKSPACE_MCP_UNTRUSTED_DATA_PREAMBLE}`,
+  [CopilotToolName.ListTerminalCommands]: `List the terminal commands the candidate ran, newest first, paged by cursor, each with its \`E:<eventId>\` key, exit code and duration. Secrets were redacted when they were captured. They come from the older workbench record; prefer list_turns, get_window and search_activity.\n\n${WORKSPACE_MCP_UNTRUSTED_DATA_PREAMBLE}`,
+  [CopilotToolName.ResolveEvidence]: `Resolve a batch of \`S:\`, \`E:\`, \`D:\`, \`R:\`, \`O:\`, \`C:\`, \`P:\` or \`T:\` evidence keys (\`M:\` on older assessments) from the other tools to one-line summaries of what each points at. Use it to confirm a key before citing it.\n\n${WORKSPACE_MCP_UNTRUSTED_DATA_PREAMBLE}`,
+  [CopilotToolName.SearchActivity]: `Search one submitted assessment's prompts, plans, agent replies, commands, commit messages and what the screen recording shows for a term, case-insensitively. Each hit carries a key resolve_evidence accepts, the field it matched, its time and a snippet; read around it with get_window.\n\n${WORKSPACE_MCP_UNTRUSTED_DATA_PREAMBLE}`,
 };

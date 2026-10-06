@@ -19,6 +19,9 @@ export enum CopilotToolName {
   GetReasoningGraph = "get_reasoning_graph",
   ResolveEvidence = "resolve_evidence",
   SearchActivity = "search_activity",
+  ListTurns = "list_turns",
+  GetWindow = "get_window",
+  ListChanges = "list_changes",
   ListRoles = "list_roles",
   GetRole = "get_role",
   GetRoleCandidate = "get_role_candidate",
@@ -150,6 +153,8 @@ export enum CopilotSearchHitKind {
   Prompt = "prompt",
   Commit = "commit",
   TerminalCommand = "terminal_command",
+  /** A screen recording observation: an on-screen step, AI use, or a quote. */
+  Recording = "recording",
 }
 
 /** Frames the client sends up the copilot socket. */

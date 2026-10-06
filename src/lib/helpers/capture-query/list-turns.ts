@@ -27,6 +27,7 @@ import {
 } from "@/lib/helpers/capture-query/capture-query-cursor";
 import { listTurnIntents } from "@/lib/helpers/capture-query/list-turn-intents";
 import { matchesCapturePath } from "@/lib/helpers/capture-query/matches-capture-path";
+import { toParentTurnKey } from "@/lib/helpers/capture-query/to-parent-turn-key";
 import { toCaptureQueryUnavailable } from "@/lib/helpers/capture-query/to-capture-query-unavailable";
 import type {
   AgentSpanRow,
@@ -267,11 +268,7 @@ export function listTurns({
     value: {
       items: page.map((context) => {
         const { turn } = context;
-        const parentSpanId = sessionById.get(turn.sessionId)?.parentSpanId;
-        const parentTurnId =
-          parentSpanId === undefined || parentSpanId === null
-            ? null
-            : (spanById.get(parentSpanId)?.turnId ?? null);
+        const session = sessionById.get(turn.sessionId);
         return {
           key: toCaptureKey({
             kind: CaptureEvidenceKeyKind.Event,
@@ -282,12 +279,9 @@ export function listTurns({
             id: turn.sessionId,
           }),
           parentTurnKey:
-            parentTurnId === null
+            session === undefined
               ? null
-              : toCaptureKey({
-                  kind: CaptureEvidenceKeyKind.Event,
-                  id: parentTurnId,
-                }),
+              : toParentTurnKey({ session, spanById }),
           startedAt: turn.startedAt,
           endedAt: turn.endedAt,
           outcome: turn.outcome,
