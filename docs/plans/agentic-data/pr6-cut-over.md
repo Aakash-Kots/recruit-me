@@ -359,13 +359,13 @@ In `sandbox-daemon/`:
 - **Deleted:**
   - `agent/`, including `__tests__`, and `agent-credential/`;
   - `preview/`;
-  - `telemetry/` and `ipc/`;
-  - `git/push-worktree-branches.ts`;
+  - `telemetry/`, and the IPC socket's event route. `ipc/local-socket-server.ts` stays: the follow-up's git credential helper reaches `/git-credentials` through it;
+  - `git/push-worktree-branches.ts`, and `git/git-worktree-status.ts` with `git/git-worktree-safety.ts`: the worktree status and safety feed only fed the work rail;
   - `e2b/shell-hook.sh` and `e2b/reference-transaction`;
   - `http/prepare-pause.ts`: with no branch push it has nothing to do;
-  - `@anthropic-ai/claude-agent-sdk` from `package.json`, with `bun.lock` regenerated (`daemon:check` installs with `--frozen-lockfile`).
+  - `@anthropic-ai/claude-agent-sdk` from `package.json`, with `bun.lock` regenerated (`daemon:check` installs with `--frozen-lockfile`). The agent tests were the daemon's only tests, so `daemon:check` runs `bun test --pass-with-no-tests`.
 - **Modified:**
-  - `index.ts`, `ws/server.ts`, `ws/channel-router.ts`, `fs/fs-channel.ts` and `worktree/worktree-manager.ts` serve one follow-up worktree. There's no agent channel, port watcher, IPC socket or telemetry forwarder.
+  - `index.ts`, `ws/server.ts`, `ws/channel-router.ts`, `fs/fs-channel.ts` and `worktree/worktree-manager.ts` serve one follow-up worktree. There's no agent channel, port watcher, IPC event route or telemetry forwarder.
   - `hono-client/` loses the telemetry and credential calls.
   - `daemon-env.ts` loses `agentToken`. (It never had preview variables: those come from `build-preview-host-env`.)
   - `bootstrap/run-bootstrap.ts` loses its `mode` and `materializeWorktrees`. `git/bootstrap-clone.ts` stops installing the `reference-transaction` hook, which only posted to the deleted IPC socket; today it throws if the image lacks the hook, and the follow-up runs the same clone.
@@ -378,7 +378,8 @@ Each workbench-only member goes. The VS Code extension's imports are the boundar
 
 - the idle, dwell and telemetry-queue helpers;
 - `WORKBENCH_DAEMON_TELEMETRY_*`, `WORKBENCH_TELEMETRY_MAX_BATCH_EVENTS`, `WORKBENCH_TELEMETRY_MAX_DURATION_MS` and `WORKBENCH_TERMINAL_COMMAND_MAX_CHARS`;
-- the event schemas in `harnessExtensionEventSchema`, and `AssessmentSessionEventKind`, which they're built from.
+- the event schemas in `harnessExtensionEventSchema`, and `AssessmentSessionEventKind`, which they're built from. Both shrink to the extension's own kinds; `sessionEventInputSchema` is now the extension's union only;
+- the telemetry queue, minus its transcript lane, which only the daemon fed.
 
 | File | Goes |
 |---|---|
