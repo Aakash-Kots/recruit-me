@@ -92,9 +92,8 @@ function formatStepsDuration(durationMs: number): string {
 /* Helpers — export */
 // /////////////////////////////////////////////
 
-// Records are counted once however many calls read them, so six calls over one
-// assessment read "Looked at 1 assessment"; searches and lists name no record. Only
-// calls that came back count, so a not-found id is never reported as looked at.
+// Records are counted once however many calls read them. Only calls that came back
+// count, so a not-found id is never reported as looked at.
 /** The one-line label a turn's collapsed tool calls show. */
 export function summarizeCopilotSteps({
   steps,
