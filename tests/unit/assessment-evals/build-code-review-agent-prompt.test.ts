@@ -4,7 +4,7 @@ import {
   CODE_REVIEW_UNTRUSTED_REPO_LINE,
 } from "@/lib/constants/code-review";
 import { CODE_EVAL_PROMPT_VERSION } from "@/lib/constants/assessment-evals";
-import { CodeDimension } from "@/lib/enums/assessment-evals";
+import { CODE_EVAL_PROFILES } from "@/lib/constants/code-eval-profiles";
 import {
   AssessmentCollectionReason,
   AssessmentEnvironment,
@@ -65,22 +65,73 @@ const BUG_FIX_INPUT: BuildCodeReviewAgentPromptInput = {
   },
 };
 
+const GENERAL_PROCEDURE = `Start from ${CODE_REVIEW_SCOPE_DIFF_PATH}, the diff of what they changed, then read whole files, callers and tests to judge it in context.`;
+
+/** The top-level properties of the answer schema the system prompt asks for. */
+function readAnswerSchemaProperties(system: string): string[] {
+  const block = system.split("```json\n").at(-1)?.split("\n```")[0] ?? "{}";
+  const schema: { properties?: Record<string, unknown> } = JSON.parse(block);
+  return Object.keys(schema.properties ?? {});
+}
+
 // /////////////////////////////////////////////
 /* Tests */
 // /////////////////////////////////////////////
 
 describe("buildCodeReviewAgentPrompt", () => {
-  test("puts the contract version, every dimension and the untrusted line in the system prompt", () => {
+  test("puts the contract version, General's dimensions and the untrusted line in the system prompt", () => {
     const { system } = buildCodeReviewAgentPrompt(INPUT);
     expect(system).toContain(
       `evaluation contract v${CODE_EVAL_PROMPT_VERSION}`,
     );
-    for (const key of Object.values(CodeDimension))
-      expect(system).toContain(`key: ${key}`);
     expect(system).toContain(CODE_REVIEW_UNTRUSTED_REPO_LINE);
     expect(system).toContain(INPUT.baselineSha);
-    expect(system).toContain(CODE_REVIEW_SCOPE_DIFF_PATH);
+    expect(system).toContain(GENERAL_PROCEDURE);
+    const positions = CODE_EVAL_PROFILES[CodeTaskType.General].dimensions.map(
+      ({ key }) => system.indexOf(`key: ${key}`),
+    );
+    expect(positions.every((position) => position !== -1)).toBe(true);
+    expect(positions).toEqual([...positions].sort((a, b) => a - b));
+    expect(system).not.toContain("For this task type:");
   });
+
+  test("asks for no overall level, since it is computed", () => {
+    const { system } = buildCodeReviewAgentPrompt(INPUT);
+    expect(system).toContain(
+      "Give no overall level; it is computed from the dimension levels.",
+    );
+    expect(readAnswerSchemaProperties(system)).toEqual([
+      "summary",
+      "dimensions",
+      "strengths",
+      "concerns",
+    ]);
+  });
+
+  test("grades a bug fix on its own profile, leading with diagnosis", () => {
+    const { system } = buildCodeReviewAgentPrompt(BUG_FIX_INPUT);
+    const profile = CODE_EVAL_PROFILES[CodeTaskType.BugFix];
+    expect(system).toContain(profile.procedure);
+    expect(system).not.toContain(GENERAL_PROCEDURE);
+    const dimensionsBlock = system.split("Dimensions:")[1]?.split("Rules:")[0];
+    expect(dimensionsBlock?.match(/key: \w+/g)).toEqual(
+      profile.dimensions.map(({ key }) => `key: ${key}`),
+    );
+    expect(system).toContain("For this task type:");
+    for (const line of [...profile.calibration, ...profile.referenceGuide])
+      expect(system).toContain(`- ${line}`);
+    expect(system.indexOf(`- ${profile.referenceGuide[0]}`)).toBeGreaterThan(
+      system.indexOf("Reference rules:"),
+    );
+  });
+
+  test.each(Object.values(CodeTaskType))(
+    "never puts a profile weight in the %s prompt",
+    (codeTaskType) => {
+      const { system } = buildCodeReviewAgentPrompt({ ...INPUT, codeTaskType });
+      expect(system).not.toMatch(/\d+%|weight/i);
+    },
+  );
 
   test("keeps the brief out of the user turn", () => {
     const { user } = buildCodeReviewAgentPrompt(INPUT);
@@ -166,7 +217,7 @@ describe("buildCodeReviewAgentPrompt", () => {
     expect(system).toContain("Root cause: The limit check reads a stale count");
     expect(system).toContain("Reproduce with (not run): bun test queue");
     expect(system).toContain("Reference rules:");
-    expect(system.indexOf("<reference>")).toBeGreaterThan(
+    expect(system.indexOf("<reference>\n")).toBeGreaterThan(
       system.indexOf("</brief>"),
     );
     expect(system.indexOf("Reference rules:")).toBeLessThan(

@@ -3,6 +3,8 @@ import {
   ASSESSMENT_EVAL_LEVEL_LABELS,
   ASSESSMENT_EVAL_PROMPT_VERSIONS,
 } from "@/lib/constants/assessment-evals";
+import { CODE_EVAL_PROFILES } from "@/lib/constants/code-eval-profiles";
+import { CODE_TASK_TYPE_POLICIES } from "@/lib/constants/code-task-types";
 import type { AssessmentEval } from "@/lib/enums/assessment-evals";
 import { TourTarget } from "@/lib/enums/onboarding";
 import type {
@@ -20,6 +22,25 @@ type EvalReportVerdictProps = {
   run: CompletedEvalRunView;
   verdict: LeadSentenceSplit;
 };
+
+// /////////////////////////////////////////////
+/* Helpers */
+// /////////////////////////////////////////////
+
+// A run is stale by its prompt or, failing that, by its Code profile; the
+// sentence names whichever moved on.
+/** Why a stale run's level may not match a fresh one. */
+function describeStaleness(
+  assessmentEval: AssessmentEval,
+  run: CompletedEvalRunView,
+): string {
+  const currentPrompt = ASSESSMENT_EVAL_PROMPT_VERSIONS[assessmentEval];
+  if (run.codeProfile === null || run.promptVersion !== currentPrompt) {
+    return `Judged under prompt v${run.promptVersion}; this eval now runs v${currentPrompt}.`;
+  }
+  const { codeTaskType, profileVersion } = run.codeProfile;
+  return `Graded with the ${CODE_TASK_TYPE_POLICIES[codeTaskType].label} profile v${profileVersion}; this eval now uses v${CODE_EVAL_PROFILES[codeTaskType].version}.`;
+}
 
 // /////////////////////////////////////////////
 /* Component */
@@ -63,8 +84,7 @@ export function EvalReportVerdict({
       )}
       {run.isPromptStale ? (
         <p className="text-muted-foreground text-xs text-pretty">
-          Judged under prompt v{run.promptVersion}; this eval now runs v
-          {ASSESSMENT_EVAL_PROMPT_VERSIONS[assessmentEval]}.
+          {describeStaleness(assessmentEval, run)}
         </p>
       ) : null}
     </section>

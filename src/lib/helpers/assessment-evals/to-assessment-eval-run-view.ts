@@ -1,14 +1,16 @@
 import {
-  ASSESSMENT_EVAL_DIMENSIONS,
   ASSESSMENT_EVAL_LEVEL_LABELS,
   ASSESSMENT_EVAL_RUN_STATUS_NOTES,
+  CODE_DIMENSION_DEFINITIONS,
 } from "@/lib/constants/assessment-evals";
 import {
+  AssessmentEval,
   AssessmentEvalRunStatus,
   EvalCitationKind,
 } from "@/lib/enums/assessment-evals";
 import { buildEvalCodeCitationHref } from "@/lib/helpers/assessment-evals/build-eval-code-citation-href";
 import { isEvalPromptStale } from "@/lib/helpers/assessment-evals/is-eval-prompt-stale";
+import { resolveEvalDimensions } from "@/lib/helpers/assessment-evals/resolve-eval-dimensions";
 import type {
   AssessmentEvalCitationView,
   AssessmentEvalClaimView,
@@ -17,6 +19,7 @@ import type {
   AssessmentEvalRunView,
   CriterionVerdictView,
   EvalCitation,
+  EvalDimensionDefinition,
   StoredEvalFinding,
   ToAssessmentEvalRunViewInput,
 } from "@/lib/types/assessment-evals";
@@ -109,16 +112,24 @@ function toCriterionViews(
   }));
 }
 
-// Dimensions come from the row, not the enum, so an eval that grades fewer than
-// its enum lists shows only what it graded; unknown keys sort last, unlabelled.
-/** The stored dimensions in the order the eval defines them, with each level's descriptor. */
+// Dimensions come from the row, not the profile, so a run shows what it was
+// graded on. Code labels come from the whole catalog, so a run graded under an
+// earlier profile version keeps its labels; unknown keys sort last, unlabelled.
+/** The stored dimensions in the order the run's profile defines them, with each level's descriptor. */
 function toDimensionViews(
   input: ToAssessmentEvalRunViewInput,
 ): AssessmentEvalDimensionView[] {
-  const definitions = ASSESSMENT_EVAL_DIMENSIONS[input.run.eval];
+  const ordered = resolveEvalDimensions({
+    eval: input.run.eval,
+    codeTaskType: input.run.codeTaskType,
+  });
+  const definitions: readonly EvalDimensionDefinition<string>[] =
+    input.run.eval === AssessmentEval.Code
+      ? Object.values(CODE_DIMENSION_DEFINITIONS)
+      : ordered;
   const rankOf = (key: string) => {
-    const index = definitions.findIndex((definition) => definition.key === key);
-    return index === -1 ? definitions.length : index;
+    const index = ordered.findIndex((definition) => definition.key === key);
+    return index === -1 ? ordered.length : index;
   };
   return [...(input.run.dimensions ?? [])]
     .sort((left, right) => rankOf(left.key) - rankOf(right.key))
@@ -152,6 +163,13 @@ export function toAssessmentEvalRunView(
     modelId: run.modelId,
     providerSlug: run.providerSlug,
     promptVersion: run.promptVersion,
+    codeProfile:
+      run.codeTaskType === null || run.profileVersion === null
+        ? null
+        : {
+            codeTaskType: run.codeTaskType,
+            profileVersion: run.profileVersion,
+          },
     startedAt: run.startedAt,
     completedAt: run.completedAt,
     baseSha: run.baseSha,
@@ -197,10 +215,7 @@ export function toAssessmentEvalRunView(
         strengths: toClaimViews(run.strengths, input),
         concerns: toClaimViews(run.concerns, input),
         criteria: toCriterionViews(input),
-        isPromptStale: isEvalPromptStale({
-          eval: run.eval,
-          promptVersion: run.promptVersion,
-        }),
+        isPromptStale: isEvalPromptStale(run),
       };
     }
     case AssessmentEvalRunStatus.CitationFailed:

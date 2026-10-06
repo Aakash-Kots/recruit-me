@@ -1,8 +1,14 @@
 import { describe, expect, test } from "vitest";
-import { CodeDimension } from "@/lib/enums/assessment-evals";
+import { CODE_EVAL_PROFILES } from "@/lib/constants/code-eval-profiles";
 import {
+  CodeDimension,
+  EngineeringProcessDimension,
+} from "@/lib/enums/assessment-evals";
+import { CodeTaskType } from "@/lib/enums/assessments";
+import {
+  buildCodeEvalAgentOutputSchema,
   type CodeEvalAgentOutput,
-  codeEvalAgentOutputSchema,
+  untimedEngineeringProcessJudgeOutputSchema,
 } from "@/lib/schemas";
 
 // /////////////////////////////////////////////
@@ -16,8 +22,18 @@ const CITATION = {
   quote: "export class Queue {",
 };
 
+/** The output schema for one task type's profile dimensions. */
+function schemaFor(codeTaskType: CodeTaskType) {
+  return buildCodeEvalAgentOutputSchema({
+    dimensionKeys: CODE_EVAL_PROFILES[codeTaskType].dimensions.map(
+      (dimension) => dimension.key,
+    ),
+  });
+}
+
+const codeEvalAgentOutputSchema = schemaFor(CodeTaskType.General);
+
 const VALID: CodeEvalAgentOutput = {
-  level: 3,
   summary: "A sound queue with thin tests.",
   dimensions: [
     {
@@ -54,7 +70,7 @@ const VALID: CodeEvalAgentOutput = {
 // /////////////////////////////////////////////
 
 describe("codeEvalAgentOutputSchema", () => {
-  test("accepts one line-cited judgement per dimension with the overall level in range", () => {
+  test("accepts one line-cited judgement per profile dimension", () => {
     expect(codeEvalAgentOutputSchema.safeParse(VALID).success).toBe(true);
   });
 
@@ -72,13 +88,30 @@ describe("codeEvalAgentOutputSchema", () => {
     expect(codeEvalAgentOutputSchema.safeParse(missing).success).toBe(false);
   });
 
-  test("rejects an overall level outside the dimension levels", () => {
-    expect(
-      codeEvalAgentOutputSchema.safeParse({ ...VALID, level: 5 }).success,
-    ).toBe(false);
-    expect(
-      codeEvalAgentOutputSchema.safeParse({ ...VALID, level: 1 }).success,
-    ).toBe(false);
+  test("strips an overall level the model gives, since the level is computed", () => {
+    const parsed = codeEvalAgentOutputSchema.safeParse({ ...VALID, level: 5 });
+    expect(parsed.success).toBe(true);
+    expect(parsed.data).not.toHaveProperty("level");
+  });
+
+  test("refuses General's dimensions under the bug-fix profile", () => {
+    expect(schemaFor(CodeTaskType.BugFix).safeParse(VALID).success).toBe(false);
+  });
+
+  test("accepts an answer on exactly the bug-fix profile's dimensions", () => {
+    const bugFix = {
+      ...VALID,
+      dimensions: CODE_EVAL_PROFILES[CodeTaskType.BugFix].dimensions.map(
+        ({ key }) => ({
+          key,
+          level: 3,
+          rationale: "Ok.",
+          citations: [CITATION],
+        }),
+      ),
+    };
+    expect(schemaFor(CodeTaskType.BugFix).safeParse(bugFix).success).toBe(true);
+    expect(codeEvalAgentOutputSchema.safeParse(bugFix).success).toBe(false);
   });
 
   test("rejects a dimension with no citations", () => {
@@ -134,6 +167,44 @@ describe("codeEvalAgentOutputSchema", () => {
       codeEvalAgentOutputSchema.safeParse({
         ...VALID,
         summary: "x".repeat(400),
+      }).success,
+    ).toBe(false);
+  });
+});
+
+describe("untimedEngineeringProcessJudgeOutputSchema", () => {
+  const KEY = `C:${"c".repeat(40)}`;
+  const JUDGED = {
+    level: 3,
+    summary: "Steady, small commits.",
+    dimensions: [
+      EngineeringProcessDimension.IncrementalProgress,
+      EngineeringProcessDimension.CommitHygiene,
+      EngineeringProcessDimension.Prioritisation,
+    ].map((key, index) => ({
+      key,
+      level: 2 + index,
+      rationale: "Seen in the history.",
+      citations: [KEY],
+    })),
+    strengths: [],
+    concerns: [],
+  };
+
+  test("keeps the judge's overall level, which must lie within the dimension levels", () => {
+    expect(
+      untimedEngineeringProcessJudgeOutputSchema.safeParse(JUDGED).success,
+    ).toBe(true);
+    expect(
+      untimedEngineeringProcessJudgeOutputSchema.safeParse({
+        ...JUDGED,
+        level: 5,
+      }).success,
+    ).toBe(false);
+    expect(
+      untimedEngineeringProcessJudgeOutputSchema.safeParse({
+        ...JUDGED,
+        level: 1,
       }).success,
     ).toBe(false);
   });

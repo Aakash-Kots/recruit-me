@@ -60,6 +60,10 @@ import {
   CAPTURE_QUERY_MAX_KEYS,
 } from "@/lib/constants/capture";
 import {
+  CODE_EVAL_PROFILE_DIMENSION_COUNT,
+  CODE_EVAL_PROFILES,
+} from "@/lib/constants/code-eval-profiles";
+import {
   CODE_REVIEW_ERROR_TAIL_CHARS,
   CODE_REVIEW_EVENT_TARGET_MAX_CHARS,
   CODE_REVIEW_MAX_CITATION_LINES,
@@ -304,7 +308,10 @@ import { isValidTimeZone } from "@/lib/helpers/common/is-valid-time-zone";
 import { toOrganizationSlug } from "@/lib/helpers/organizations/to-organization-slug";
 import { normalizeSkillName } from "@/lib/helpers/resume/normalize-skill-name";
 import { readClaimEvidenceBundleDefect } from "@/lib/helpers/verification/read-claim-evidence-bundle-defect";
-import type { BuildEvalJudgeOutputSchemaInput } from "@/lib/types/assessment-evals";
+import type {
+  BuildCodeEvalAgentOutputSchemaInput,
+  BuildEvalJudgeOutputSchemaInput,
+} from "@/lib/types/assessment-evals";
 // Type-only, so the cycle with types/capture.ts (which imports span details from
 // here) is erased at compile time and never reaches the bundle.
 import type {
@@ -2633,10 +2640,8 @@ export const codeLineCitationSchema = z.object({
 });
 export type CodeLineCitation = z.infer<typeof codeLineCitationSchema>;
 
-// Refinements never reach the JSON schema the model sees, but safeParse
-// enforces them and the structured completion feeds the error back.
-/** Builds one eval's judge output schema from its dimension keys and citation kind. */
-export function buildEvalJudgeOutputSchema<
+/** The judge output fields every eval shares, and the dimension keys they must cover. */
+function buildEvalJudgeOutputShape<
   TDimension extends z.core.util.EnumLike,
   TCitation extends z.ZodType,
 >({
@@ -2654,11 +2659,9 @@ export function buildEvalJudgeOutputSchema<
     text: z.string().min(1).max(limits.findingMaxChars),
     citations,
   });
-  return z
-    .object({
-      level: evalLevelSchema.describe(
-        "The overall level, between the lowest and highest dimension level.",
-      ),
+  return {
+    dimensionKeys,
+    shape: {
       summary: z.string().min(1).max(limits.summaryMaxChars),
       dimensions: z
         .array(
@@ -2673,22 +2676,50 @@ export function buildEvalJudgeOutputSchema<
         .describe("Exactly one entry per dimension."),
       strengths: z.array(finding).max(limits.maxFindings),
       concerns: z.array(finding).max(limits.maxFindings),
+    },
+  };
+}
+
+/** The issue to raise when a judge skipped or repeated a dimension, or null when it judged each once. */
+function describeJudgedDimensionsIssue(
+  dimensionKeys: readonly string[],
+  judgedKeys: readonly string[],
+): string | null {
+  const missingKeys = dimensionKeys.filter((key) => !judgedKeys.includes(key));
+  if (
+    missingKeys.length === 0 &&
+    new Set(judgedKeys).size === judgedKeys.length
+  ) {
+    return null;
+  }
+  return `Judge each dimension exactly once: ${dimensionKeys.join(", ")}.`;
+}
+
+// Refinements never reach the JSON schema the model sees, but safeParse
+// enforces them and the structured completion feeds the error back.
+/** Builds one eval's judge output schema from its dimension keys and citation kind. */
+export function buildEvalJudgeOutputSchema<
+  TDimension extends z.core.util.EnumLike,
+  TCitation extends z.ZodType,
+>(input: BuildEvalJudgeOutputSchemaInput<TDimension, TCitation>) {
+  const { dimensionKeys, shape } = buildEvalJudgeOutputShape(input);
+  return z
+    .object({
+      level: evalLevelSchema.describe(
+        "The overall level, between the lowest and highest dimension level.",
+      ),
+      ...shape,
     })
     .superRefine((output, context) => {
-      const judgedKeys = output.dimensions.map((dimension) =>
-        String(dimension.key),
+      const dimensionsIssue = describeJudgedDimensionsIssue(
+        dimensionKeys,
+        output.dimensions.map((dimension) => String(dimension.key)),
       );
-      const missingKeys = dimensionKeys.filter(
-        (key) => !judgedKeys.includes(key),
-      );
-      if (
-        missingKeys.length > 0 ||
-        new Set(judgedKeys).size !== judgedKeys.length
-      ) {
+      if (dimensionsIssue !== null) {
         context.addIssue({
           code: "custom",
           path: ["dimensions"],
-          message: `Judge each dimension exactly once: ${dimensionKeys.join(", ")}.`,
+          message: dimensionsIssue,
         });
       }
       const levels = output.dimensions.map((dimension) => dimension.level);
@@ -2707,13 +2738,35 @@ export function buildEvalJudgeOutputSchema<
     });
 }
 
-/** What the agent code reviewer returns, and what a completed agent run stores. */
-export const codeEvalAgentOutputSchema = buildEvalJudgeOutputSchema({
-  dimension: CodeDimension,
-  citation: codeLineCitationSchema,
-  limits: CODE_REVIEW_OUTPUT_LIMITS,
-});
-export type CodeEvalAgentOutput = z.infer<typeof codeEvalAgentOutputSchema>;
+// No overall level: it is computed from the dimension levels and the profile's
+// weights. zod refuses `.omit` on a refined object, hence a builder of its own.
+/** What the agent code reviewer returns for one profile's dimensions. */
+export function buildCodeEvalAgentOutputSchema({
+  dimensionKeys,
+}: BuildCodeEvalAgentOutputSchemaInput) {
+  const { dimensionKeys: judgedDimensionKeys, shape } =
+    buildEvalJudgeOutputShape({
+      dimension: z.enum(dimensionKeys).enum,
+      citation: codeLineCitationSchema,
+      limits: CODE_REVIEW_OUTPUT_LIMITS,
+    });
+  return z.object(shape).superRefine((output, context) => {
+    const dimensionsIssue = describeJudgedDimensionsIssue(
+      judgedDimensionKeys,
+      output.dimensions.map((dimension) => String(dimension.key)),
+    );
+    if (dimensionsIssue !== null) {
+      context.addIssue({
+        code: "custom",
+        path: ["dimensions"],
+        message: dimensionsIssue,
+      });
+    }
+  });
+}
+export type CodeEvalAgentOutput = z.infer<
+  ReturnType<typeof buildCodeEvalAgentOutputSchema>
+>;
 
 // No minimum on citations: missed and not applicable cite nothing, and "met
 // needs a citation" is a verifier result, so one bad criterion never fails a parse.
@@ -2738,14 +2791,17 @@ export type CodeCriterionAnswer = z.infer<typeof codeCriterionAnswerSchema>;
 
 // Only the prompt's JSON schema uses this: answers are parsed against the base
 // schema and their criteria item by item, so a bad criterion never fails the run.
-/** The code reviewer's answer when the attempt carries success criteria. */
-export const codeEvalAgentOutputWithCriteriaSchema =
-  codeEvalAgentOutputSchema.safeExtend({
+/** The code reviewer's answer for one profile's dimensions when the attempt carries success criteria. */
+export function buildCodeEvalAgentOutputWithCriteriaSchema(
+  input: BuildCodeEvalAgentOutputSchemaInput,
+) {
+  return buildCodeEvalAgentOutputSchema(input).safeExtend({
     criteria: z
       .array(codeCriterionAnswerSchema)
       .max(SUCCESS_CRITERIA_MAX)
       .describe("Exactly one entry per success criterion."),
   });
+}
 
 /** One success criterion's verdict on a completed Code run, as stored in `criteria` jsonb. */
 export const storedCriterionVerdictSchema = z.object({
@@ -2773,6 +2829,15 @@ export const codeReviewJobSchema = z.object({
   deadlineAt: z.iso.datetime(),
   /** The attempt's pinned success criterion ids, which the runner demands an answer for. */
   criterionIds: z.array(z.string()).max(SUCCESS_CRITERIA_MAX).default([]),
+  /** The profile's dimensions, which the runner demands an answer for; a job from before profiles is General. */
+  dimensionKeys: z
+    .array(z.enum(CodeDimension))
+    .length(CODE_EVAL_PROFILE_DIMENSION_COUNT)
+    .default(
+      CODE_EVAL_PROFILES[CodeTaskType.General].dimensions.map(
+        (dimension) => dimension.key,
+      ),
+    ),
 });
 export type CodeReviewJob = z.infer<typeof codeReviewJobSchema>;
 

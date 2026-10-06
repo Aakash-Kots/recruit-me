@@ -17,7 +17,6 @@ function citationAt(path: string): CodeLineCitation {
 // /////////////////////////////////////////////
 
 const OUTPUT: CodeEvalAgentOutput = {
-  level: 3,
   summary: "Solid.",
   dimensions: [
     {

@@ -3,6 +3,7 @@ import {
   toAssessmentEval,
   toAssessmentEvalRunStatus,
 } from "@/lib/helpers/assessment-evals/to-assessment-eval";
+import { toCodeTaskType } from "@/lib/helpers/assessments/to-code-task-type";
 import type { EvalRunLevelRecord } from "@/lib/types/assessment-evals";
 import type { DbOrTransaction } from "@/server/db/client";
 import { assessment, assessmentEvalRun } from "@/server/db/schema";
@@ -38,6 +39,8 @@ export async function readLatestEvalRunsByAssessmentId({
       status: assessmentEvalRun.status,
       level: assessmentEvalRun.level,
       promptVersion: assessmentEvalRun.promptVersion,
+      codeTaskType: assessmentEvalRun.codeTaskType,
+      profileVersion: assessmentEvalRun.profileVersion,
     })
     .from(assessmentEvalRun)
     .innerJoin(
@@ -59,6 +62,8 @@ export async function readLatestEvalRunsByAssessmentId({
           status: toAssessmentEvalRunStatus(row.status),
           level: row.level,
           promptVersion: row.promptVersion,
+          codeTaskType: toCodeTaskType(row.codeTaskType),
+          profileVersion: row.profileVersion,
         }),
       ),
     ]),

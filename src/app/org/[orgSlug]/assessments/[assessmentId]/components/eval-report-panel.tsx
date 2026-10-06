@@ -92,7 +92,6 @@ function CompletedEvalReport({
           eval={assessmentEval}
           run={run}
           displayTimeZone={detail.displayTimeZone}
-          codeTaskType={detail.codeTaskType}
           isManager={isManager}
         />
       </div>

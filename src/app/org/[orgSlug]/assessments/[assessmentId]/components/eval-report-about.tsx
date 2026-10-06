@@ -1,7 +1,6 @@
 import { RerunEvalButton } from "@/app/org/[orgSlug]/assessments/[assessmentId]/components/eval-rerun-controls";
 import { CODE_TASK_TYPE_POLICIES } from "@/lib/constants/code-task-types";
 import { AssessmentEval } from "@/lib/enums/assessment-evals";
-import type { CodeTaskType } from "@/lib/enums/assessments";
 import { isEvalRerunOffered } from "@/lib/helpers/assessment-evals/is-eval-rerun-offered";
 import { formatDateTime } from "@/lib/helpers/common/format-date-time";
 import type { CompletedEvalRunView } from "@/lib/types/assessment-evals";
@@ -15,8 +14,6 @@ type EvalReportAboutProps = {
   eval: AssessmentEval;
   run: CompletedEvalRunView;
   displayTimeZone: string;
-  /** The attempt's pinned task type; null on an attempt issued before task types. */
-  codeTaskType: CodeTaskType | null;
   isManager: boolean;
 };
 
@@ -31,21 +28,24 @@ type RunFact = {
 // /////////////////////////////////////////////
 
 // Folded and last: how the run was made matters when auditing a level, not when
-// reading one.
-/** How an eval run was made: its task type, model, prompt, attempt and finish time, with a manager's re-run. */
+// reading one. A Code run's task type is the profile it was graded with, which
+// runs from before profiles lack and were graded as General.
+/** How an eval run was made: its profile, model, prompt, attempt and finish time, with a manager's re-run. */
 export function EvalReportAbout({
   eval: assessmentEval,
   run,
   displayTimeZone,
-  codeTaskType,
   isManager,
 }: EvalReportAboutProps) {
   const facts: RunFact[] = [
-    assessmentEval !== AssessmentEval.Code || codeTaskType === null
+    assessmentEval !== AssessmentEval.Code
       ? null
       : {
           label: "Task type",
-          value: CODE_TASK_TYPE_POLICIES[codeTaskType].label,
+          value:
+            run.codeProfile === null
+              ? "General (before profiles)"
+              : `${CODE_TASK_TYPE_POLICIES[run.codeProfile.codeTaskType].label} · profile v${run.codeProfile.profileVersion}`,
         },
     run.modelId === null ? null : { label: "Model", value: run.modelId },
     run.promptVersion === null

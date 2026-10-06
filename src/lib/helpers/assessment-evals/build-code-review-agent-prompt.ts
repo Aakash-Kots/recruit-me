@@ -3,7 +3,6 @@ import {
   ASSESSMENT_EVAL_MAX_CITATIONS_PER_ITEM,
   ASSESSMENT_EVAL_QUOTE_MAX_CHARS,
   ASSESSMENT_EVAL_QUOTE_MIN_CHARS,
-  CODE_EVAL_DIMENSIONS,
   CODE_EVAL_PROMPT_VERSION,
 } from "@/lib/constants/assessment-evals";
 import {
@@ -11,23 +10,27 @@ import {
   CODE_REVIEW_MAX_CITATION_LINES,
   CODE_REVIEW_OUTPUT_LIMITS,
   CODE_REVIEW_RATIONALE_MAX_WORDS,
-  CODE_REVIEW_SCOPE_DIFF_PATH,
   CODE_REVIEW_UNTRUSTED_REPO_LINE,
   CODE_REVIEW_VERDICT_MAX_WORDS,
 } from "@/lib/constants/code-review";
 import { CODE_TASK_TYPE_POLICIES } from "@/lib/constants/code-task-types";
+import { AssessmentEval } from "@/lib/enums/assessment-evals";
 import { CodeTaskType } from "@/lib/enums/assessments";
 import { buildEvalSystemTurn } from "@/lib/helpers/assessment-evals/build-eval-system-turn";
 import { renderCodeReviewAssessmentContext } from "@/lib/helpers/assessment-evals/render-code-review-assessment-context";
+import { resolveCodeEvalProfile } from "@/lib/helpers/assessment-evals/resolve-code-eval-profile";
+import { resolveEvalDimensions } from "@/lib/helpers/assessment-evals/resolve-eval-dimensions";
 import { renderCodeTaskReference } from "@/lib/helpers/assessments/render-code-task-reference";
 import {
-  codeEvalAgentOutputSchema,
-  codeEvalAgentOutputWithCriteriaSchema,
+  buildCodeEvalAgentOutputSchema,
+  buildCodeEvalAgentOutputWithCriteriaSchema,
   type CodeTaskReferenceSnapshot,
   type SuccessCriterionSnapshot,
 } from "@/lib/schemas";
 import type {
+  BuildCodeEvalAgentOutputSchemaInput,
   BuildCodeReviewAgentPromptInput,
+  CodeEvalProfile,
   CodeReviewAgentPrompt,
 } from "@/lib/types/assessment-evals";
 
@@ -68,7 +71,7 @@ const CODE_REVIEW_CRITERIA_RULES = [
   "- met and partly_met cite the changed code that meets the criterion, under the citation rules.",
   "- missed and not_applicable cite nothing, whatever the citation rules say: the rationale says what is absent, or why the criterion does not apply.",
   "- A README, comment or commit message claiming the work is done is not evidence.",
-  "- Criteria never change a dimension level or the overall level. Scope left unbuilt is a missed criterion, never a lower level.",
+  "- Criteria never change a dimension level. Scope left unbuilt is a missed criterion, never a lower level.",
 ].join("\n");
 
 // The reference is where to look, never proof: the reviewer has no shell, and a
@@ -81,16 +84,6 @@ const CODE_REVIEW_REFERENCE_RULES = [
   "- Commands it lists were not run. Never report them as passing or failing.",
   "- Never quote or paraphrase the reference as a finding; cite the candidate's code.",
 ].join("\n");
-
-const { $schema: _ignored, ...AGENT_OUTPUT_JSON_SCHEMA } = z.toJSONSchema(
-  codeEvalAgentOutputSchema,
-  { io: "output" },
-);
-
-const {
-  $schema: _ignoredWithCriteria,
-  ...AGENT_OUTPUT_WITH_CRITERIA_JSON_SCHEMA
-} = z.toJSONSchema(codeEvalAgentOutputWithCriteriaSchema, { io: "output" });
 
 // OpenCode 1.18 fails to list a session once any turn carries a `format`, so the
 // answer is asked for as a fenced JSON block. Numbers in the answer format read
@@ -106,13 +99,13 @@ const CODE_REVIEW_ANSWER_FORMAT_PREAMBLE = [
 /* Helpers */
 // /////////////////////////////////////////////
 
-/** What the agent reviewer is and how it works, for a review starting from `baselineSha`. */
-function renderInstructions(baselineSha: string): string {
+/** What the agent reviewer is and how it works through the review, starting from `baselineSha`. */
+function renderInstructions(baselineSha: string, procedure: string): string {
   return [
     "You review the code a candidate wrote for a coding assessment. Its format and conditions are in the <assessment> block of the opening turn.",
     "You are inside their repository, checked out at their submitted commit.",
     `The assessment started from commit ${baselineSha}.`,
-    `Start from ${CODE_REVIEW_SCOPE_DIFF_PATH}, the diff of what they changed, then read whole files, callers and tests to judge it in context.`,
+    procedure,
     "Grade only the code they added or changed; the starting code is context, never graded.",
     "You have read, grep and glob tools and no shell, so you cannot run the code.",
     "When you have read enough, give your answer.",
@@ -133,10 +126,11 @@ function renderSuccessCriteria(
   ].join("\n");
 }
 
-/** The task type line and, when one is written, the reference with its rules; empty for a General task. */
+/** The task type line and, when one is written, the reference with its rules and the profile's guide; empty for a General task. */
 function renderTaskBlock(
   codeTaskType: CodeTaskType | null,
   codeTaskReference: CodeTaskReferenceSnapshot | null,
+  referenceGuide: readonly string[],
 ): string[] {
   if (codeTaskType === null || codeTaskType === CodeTaskType.General) return [];
   const { label, promptDescription } = CODE_TASK_TYPE_POLICIES[codeTaskType];
@@ -149,20 +143,41 @@ function renderTaskBlock(
     `Task type: ${label} — ${promptDescription}`,
     ...(reference === null
       ? []
-      : ["", reference, "", CODE_REVIEW_REFERENCE_RULES]),
+      : [
+          "",
+          reference,
+          "",
+          CODE_REVIEW_REFERENCE_RULES,
+          ...referenceGuide.map((line) => `- ${line}`),
+        ]),
   ];
 }
 
-/** The answer format, with the JSON schema that asks for criteria only when there are some. */
-function renderAnswerFormat(hasCriteria: boolean): string {
+/** The shared calibration, then the profile's own lines for its task type. */
+function renderCalibration(profile: CodeEvalProfile): string {
+  if (profile.calibration.length === 0) return CODE_REVIEW_CALIBRATION;
+  return [
+    CODE_REVIEW_CALIBRATION,
+    "For this task type:",
+    ...profile.calibration.map((line) => `- ${line}`),
+  ].join("\n");
+}
+
+/** The answer format, with the profile's JSON schema that asks for criteria only when there are some. */
+function renderAnswerFormat(
+  schemaInput: BuildCodeEvalAgentOutputSchemaInput,
+  hasCriteria: boolean,
+): string {
+  const { $schema: _ignored, ...answerJsonSchema } = z.toJSONSchema(
+    hasCriteria
+      ? buildCodeEvalAgentOutputWithCriteriaSchema(schemaInput)
+      : buildCodeEvalAgentOutputSchema(schemaInput),
+    { io: "output" },
+  );
   return [
     CODE_REVIEW_ANSWER_FORMAT_PREAMBLE,
     "```json",
-    JSON.stringify(
-      hasCriteria
-        ? AGENT_OUTPUT_WITH_CRITERIA_JSON_SCHEMA
-        : AGENT_OUTPUT_JSON_SCHEMA,
-    ),
+    JSON.stringify(answerJsonSchema),
     "```",
   ].join("\n");
 }
@@ -177,19 +192,28 @@ function renderAnswerFormat(hasCriteria: boolean): string {
 export function buildCodeReviewAgentPrompt(
   input: BuildCodeReviewAgentPromptInput,
 ): CodeReviewAgentPrompt {
+  const profile = resolveCodeEvalProfile(input.codeTaskType);
   const system = [
     buildEvalSystemTurn({
-      instructions: renderInstructions(input.baselineSha),
+      instructions: renderInstructions(input.baselineSha, profile.procedure),
       promptVersion: CODE_EVAL_PROMPT_VERSION,
-      dimensions: CODE_EVAL_DIMENSIONS,
+      dimensions: resolveEvalDimensions({
+        eval: AssessmentEval.Code,
+        codeTaskType: input.codeTaskType,
+      }),
       briefTitle: input.briefTitle,
       briefBody: input.briefBody,
       citationContract: CODE_REVIEW_CITATION_CONTRACT,
       untrustedDataLine: CODE_REVIEW_UNTRUSTED_REPO_LINE,
       maxFindings: CODE_REVIEW_OUTPUT_LIMITS.maxFindings,
       lengthRules: CODE_REVIEW_LENGTH_RULES,
+      isLevelComputed: true,
     }),
-    ...renderTaskBlock(input.codeTaskType, input.codeTaskReference),
+    ...renderTaskBlock(
+      input.codeTaskType,
+      input.codeTaskReference,
+      profile.referenceGuide,
+    ),
     ...(input.successCriteria === null
       ? []
       : [
@@ -199,9 +223,12 @@ export function buildCodeReviewAgentPrompt(
           CODE_REVIEW_CRITERIA_RULES,
         ]),
     "",
-    CODE_REVIEW_CALIBRATION,
+    renderCalibration(profile),
     "",
-    renderAnswerFormat(input.successCriteria !== null),
+    renderAnswerFormat(
+      { dimensionKeys: profile.dimensions.map((dimension) => dimension.key) },
+      input.successCriteria !== null,
+    ),
   ].join("\n");
 
   const user = [

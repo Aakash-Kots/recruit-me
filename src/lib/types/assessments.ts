@@ -289,8 +289,6 @@ export type AssessmentBusinessDetail = AssessmentKindFields & {
   aiSpend: AssessmentAiSpend | null;
   /** The success criteria pinned at issue; null when none were set. */
   successCriteria: SuccessCriterionSnapshot | null;
-  /** The task type pinned at issue; null on a simulation or an attempt issued before task types. */
-  codeTaskType: CodeTaskType | null;
 };
 
 /** Input to lay an assessment's current deadline out as a time bar. */

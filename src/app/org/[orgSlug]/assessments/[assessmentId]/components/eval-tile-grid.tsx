@@ -4,10 +4,12 @@ import { EvalReportLiveRefresh } from "@/app/org/[orgSlug]/assessments/[assessme
 import { EvalTileRadar } from "@/app/org/[orgSlug]/assessments/[assessmentId]/components/eval-tile-radar";
 import { QueueableEval } from "@/app/org/[orgSlug]/assessments/[assessmentId]/components/queueable-eval";
 import { ASSESSMENT_EVAL_LEVEL_LABELS } from "@/lib/constants/assessment-evals";
+import { CODE_TASK_TYPE_POLICIES } from "@/lib/constants/code-task-types";
 import {
   type AssessmentEval,
   AssessmentEvalRunStatus,
 } from "@/lib/enums/assessment-evals";
+import { CodeTaskType } from "@/lib/enums/assessments";
 import { TourTarget } from "@/lib/enums/onboarding";
 import { splitLeadSentence } from "@/lib/helpers/assessment-evals/split-lead-sentence";
 import { toEvalRunPill } from "@/lib/helpers/assessment-evals/to-eval-run-pill";
@@ -133,6 +135,9 @@ function EvalTile({ view, isTourTarget }: EvalTileProps) {
   const pill = toEvalRunPill(view);
   const { level, levelLabel, text, concernCount, dimensions } =
     readEvalTile(view);
+  // General is what every Code eval was graded as before profiles, so only the
+  // task-specific profiles are worth naming on the tile.
+  const gradedAs = view.run?.codeProfile?.codeTaskType ?? CodeTaskType.General;
 
   return (
     <EvalTileButton
@@ -148,6 +153,11 @@ function EvalTile({ view, isTourTarget }: EvalTileProps) {
           </span>
         )}
       </span>
+      {gradedAs === CodeTaskType.General ? null : (
+        <span className="text-muted-foreground text-xs">
+          Graded as {CODE_TASK_TYPE_POLICIES[gradedAs].label}
+        </span>
+      )}
       <span className="flex items-center gap-2.5">
         <EvalLevelMeter level={level} />
         {levelLabel === null ? null : (

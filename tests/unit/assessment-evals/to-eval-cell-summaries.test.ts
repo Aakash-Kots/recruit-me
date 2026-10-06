@@ -35,6 +35,8 @@ describe("toEvalCellSummaries", () => {
             status: AssessmentEvalRunStatus.Completed,
             level: 4,
             promptVersion: CODE_EVAL_VERSION,
+            codeTaskType: null,
+            profileVersion: null,
           },
         ],
       }),
@@ -63,6 +65,8 @@ describe("toEvalCellSummaries", () => {
           status: AssessmentEvalRunStatus.Completed,
           level: 2,
           promptVersion: null,
+          codeTaskType: null,
+          profileVersion: null,
         },
       ],
     });
@@ -84,6 +88,8 @@ describe("toEvalCellSummaries", () => {
           status: AssessmentEvalRunStatus.Completed,
           level: 7,
           promptVersion: CODE_EVAL_VERSION,
+          codeTaskType: null,
+          profileVersion: null,
         },
       ],
     });
@@ -101,12 +107,16 @@ describe("toEvalCellSummaries", () => {
           status: AssessmentEvalRunStatus.Completed,
           level: 3,
           promptVersion: CODE_EVAL_VERSION - 1,
+          codeTaskType: null,
+          profileVersion: null,
         },
         {
           eval: AssessmentEval.AiCollaboration,
           status: AssessmentEvalRunStatus.NotAssessable,
           level: null,
           promptVersion: null,
+          codeTaskType: null,
+          profileVersion: null,
         },
       ],
     });

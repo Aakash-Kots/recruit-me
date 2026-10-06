@@ -24,6 +24,7 @@ const RUN_META: AssessmentEvalRunMeta = {
   modelId: "model",
   providerSlug: "provider",
   promptVersion: 5,
+  codeProfile: null,
   startedAt: new Date("2026-10-01T10:00:00Z"),
   completedAt: new Date("2026-10-01T10:05:00Z"),
   baseSha: "base",

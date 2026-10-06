@@ -1,10 +1,12 @@
 import { describe, expect, test } from "vitest";
 import { CODE_EVAL_PROMPT_VERSION } from "@/lib/constants/assessment-evals";
+import { CODE_EVAL_PROFILES } from "@/lib/constants/code-eval-profiles";
 import {
   AssessmentEval,
   AssessmentEvalRunStatus,
   EvalMeterSegmentTone,
 } from "@/lib/enums/assessment-evals";
+import { CodeTaskType } from "@/lib/enums/assessments";
 import { StatusTone } from "@/lib/enums/status";
 import { buildEvalCodeCitationHref } from "@/lib/helpers/assessment-evals/build-eval-code-citation-href";
 import { buildEvalMeterSegments } from "@/lib/helpers/assessment-evals/build-eval-meter-segments";
@@ -28,6 +30,7 @@ const RUN_META: AssessmentEvalRunMeta = {
   modelId: "model",
   providerSlug: null,
   promptVersion: 1,
+  codeProfile: null,
   startedAt: null,
   completedAt: null,
   baseSha: null,
@@ -101,24 +104,52 @@ describe("buildEvalMeterSegments", () => {
 });
 
 describe("isEvalPromptStale", () => {
+  const PRE_PROFILE = { codeTaskType: null, profileVersion: null };
+
   test("is stale only below the current version", () => {
     expect(
       isEvalPromptStale({
         eval: AssessmentEval.Code,
         promptVersion: CODE_EVAL_PROMPT_VERSION - 1,
+        ...PRE_PROFILE,
       }),
     ).toBe(true);
     expect(
       isEvalPromptStale({
         eval: AssessmentEval.Code,
         promptVersion: CODE_EVAL_PROMPT_VERSION,
+        ...PRE_PROFILE,
       }),
     ).toBe(false);
   });
 
   test("is never stale without a version to compare", () => {
     expect(
-      isEvalPromptStale({ eval: AssessmentEval.Code, promptVersion: null }),
+      isEvalPromptStale({
+        eval: AssessmentEval.Code,
+        promptVersion: null,
+        ...PRE_PROFILE,
+      }),
+    ).toBe(false);
+  });
+
+  test("is stale when the run's profile is below its current version", () => {
+    const current = CODE_EVAL_PROFILES[CodeTaskType.BugFix].version;
+    expect(
+      isEvalPromptStale({
+        eval: AssessmentEval.Code,
+        promptVersion: CODE_EVAL_PROMPT_VERSION,
+        codeTaskType: CodeTaskType.BugFix,
+        profileVersion: current - 1,
+      }),
+    ).toBe(true);
+    expect(
+      isEvalPromptStale({
+        eval: AssessmentEval.Code,
+        promptVersion: CODE_EVAL_PROMPT_VERSION,
+        codeTaskType: CodeTaskType.BugFix,
+        profileVersion: current,
+      }),
     ).toBe(false);
   });
 });

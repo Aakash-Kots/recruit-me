@@ -19,6 +19,7 @@ export function toQueuedEvalView(view: AssessmentEvalView): AssessmentEvalView {
       modelId: null,
       providerSlug: null,
       promptVersion: run.promptVersion,
+      codeProfile: run.codeProfile,
       startedAt: null,
       completedAt: null,
       baseSha: null,

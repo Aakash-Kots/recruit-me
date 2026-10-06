@@ -10,10 +10,8 @@
 import { and, eq, inArray, like } from "drizzle-orm";
 import { createHash } from "node:crypto";
 import { parseArgs } from "node:util";
-import {
-  ASSESSMENT_EVAL_DIMENSIONS,
-  ASSESSMENT_EVAL_PROMPT_VERSIONS,
-} from "@/lib/constants/assessment-evals";
+import { ASSESSMENT_EVAL_PROMPT_VERSIONS } from "@/lib/constants/assessment-evals";
+import { CODE_EVAL_PROFILES } from "@/lib/constants/code-eval-profiles";
 import { MODEL_ASSESSMENT_EVAL } from "@/lib/constants/models";
 import {
   AssessmentEval,
@@ -27,6 +25,7 @@ import {
   AssessmentFormat,
   AssessmentInvitationResolution,
   AssessmentStatus,
+  CodeTaskType,
 } from "@/lib/enums/assessments";
 import { CandidateProfileOrigin } from "@/lib/enums/candidate-profile";
 import {
@@ -39,6 +38,8 @@ import {
   CriterionVerdict,
   SuccessCriterionPriority,
 } from "@/lib/enums/success-criteria";
+import { computeCodeEvalLevel } from "@/lib/helpers/assessment-evals/compute-code-eval-level";
+import { resolveEvalDimensions } from "@/lib/helpers/assessment-evals/resolve-eval-dimensions";
 import { toPinnedSuccessCriteria } from "@/lib/helpers/assessments/to-pinned-success-criteria";
 import type {
   RoleAssessmentSuccessCriterion,
@@ -570,7 +571,10 @@ function emailFor(name: string): string {
 
 /** A completed run's dimensions, each within one level of the run's level. */
 function buildDimensions(input: BuildDimensionsInput): StoredEvalDimension[] {
-  const definitions = (ASSESSMENT_EVAL_DIMENSIONS[input.evalName] ?? []).filter(
+  const definitions = resolveEvalDimensions({
+    eval: input.evalName,
+    codeTaskType: CodeTaskType.General,
+  }).filter(
     (definition) =>
       input.format === AssessmentFormat.Timed ||
       definition.key !== EngineeringProcessDimension.TimeManagement,
@@ -669,17 +673,25 @@ function buildEvalRuns({
       startedAt: completedAt,
     };
     if (typeof outcome === "number") {
+      const dimensions = buildDimensions({
+        evalName,
+        level: outcome,
+        format,
+        offsetSeed: index + outcome,
+      });
+      const generalProfile = CODE_EVAL_PROFILES[CodeTaskType.General];
+      const isCode = evalName === AssessmentEval.Code;
       return {
         ...base,
         status: AssessmentEvalRunStatus.Completed,
-        level: outcome,
+        // A Code level is computed from its dimensions, as the pipeline does.
+        level: isCode
+          ? computeCodeEvalLevel({ dimensions, profile: generalProfile })
+          : outcome,
+        codeTaskType: isCode ? CodeTaskType.General : null,
+        profileVersion: isCode ? generalProfile.version : null,
         summary: EVAL_SUMMARIES[evalName],
-        dimensions: buildDimensions({
-          evalName,
-          level: outcome,
-          format,
-          offsetSeed: index + outcome,
-        }),
+        dimensions,
         strengths: buildFindings(evalName, "strength"),
         concerns: buildFindings(evalName, "concern"),
         criteria:

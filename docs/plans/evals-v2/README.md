@@ -362,7 +362,7 @@ Each task type gets one starter repo and a set of recorded attempts against it, 
 | **Code bands:** level within the labelled band | ≥ 0.85 per profile |
 | **Contrast:** each type's paired variants (root-cause vs. symptom patch, real vs. churn refactor, real vs. gamed benchmark), and strong vs. passenger on Steering and Ownership | ≥ 2 levels apart on the axis meant to separate them |
 | **Repeatability:** each eval run 3 times per fixture | verdicts identical ≥ 0.9; levels within ±1 always. The spread is the noise band ranking uses |
-| **General parity:** General before and after profiles land | same levels within ±0, since the prompt is byte-identical |
+| **General parity:** General before and after profiles land | dimension levels within the repeatability band, since General's dimensions, procedure and calibration are unchanged; the overall level is now their computed mean ([PR 4](../code-assessment-types/pr4-eval-profiles.md)) |
 | **Cost:** mean cost per eval | within each eval's cap |
 
 Thresholds are constants in `src/lib/constants/eval-validation.ts` so they can be tuned.

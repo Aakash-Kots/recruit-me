@@ -19,6 +19,7 @@ import {
 } from "@/lib/errors/code-review";
 import { ValidationError } from "@/lib/errors/common";
 import { buildCodeReviewAgentPrompt } from "@/lib/helpers/assessment-evals/build-code-review-agent-prompt";
+import { resolveCodeEvalProfile } from "@/lib/helpers/assessment-evals/resolve-code-eval-profile";
 import { toAiKeyProviders } from "@/lib/helpers/ai-key/to-ai-key-providers";
 import { toCodeTaskType } from "@/lib/helpers/assessments/to-code-task-type";
 import { toAssessmentCollectionReason } from "@/lib/helpers/assessments/to-assessment-collection-reason";
@@ -202,11 +203,12 @@ export async function startCodeReviewSlot({
       : new ReviewSandboxError(`The submission could not be cloned: ${tail}`);
   }
 
+  const codeTaskType = toCodeTaskType(reviewed.codeTaskType);
   const prompt = buildCodeReviewAgentPrompt({
     briefTitle: reviewed.title,
     briefBody: reviewed.body,
     successCriteria: reviewed.successCriteria,
-    codeTaskType: toCodeTaskType(reviewed.codeTaskType),
+    codeTaskType,
     codeTaskReference: reviewed.codeTaskReference,
     baselineSha,
     headSha: run.headSha,
@@ -233,6 +235,9 @@ export async function startCodeReviewSlot({
     maxSteps: CODE_REVIEW_AGENT_MAX_STEPS,
     criterionIds:
       reviewed.successCriteria?.map((criterion) => criterion.id) ?? [],
+    dimensionKeys: resolveCodeEvalProfile(codeTaskType).dimensions.map(
+      (dimension) => dimension.key,
+    ),
     deadlineAt: new Date(
       Date.now() + CODE_REVIEW_SLOT_TIMEOUT_MS,
     ).toISOString(),

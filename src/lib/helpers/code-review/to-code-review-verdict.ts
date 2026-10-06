@@ -9,13 +9,16 @@ import {
   CodeReviewSlotVerdictKind,
 } from "@/lib/enums/code-review";
 import { CriterionVerdict } from "@/lib/enums/success-criteria";
+import { computeCodeEvalLevel } from "@/lib/helpers/assessment-evals/compute-code-eval-level";
+import { resolveCodeEvalProfile } from "@/lib/helpers/assessment-evals/resolve-code-eval-profile";
 import { verifyCodeLineCitations } from "@/lib/helpers/assessment-evals/verify-code-line-citations";
+import { resolveCodeTaskType } from "@/lib/helpers/assessments/resolve-code-task-type";
 import { clampCodeReviewAnswer } from "@/lib/helpers/code-review/clamp-code-review-answer";
 import { readCodeCriterionAnswers } from "@/lib/helpers/code-review/read-code-criterion-answers";
 import { toReviewScopeFiles } from "@/lib/helpers/code-review/to-review-scope-files";
 import {
+  buildCodeEvalAgentOutputSchema,
   type CodeCriterionAnswer,
-  codeEvalAgentOutputSchema,
   type StoredCriterionVerdict,
   type SuccessCriterionSnapshot,
 } from "@/lib/schemas";
@@ -96,13 +99,14 @@ function toStoredCriterionVerdicts({
 
 // The runner's own check only drove its retry; this re-parse and re-verify is
 // the one whose answer is stored. It clamps too, since a runner built before
-// clamping returns its answer uncut.
+// clamping returns its answer uncut, and strips any level the model gave.
 /** Decide what one finished slot's result stores: a judgement, a settle, or a failure. */
 export function toCodeReviewVerdict({
   result,
   modelId,
   providerSlug,
   successCriteria,
+  codeTaskType,
 }: ToCodeReviewVerdictInput): CodeReviewSlotVerdict {
   if (result.outcome === CodeReviewSlotOutcome.NotReviewable) {
     return {
@@ -128,14 +132,21 @@ export function toCodeReviewVerdict({
     wasTruncated: report.wasCapped,
     unreviewedPaths: report.scopePaths.filter((path) => !openedPaths.has(path)),
   };
+  const profile = resolveCodeEvalProfile(codeTaskType);
   const provenance = {
     promptVersion: CODE_EVAL_PROMPT_VERSION,
     modelId,
     providerSlug,
+    codeProfile: {
+      codeTaskType: resolveCodeTaskType(codeTaskType),
+      profileVersion: profile.version,
+    },
   };
 
   const answer = clampCodeReviewAnswer(report.output);
-  const parsed = codeEvalAgentOutputSchema.safeParse(answer);
+  const parsed = buildCodeEvalAgentOutputSchema({
+    dimensionKeys: profile.dimensions.map((dimension) => dimension.key),
+  }).safeParse(answer);
   if (!parsed.success) {
     const issues = parsed.error.issues
       .map((issue) => `${issue.path.join(".") || "answer"}: ${issue.message}`)
@@ -185,7 +196,7 @@ export function toCodeReviewVerdict({
     judgement: {
       ...provenance,
       status: AssessmentEvalRunStatus.Completed,
-      level: output.level,
+      level: computeCodeEvalLevel({ dimensions: output.dimensions, profile }),
       summary: output.summary,
       dimensions: output.dimensions,
       strengths: output.strengths,

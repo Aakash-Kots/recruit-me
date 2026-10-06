@@ -33,6 +33,8 @@ export async function storeEvalRunResult({
     promptVersion: judgement.promptVersion,
     modelId: judgement.modelId,
     providerSlug: judgement.providerSlug,
+    codeTaskType: judgement.codeProfile?.codeTaskType ?? null,
+    profileVersion: judgement.codeProfile?.profileVersion ?? null,
     completedAt: new Date(),
   };
 
