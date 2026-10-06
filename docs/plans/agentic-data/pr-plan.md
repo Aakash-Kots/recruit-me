@@ -12,7 +12,7 @@ The area docs hold the detail: file lists, schemas, rules. This doc says what ea
 | 2 | Canonical model + live metrics | [03](03-canonical-model.md) for hooks, snapshots and the external inputs; [05](05-annotations.md)'s rule features, live; `capture/scope.appended` and the projector. Build doc: [pr2](pr2-canonical-model.md) | Generated, additive | 1 |
 | 3 | Transcript + editor extension | [10](10-claude-code-transcript.md); the extension's L0 mapping and its L1 projection; snapshots around each Bash call; V9/V10 disclose all three. Build doc: [pr3](pr3-transcript-and-extension.md) | Generated, `ADD VALUE` on PR 1's enums | 2 |
 | 4 | Session record + frozen metrics + `prompt_intent` | [04](04-session-record.md); [05](05-annotations.md)'s model labels. Build doc: [pr4](pr4-session-record.md). **Merged 2026-10-05** | Generated | 3 |
-| 4b | Recording observations | [11](11-recording-observations.md); 07's `CaptureView` record source, `getWindow` and `renderCaptureRows`. Build doc: [pr4b](pr4b-recording-observations.md) | Generated, `ADD VALUE` + column adds | 4 |
+| 4b | Recording observations | [11](11-recording-observations.md); 07's `CaptureView` record source, `getWindow` and `renderCaptureRows`. Build doc: [pr4b](pr4b-recording-observations.md). **Merged 2026-10-05** | Generated, `ADD VALUE` + column adds | 4 |
 | 5 | Query API + copilot tools | [07](07-query-api.md), the rest | None expected | 4b |
 | 6 | Cut over | [08](08-migration.md): every reader switches, [06](06-insight-lineage.md) lineage, the AI-collaboration pause, drops, the purge | Generated; answer **create** at every rename prompt | 5 |
 
@@ -203,6 +203,8 @@ Generated. It appends `prompt_intent` and `model` to PR 2's `capture_annotation_
 `feat(capture): whole-session recording observations`
 
 Build doc: [pr4b-recording-observations.md](pr4b-recording-observations.md).
+
+**Merged 2026-10-05**, with migration `0101`, and verified on the dev stack ([pr4b, Verified](pr4b-recording-observations.md#verified)). Calibration on the scripted fixtures is still owed. PR 5 is next.
 
 ### Scope
 

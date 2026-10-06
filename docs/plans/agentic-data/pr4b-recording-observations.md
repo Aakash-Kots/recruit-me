@@ -256,6 +256,20 @@ Deleted: `render-window-context.test.ts`, `list-recording-observation-moments.te
 - PR 4's `prompt_intent` runs are unaffected: same rows, same unique behaviour.
 - `bun run eval:recording` runs on all three fixtures. Its numbers and cost per 90 minutes are written under [Targets](#targets) and into 11.
 
+## Verified
+
+On the dev stack, 2026-10-05, a seeded own-harness timed attempt (Evalio, about 10.5 minutes, screen recorded) mixing Claude Code prompts, Claude Desktop, a browser and some off-task work:
+
+- A `completed` `recording_observation` run (version 1) beside the record's `prompt_intent` run: 33 items, 0 unclear, over 3 windows (two of 5 segments, one of 1), all `observed`.
+- Every item row sits inside its window's range. `item_count` and `unclear_count` match the rows.
+- 11 steps cite an `E:` turn key. Claude Desktop and claude.ai showed up as `unhooked_agent` rows, 3 spoken sentences as `said_aloud`, and the off-task stretches as steps. Hand-checked against what was done: right throughout.
+- Resending `capture/annotation.requested` started no second run; it stopped at read-or-claim.
+- The `prompt_intent` run was unaffected: 5 items, 1 unclear.
+- **Cost:** $0.0878 for the run (about 62k input and 11k output tokens over 3 calls), about $0.0084 per footage minute, so **about $0.75 per 90 minutes**. The whole run took 5 min 22 s.
+- **Time:** a window takes about 4.5–5 minutes, not 30–60 s. `RECORDING_OBSERVATION_TIMEOUT_MS` bounds only `generateContent`; downloading the clips, uploading them to the Files API and waiting for them to go active come on top.
+
+Not exercised by hand: a forced window failure and a retried window step (both covered by unit tests). The take-home check was skipped because take-home is being removed. Calibration ([Checkpoint 3](#checkpoint-3--calibration)) has not been run: the three scripted fixtures are still to be recorded, so the targets are unconfirmed.
+
 ## Docs updated with this PR
 
 - [pr-plan](pr-plan.md): the PR 4b row and section link this doc, and its migration paragraph names the partial indexes.
