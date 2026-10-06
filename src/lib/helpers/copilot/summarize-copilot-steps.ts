@@ -33,10 +33,19 @@ type EntityRead = {
 // /////////////////////////////////////////////
 
 const ENTITY_NOUNS: Record<CopilotEntityKind, EntityNoun> = {
-  [CopilotEntityKind.Assessment]: { singular: "assessment", plural: "assessments" },
-  [CopilotEntityKind.Candidate]: { singular: "candidate", plural: "candidates" },
+  [CopilotEntityKind.Assessment]: {
+    singular: "assessment",
+    plural: "assessments",
+  },
+  [CopilotEntityKind.Candidate]: {
+    singular: "candidate",
+    plural: "candidates",
+  },
   [CopilotEntityKind.Role]: { singular: "role", plural: "roles" },
-  [CopilotEntityKind.RoleCandidate]: { singular: "role candidate", plural: "role candidates" },
+  [CopilotEntityKind.RoleCandidate]: {
+    singular: "role candidate",
+    plural: "role candidates",
+  },
   [CopilotEntityKind.RoleAssessment]: {
     singular: "role assessment",
     plural: "role assessments",
@@ -61,6 +70,13 @@ function toEntityRead(step: CopilotToolMessageView): EntityRead | null {
   return typeof id === "string" ? { kind, id } : null;
 }
 
+/** "a", "a and b", "a, b and c". */
+function joinAsList(items: string[]): string {
+  const last = items.at(-1);
+  if (items.length < 2 || last === undefined) return last ?? "";
+  return `${items.slice(0, -1).join(", ")} and ${last}`;
+}
+
 /** "4.2s" under a minute, "1m 5s" from there on. */
 function formatStepsDuration(durationMs: number): string {
   // Rounded to tenths before the cut-off, so 59.96s reads "1m 0s", not "60.0s".
@@ -74,8 +90,8 @@ function formatStepsDuration(durationMs: number): string {
 /* Helpers — export */
 // /////////////////////////////////////////////
 
-// Records are counted once however many calls read them, so six lookups over one
-// assessment reads "Read 1 assessment · 6 lookups".
+// Records are counted once however many calls read them, so six calls over one
+// assessment read "Looked at 1 assessment"; searches and lists name no record.
 /** The one-line label a turn's collapsed tool calls show, plus how many failed. */
 export function summarizeCopilotSteps({
   steps,
@@ -94,8 +110,9 @@ export function summarizeCopilotSteps({
     return [`${count} ${count === 1 ? noun.singular : noun.plural}`];
   });
   const parts = [
-    entityCounts.length > 0 ? `Read ${entityCounts.join(", ")}` : null,
-    `${steps.length} ${steps.length === 1 ? "lookup" : "lookups"}`,
+    entityCounts.length > 0
+      ? `Looked at ${joinAsList(entityCounts)}`
+      : "Searched the workspace",
     durationMs === null ? null : formatStepsDuration(durationMs),
   ].filter((part): part is string => part !== null);
 

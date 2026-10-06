@@ -1,9 +1,18 @@
 "use client";
 
 import { useState } from "react";
-import { CaretDown, CaretRight } from "@phosphor-icons/react";
-import { CopilotToolCard } from "@/app/org/[orgSlug]/copilot/components/copilot-tool-card";
-import { COPILOT_TOOL_LABELS } from "@/lib/constants/copilot";
+import {
+  CaretDown,
+  CaretRight,
+  Check,
+  CircleDashed,
+  CircleNotch,
+} from "@phosphor-icons/react";
+import {
+  COPILOT_TOOL_DONE_LABELS,
+  COPILOT_TOOL_LIVE_LABELS,
+} from "@/lib/constants/copilot";
+import { CopilotMessageStatus } from "@/lib/enums/copilot";
 import { summarizeCopilotSteps } from "@/lib/helpers/copilot/summarize-copilot-steps";
 import type { CopilotToolMessageView } from "@/lib/types/copilot";
 import { AnimatedShinyText } from "@/shadcn-components/animated-shiny-text";
@@ -28,6 +37,10 @@ type LiveStepsLabelProps = {
   steps: CopilotToolMessageView[];
 };
 
+type StepLineProps = {
+  step: CopilotToolMessageView;
+};
+
 // /////////////////////////////////////////////
 /* Sub-components */
 // /////////////////////////////////////////////
@@ -43,10 +56,36 @@ function LiveStepsLabel({ steps }: LiveStepsLabelProps) {
       </AnimatedShinyText>
       {newestStep !== undefined && (
         <span className="truncate text-muted-foreground/70">
-          {COPILOT_TOOL_LABELS[newestStep.name]}
+          {COPILOT_TOOL_LIVE_LABELS[newestStep.name]}
         </span>
       )}
     </span>
+  );
+}
+
+// Tool output is untrusted record text the model read, and its arguments are ids,
+// so neither is shown: the line says what kind of thing the copilot looked at.
+/** One tool call as a status glyph and a plain-English line. */
+function StepLine({ step }: StepLineProps) {
+  if (step.status === CopilotMessageStatus.Streaming) {
+    return (
+      <li className="flex items-center gap-2">
+        <CircleNotch className="shrink-0 motion-safe:animate-spin" />
+        <span className="truncate">{COPILOT_TOOL_LIVE_LABELS[step.name]}</span>
+      </li>
+    );
+  }
+  const didFail = step.isError || step.status === CopilotMessageStatus.Failed;
+
+  return (
+    <li className="flex items-center gap-2">
+      {didFail ? (
+        <CircleDashed className="shrink-0" />
+      ) : (
+        <Check className="shrink-0" />
+      )}
+      <span className="truncate">{COPILOT_TOOL_DONE_LABELS[step.name]}</span>
+    </li>
   );
 }
 
@@ -54,38 +93,36 @@ function LiveStepsLabel({ steps }: LiveStepsLabelProps) {
 /* Component */
 // /////////////////////////////////////////////
 
-// Folded by default so the prose leads; a failed lookup opens it, even one that
-// fails mid-stream, because it explains why an answer is thin. A recruiter's own
-// toggle wins from then on.
-/** A turn's tool calls as one collapsible line that expands to the tool cards. */
+// Folded by default and never opened for the recruiter, so the prose leads.
+/** A turn's tool calls as one collapsible line that expands to an activity log. */
 export function CopilotStepsSummary({
   steps,
   durationMs,
   isStreaming,
 }: CopilotStepsSummaryProps) {
-  const [chosenOpen, setChosenOpen] = useState<boolean | null>(null);
-  const { label, failedCount } = summarizeCopilotSteps({ steps, durationMs });
-  const isOpen = chosenOpen ?? failedCount > 0;
+  const [isOpen, setIsOpen] = useState(false);
+  const { label } = summarizeCopilotSteps({ steps, durationMs });
 
   return (
-    <Collapsible open={isOpen} onOpenChange={setChosenOpen}>
+    <Collapsible open={isOpen} onOpenChange={setIsOpen}>
       <CollapsibleTrigger className="flex max-w-full cursor-pointer items-center gap-2 text-xs text-muted-foreground hover:text-foreground">
-        {isOpen ? <CaretDown className="shrink-0" /> : <CaretRight className="shrink-0" />}
+        {isOpen ? (
+          <CaretDown className="shrink-0" />
+        ) : (
+          <CaretRight className="shrink-0" />
+        )}
         {isStreaming ? (
           <LiveStepsLabel steps={steps} />
         ) : (
           <span className="truncate">{label}</span>
         )}
-        {failedCount > 0 && (
-          <span className="shrink-0 text-destructive">· {failedCount} failed</span>
-        )}
       </CollapsibleTrigger>
       <CollapsibleContent>
-        <div className="mt-2 flex flex-col gap-2">
+        <ul className="mt-2 flex flex-col gap-1.5 pl-5 text-xs text-muted-foreground">
           {steps.map((step) => (
-            <CopilotToolCard key={step.ordinal} message={step} />
+            <StepLine key={step.ordinal} step={step} />
           ))}
-        </div>
+        </ul>
       </CollapsibleContent>
     </Collapsible>
   );

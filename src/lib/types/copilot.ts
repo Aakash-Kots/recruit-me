@@ -265,7 +265,7 @@ export type CopilotTurnRetry = {
 
 /** What a turn's collapsed steps line says about its tool calls. */
 export type CopilotStepsSummary = {
-  /** e.g. "Read 2 assessments · 6 lookups · 4.2s". */
+  /** e.g. "Looked at 3 candidates and 1 role · 6.2s". */
   label: string;
   /** Tool calls that returned an error, shown apart in the destructive tone. */
   failedCount: number;
