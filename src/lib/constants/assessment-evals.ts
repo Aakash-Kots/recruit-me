@@ -156,6 +156,9 @@ export const DEFAULT_EVAL_OUTPUT_LIMITS: EvalOutputLimits = {
   findingMaxChars: ASSESSMENT_EVAL_FINDING_MAX_CHARS,
 };
 
+/** Judge calls per run: the first, plus one retry naming the bad citations. */
+export const ASSESSMENT_EVAL_CITATION_ATTEMPTS = 2;
+
 /** The most rejected citations the retry turn names back. */
 export const ASSESSMENT_EVAL_MAX_RETRY_REJECTIONS = 10;
 
