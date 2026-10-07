@@ -16,15 +16,18 @@ import {
 import { SUCCESS_CRITERION_PRIORITY_LABELS } from "@/lib/constants/success-criteria";
 import {
   AssessmentStatus,
-  CodeTaskType,
   RoleAssessmentStatus,
 } from "@/lib/enums/assessments";
-import { CopilotActionKind, CopilotThreadAccess } from "@/lib/enums/copilot";
+import {
+  CopilotActionDetailRow,
+  CopilotActionKind,
+  CopilotThreadAccess,
+} from "@/lib/enums/copilot";
 import { describeEnabledEvals } from "@/lib/helpers/assessment-evals/describe-enabled-evals";
-import { areFollowUpQuestionsEqual } from "@/lib/helpers/assessments/are-follow-up-questions-equal";
 import { describeAssessmentSettings } from "@/lib/helpers/assessments/describe-assessment-settings";
 import { describeCodeTaskReference } from "@/lib/helpers/assessments/describe-code-task-reference";
 import { cn } from "@/lib/helpers/common/cn";
+import { toCopilotActionDetailEntries } from "@/lib/helpers/copilot/to-copilot-action-detail-entries";
 import { formatDateTime } from "@/lib/helpers/common/format-date-time";
 import { pluralize } from "@/lib/helpers/common/pluralize";
 import type {
@@ -97,18 +100,26 @@ type IssueAssessmentFieldsProps = {
   timeZone: string | null;
 };
 
-type AddRoleAssessmentDetailsProps = {
+type AddRoleAssessmentDetailRowProps = {
+  row: CopilotActionDetailRow;
   preview: Extract<
     CopilotActionPreview,
     { kind: CopilotActionKind.AddRoleAssessment }
   >;
 };
 
+type UpdateRoleAssessmentPreview = Extract<
+  CopilotActionPreview,
+  { kind: CopilotActionKind.UpdateRoleAssessment }
+>;
+
 type UpdateRoleAssessmentProps = {
-  preview: Extract<
-    CopilotActionPreview,
-    { kind: CopilotActionKind.UpdateRoleAssessment }
-  >;
+  preview: UpdateRoleAssessmentPreview;
+};
+
+type UpdateRoleAssessmentDetailRowProps = {
+  row: CopilotActionDetailRow;
+  preview: UpdateRoleAssessmentPreview;
 };
 
 // /////////////////////////////////////////////
@@ -338,80 +349,86 @@ function UpdateRoleAssessmentUpFront({ preview }: UpdateRoleAssessmentProps) {
   );
 }
 
-// Rows follow the order `toCopilotActionCardCopy` lists them in the toggle.
-/** Everything a new assessment sets beyond its body. */
-function AddRoleAssessmentDetails({ preview }: AddRoleAssessmentDetailsProps) {
+/** One row of a new assessment's Details. */
+function AddRoleAssessmentDetailRow({
+  row,
+  preview,
+}: AddRoleAssessmentDetailRowProps) {
   const { settings } = preview;
-  return (
-    <>
-      {preview.successCriteria.length > 0 && (
-        <SuccessCriteriaRow successCriteria={preview.successCriteria} />
-      )}
-      {settings.followUp.enabled && (
-        <FollowUpQuestionsRow questions={settings.followUp.questions} />
-      )}
-      {preview.codeTaskReference !== null && (
-        <CodeTaskReferenceRow reference={preview.codeTaskReference} />
-      )}
-      {settings.codeTaskType !== null &&
-        settings.codeTaskType !== CodeTaskType.General && (
-          <ActionFieldRow label="Task">
-            {CODE_TASK_TYPE_POLICIES[settings.codeTaskType].label}
-          </ActionFieldRow>
-        )}
-      {preview.templateRepositoryFullName !== null && (
+  switch (row) {
+    case CopilotActionDetailRow.SuccessCriteria:
+      return <SuccessCriteriaRow successCriteria={preview.successCriteria} />;
+    case CopilotActionDetailRow.FollowUp:
+      return <FollowUpQuestionsRow questions={settings.followUp.questions} />;
+    case CopilotActionDetailRow.Reference:
+      return <CodeTaskReferenceRow reference={preview.codeTaskReference} />;
+    case CopilotActionDetailRow.TaskType:
+      return settings.codeTaskType === null ? null : (
+        <ActionFieldRow label="Task">
+          {CODE_TASK_TYPE_POLICIES[settings.codeTaskType].label}
+        </ActionFieldRow>
+      );
+    case CopilotActionDetailRow.Template:
+      return (
         <ActionFieldRow label="Starts from">
           {preview.templateRepositoryFullName}
         </ActionFieldRow>
-      )}
-      {preview.stackTags.length > 0 && (
+      );
+    case CopilotActionDetailRow.Stack:
+      return (
         <ActionFieldRow label="Stack">
           {preview.stackTags.join(", ")}
         </ActionFieldRow>
-      )}
-      <ActionFieldRow label="Given as">
-        {describeAssessmentSettings(settings).join(" · ")}
-      </ActionFieldRow>
-    </>
-  );
+      );
+    case CopilotActionDetailRow.Settings:
+      return (
+        <ActionFieldRow label="Given as">
+          {describeAssessmentSettings(settings).join(" · ")}
+        </ActionFieldRow>
+      );
+    case CopilotActionDetailRow.Evals:
+      return null;
+  }
 }
 
-// Rows follow the order `toCopilotActionCardCopy` lists them in the toggle.
-/** The criteria, follow-up, reference, evals, template and stack an edit changes. */
-function UpdateRoleAssessmentDetails({ preview }: UpdateRoleAssessmentProps) {
+/** One row of an assessment edit's Details, showing the value it changes to. */
+function UpdateRoleAssessmentDetailRow({
+  row,
+  preview,
+}: UpdateRoleAssessmentDetailRowProps) {
   const { settings } = preview;
-  const fromEvals =
-    settings === null ? "" : describeEnabledEvals(settings.from.enabledEvals);
-  const toEvals =
-    settings === null ? "" : describeEnabledEvals(settings.to.enabledEvals);
-  return (
-    <>
-      {preview.successCriteria !== null && (
+  switch (row) {
+    case CopilotActionDetailRow.SuccessCriteria:
+      return preview.successCriteria === null ? null : (
         <SuccessCriteriaRow successCriteria={preview.successCriteria.to} />
-      )}
-      {settings !== null &&
-        !areFollowUpQuestionsEqual(
-          settings.from.followUp.questions,
-          settings.to.followUp.questions,
-        ) && (
-          <FollowUpQuestionsRow questions={settings.to.followUp.questions} />
-        )}
-      {preview.codeTaskReference !== null && (
+      );
+    case CopilotActionDetailRow.FollowUp:
+      return settings === null ? null : (
+        <FollowUpQuestionsRow questions={settings.to.followUp.questions} />
+      );
+    case CopilotActionDetailRow.Reference:
+      return preview.codeTaskReference === null ? null : (
         <CodeTaskReferenceRow reference={preview.codeTaskReference.to} />
-      )}
-      {fromEvals !== toEvals && (
+      );
+    case CopilotActionDetailRow.Evals:
+      return settings === null ? null : (
         <ActionFieldRow label="Evals">
-          <TextDiff from={fromEvals} to={toEvals} />
+          <TextDiff
+            from={describeEnabledEvals(settings.from.enabledEvals)}
+            to={describeEnabledEvals(settings.to.enabledEvals)}
+          />
         </ActionFieldRow>
-      )}
-      {preview.templateRepository !== null && (
+      );
+    case CopilotActionDetailRow.Template:
+      return preview.templateRepository === null ? null : (
         <ActionFieldRow label="Starts from">
           {preview.templateRepository.to ?? (
             <span className="text-muted-foreground">A blank repository</span>
           )}
         </ActionFieldRow>
-      )}
-      {preview.stackTags !== null && (
+      );
+    case CopilotActionDetailRow.Stack:
+      return preview.stackTags === null ? null : (
         <ActionFieldRow label="Stack">
           {preview.stackTags.to.length === 0 ? (
             <span className="text-muted-foreground">Cleared</span>
@@ -419,9 +436,11 @@ function UpdateRoleAssessmentDetails({ preview }: UpdateRoleAssessmentProps) {
             preview.stackTags.to.join(", ")
           )}
         </ActionFieldRow>
-      )}
-    </>
-  );
+      );
+    case CopilotActionDetailRow.TaskType:
+    case CopilotActionDetailRow.Settings:
+      return null;
+  }
 }
 
 // /////////////////////////////////////////////
@@ -549,11 +568,16 @@ export function ActionUpFront({
 
 /** The rows a card folds behind its Details toggle; only assessment setups have any. */
 export function ActionDetails({ preview }: ActionDetailsProps) {
+  const entries = toCopilotActionDetailEntries(preview);
   switch (preview.kind) {
     case CopilotActionKind.AddRoleAssessment:
-      return <AddRoleAssessmentDetails preview={preview} />;
+      return entries.map(({ row }) => (
+        <AddRoleAssessmentDetailRow key={row} row={row} preview={preview} />
+      ));
     case CopilotActionKind.UpdateRoleAssessment:
-      return <UpdateRoleAssessmentDetails preview={preview} />;
+      return entries.map(({ row }) => (
+        <UpdateRoleAssessmentDetailRow key={row} row={row} preview={preview} />
+      ));
     default:
       return null;
   }

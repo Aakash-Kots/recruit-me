@@ -2,6 +2,7 @@ import { ORGANIZATION_MANAGER_ROLES } from "@/lib/constants/organizations";
 import { RoleAssessmentStatus } from "@/lib/enums/assessments";
 import { CaptureSearchField } from "@/lib/enums/capture-query";
 import {
+  CopilotActionDetailRow,
   CopilotCompareField,
   CopilotCompareKind,
   CopilotDaypart,
@@ -247,6 +248,21 @@ export const COPILOT_ROLE_ASSESSMENT_STATUS_VERBS: Record<
   [RoleAssessmentStatus.Active]: "Publish",
   [RoleAssessmentStatus.Draft]: "Move to draft",
   [RoleAssessmentStatus.Archived]: "Archive",
+};
+
+/** What a card's Details toggle calls each row it hides. */
+export const COPILOT_ACTION_DETAIL_ROW_LABELS: Record<
+  CopilotActionDetailRow,
+  string
+> = {
+  [CopilotActionDetailRow.SuccessCriteria]: "criteria",
+  [CopilotActionDetailRow.FollowUp]: "follow-up",
+  [CopilotActionDetailRow.Reference]: "reference",
+  [CopilotActionDetailRow.TaskType]: "task type",
+  [CopilotActionDetailRow.Evals]: "evals",
+  [CopilotActionDetailRow.Template]: "template",
+  [CopilotActionDetailRow.Stack]: "stack",
+  [CopilotActionDetailRow.Settings]: "settings",
 };
 
 /** Recent server frames kept per thread so a reconnecting tab can replay a live turn. */

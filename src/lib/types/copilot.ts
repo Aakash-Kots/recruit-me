@@ -8,6 +8,7 @@ import type {
 import type { ClaimVerdict } from "@/lib/enums/claims";
 import type {
   CopilotActionDecision,
+  CopilotActionDetailRow,
   CopilotActionStatus,
   CopilotCompareField,
   CopilotCompareKind,
@@ -423,6 +424,13 @@ export type CopilotActionCardCopy = {
   context: string | null;
   /** The Details toggle's list of what it hides; null when there is nothing behind it. */
   detailsSummary: string | null;
+};
+
+/** One row an action card's Details holds, with the count its toggle label shows. */
+export type CopilotActionDetailEntry = {
+  row: CopilotActionDetailRow;
+  /** How many criteria or follow-up questions the row lists; null for other rows. */
+  count: number | null;
 };
 
 // Only the author can decide or re-ask; a reading manager sees each card's state

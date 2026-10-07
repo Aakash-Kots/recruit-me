@@ -1,14 +1,15 @@
 import { ROLE_ASSESSMENT_STATUS_LABELS } from "@/lib/constants/assessments";
 import {
+  COPILOT_ACTION_DETAIL_ROW_LABELS,
   COPILOT_ROLE_ASSESSMENT_STATUS_VERBS,
   COPILOT_ROLE_CANDIDATE_STATUS_VERBS,
 } from "@/lib/constants/copilot";
 import { ROLE_CANDIDATE_STATUS_LABELS } from "@/lib/constants/role-candidates";
 import { ROLE_CATEGORY_LABELS } from "@/lib/constants/roles";
-import { CodeTaskType, RoleAssessmentStatus } from "@/lib/enums/assessments";
+import { RoleAssessmentStatus } from "@/lib/enums/assessments";
 import { CopilotActionKind } from "@/lib/enums/copilot";
 import { describeEnabledEvals } from "@/lib/helpers/assessment-evals/describe-enabled-evals";
-import { areFollowUpQuestionsEqual } from "@/lib/helpers/assessments/are-follow-up-questions-equal";
+import { toCopilotActionDetailEntries } from "@/lib/helpers/copilot/to-copilot-action-detail-entries";
 import { describeAssessmentTimeBudget } from "@/lib/helpers/assessments/describe-assessment-settings";
 import { pluralize } from "@/lib/helpers/common/pluralize";
 import type { CopilotActionPreview } from "@/lib/schemas";
@@ -24,81 +25,21 @@ type ToCopilotActionCardCopyInput = {
   deciderName: string;
 };
 
-type AddRoleAssessmentPreview = Extract<
-  CopilotActionPreview,
-  { kind: CopilotActionKind.AddRoleAssessment }
->;
-
-type UpdateRoleAssessmentPreview = Extract<
-  CopilotActionPreview,
-  { kind: CopilotActionKind.UpdateRoleAssessment }
->;
-
-// /////////////////////////////////////////////
-/* Constants */
-// /////////////////////////////////////////////
-
-const DETAILS_SEPARATOR = " · ";
-
 // /////////////////////////////////////////////
 /* Helpers */
 // /////////////////////////////////////////////
 
-/** What a new assessment's Details holds, in the order the rows render. */
-function toAddRoleAssessmentDetails(
-  preview: AddRoleAssessmentPreview,
-): string[] {
-  const { settings } = preview;
-  return [
-    ...(preview.successCriteria.length > 0
-      ? [`criteria ${preview.successCriteria.length}`]
-      : []),
-    ...(settings.followUp.enabled
-      ? [`follow-up ${settings.followUp.questions.length}`]
-      : []),
-    ...(preview.codeTaskReference !== null ? ["reference"] : []),
-    ...(settings.codeTaskType !== null &&
-    settings.codeTaskType !== CodeTaskType.General
-      ? ["task type"]
-      : []),
-    ...(preview.templateRepositoryFullName !== null ? ["template"] : []),
-    ...(preview.stackTags.length > 0 ? ["stack"] : []),
-    "settings",
-  ];
-}
-
-/** What an assessment edit's Details holds, in the order the rows render. */
-function toUpdateRoleAssessmentDetails(
-  preview: UpdateRoleAssessmentPreview,
-): string[] {
-  const { settings } = preview;
-  const changesFollowUp =
-    settings !== null &&
-    !areFollowUpQuestionsEqual(
-      settings.from.followUp.questions,
-      settings.to.followUp.questions,
-    );
-  const changesEvals =
-    settings !== null &&
-    describeEnabledEvals(settings.from.enabledEvals) !==
-      describeEnabledEvals(settings.to.enabledEvals);
-  return [
-    ...(preview.successCriteria !== null
-      ? [`criteria ${preview.successCriteria.to.length}`]
-      : []),
-    ...(settings !== null && changesFollowUp
-      ? [`follow-up ${settings.to.followUp.questions.length}`]
-      : []),
-    ...(preview.codeTaskReference !== null ? ["reference"] : []),
-    ...(changesEvals ? ["evals"] : []),
-    ...(preview.templateRepository !== null ? ["template"] : []),
-    ...(preview.stackTags !== null ? ["stack"] : []),
-  ];
-}
-
-/** Join a Details list into its toggle label, or null when the list is empty. */
-function toDetailsSummary(details: string[]): string | null {
-  return details.length === 0 ? null : details.join(DETAILS_SEPARATOR);
+/** The Details toggle's label, listing each hidden row; null when Details is empty. */
+function toDetailsSummary(preview: CopilotActionPreview): string | null {
+  const entries = toCopilotActionDetailEntries(preview);
+  if (entries.length === 0) return null;
+  return entries
+    .map(({ row, count }) =>
+      count === null
+        ? COPILOT_ACTION_DETAIL_ROW_LABELS[row]
+        : `${COPILOT_ACTION_DETAIL_ROW_LABELS[row]} ${count}`,
+    )
+    .join(" · ");
 }
 
 // /////////////////////////////////////////////
@@ -186,7 +127,7 @@ export function toCopilotActionCardCopy({
           ...(timeBudget === undefined ? [] : [timeBudget]),
           describeEnabledEvals(preview.settings.enabledEvals),
         ].join(" · "),
-        detailsSummary: toDetailsSummary(toAddRoleAssessmentDetails(preview)),
+        detailsSummary: toDetailsSummary(preview),
       };
     }
     case CopilotActionKind.UpdateRoleAssessment:
@@ -195,9 +136,7 @@ export function toCopilotActionCardCopy({
         context: preview.bumpsVersion
           ? `${preview.roleName} · saves as v${preview.version + 1}, sent ones keep v${preview.version}`
           : preview.roleName,
-        detailsSummary: toDetailsSummary(
-          toUpdateRoleAssessmentDetails(preview),
-        ),
+        detailsSummary: toDetailsSummary(preview),
       };
     case CopilotActionKind.SetRoleAssessmentStatus:
       return {

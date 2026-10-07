@@ -290,3 +290,16 @@ export enum CopilotDaypart {
   Afternoon = "afternoon",
   Evening = "evening",
 }
+
+// TS-only: the order here is the order a card's Details renders and summarises them.
+/** A row an assessment setup's action card folds behind its Details toggle. */
+export enum CopilotActionDetailRow {
+  SuccessCriteria = "success_criteria",
+  FollowUp = "follow_up",
+  Reference = "reference",
+  TaskType = "task_type",
+  Evals = "evals",
+  Template = "template",
+  Stack = "stack",
+  Settings = "settings",
+}
