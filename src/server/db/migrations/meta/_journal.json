@@ -743,6 +743,13 @@
       "when": 1791327016626,
       "tag": "0105_silly_weapon_omega",
       "breakpoints": true
+    },
+    {
+      "idx": 106,
+      "version": "7",
+      "when": 1791332144195,
+      "tag": "0106_next_purple_man",
+      "breakpoints": true
     }
   ]
 }
