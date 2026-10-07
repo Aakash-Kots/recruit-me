@@ -350,8 +350,7 @@ export const assessmentCollectionReasonEnum = pgEnum(
 
 export const assessmentEvalEnum = pgEnum("assessment_eval", [
   "code",
-  "ai_collaboration",
-  "engineering_process",
+  "steering",
 ]);
 
 export const assessmentRecordingKindEnum = pgEnum("assessment_recording_kind", [
@@ -1851,6 +1850,49 @@ export const assessmentEvalRunEvent = pgTable(
       table.runId,
       table.attempt,
       table.occurredAt,
+    ),
+  ],
+);
+
+// The result a re-run replaced, copied off `assessment_eval_run` before its
+// reset, so a manager can still see what an earlier prompt or model said.
+export const assessmentEvalRunAttempt = pgTable(
+  "assessment_eval_run_attempt",
+  {
+    id: text("id")
+      .primaryKey()
+      .$defaultFn(() => crypto.randomUUID()),
+    runId: text("run_id")
+      .notNull()
+      .references(() => assessmentEvalRun.id, { onDelete: "cascade" }),
+    attempt: integer("attempt").notNull(),
+    status: assessmentEvalRunStatusEnum("status").notNull(),
+    level: integer("level"),
+    summary: text("summary"),
+    dimensions: jsonb("dimensions").$type<StoredEvalDimension[]>(),
+    strengths: jsonb("strengths").$type<StoredEvalFinding[]>(),
+    concerns: jsonb("concerns").$type<StoredEvalFinding[]>(),
+    criteria: jsonb("criteria").$type<StoredCriterionVerdict[]>(),
+    promptVersion: integer("prompt_version"),
+    codeTaskType: codeTaskTypeEnum("code_task_type"),
+    profileVersion: integer("profile_version"),
+    modelId: text("model_id"),
+    providerSlug: text("provider_slug"),
+    costNanoUsd: bigint("cost_nano_usd", { mode: "number" })
+      .notNull()
+      .default(0),
+    wasTruncated: boolean("was_truncated").notNull().default(false),
+    unreviewedPaths: text("unreviewed_paths").array().notNull().default([]),
+    error: text("error"),
+    startedAt: timestamp("started_at"),
+    completedAt: timestamp("completed_at"),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+  },
+  (table) => [
+    // A replayed re-run copies nothing twice.
+    uniqueIndex("assessment_eval_run_attempt_run_attempt_uq").on(
+      table.runId,
+      table.attempt,
     ),
   ],
 );
