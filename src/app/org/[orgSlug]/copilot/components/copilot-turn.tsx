@@ -14,8 +14,8 @@ import {
   CopilotMessageStatus,
   type CopilotTurnFailure,
 } from "@/lib/enums/copilot";
-import { buildCompanyCitationLinks } from "@/lib/helpers/company-context/build-company-citation-links";
 import { areCopilotTurnsEqual } from "@/lib/helpers/copilot/are-copilot-turns-equal";
+import { scrubCopilotRawIds } from "@/lib/helpers/copilot/scrub-copilot-raw-ids";
 import { stripCopilotEntityLinks } from "@/lib/helpers/copilot/strip-copilot-entity-links";
 import { toCopilotLiveStatus } from "@/lib/helpers/copilot/to-copilot-live-status";
 import type { CopilotActionViewer, CopilotTurnView } from "@/lib/types/copilot";
@@ -60,9 +60,6 @@ type TurnFailureNoticeProps = {
 // /////////////////////////////////////////////
 /* Constants */
 // /////////////////////////////////////////////
-
-// The prompt carries no citations, so it links nothing.
-const NO_CITATION_LINKS: ReadonlyMap<string, string> = new Map();
 
 const ENTRANCE_TRANSITION: Transition = { duration: 0.18, ease: "easeOut" };
 
@@ -120,7 +117,8 @@ function AnswerActionButton({ label, icon, onClick }: AnswerActionButtonProps) {
 /** A completed answer's actions: copy it, and ask it again when the author may. */
 function AnswerActions({ answerText, onResend }: AnswerActionsProps) {
   function handleCopyAnswer(): void {
-    navigator.clipboard.writeText(stripCopilotEntityLinks(answerText)).then(
+    const pastedText = scrubCopilotRawIds(stripCopilotEntityLinks(answerText));
+    navigator.clipboard.writeText(pastedText).then(
       () => toast.success("Answer copied"),
       () => toast.error("Could not copy the answer"),
     );
@@ -196,10 +194,6 @@ export const CopilotTurn = memo(function CopilotTurn({
     .map((segment) => segment.text)
     .filter((text) => text !== "")
     .join("\n\n");
-  const citationLinks = buildCompanyCitationLinks({
-    steps,
-    orgSlug: viewer.orgSlug,
-  });
 
   return (
     <div className="flex flex-col gap-4">
@@ -210,7 +204,7 @@ export const CopilotTurn = memo(function CopilotTurn({
           prefersReducedMotion ? REDUCED_MOTION_TRANSITION : ENTRANCE_TRANSITION
         }
       >
-        <CopilotMessage message={user} citationLinks={NO_CITATION_LINKS} />
+        <CopilotMessage message={user} />
       </motion.div>
       {(hasAnswer || isLive) && (
         <motion.div
@@ -227,11 +221,7 @@ export const CopilotTurn = memo(function CopilotTurn({
             <CopilotStepsSummary steps={steps} durationMs={durationMs} />
           )}
           {segments.map((segment) => (
-            <CopilotMessage
-              key={segment.ordinal}
-              message={segment}
-              citationLinks={citationLinks}
-            />
+            <CopilotMessage key={segment.ordinal} message={segment} />
           ))}
           {actions.map(
             (row) =>

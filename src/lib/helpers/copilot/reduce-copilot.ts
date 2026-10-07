@@ -6,6 +6,7 @@ import {
   CopilotServerFrameKind,
   CopilotTurnFailure,
 } from "@/lib/enums/copilot";
+import { addCopilotCitationTargets } from "@/lib/helpers/copilot/collect-copilot-citations";
 import { addCopilotEntityTargets } from "@/lib/helpers/copilot/collect-copilot-entity-targets";
 import type { CopilotActionView, CopilotServerFrame } from "@/lib/schemas";
 import type {
@@ -31,6 +32,7 @@ export const EMPTY_COPILOT_STATE: CopilotState = {
   isTurnActive: false,
   actionDecisions: {},
   entityTargets: new Map(),
+  citationTargets: new Map(),
 };
 
 // /////////////////////////////////////////////
@@ -284,6 +286,9 @@ function reduceServerFrame(
         ...withSeq,
         messages: upsertByOrdinal(withSeq.messages, row),
         entityTargets: addCopilotEntityTargets(withSeq.entityTargets, [row]),
+        citationTargets: addCopilotCitationTargets(withSeq.citationTargets, [
+          row,
+        ]),
       };
     }
     case CopilotServerFrameKind.ActionProposed: {
@@ -370,6 +375,10 @@ export function reduceCopilot(
         ),
         actionDecisions: {},
         entityTargets: addCopilotEntityTargets(
+          new Map(),
+          action.thread.messages,
+        ),
+        citationTargets: addCopilotCitationTargets(
           new Map(),
           action.thread.messages,
         ),

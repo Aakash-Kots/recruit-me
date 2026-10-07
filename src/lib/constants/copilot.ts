@@ -1,9 +1,13 @@
+import { CAPTURE_EVIDENCE_KEY_PREFIXES } from "@/lib/constants/capture";
+import { COMPANY_CHUNK_CITATION_KEY_PREFIX } from "@/lib/constants/company-context";
 import { ORGANIZATION_MANAGER_ROLES } from "@/lib/constants/organizations";
+import { AssessmentEvalMilestone } from "@/lib/enums/assessment-evals";
 import { RoleAssessmentStatus } from "@/lib/enums/assessments";
 import { CaptureSearchField } from "@/lib/enums/capture-query";
 import {
   CopilotActionCardBlockKind,
   CopilotActionCardSection,
+  CopilotCitationKind,
   CopilotCompareField,
   CopilotCompareKind,
   CopilotDaypart,
@@ -201,6 +205,39 @@ export const COPILOT_FOCUS_PARAM_PREFIX: Record<CopilotEntityKind, string> = {
   [CopilotEntityKind.Role]: "R",
   [CopilotEntityKind.RoleCandidate]: "L",
   [CopilotEntityKind.RoleAssessment]: "B",
+};
+
+// An evidence key rides in the link target, never the text, so a recruiter sees
+// the model's description of the evidence rather than the key.
+/** The scheme an answer's evidence citation links use: `[prompt at 14:32](cite:E:<id>)`. */
+export const COPILOT_CITATION_LINK_SCHEME = "cite:";
+
+// Every workspace record and evidence row is keyed by a UUID, so one in an answer's
+// prose is always an id the recruiter should never have seen.
+/** A record id as a regex source: any UUID. */
+export const COPILOT_UUID_PATTERN =
+  "[0-9a-fA-F]{8}-(?:[0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12}";
+
+/** Each kind of evidence key an answer may cite, as a regex source for the whole key. */
+export const COPILOT_CITATION_KEY_PATTERNS: Readonly<
+  Record<CopilotCitationKind, string>
+> = {
+  [CopilotCitationKind.SessionActivity]: `(?:${Object.values(CAPTURE_EVIDENCE_KEY_PREFIXES).join("|")})${COPILOT_UUID_PATTERN}`,
+  [CopilotCitationKind.Commit]: "C:[0-9a-fA-F]{7,40}",
+  [CopilotCitationKind.PullRequest]: "P:[1-9][0-9]*",
+  [CopilotCitationKind.Milestone]: `T:(?:${Object.values(AssessmentEvalMilestone).join("|")})`,
+  [CopilotCitationKind.CompanyDocument]: `${COMPANY_CHUNK_CITATION_KEY_PREFIX}${COPILOT_UUID_PATTERN}`,
+};
+
+/** What a citation chip's tooltip says its evidence is. */
+export const COPILOT_CITATION_KIND_LABELS: Readonly<
+  Record<CopilotCitationKind, string>
+> = {
+  [CopilotCitationKind.SessionActivity]: "From the candidate's session",
+  [CopilotCitationKind.Commit]: "Commit",
+  [CopilotCitationKind.PullRequest]: "Pull request",
+  [CopilotCitationKind.Milestone]: "Assessment timeline",
+  [CopilotCitationKind.CompanyDocument]: "Company document",
 };
 
 /** The query param a copilot deep link carries its pinned entities in. */

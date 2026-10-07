@@ -8,6 +8,7 @@ import type {
 import type { ClaimVerdict } from "@/lib/enums/claims";
 import type {
   CopilotActionCardBlockKind,
+  CopilotCitationKind,
   CopilotActionCardLayout,
   CopilotActionCardRowKind,
   CopilotActionCardSection,
@@ -366,6 +367,8 @@ export type CopilotState = {
   actionDecisions: Readonly<Record<string, CopilotActionDecision>>;
   /** Every record this thread has seen an id for, keyed by `toCopilotEntityKey`, so answers may link it. */
   entityTargets: ReadonlyMap<string, CopilotEntityLinkTarget>;
+  /** Every evidence key this thread's reads returned, so answers may cite it as a chip. */
+  citationTargets: ReadonlyMap<string, CopilotCitationTarget>;
 };
 
 /** A linkable record that opens from its own id. */
@@ -389,10 +392,30 @@ export type CopilotEntityLinkTarget =
   | CopilotRecordLinkTarget
   | CopilotRoleAssessmentLinkTarget;
 
-/** What an answer's entity links resolve against: the thread's seen records and the org they live in. */
+/** A cited piece of candidate evidence, which has no page of its own to open. */
+export type CopilotEvidenceCitationTarget = {
+  kind: Exclude<CopilotCitationKind, CopilotCitationKind.CompanyDocument>;
+};
+
+/** A cited company document passage, which opens its document. */
+export type CopilotCompanyDocumentCitationTarget = {
+  kind: CopilotCitationKind.CompanyDocument;
+  documentId: string;
+  /** The document's own web address, or null to open its row in settings. */
+  documentUri: string | null;
+};
+
+/** An evidence key a tool returned, which an answer may cite as a chip. */
+export type CopilotCitationTarget =
+  | CopilotEvidenceCitationTarget
+  | CopilotCompanyDocumentCitationTarget;
+
+/** What an answer's entity and citation links resolve against: the thread's seen records and keys, and their org. */
 export type CopilotEntityLinks = {
   orgSlug: string;
   targets: ReadonlyMap<string, CopilotEntityLinkTarget>;
+  /** Every evidence key the thread's reads returned, keyed by the key itself. */
+  citations: ReadonlyMap<string, CopilotCitationTarget>;
 };
 
 /** Build the page path of one record an answer links to. */

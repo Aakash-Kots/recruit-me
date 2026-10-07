@@ -11,7 +11,7 @@ import {
   CopilotMessageStatus,
 } from "@/lib/enums/copilot";
 import { cn } from "@/lib/helpers/common/cn";
-import { linkCompanyCitations } from "@/lib/helpers/company-context/build-company-citation-links";
+import { scrubCopilotRawIds } from "@/lib/helpers/copilot/scrub-copilot-raw-ids";
 import type {
   CopilotTextMessageView,
   CopilotUserMessageView,
@@ -25,8 +25,6 @@ import { MARKDOWN_COMPONENTS } from "@/shared-components/markdown-components";
 // Tool rows render folded inside a turn's steps line, never as a message.
 type CopilotMessageProps = {
   message: CopilotUserMessageView | CopilotTextMessageView;
-  /** Company citation keys the turn's searches returned, mapped to where each opens. */
-  citationLinks: ReadonlyMap<string, string>;
 };
 
 type UserMessageProps = {
@@ -35,7 +33,6 @@ type UserMessageProps = {
 
 type AssistantMessageProps = {
   message: CopilotTextMessageView;
-  citationLinks: ReadonlyMap<string, string>;
 };
 
 type AnswerTablePartProps = Pick<ComponentProps<"table">, "children"> &
@@ -125,7 +122,7 @@ function UserMessage({ message }: UserMessageProps) {
 // thread shows no blank gap between tool cards; the turn owns the live status
 // line and the failure notice.
 /** One round's Markdown answer, typed out while it streams. */
-function AssistantMessage({ message, citationLinks }: AssistantMessageProps) {
+function AssistantMessage({ message }: AssistantMessageProps) {
   const { text, status } = message;
   const isStreaming = status === CopilotMessageStatus.Streaming;
   const visibleText = useSmoothReveal({ text, isStreaming });
@@ -145,7 +142,7 @@ function AssistantMessage({ message, citationLinks }: AssistantMessageProps) {
       parseIncompleteMarkdown={isRevealing}
       controls={false}
     >
-      {linkCompanyCitations(visibleText, citationLinks)}
+      {scrubCopilotRawIds(visibleText)}
     </Streamdown>
   );
 }
@@ -155,16 +152,11 @@ function AssistantMessage({ message, citationLinks }: AssistantMessageProps) {
 // /////////////////////////////////////////////
 
 /** One rendered prompt or answer round, dispatched on payload kind. */
-export function CopilotMessage({
-  message,
-  citationLinks,
-}: CopilotMessageProps) {
+export function CopilotMessage({ message }: CopilotMessageProps) {
   switch (message.kind) {
     case CopilotMessagePayloadKind.User:
       return <UserMessage message={message} />;
     case CopilotMessagePayloadKind.Text:
-      return (
-        <AssistantMessage message={message} citationLinks={citationLinks} />
-      );
+      return <AssistantMessage message={message} />;
   }
 }

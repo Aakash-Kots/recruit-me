@@ -333,3 +333,17 @@ export enum CopilotActionCardBlockKind {
   Brief = "brief",
   BriefDiff = "brief_diff",
 }
+
+/** What an answer's evidence citation points at, which picks its chip. */
+export enum CopilotCitationKind {
+  /** `S:`, `E:`, `D:`, `R:` or `O:`, a row of the candidate's captured session. */
+  SessionActivity = "session_activity",
+  /** `C:<sha>`. */
+  Commit = "commit",
+  /** `P:<number>`. */
+  PullRequest = "pull_request",
+  /** `T:<milestone>`, a point in the assessment's timeline. */
+  Milestone = "milestone",
+  /** `K:<chunkId>`, a passage of a company document. */
+  CompanyDocument = "company_document",
+}

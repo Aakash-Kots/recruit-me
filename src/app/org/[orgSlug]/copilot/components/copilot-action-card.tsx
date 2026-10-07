@@ -44,6 +44,7 @@ import { RoleCandidateStatus } from "@/lib/enums/role-candidates";
 import { cn } from "@/lib/helpers/common/cn";
 import { formatDateTime } from "@/lib/helpers/common/format-date-time";
 import { formatTimeDistance } from "@/lib/helpers/common/format-time-distance";
+import { scrubCopilotRawIds } from "@/lib/helpers/copilot/scrub-copilot-raw-ids";
 import { toCopilotActionCardBody } from "@/lib/helpers/copilot/to-copilot-action-card-body";
 import { toCopilotActionCardCopy } from "@/lib/helpers/copilot/to-copilot-action-card-copy";
 import { toCopilotActionDisplayStatus } from "@/lib/helpers/copilot/to-copilot-action-display-status";
@@ -539,7 +540,10 @@ function ActionCardFooter({
         <div className="flex items-center justify-between gap-3">
           <p className="flex items-start gap-1.5 text-xs text-destructive">
             <XCircle weight="fill" className="mt-0.5 shrink-0" />
-            {action.errorMessage ?? "It could not be applied."} Nothing changed.
+            {action.errorMessage === null
+              ? "It could not be applied."
+              : scrubCopilotRawIds(action.errorMessage)}{" "}
+            Nothing changed.
           </p>
           <AskAgainButton preview={action.preview} viewer={viewer} />
         </div>

@@ -195,6 +195,18 @@ describe("buildCopilotMessages", () => {
     expect(system?.content).toContain("R for a role (roleId)");
   });
 
+  test("tells the model to cite evidence as described links and never show ids", () => {
+    const [system] = buildCopilotMessages({
+      organizationName: ORGANIZATION_NAME,
+      now: NOW,
+      history: [],
+    });
+    expect(system?.content).toContain("[what it is](cite:<key>)");
+    expect(system?.content).toContain("[the document's title](cite:K:<id>)");
+    expect(system?.content).toContain("No ids on screen.");
+    expect(system?.content).not.toContain("bare K: keys");
+  });
+
   test("tells the model to find then read session evidence, and how to read gaps", () => {
     const [system] = buildCopilotMessages({
       organizationName: ORGANIZATION_NAME,
@@ -584,7 +596,7 @@ describe("buildCopilotMessages", () => {
     );
   });
 
-  test("a confirmed completion replays which assessment it completed", () => {
+  test("a confirmed completion replays which assessment it completed, by name", () => {
     const completion: CopilotActionView = {
       ...PENDING_REJECT,
       status: CopilotActionStatus.Confirmed,
@@ -603,11 +615,11 @@ describe("buildCopilotMessages", () => {
     };
 
     expect(replayedProposal(completion)).toContain(
-      "Assessment asmt_1 was completed.",
+      '\\"Rate limiter\\" for \\"Priya Shah\\" was completed. Ids for tool calls only, never to show: assessmentId=asmt_1, roleCandidateId=role_candidate_1.',
     );
   });
 
-  test("a confirmed role assessment edit replays its id and new version", () => {
+  test("a confirmed role assessment edit replays its name, new version and ids", () => {
     const edit: CopilotActionView = {
       ...PENDING_REJECT,
       status: CopilotActionStatus.Confirmed,
@@ -635,7 +647,7 @@ describe("buildCopilotMessages", () => {
     };
 
     expect(replayedProposal(edit)).toContain(
-      "Role assessment ra_1 was updated; it is now version 2, and assessments already sent keep what they were sent.",
+      '\\"Rate limiter\\" on \\"Backend Engineer\\" was updated; it is now version 2, and assessments already sent keep what they were sent. Ids for tool calls only, never to show: roleId=role_1, roleAssessmentId=ra_1.',
     );
   });
 

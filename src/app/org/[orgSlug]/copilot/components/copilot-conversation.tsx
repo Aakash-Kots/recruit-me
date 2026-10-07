@@ -375,8 +375,12 @@ function CopilotSession({
   }, []);
 
   const entityLinks = useMemo(
-    (): CopilotEntityLinks => ({ orgSlug, targets: state.entityTargets }),
-    [orgSlug, state.entityTargets],
+    (): CopilotEntityLinks => ({
+      orgSlug,
+      targets: state.entityTargets,
+      citations: state.citationTargets,
+    }),
+    [orgSlug, state.entityTargets, state.citationTargets],
   );
   const viewer = useMemo(
     (): CopilotActionViewer =>
