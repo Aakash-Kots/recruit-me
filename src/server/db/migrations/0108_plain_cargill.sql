@@ -1,0 +1,1 @@
+ALTER TABLE "assessment_eval_run_attempt" ADD COLUMN "issues" jsonb;
