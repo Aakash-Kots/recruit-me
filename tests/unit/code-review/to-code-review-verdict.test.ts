@@ -276,9 +276,23 @@ describe("toCodeReviewVerdict", () => {
     });
   });
 
+  test("a spent model cap settles the run as not assessable", () => {
+    const verdict = toCodeReviewVerdict({
+      result: { outcome: CodeReviewSlotOutcome.BudgetExhausted, error: "402" },
+      ...PROVENANCE,
+    });
+
+    expect(verdict).toEqual({
+      kind: CodeReviewSlotVerdictKind.Settled,
+      settle: {
+        status: AssessmentEvalRunStatus.NotAssessable,
+        reason: AssessmentEvalSettleReason.CostCapReached,
+      },
+    });
+  });
+
   test.each([
     [CodeReviewSlotOutcome.TimedOut, "time limit"],
-    [CodeReviewSlotOutcome.BudgetExhausted, "model budget"],
     [CodeReviewSlotOutcome.AgentFailed, "failed before it could answer"],
   ] as const)(
     "%s fails the run with its sentence and the error tail",

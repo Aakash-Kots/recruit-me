@@ -26,6 +26,7 @@ const RUN_META: AssessmentEvalRunMeta = {
   baseSha: "base",
   wasTruncated: false,
   unreviewedPaths: [],
+  earlierAttempts: [],
 };
 
 const COMPLETED_RUN: AssessmentEvalRunView = {
@@ -72,18 +73,16 @@ describe("findTourEval", () => {
     expect(
       findTourEval([
         buildView(AssessmentEval.Code, RUNNING_RUN),
-        buildView(AssessmentEval.AiCollaboration, COMPLETED_RUN),
-        buildView(AssessmentEval.EngineeringProcess, COMPLETED_RUN),
+        buildView(AssessmentEval.Steering, COMPLETED_RUN),
       ]),
-    ).toBe(AssessmentEval.AiCollaboration);
+    ).toBe(AssessmentEval.Steering);
   });
 
   test("returns null when no eval has completed", () => {
     expect(
       findTourEval([
         buildView(AssessmentEval.Code, null),
-        buildView(AssessmentEval.AiCollaboration, FAILED_RUN),
-        buildView(AssessmentEval.EngineeringProcess, RUNNING_RUN),
+        buildView(AssessmentEval.Steering, FAILED_RUN),
       ]),
     ).toBeNull();
   });

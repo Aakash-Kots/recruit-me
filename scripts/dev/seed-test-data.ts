@@ -16,7 +16,6 @@ import { MODEL_ASSESSMENT_EVAL } from "@/lib/constants/models";
 import {
   AssessmentEval,
   AssessmentEvalRunStatus,
-  EngineeringProcessDimension,
 } from "@/lib/enums/assessment-evals";
 import {
   RoleAssessmentStatus,
@@ -92,10 +91,7 @@ type SeedEvalOutcome = number | AssessmentEvalRunStatus;
 
 type SeedEvalOutcomes = Record<SeedEvalName, SeedEvalOutcome>;
 
-type SeedEvalName =
-  | AssessmentEval.Code
-  | AssessmentEval.AiCollaboration
-  | AssessmentEval.EngineeringProcess;
+type SeedEvalName = AssessmentEval.Code | AssessmentEval.Steering;
 
 type SeedBrief = {
   title: string;
@@ -134,7 +130,6 @@ type SeedBriefInput = {
 type BuildDimensionsInput = {
   evalName: SeedEvalName;
   level: number;
-  format: AssessmentFormat;
   /** Shifts which dimensions sit a level above or below the run's. */
   offsetSeed: number;
 };
@@ -142,7 +137,6 @@ type BuildDimensionsInput = {
 type BuildEvalRunsInput = {
   assessmentId: string;
   headSha: string;
-  format: AssessmentFormat;
   /** The criteria the attempt pinned, which a completed Code run gives a verdict on. */
   successCriteria: SuccessCriterionSnapshot | null;
   outcomes: SeedEvalOutcomes;
@@ -305,7 +299,7 @@ const TAKE_HOME_BRIEF: SeedBrief = {
       invitedDaysAgo: 18,
       duration: 2,
       collectionReason: SUBMITTED,
-      evals: evals(4, 3, 4),
+      evals: evals(4, 3),
     },
     {
       status: AssessmentStatus.Completed,
@@ -313,7 +307,7 @@ const TAKE_HOME_BRIEF: SeedBrief = {
       invitedDaysAgo: 17,
       duration: 3,
       collectionReason: SUBMITTED,
-      evals: evals(3, 4, 3),
+      evals: evals(3, 4),
     },
     {
       status: AssessmentStatus.Completed,
@@ -321,7 +315,7 @@ const TAKE_HOME_BRIEF: SeedBrief = {
       invitedDaysAgo: 16,
       duration: 1,
       collectionReason: SUBMITTED,
-      evals: evals(5, 4, 4),
+      evals: evals(5, 4),
     },
     {
       status: AssessmentStatus.Completed,
@@ -329,7 +323,7 @@ const TAKE_HOME_BRIEF: SeedBrief = {
       invitedDaysAgo: 15,
       duration: 4,
       collectionReason: SUBMITTED,
-      evals: evals(2, AssessmentEvalRunStatus.NotAssessable, 2),
+      evals: evals(2, AssessmentEvalRunStatus.NotAssessable),
     },
     {
       status: AssessmentStatus.Completed,
@@ -337,7 +331,7 @@ const TAKE_HOME_BRIEF: SeedBrief = {
       invitedDaysAgo: 14,
       duration: 2,
       collectionReason: SUBMITTED,
-      evals: evals(3, 3, 3),
+      evals: evals(3, 3),
     },
     {
       status: AssessmentStatus.Completed,
@@ -345,7 +339,7 @@ const TAKE_HOME_BRIEF: SeedBrief = {
       invitedDaysAgo: 12,
       duration: 3,
       collectionReason: SUBMITTED,
-      evals: evals(4, 2, 3),
+      evals: evals(4, 2),
     },
     {
       status: AssessmentStatus.Completed,
@@ -353,7 +347,7 @@ const TAKE_HOME_BRIEF: SeedBrief = {
       invitedDaysAgo: 28,
       duration: 5,
       collectionReason: SUBMITTED,
-      evals: evals(1, 2, 2),
+      evals: evals(1, 2),
     },
     {
       status: AssessmentStatus.Completed,
@@ -361,7 +355,7 @@ const TAKE_HOME_BRIEF: SeedBrief = {
       invitedDaysAgo: 26,
       duration: 2,
       collectionReason: SUBMITTED,
-      evals: evals(3, 5, 4),
+      evals: evals(3, 5),
     },
     {
       status: AssessmentStatus.Submitted,
@@ -369,7 +363,7 @@ const TAKE_HOME_BRIEF: SeedBrief = {
       invitedDaysAgo: 6,
       duration: 2,
       collectionReason: SUBMITTED,
-      evals: evals(4, 4, AssessmentEvalRunStatus.Pending),
+      evals: evals(4, AssessmentEvalRunStatus.Pending),
     },
     {
       status: AssessmentStatus.Submitted,
@@ -377,7 +371,7 @@ const TAKE_HOME_BRIEF: SeedBrief = {
       invitedDaysAgo: 5,
       duration: 1,
       collectionReason: SUBMITTED,
-      evals: evals(AssessmentEvalRunStatus.CitationFailed, 3, 3),
+      evals: evals(AssessmentEvalRunStatus.CitationFailed, 3),
     },
     open(AssessmentStatus.InProgress, 3, 2),
     open(AssessmentStatus.Accepted, 2, 2),
@@ -421,7 +415,7 @@ const TIMED_BRIEF: SeedBrief = {
       invitedDaysAgo: 12,
       duration: 72,
       collectionReason: SUBMITTED,
-      evals: evals(4, 4, 3),
+      evals: evals(4, 4),
     },
     {
       status: AssessmentStatus.Completed,
@@ -429,7 +423,7 @@ const TIMED_BRIEF: SeedBrief = {
       invitedDaysAgo: 11,
       duration: 84,
       collectionReason: SUBMITTED,
-      evals: evals(3, 3, 4),
+      evals: evals(3, 3),
     },
     {
       status: AssessmentStatus.Completed,
@@ -437,7 +431,7 @@ const TIMED_BRIEF: SeedBrief = {
       invitedDaysAgo: 10,
       duration: 61,
       collectionReason: SUBMITTED,
-      evals: evals(5, 4, 5),
+      evals: evals(5, 4),
     },
     {
       status: AssessmentStatus.Completed,
@@ -445,7 +439,7 @@ const TIMED_BRIEF: SeedBrief = {
       invitedDaysAgo: 9,
       duration: 78,
       collectionReason: SUBMITTED,
-      evals: evals(2, 3, 2),
+      evals: evals(2, 3),
     },
     {
       status: AssessmentStatus.Completed,
@@ -453,7 +447,7 @@ const TIMED_BRIEF: SeedBrief = {
       invitedDaysAgo: 8,
       duration: TIMED_LIMIT_MINUTES,
       collectionReason: TIME_UP,
-      evals: evals(2, 2, 1),
+      evals: evals(2, 2),
     },
     {
       status: AssessmentStatus.Completed,
@@ -461,7 +455,7 @@ const TIMED_BRIEF: SeedBrief = {
       invitedDaysAgo: 7,
       duration: TIMED_LIMIT_MINUTES,
       collectionReason: TIME_UP,
-      evals: evals(3, AssessmentEvalRunStatus.NotAssessable, 2),
+      evals: evals(3, AssessmentEvalRunStatus.NotAssessable),
     },
     {
       status: AssessmentStatus.Submitted,
@@ -469,7 +463,7 @@ const TIMED_BRIEF: SeedBrief = {
       invitedDaysAgo: 4,
       duration: 55,
       collectionReason: SUBMITTED,
-      evals: evals(AssessmentEvalRunStatus.Failed, 4, 4),
+      evals: evals(AssessmentEvalRunStatus.Failed, 4),
     },
     open(AssessmentStatus.InProgress, 1, 1),
     open(AssessmentStatus.Accepted, 2, 1),
@@ -492,10 +486,8 @@ const CLOSED_STATUSES: readonly AssessmentStatus[] = [
 const EVAL_SUMMARIES: Record<SeedEvalName, string> = {
   [AssessmentEval.Code]:
     "Clear module boundaries and consistent naming; error paths are handled unevenly and tests stop at the happy path.",
-  [AssessmentEval.AiCollaboration]:
+  [AssessmentEval.Steering]:
     "Gave the agent focused tasks with context, checked most of its output against tests, and corrected course when it drifted.",
-  [AssessmentEval.EngineeringProcess]:
-    "Worked in small, described commits and tackled the core flow first; a few late commits mix unrelated changes.",
 };
 
 const UNSCORED_SUMMARIES: Record<AssessmentEvalRunStatus, string | null> = {
@@ -523,24 +515,21 @@ const SEED_CRITERION_VERDICTS: readonly CriterionVerdict[] = [
 
 const CITATION_PATH: Record<SeedEvalName, string> = {
   [AssessmentEval.Code]: "src/charges/create-charge.ts",
-  [AssessmentEval.AiCollaboration]: "src/charges/refund-charge.ts",
-  [AssessmentEval.EngineeringProcess]: "src/server.ts",
+  [AssessmentEval.Steering]: "src/charges/refund-charge.ts",
 };
 
 // /////////////////////////////////////////////
 /* Helpers */
 // /////////////////////////////////////////////
 
-/** Levels per eval, in code, AI collaboration, engineering process order. */
+/** Levels per eval, in code, steering order. */
 function evals(
   codeEval: SeedEvalOutcome,
-  aiCollaboration: SeedEvalOutcome,
-  engineeringProcess: SeedEvalOutcome,
+  steering: SeedEvalOutcome,
 ): SeedEvalOutcomes {
   return {
     [AssessmentEval.Code]: codeEval,
-    [AssessmentEval.AiCollaboration]: aiCollaboration,
-    [AssessmentEval.EngineeringProcess]: engineeringProcess,
+    [AssessmentEval.Steering]: steering,
   };
 }
 
@@ -574,11 +563,7 @@ function buildDimensions(input: BuildDimensionsInput): StoredEvalDimension[] {
   const definitions = resolveEvalDimensions({
     eval: input.evalName,
     codeTaskType: CodeTaskType.General,
-  }).filter(
-    (definition) =>
-      input.format === AssessmentFormat.Timed ||
-      definition.key !== EngineeringProcessDimension.TimeManagement,
-  );
+  });
   return definitions.map((definition, index) => ({
     key: definition.key,
     level: Math.min(
@@ -651,15 +636,13 @@ function buildCriterionVerdicts(
 function buildEvalRuns({
   assessmentId,
   headSha,
-  format,
   successCriteria,
   outcomes,
   completedAt,
 }: BuildEvalRunsInput): (typeof assessmentEvalRun.$inferInsert)[] {
   const evalNames: readonly SeedEvalName[] = [
     AssessmentEval.Code,
-    AssessmentEval.AiCollaboration,
-    AssessmentEval.EngineeringProcess,
+    AssessmentEval.Steering,
   ];
   return evalNames.map((evalName, index) => {
     const outcome = outcomes[evalName];
@@ -676,7 +659,6 @@ function buildEvalRuns({
       const dimensions = buildDimensions({
         evalName,
         level: outcome,
-        format,
         offsetSeed: index + outcome,
       });
       const generalProfile = CODE_EVAL_PROFILES[CodeTaskType.General];
@@ -938,7 +920,6 @@ async function seedBrief({
       : buildEvalRuns({
           assessmentId: row.id,
           headSha: row.insert.submissionHeadSha,
-          format: brief.format,
           successCriteria: row.insert.successCriteria,
           outcomes: row.outcome.evals,
           completedAt: new Date(row.submittedAt.getTime() + 20 * 60 * 1000),

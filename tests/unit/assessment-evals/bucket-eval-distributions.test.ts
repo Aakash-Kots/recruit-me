@@ -25,7 +25,7 @@ describe("bucketEvalDistributions", () => {
     const { panels } = bucketEvalDistributions({
       collectedCount: 2,
       visibleCounts: new Map([
-        [AssessmentEval.EngineeringProcess, 2],
+        [AssessmentEval.Steering, 2],
         [AssessmentEval.Code, 2],
       ]),
       runCounts: [],
@@ -33,7 +33,7 @@ describe("bucketEvalDistributions", () => {
 
     expect(panels.map((panel) => panel.eval)).toEqual([
       AssessmentEval.Code,
-      AssessmentEval.EngineeringProcess,
+      AssessmentEval.Steering,
     ]);
   });
 
@@ -61,7 +61,7 @@ describe("bucketEvalDistributions", () => {
           count: 1,
         },
         {
-          eval: AssessmentEval.AiCollaboration,
+          eval: AssessmentEval.Steering,
           status: AssessmentEvalRunStatus.Completed,
           level: 5,
           count: 9,
@@ -83,7 +83,7 @@ describe("bucketEvalDistributions", () => {
       collectedCount: 6,
       visibleCounts: new Map([
         [AssessmentEval.Code, 6],
-        [AssessmentEval.EngineeringProcess, 6],
+        [AssessmentEval.Steering, 6],
       ]),
       runCounts: [
         {
@@ -93,7 +93,7 @@ describe("bucketEvalDistributions", () => {
           count: 2,
         },
         {
-          eval: AssessmentEval.EngineeringProcess,
+          eval: AssessmentEval.Steering,
           status: AssessmentEvalRunStatus.Completed,
           level: 4,
           count: 5,

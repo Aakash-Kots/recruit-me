@@ -26,6 +26,7 @@ const RUN_META: AssessmentEvalRunMeta = {
   baseSha: "base",
   wasTruncated: true,
   unreviewedPaths: [{ path: "src/big.ts", href: null }],
+  earlierAttempts: [],
 };
 
 const COMPLETED_RUN: AssessmentEvalRunView = {
@@ -105,13 +106,14 @@ describe("toQueuedEvalView", () => {
         attempt: 3,
         modelId: null,
         providerSlug: null,
-        promptVersion: 1,
+        promptVersion: null,
         codeProfile: null,
         startedAt: null,
         completedAt: null,
         baseSha: null,
         wasTruncated: false,
         unreviewedPaths: [],
+        earlierAttempts: [],
       },
     });
   });

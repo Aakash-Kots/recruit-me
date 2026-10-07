@@ -1,5 +1,5 @@
 import type { Context, Next } from "hono";
-import { CODE_REVIEW_MAX_COST_NANO_USD } from "@/lib/constants/code-review";
+import { ASSESSMENT_EVAL_MAX_COST_NANO_USD } from "@/lib/constants/assessment-evals";
 import {
   EvalRunBudgetExhaustedError,
   EvalRunNotAuthenticatedError,
@@ -70,7 +70,7 @@ export async function evalRunAuthMiddleware(
     );
   }
 
-  if (evalRun.costNanoUsd >= CODE_REVIEW_MAX_COST_NANO_USD) {
+  if (evalRun.costNanoUsd >= ASSESSMENT_EVAL_MAX_COST_NANO_USD[evalRun.eval]) {
     const exhausted = new EvalRunBudgetExhaustedError();
     console.error(
       `[eval-model-proxy] budget REJECTED: run ${evalRun.runId} attempt ${evalRun.attempt} has spent ${evalRun.costNanoUsd} nano-USD`,

@@ -1,5 +1,9 @@
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import {
+  AssessmentEvalRunStatus,
+  AssessmentEvalSettleReason,
+} from "@/lib/enums/assessment-evals";
+import {
   CodeReviewSlotOutcome,
   CodeReviewSlotVerdictKind,
 } from "@/lib/enums/code-review";
@@ -69,7 +73,7 @@ beforeEach(() => {
 });
 
 describe("collectCodeReviewBatch", () => {
-  test("a slot still running at the poll limit fails as timed out", async () => {
+  test("a slot still running at the poll limit fails as timed out, beside one that spent its cap", async () => {
     readCodeReviewSlot.mockImplementation(async ({ slotIndex }) =>
       slotIndex === 0
         ? null
@@ -95,8 +99,11 @@ describe("collectCodeReviewBatch", () => {
         runId: "run_2",
         attempt: 3,
         verdict: {
-          kind: CodeReviewSlotVerdictKind.Failed,
-          error: "The code review ran out of its model budget.",
+          kind: CodeReviewSlotVerdictKind.Settled,
+          settle: {
+            status: AssessmentEvalRunStatus.NotAssessable,
+            reason: AssessmentEvalSettleReason.CostCapReached,
+          },
         },
       },
     ]);

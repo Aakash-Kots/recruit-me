@@ -33,7 +33,7 @@ describe("dedupeEvalRunRequests", () => {
   test("drops requests for other evals", () => {
     const kept = dedupeEvalRunRequests([
       request("run_1", 1),
-      request("run_2", 1, AssessmentEval.EngineeringProcess),
+      request("run_2", 1, AssessmentEval.Steering),
     ]);
 
     expect(kept.map((kept) => kept.runId)).toEqual(["run_1"]);

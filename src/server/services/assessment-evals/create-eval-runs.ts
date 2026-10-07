@@ -2,7 +2,10 @@ import { and, eq } from "drizzle-orm";
 import { ASSESSMENT_EVAL_SETTLE_SUMMARIES } from "@/lib/constants/assessment-evals";
 import { AssessmentEvalRunStatus } from "@/lib/enums/assessment-evals";
 import { resolveEvalEligibility } from "@/lib/helpers/assessment-evals/resolve-eval-eligibility";
-import { toAssessmentEval } from "@/lib/helpers/assessment-evals/to-assessment-eval";
+import {
+  toAssessmentEval,
+  toAssessmentEvalRunStatus,
+} from "@/lib/helpers/assessment-evals/to-assessment-eval";
 import type {
   CreatedEvalRuns,
   EvalOrchestrationContext,
@@ -23,8 +26,9 @@ type CreateEvalRunsInput = {
 /* Service */
 // /////////////////////////////////////////////
 
-// Returns every pending row for the submission, not only the ones this call
-// inserted, so a replayed step resends them and the run event ids dedupe.
+// Returns every row for the submission, not only the ones this call inserted,
+// so a replayed step resends them and the run event ids dedupe. Runs born
+// settled are not announced: the caller gates its own requests on them.
 /** Create one run per pinned eval for a submission, settling the ineligible ones at birth. */
 export async function createEvalRuns({
   context,
@@ -66,10 +70,11 @@ export async function createEvalRuns({
       });
   }
 
-  const pending = await database
+  const runs = await database
     .select({
       runId: assessmentEvalRun.id,
       eval: assessmentEvalRun.eval,
+      status: assessmentEvalRun.status,
       attempt: assessmentEvalRun.attempt,
     })
     .from(assessmentEvalRun)
@@ -77,15 +82,15 @@ export async function createEvalRuns({
       and(
         eq(assessmentEvalRun.assessmentId, context.assessmentId),
         eq(assessmentEvalRun.headSha, context.headSha),
-        eq(assessmentEvalRun.status, AssessmentEvalRunStatus.Pending),
       ),
     );
 
   return {
     organizationId: context.organizationId,
-    pendingRuns: pending.map((run) => ({
+    runs: runs.map((run) => ({
       runId: run.runId,
       eval: toAssessmentEval(run.eval),
+      status: toAssessmentEvalRunStatus(run.status),
       attempt: run.attempt,
     })),
   };

@@ -48,35 +48,22 @@ describe("resolveEvalEligibility", () => {
     });
   });
 
-  test("makes engineering process not assessable without a baseline", () => {
+  test("leaves steering pending without a baseline", () => {
     expect(
       resolveEvalEligibility({
         ...BASE_INPUT,
-        eval: AssessmentEval.EngineeringProcess,
-        baselineSha: null,
-      }),
-    ).toEqual({
-      status: AssessmentEvalRunStatus.NotAssessable,
-      reason: AssessmentEvalSettleReason.NoBaseline,
-    });
-  });
-
-  test("leaves AI collaboration pending without a baseline", () => {
-    expect(
-      resolveEvalEligibility({
-        ...BASE_INPUT,
-        eval: AssessmentEval.AiCollaboration,
+        eval: AssessmentEval.Steering,
         environment: AssessmentEnvironment.OwnHarness,
         baselineSha: null,
       }),
     ).toEqual({ status: AssessmentEvalRunStatus.Pending });
   });
 
-  test("makes AI collaboration not assessable on a local assessment", () => {
+  test("makes steering not assessable on a local assessment", () => {
     expect(
       resolveEvalEligibility({
         ...BASE_INPUT,
-        eval: AssessmentEval.AiCollaboration,
+        eval: AssessmentEval.Steering,
       }),
     ).toEqual({
       status: AssessmentEvalRunStatus.NotAssessable,
@@ -84,21 +71,21 @@ describe("resolveEvalEligibility", () => {
     });
   });
 
-  test("leaves AI collaboration pending on an own-harness assessment", () => {
+  test("leaves steering pending on an own-harness assessment", () => {
     expect(
       resolveEvalEligibility({
         ...BASE_INPUT,
-        eval: AssessmentEval.AiCollaboration,
+        eval: AssessmentEval.Steering,
         environment: AssessmentEnvironment.OwnHarness,
       }),
     ).toEqual({ status: AssessmentEvalRunStatus.Pending });
   });
 
-  test("skips an empty local AI-collaboration submission rather than calling it local", () => {
+  test("skips an empty local steering submission rather than calling it local", () => {
     expect(
       resolveEvalEligibility({
         ...BASE_INPUT,
-        eval: AssessmentEval.AiCollaboration,
+        eval: AssessmentEval.Steering,
         headSha: BASE_INPUT.baselineSha ?? "",
       }),
     ).toEqual({

@@ -274,7 +274,7 @@ const HOSTED_SETTINGS: RoleAssessmentSettings = {
   timeLimitMinutes: null,
   startWindowHours: null,
   environment: AssessmentEnvironment.OwnHarness,
-  enabledEvals: [AssessmentEval.Code, AssessmentEval.AiCollaboration],
+  enabledEvals: [AssessmentEval.Code, AssessmentEval.Steering],
   aiKeyProviders: [],
   aiBudgetUsd: null,
   followUp: ROLE_ASSESSMENT_DEFAULT_SETTINGS.followUp,

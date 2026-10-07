@@ -2,6 +2,7 @@ import { CodeReviewSlotVerdictKind } from "@/lib/enums/code-review";
 import type { CollectedCodeReviewVerdict } from "@/lib/types/code-review";
 import { db, type DbOrTransaction } from "@/server/db/client";
 import { failEvalRun } from "@/server/services/assessment-evals/fail-eval-run";
+import { announceEvalRunFinished } from "@/server/services/assessment-evals/helpers";
 import { settleEvalRun } from "@/server/services/assessment-evals/settle-eval-run";
 import { storeEvalRunResult } from "@/server/services/assessment-evals/store-eval-run-result";
 import { recordCodeReviewScope } from "@/server/services/code-review/record-code-review-scope";
@@ -45,6 +46,8 @@ export async function storeCodeReviewVerdict({
           database: transaction,
         });
       });
+      // Outside the transaction, so a rolled-back store is never announced.
+      await announceEvalRunFinished({ runId, attempt, database });
       return;
     case CodeReviewSlotVerdictKind.Settled:
       await settleEvalRun({ runId, attempt, ...verdict.settle, database });

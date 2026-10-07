@@ -99,6 +99,7 @@ const COMPLETED_RUN = {
   baseSha: null,
   wasTruncated: false,
   unreviewedPaths: [],
+  earlierAttempts: [],
   status: AssessmentEvalRunStatus.Completed,
   level: 3,
   levelLabel: "Competent",

@@ -81,12 +81,12 @@ const deletedAnnotationCount = await countAffected(
   sql`delete from capture_annotation where session_record_id is null`,
 );
 
-// Once the digest table is gone, an AI-collaboration run is a new settled one, not a stale citer.
-const deletedAiCollaborationRunCount = (await hasTable(
+// Once the digest table is gone, a steering run is a new settled one, not a stale citer.
+const deletedSteeringRunCount = (await hasTable(
   "assessment_ai_collaboration_digest",
 ))
   ? await countAffected(
-      sql`delete from assessment_eval_run where eval::text = 'ai_collaboration'`,
+      sql`delete from assessment_eval_run where eval::text = 'steering'`,
     )
   : 0;
 
@@ -107,9 +107,7 @@ const clearedTerminationReasonCount = await countAffected(sql`
 console.log(`Killed ${killedSandboxCount} live work sandboxes.`);
 console.log(`Deleted ${deletedSandboxCount} work sandbox rows.`);
 console.log(`Deleted ${deletedAnnotationCount} live annotation rows.`);
-console.log(
-  `Deleted ${deletedAiCollaborationRunCount} AI-collaboration eval runs.`,
-);
+console.log(`Deleted ${deletedSteeringRunCount} steering eval runs.`);
 console.log(`Deleted ${deletedAssessmentCount} workbench assessments.`);
 console.log(
   `Switched ${switchedRoleAssessmentCount} workbench role assessments to own harness.`,

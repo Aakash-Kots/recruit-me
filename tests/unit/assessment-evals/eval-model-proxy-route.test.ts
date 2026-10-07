@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { CODE_REVIEW_MAX_COST_NANO_USD } from "@/lib/constants/code-review";
+import { ASSESSMENT_EVAL_MAX_COST_NANO_USD } from "@/lib/constants/assessment-evals";
 import { MODEL_ASSESSMENT_EVAL } from "@/lib/constants/models";
 import {
   OPENROUTER_FREE_EVAL_PROVIDER_PREFERENCES,
@@ -166,7 +166,7 @@ describe("eval model proxy", () => {
   });
 
   test("a run that has spent its cap is refused before anything is forwarded", async () => {
-    authenticateWith(CODE_REVIEW_MAX_COST_NANO_USD);
+    authenticateWith(ASSESSMENT_EVAL_MAX_COST_NANO_USD[AssessmentEval.Code]);
 
     const response = await post({ body: { model: MODEL_ASSESSMENT_EVAL } });
 

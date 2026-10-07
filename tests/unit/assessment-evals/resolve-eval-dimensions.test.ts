@@ -1,8 +1,7 @@
 import { describe, expect, test } from "vitest";
 import {
-  AI_COLLABORATION_DIMENSIONS,
   CODE_DIMENSION_DEFINITIONS,
-  ENGINEERING_PROCESS_DIMENSIONS,
+  STEERING_DIMENSIONS,
 } from "@/lib/constants/assessment-evals";
 import { CODE_EVAL_PROFILES } from "@/lib/constants/code-eval-profiles";
 import { AssessmentEval, CodeDimension } from "@/lib/enums/assessment-evals";
@@ -40,18 +39,12 @@ describe("resolveEvalDimensions", () => {
     );
   });
 
-  test("ignores the task type for the other evals", () => {
+  test("ignores the task type for steering", () => {
     expect(
       resolveEvalDimensions({
-        eval: AssessmentEval.EngineeringProcess,
+        eval: AssessmentEval.Steering,
         codeTaskType: CodeTaskType.BugFix,
       }),
-    ).toBe(ENGINEERING_PROCESS_DIMENSIONS);
-    expect(
-      resolveEvalDimensions({
-        eval: AssessmentEval.AiCollaboration,
-        codeTaskType: null,
-      }),
-    ).toBe(AI_COLLABORATION_DIMENSIONS);
+    ).toBe(STEERING_DIMENSIONS);
   });
 });

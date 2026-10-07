@@ -109,7 +109,7 @@ const HOSTED_SIMULATION = {
   timeLimitMinutes: 20,
   startWindowHours: 48,
   screenRecordingRequired: true,
-  enabledEvals: [AssessmentEval.Code, AssessmentEval.AiCollaboration],
+  enabledEvals: [AssessmentEval.Code, AssessmentEval.Steering],
   aiKeyProviders: [AiKeyProvider.Anthropic],
   aiBudgetUsd: 25,
   deadlineDays: 5,
@@ -229,19 +229,16 @@ describe("issueAssessment on a job simulation", () => {
   });
 
   test("pins the enabled evals intersected with the kind policy", async () => {
-    kindFlags.simulationEvals = [
-      AssessmentEval.AiCollaboration,
-      AssessmentEval.EngineeringProcess,
-    ];
+    kindFlags.simulationEvals = [AssessmentEval.Steering];
     lockRoleAssessmentForOrganizationMock.mockResolvedValue({
       ...HOSTED_SIMULATION,
-      enabledEvals: [AssessmentEval.Code, AssessmentEval.AiCollaboration],
+      enabledEvals: [AssessmentEval.Code, AssessmentEval.Steering],
     });
     const { result, queries } = issue();
 
     await result;
     expect(insertsOf(queries())[0]?.values[0]).toMatchObject({
-      evals: [AssessmentEval.AiCollaboration],
+      evals: [AssessmentEval.Steering],
     });
   });
 

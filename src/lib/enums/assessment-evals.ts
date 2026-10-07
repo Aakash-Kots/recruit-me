@@ -6,8 +6,7 @@
 /** One platform-standard eval a submission can be judged by. */
 export enum AssessmentEval {
   Code = "code",
-  AiCollaboration = "ai_collaboration",
-  EngineeringProcess = "engineering_process",
+  Steering = "steering",
 }
 
 // Mirrors the `assessment_eval_run_status` pgEnum in schema.ts.
@@ -57,17 +56,8 @@ export enum CodeDimension {
 }
 
 // TS-only: stored as a key inside the `dimensions` jsonb, never as a column.
-/** One dimension the engineering-process eval grades the candidate's history on. */
-export enum EngineeringProcessDimension {
-  IncrementalProgress = "incremental_progress",
-  CommitHygiene = "commit_hygiene",
-  Prioritisation = "prioritisation",
-  TimeManagement = "time_management",
-}
-
-// TS-only: stored as a key inside the `dimensions` jsonb, never as a column.
-/** One dimension the AI-collaboration eval grades the candidate's captured sessions on. */
-export enum AiCollaborationDimension {
+/** One dimension the steering eval grades the candidate's captured sessions on. */
+export enum SteeringDimension {
   PromptClarityAndContext = "prompt_clarity_and_context",
   TaskDecomposition = "task_decomposition",
   VerificationOfAiOutput = "verification_of_ai_output",
@@ -81,9 +71,8 @@ export enum AssessmentEvalSettleReason {
   NoBaseline = "no_baseline",
   NoReviewableFiles = "no_reviewable_files",
   CompareUnavailable = "compare_unavailable",
-  NoCandidateCommits = "no_candidate_commits",
   LocalEnvironment = "local_environment",
-  /** The AI-collaboration judge is paused while it is rebuilt on the capture layers. */
+  /** The steering judge is paused while it is rebuilt on the capture layers. */
   BeingRebuilt = "being_rebuilt",
   NoRecording = "no_recording",
   RecordingConsentPredatesAnalysis = "recording_consent_predates_analysis",
@@ -92,6 +81,8 @@ export enum AssessmentEvalSettleReason {
   NoObservableFootage = "no_observable_footage",
   /** The recording was still unfinalized when the session record froze. */
   RecordingNotFinalized = "recording_not_finalized",
+  /** The run spent its model cap before it could answer. */
+  CostCapReached = "cost_cap_reached",
 }
 
 // TS-only: a verification outcome fed back to the agent on a retry, never stored.
@@ -128,14 +119,6 @@ export enum AssessmentEvalMilestone {
   Started = "started",
   Due = "due",
   Submitted = "submitted",
-}
-
-// TS-only: a verification outcome fed back to the judge on a retry, never stored.
-/** Why an evidence-key citation did not check out. */
-export enum EvidenceKeyRejection {
-  Malformed = "malformed",
-  NotShown = "not_shown",
-  Unresolved = "unresolved",
 }
 
 // TS-only: how one segment of a level meter draws, derived from a run's level.
@@ -190,7 +173,7 @@ export enum EvalDistributionBucket {
   Skipped = "skipped",
   CitationsIncomplete = "citations_incomplete",
   Failed = "failed",
-  /** Pending or running, including AI collaboration's wait for late activity. */
+  /** Pending or running, including a downstream eval waiting on its upstreams. */
   Queued = "queued",
   /** The eval is visible on the assessment but has no run on the submitted head. */
   NotRun = "not_run",

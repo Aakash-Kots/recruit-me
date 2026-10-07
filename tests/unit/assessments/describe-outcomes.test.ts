@@ -30,6 +30,7 @@ const RUN_META: AssessmentEvalRunMeta = {
   baseSha: "base",
   wasTruncated: false,
   unreviewedPaths: [],
+  earlierAttempts: [],
 };
 
 const CRITERIA: SuccessCriterionSnapshot = [

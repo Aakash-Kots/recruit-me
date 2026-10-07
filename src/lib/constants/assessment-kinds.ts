@@ -27,11 +27,7 @@ export const ASSESSMENT_KIND_POLICIES: Record<
     label: "Coding task",
     description:
       "The candidate builds something in a repository, with their own tools and AI.",
-    evals: [
-      AssessmentEval.Code,
-      AssessmentEval.AiCollaboration,
-      AssessmentEval.EngineeringProcess,
-    ],
+    evals: [AssessmentEval.Code, AssessmentEval.Steering],
     workSessionStreams: [AssessmentRecordingStream.Screen],
     setupSteps: [
       AssessmentSetupStep.Type,

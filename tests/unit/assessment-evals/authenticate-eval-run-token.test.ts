@@ -72,7 +72,7 @@ describe("authenticateEvalRunToken", () => {
       {
         id: "run_1",
         attempt: 1,
-        eval: AssessmentEval.AiCollaboration,
+        eval: AssessmentEval.Steering,
         costNanoUsd: 0,
       },
     ]);

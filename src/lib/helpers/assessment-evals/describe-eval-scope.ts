@@ -1,9 +1,5 @@
 import { SHORT_SHA_LENGTH } from "@/lib/constants/github";
 import { AssessmentEval } from "@/lib/enums/assessment-evals";
-import {
-  AssessmentCollectionReason,
-  AssessmentFormat,
-} from "@/lib/enums/assessments";
 import { isAgentCodeReview } from "@/lib/helpers/assessment-evals/is-agent-code-review";
 import { pluralize } from "@/lib/helpers/common/pluralize";
 import type {
@@ -62,21 +58,7 @@ export function describeEvalScope({
         ].filter((line) => line !== null),
       };
     }
-    case AssessmentEval.AiCollaboration:
+    case AssessmentEval.Steering:
       return { isNarrow: false, lines: [] };
-    case AssessmentEval.EngineeringProcess:
-      if (detail.format !== AssessmentFormat.Timed)
-        return { isNarrow: false, lines: [] };
-      return {
-        isNarrow: false,
-        lines: [
-          detail.collectionReason === AssessmentCollectionReason.TimeExpired
-            ? "Timed. The work was collected at time-up."
-            : "Timed. The candidate submitted before time-up.",
-          detail.afterDeadlineCommitCount === 0
-            ? null
-            : `${pluralize(detail.afterDeadlineCommitCount, "commit")} after time-up, not evaluated.`,
-        ].filter((line) => line !== null),
-      };
   }
 }

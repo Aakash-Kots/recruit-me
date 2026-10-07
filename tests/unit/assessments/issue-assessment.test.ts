@@ -330,7 +330,7 @@ describe("issueAssessment", () => {
   });
 
   test("pins the enabled evals", async () => {
-    const enabledEvals = [AssessmentEval.Code, AssessmentEval.AiCollaboration];
+    const enabledEvals = [AssessmentEval.Code, AssessmentEval.Steering];
     lockRoleAssessmentForOrganizationMock.mockResolvedValue({
       ...HOSTED_TIMED,
       enabledEvals,

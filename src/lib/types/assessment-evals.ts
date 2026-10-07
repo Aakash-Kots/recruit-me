@@ -1,14 +1,12 @@
 import type { ReactNode } from "react";
 import type { z } from "zod/v4";
+import type { INNGEST_EVENT_ASSESSMENT_EVAL_RUN_REQUESTED } from "@/lib/constants/inngest-events";
 import type { AiKeyProvider } from "@/lib/enums/ai-keys";
 import type {
   AssessmentCollectionReason,
   AssessmentEnvironment,
   AssessmentFormat,
-  CheckRunConclusion,
-  CheckRunStatus,
   CodeTaskType,
-  PullRequestState,
 } from "@/lib/enums/assessments";
 import type {
   AssessmentEval,
@@ -18,14 +16,13 @@ import type {
   BriefCohortSortKey,
   CodeLineCitationRejection,
   CodeDimension,
-  EngineeringProcessDimension,
   EvalCitationKind,
   EvalDistributionBucket,
   EvalEvidenceKind,
-  EvidenceKeyRejection,
 } from "@/lib/enums/assessment-evals";
 import type { CriterionVerdict } from "@/lib/enums/success-criteria";
 import type {
+  AssessmentEvalRunRequestedEvent,
   CodeCitation,
   CodeCriterionAnswer,
   CodeLineCitation,
@@ -35,7 +32,6 @@ import type {
   StoredCriterionVerdict,
   SuccessCriterionSnapshot,
 } from "@/lib/schemas";
-import type { CompletionMessage } from "@/lib/types/ai";
 import type { AssessmentSummary } from "@/lib/types/assessments";
 
 // /////////////////////////////////////////////
@@ -154,17 +150,53 @@ export type EvalOrchestrationContext = {
   baselineSha: string | null;
 };
 
-/** One run waiting for its per-eval function. */
-export type PendingEvalRun = {
+/** One run of a submitted head, as the chain order reads it. */
+export type EvalChainRun = {
   runId: string;
   eval: AssessmentEval;
+  status: AssessmentEvalRunStatus;
   attempt: number;
 };
 
-/** Every pending run for one submission, and the org the run events are keyed on. */
+/** Every run of one submitted head, and the org the run events are keyed on. */
 export type CreatedEvalRuns = {
   organizationId: string;
-  pendingRuns: PendingEvalRun[];
+  runs: EvalChainRun[];
+};
+
+/** A submitted head's pinned evals and runs, read when one of its runs finishes. */
+export type EvalChainState = {
+  organizationId: string;
+  /** The evals pinned onto the assessment at issue. */
+  evals: AssessmentEval[];
+  runs: EvalChainRun[];
+};
+
+/** Input to the upstream gate for one eval of a submitted head. */
+export type AreEvalUpstreamsSettledInput = {
+  eval: AssessmentEval;
+  /** The evals pinned onto the assessment; an upstream not pinned is not waited on. */
+  enabledEvals: readonly AssessmentEval[];
+  runs: readonly EvalChainRun[];
+};
+
+/** Input to listing a submitted head's runs that can be requested now. */
+export type ListRequestableEvalRunsInput = {
+  evals: readonly AssessmentEval[];
+  runs: readonly EvalChainRun[];
+};
+
+/** Input to building the event that requests one eval run. */
+export type ToEvalRunRequestedEventInput = {
+  run: Pick<EvalChainRun, "runId" | "eval" | "attempt">;
+  organizationId: string;
+};
+
+/** The Inngest message that requests one eval run. */
+export type EvalRunRequestedMessage = {
+  id: string;
+  name: typeof INNGEST_EVENT_ASSESSMENT_EVAL_RUN_REQUESTED;
+  data: AssessmentEvalRunRequestedEvent;
 };
 
 /** A run a per-eval function now owns, moved from pending to running. */
@@ -437,94 +469,9 @@ export type EvalEvidenceRef =
   | PullRequestEvidenceRef
   | MilestoneEvidenceRef;
 
-/** One evidence-key citation that did not check out, and why. */
-export type RejectedEvidenceKey = {
-  key: string;
-  reason: EvidenceKeyRejection;
-};
-
-/** One dimension of a judge answer that cites evidence keys. */
-export type EvidenceKeyJudgeDimension<TKey extends string> = {
-  key: TKey;
-  level: number;
-  rationale: string;
-  citations: EvidenceKeyCitation[];
-};
-
-/** One strength or concern of a judge answer that cites evidence keys. */
-export type EvidenceKeyJudgeFinding = {
-  text: string;
-  citations: EvidenceKeyCitation[];
-};
-
-/** A judge answer whose every citation is an evidence key, whatever its dimensions. */
-export type EvidenceKeyJudgeOutput<TKey extends string> = {
-  level: number;
-  summary: string;
-  dimensions: EvidenceKeyJudgeDimension<TKey>[];
-  strengths: EvidenceKeyJudgeFinding[];
-  concerns: EvidenceKeyJudgeFinding[];
-};
-
-/** One judge answer, the keys it was shown, and the shown keys the database could not find. */
-export type VerifyEvidenceKeyCitationsInput<TKey extends string> = {
-  output: EvidenceKeyJudgeOutput<TKey>;
-  shownKeys: ReadonlySet<string>;
-  unresolvedKeys: ReadonlySet<string>;
-};
-
-/** The failures a retry turn names back to an evidence-key judge. */
-export type EvidenceKeyRetryFeedback<TKey extends string> = {
-  rejected: RejectedEvidenceKey[];
-  uncitedDimensions: TKey[];
-};
-
-/** The judge's output with bad keys dropped, and what was dropped. */
-export type EvidenceKeyCitationVerification<TKey extends string> =
-  EvidenceKeyRetryFeedback<TKey> & {
-    output: EvidenceKeyJudgeOutput<TKey>;
-  };
-
-/** One cited key, and the sets it is checked against. */
-export type ClassifyEvidenceKeyInput = {
-  key: string;
-  shownKeys: ReadonlySet<string>;
-  unresolvedKeys: ReadonlySet<string>;
-};
-
-/** The conversation an evidence-key judge answers, and every key it was shown. */
-export type EvidenceKeyJudgeMessages = {
-  messages: CompletionMessage[];
-  shownKeys: ReadonlySet<string>;
-};
-
 // /////////////////////////////////////////////
-/* Engineering process */
+/* Milestones */
 // /////////////////////////////////////////////
-
-/** The submission's commits in compare order, the most recent kept up to the cap. */
-export type AvailableSubmissionCommits = {
-  isAvailable: true;
-  shas: string[];
-  /** Every commit in the submission, including any dropped by the cap. */
-  totalCommitCount: number;
-};
-
-/** A submission GitHub could not compare, whose run is already settled. */
-export type UnavailableSubmissionCommits = {
-  isAvailable: false;
-};
-
-/** What `list-submission-commits` hands on: SHAs only, never messages. */
-export type SubmissionCommitList =
-  | AvailableSubmissionCommits
-  | UnavailableSubmissionCommits;
-
-/** How far the submission's commits have been ingested, which each poll round reads. */
-export type SubmissionCommitIngest = {
-  missingShaCount: number;
-  countedCandidateCommitCount: number;
-};
 
 /** The assessment timestamps a milestone key can point at. */
 export type AssessmentEvalMilestoneTimes = {
@@ -540,83 +487,6 @@ export type AssessmentEvalMilestoneTimes = {
 export type AssessmentEvalMilestoneAt = {
   milestone: AssessmentEvalMilestone;
   at: Date;
-};
-
-/** One check run on a submission commit. */
-export type EngineeringProcessCheckRun = {
-  name: string;
-  status: CheckRunStatus;
-  conclusion: CheckRunConclusion | null;
-};
-
-/** One counted candidate commit of the submission, with the checks run on it. */
-export type EngineeringProcessCommit = {
-  sha: string;
-  message: string;
-  authoredAt: Date;
-  committedAt: Date;
-  additions: number;
-  deletions: number;
-  /** Null when GitHub could not compute it. */
-  changedFileCount: number | null;
-  checkRuns: EngineeringProcessCheckRun[];
-};
-
-/** One pull request on the assessment's repository, without its body. */
-export type EngineeringProcessPullRequest = {
-  number: number;
-  title: string;
-  state: PullRequestState;
-  isDraft: boolean;
-  headRef: string;
-  commitCount: number;
-  additions: number;
-  deletions: number;
-  changedFileCount: number;
-  openedAt: Date;
-  mergedAt: Date | null;
-  closedAt: Date | null;
-};
-
-/** Everything in or around the submission the judge is told about but not shown line by line. */
-export type EngineeringProcessCoverage = {
-  totalCommitCount: number;
-  omittedByCapCount: number;
-  notIngestedCount: number;
-  baselineCommitCount: number;
-  mergeCommitCount: number;
-  otherAuthorCommitCount: number;
-  /** Counted candidate commits on the repository the submission does not contain; null when the cap hides which. */
-  outsideSubmissionCount: number | null;
-};
-
-/** Everything the engineering-process judge reads for one submission. */
-export type EngineeringProcessInputs = {
-  briefTitle: string;
-  briefBody: string;
-  milestones: AssessmentEvalMilestoneAt[];
-  /** Counted candidate commits only, oldest first in compare order. */
-  commits: EngineeringProcessCommit[];
-  pullRequests: EngineeringProcessPullRequest[];
-  coverage: EngineeringProcessCoverage;
-};
-
-/** One engineering-process attempt's inputs, and the failures to correct on a retry. */
-export type BuildEngineeringProcessMessagesInput = {
-  inputs: EngineeringProcessInputs;
-  /** Null on the first attempt. */
-  retry: EvidenceKeyRetryFeedback<EngineeringProcessDimension> | null;
-};
-
-/** The flags one commit line carries; each is a hint, never proof. */
-export type CommitTimeAnomalies = {
-  isTimeBeforePrevious: boolean;
-  isPossiblyRewritten: boolean;
-};
-
-/** A commit's author-reported commit time, which the anomaly flags read. */
-export type CommitTimes = {
-  committedAt: Date;
 };
 
 // /////////////////////////////////////////////
@@ -752,6 +622,18 @@ export type AssessmentEvalRunMeta = {
   wasTruncated: boolean;
   /** Code eval only: the paths left unread when the diff overflowed. */
   unreviewedPaths: AssessmentEvalPathView[];
+  /** The results earlier attempts left before a re-run replaced them, newest first. */
+  earlierAttempts: EvalRunAttemptSummary[];
+};
+
+/** One replaced attempt of a run, as its report lists it. */
+export type EvalRunAttemptSummary = {
+  attempt: number;
+  status: AssessmentEvalRunStatus;
+  level: number | null;
+  promptVersion: number | null;
+  modelId: string | null;
+  completedAt: Date | null;
 };
 
 /** A run queued or being judged. */
@@ -920,6 +802,7 @@ export type ToAssessmentEvalRunViewInput = {
   repositoryHtmlUrl: string | null;
   /** Every evidence key the run cites, by key. */
   resolutions: ReadonlyMap<string, AssessmentEvidenceResolution>;
+  earlierAttempts: EvalRunAttemptSummary[];
 };
 
 /** The visible evals, and the run each has on the submitted head. */

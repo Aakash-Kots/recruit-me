@@ -127,7 +127,7 @@ describe("describeAssessmentSetupStep", () => {
         exercise: null,
         successCriteria: [],
       }),
-    ).toBe("3 evals");
+    ).toBe("2 evals");
     expect(
       describeAssessmentSetupStep({
         step: AssessmentSetupStep.Evals,

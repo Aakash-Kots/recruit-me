@@ -36,6 +36,7 @@ const RUN_META: AssessmentEvalRunMeta = {
   baseSha: null,
   wasTruncated: false,
   unreviewedPaths: [],
+  earlierAttempts: [],
 };
 
 const COMPLETED_RUN: AssessmentEvalRunView = {
@@ -59,12 +60,12 @@ describe("toAssessmentEvals", () => {
   test("keeps catalog order, dedupes, and drops values outside the catalog", () => {
     expect(
       toAssessmentEvals([
-        AssessmentEval.EngineeringProcess,
+        AssessmentEval.Steering,
         "runnability",
         AssessmentEval.Code,
         AssessmentEval.Code,
       ]),
-    ).toEqual([AssessmentEval.Code, AssessmentEval.EngineeringProcess]);
+    ).toEqual([AssessmentEval.Code, AssessmentEval.Steering]);
   });
 
   test("is empty when nothing is pinned", () => {
@@ -162,14 +163,14 @@ describe("toEvalRunPill", () => {
     });
   });
 
-  test("words a running AI collaboration run as waiting for late activity", () => {
+  test("words a running steering run as waiting for late activity", () => {
     const run: AssessmentEvalRunView = {
       ...RUN_META,
       status: AssessmentEvalRunStatus.Running,
     };
-    expect(
-      toEvalRunPill({ eval: AssessmentEval.AiCollaboration, run })?.label,
-    ).toBe("Waiting for late activity");
+    expect(toEvalRunPill({ eval: AssessmentEval.Steering, run })?.label).toBe(
+      "Waiting for late activity",
+    );
     expect(toEvalRunPill({ eval: AssessmentEval.Code, run })?.label).toBe(
       "Running",
     );
@@ -248,18 +249,12 @@ describe("buildEvalCodeCitationHref", () => {
 describe("listAssessmentEvalTiles", () => {
   test("gives every visible eval a view and ignores runs of hidden evals", () => {
     const tiles = listAssessmentEvalTiles({
-      visible: [AssessmentEval.Code, AssessmentEval.AiCollaboration],
-      runsByEval: new Map([
-        [AssessmentEval.Code, COMPLETED_RUN],
-        [AssessmentEval.EngineeringProcess, COMPLETED_RUN],
-      ]),
+      visible: [AssessmentEval.Steering],
+      runsByEval: new Map([[AssessmentEval.Code, COMPLETED_RUN]]),
     });
     expect(
       tiles.map((tile) => [tile.eval, tile.label, tile.run?.status ?? null]),
-    ).toEqual([
-      [AssessmentEval.Code, "Code", AssessmentEvalRunStatus.Completed],
-      [AssessmentEval.AiCollaboration, "AI collaboration", null],
-    ]);
+    ).toEqual([[AssessmentEval.Steering, "Steering", null]]);
   });
 });
 
@@ -269,8 +264,8 @@ describe("buildOrgAssessmentEvalRoute", () => {
       buildOrgAssessmentEvalRoute({
         slug: "acme",
         assessmentId: "a1",
-        eval: AssessmentEval.AiCollaboration,
+        eval: AssessmentEval.Steering,
       }),
-    ).toBe(`/org/acme/assessments/a1?eval=ai_collaboration`);
+    ).toBe(`/org/acme/assessments/a1?eval=steering`);
   });
 });

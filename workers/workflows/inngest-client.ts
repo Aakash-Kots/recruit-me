@@ -2,6 +2,7 @@ import { EventSchemas, Inngest } from "inngest";
 import {
   INNGEST_EVENT_ASSESSMENT_ACTIVITY_RECONCILE,
   INNGEST_EVENT_ASSESSMENT_COLLABORATOR_DOWNGRADE,
+  INNGEST_EVENT_ASSESSMENT_EVAL_RUN_FINISHED,
   INNGEST_EVENT_ASSESSMENT_EVAL_RUN_REQUESTED,
   INNGEST_EVENT_ASSESSMENT_EVALS_REQUESTED,
   INNGEST_EVENT_ASSESSMENT_FOLLOW_UP_CLOSED,
@@ -28,6 +29,7 @@ import {
 import type {
   AssessmentActivityReconcileEvent,
   AssessmentCollaboratorDowngradeEvent,
+  AssessmentEvalRunFinishedEvent,
   AssessmentEvalRunRequestedEvent,
   AssessmentEvalsRequestedEvent,
   AssessmentFollowUpClosedEvent,
@@ -94,6 +96,9 @@ type InngestEvents = {
   };
   [INNGEST_EVENT_ASSESSMENT_EVAL_RUN_REQUESTED]: {
     data: AssessmentEvalRunRequestedEvent;
+  };
+  [INNGEST_EVENT_ASSESSMENT_EVAL_RUN_FINISHED]: {
+    data: AssessmentEvalRunFinishedEvent;
   };
   [INNGEST_EVENT_COMPANY_DOCUMENT_INGEST]: {
     data: CompanyDocumentIngestEvent;
