@@ -4,6 +4,8 @@ Plan series for the whole eval set. It settles **what** each eval measures, whic
 
 Docs are organised by moving piece, not by PR. The PR split comes later. Written 2026-10-06; split into area docs the same day. Status per item is in [Decisions](#decisions).
 
+**Outcome is deferred to near the end** (decided 2026-10-06). The check runner ([02](02-check-runner.md)) and Outcome ([03](03-outcome.md)) are built after Code, Steering, Ranking and the report. See [Build order](#build-order).
+
 ## Why
 
 The agentic data layer is in (L0–L4, session record, `prompt_intent`, recording observations), so we finally have annotated data to grade from. The evals on top of it don't yet answer what a hiring founder asks:
@@ -82,9 +84,9 @@ Every eval follows the same split, which is what makes scores comparable across 
 | # | Doc | What it covers |
 |---|---|---|
 | 01 | [Foundation](01-foundation.md) | Catalog migration, chain order (Outcome → Code → Steering), run history, version stamps, $2 cost caps, "In calibration" |
-| 02 | [Check runner](02-check-runner.md) | The sandbox that runs submissions, baseline checks, setup detection at publish (debounced) |
-| 03 | [Outcome](03-outcome.md) | QA pass over the success criteria, two passes plus a tie-break pass, the score, criterion verdicts moved off the reviewer |
-| 04 | [Code](04-code.md) | What changes on top of code-assessment-types: reads Outcome, no verdicts, issue count for ranking |
+| 02 | [Check runner](02-check-runner.md) | The sandbox that runs submissions, baseline checks, setup detection at publish (debounced). **Deferred, built near the end** |
+| 03 | [Outcome](03-outcome.md) | QA pass over the success criteria, two passes plus a tie-break pass, the score, criterion verdicts moved off the reviewer. **Deferred, built near the end** |
+| 04 | [Code](04-code.md) | What changes on top of code-assessment-types: structured issues, issue count for ranking; once Outcome lands, reads Outcome and writes no verdicts |
 | 05 | [Steering](05-steering.md) | What changes on top of eval-chain 05–08: rename, Outcome-fed incidents, attribution from L1, rates |
 | 06 | [Ownership](06-ownership.md) | Generated follow-up questions and grading. **Grading approach still open** |
 | 07 | [Ranking and Efficiency](07-ranking.md) | Cohort percentiles, presets, tiers, gates, tie-break, confidence, criteria health. Cohort UI designed later |
@@ -92,35 +94,53 @@ Every eval follows the same split, which is what makes scores comparable across 
 | 09 | [Validation](09-validation.md) | Fixtures, labels, targets, the task-type and eval release gates, tooling |
 | 10 | [Agent baseline](10-agent-baseline.md) | Unsteered agent run per role assessment on company-paid keys. **Built last; scaling still open** |
 
-**PR docs:** [PR 1 — Foundation](pr1-foundation.md).
+**PR docs:** [PR 1 — Foundation](pr1-foundation.md) (merged via #203), [PR 2 — Code issues](pr2-code-issues.md).
 
 Not scored and not in this series: **Approach**, the descriptive card from [eval-chain 11](../eval-chain/11-approach.md), unchanged. It explains **why** the scores came out as they did and feeds the report's process section.
 
 ## How the pieces depend on each other
 
 ```text
-01 Foundation ─┬─► 02 Check runner ─► 03 Outcome ─┬─► 04 Code ──┐
-               │                                  ├─► 05 Steering ─┼─► 07 Ranking ─► 08 Report
-               └──────────────────────────────────┴─► 06 Ownership ┘
-                                                                          ▲
+01 Foundation ─┬─► 04 Code issues ─► 05 Steering ─┬─► 07 Ranking ─► 08 Report
+               └─► 06 Ownership (grading open) ───┘
+
+02 Check runner ─► 03 Outcome     near the end; plugs into 04, 05, 06, 07 and 08
 09 Validation: throughout; each eval stays "In calibration" until it passes
 10 Agent baseline: last, after 03 and 04; ranking and the report gain its comparison when it lands
 ```
 
-- **03 Outcome** comes first among the evals: it's the biggest gap, and Code, Steering, Ownership and the baseline all read it.
-- **05 Steering** can be built in parallel with 03–04 up to the point where it reads their results.
-- **08 Report** can start once Outcome, Code and the process metrics exist, and gains sections as the rest land.
+- **Outcome is deferred.** Running candidate code needs its own sandbox, setup detection, and decisions on toolchains, databases and cost ([02 → To revisit](02-check-runner.md#to-revisit), [03 → To revisit](03-outcome.md#to-revisit)). Those are worth taking once the rest of the set works.
+- **Until Outcome lands:**
+  - the chain is Code → Steering, as PR 1 shipped it;
+  - the Code reviewer keeps writing criterion verdicts, and the Outcomes card stays as it is;
+  - the composite renormalises over the evals that exist ([07](07-ranking.md#composite)).
+  - Each of 04–08 has a "When Outcome lands" part saying what it gains then.
+- **04 Code's structured issues** come first: Steering's `shipped_issue` incidents and Ranking's within-level order both read them.
+- **05 Steering** is eval-chain [pr-plan](../eval-chain/pr-plan.md) PRs 3–6 under the new name.
+- **08 Report** can start once Code, Steering and the process metrics exist, and gains sections as the rest land.
+
+## Build order
+
+Rough order, not PR docs:
+
+1. **Foundation** ([01](01-foundation.md)). Merged via #203.
+2. **Code issues** ([04 → Structured issues](04-code.md#structured-issues)). The reviewer stores line-pinned issues with severity, category and confidence.
+3. **Steering** ([05](05-steering.md)): incidents, then the recording check and judge, then the incident report UI, then validation and release.
+4. **Ranking and Efficiency** ([07](07-ranking.md)), then the **candidate report** ([08](08-candidate-report.md)).
+5. **Ownership** ([06](06-ownership.md)), once its grading approach is settled. Change questions are graded once Outcome exists.
+6. **Check runner and Outcome** ([02](02-check-runner.md), [03](03-outcome.md)), then the "When Outcome lands" parts of 04–08.
+7. **Agent baseline** ([10](10-agent-baseline.md)).
 
 ## What happens to today's evals
 
 | Today | Fate |
 |---|---|
 | Eval-run plumbing: `assessment_eval_run`, statuses and settle, re-run, evidence keys and citation checks, cost tracking, the eval band shell | **Kept.** Every new eval plugs in. Gains run history, version stamps and per-eval caps ([01](01-foundation.md)) |
-| `code` (OpenCode reviewer in E2B) | **Evolves:** reads Outcome, drops criterion verdicts ([04](04-code.md)) |
+| `code` (OpenCode reviewer in E2B) | **Evolves:** stores structured issues; once Outcome lands, reads it and drops criterion verdicts ([04](04-code.md)) |
 | `ai_collaboration` (paused digest judge) | **Replaced** by `steering` ([05](05-steering.md)). The digest tables, services and `evaluate-ai-collaboration.ts` go when Steering lands |
 | `engineering_process` | **Retired.** Its judge, inputs, dimensions, workflow and tile are deleted ([01](01-foundation.md#what-goes-with-engineering-process)) |
 | — | **New:** `outcome` ([03](03-outcome.md)), `ownership` ([06](06-ownership.md)) |
-| Outcomes card (code-assessment-types PR 1) | Becomes the Outcome eval's report ([03](03-outcome.md#criterion-verdicts-move-here)) |
+| Outcomes card (code-assessment-types PR 1) | Becomes the Outcome eval's report when Outcome lands; until then the Code reviewer keeps filling it ([03](03-outcome.md#criterion-verdicts-move-here)) |
 
 ## Effects on other plan series
 
@@ -151,9 +171,11 @@ Not scored and not in this series: **Approach**, the descriptive card from [eval
 | Ownership's disclosure version is bumped when answers are graded | Decided 2026-10-06 |
 | Brief, criteria, reference and template changes re-run the publish-time checks, debounced per role assessment | Decided 2026-10-06 |
 | The cohort view's UI is designed when Ranking is built | Decided 2026-10-06 |
+| Outcome (check runner and QA pass) is deferred to near the end; until then the chain is Code → Steering and the Code reviewer keeps writing criterion verdicts | Decided 2026-10-06 |
 | The model judges narrowly; code computes every score and level | Proposed |
 | Rename `ai_collaboration` → `steering` in the catalog migration | Proposed |
-| Criterion verdicts move from the Code reviewer to Outcome | Proposed |
+| Criterion verdicts move from the Code reviewer to Outcome, when Outcome lands | Proposed |
+| Code's structured issues are built in this series, both sides of eval-chain 04's contract | Proposed |
 | Ownership questions are generated at submission from agent-written code | Proposed |
 | Ranking within one role assessment only, computed on read, with confidence bands | Proposed |
 | The process section of the report is descriptive and never scored | Proposed |
@@ -163,3 +185,4 @@ Not scored and not in this series: **Approach**, the descriptive card from [eval
 1. **Tier cut-offs.** Fixed percentile cut-offs mean a strong cohort still has a `Weak` tier. Should tiers blend in absolute levels, or the agent baseline (nobody below the baseline is `Top tier`)? **Deferred until real cohorts exist**; the starting cut-offs ship until then.
 2. **How Ownership grades answers.** Whole-recording transcription, per-question segments, or structured answers ([06](06-ownership.md#grading-open)). To be settled before Ownership gets a PR doc.
 3. **How the agent baseline scales.** Cost on the company's key, sandbox time, one run or several, which agent ([10](10-agent-baseline.md#scaling-open)). To be settled before the baseline is built.
+4. **How Outcome stays cheap and repeatable.** Pre-installed dependencies, probes written once at publish, toolchains, apps that need a database ([02](02-check-runner.md#to-revisit), [03](03-outcome.md#to-revisit)). To be settled when Outcome is picked up.

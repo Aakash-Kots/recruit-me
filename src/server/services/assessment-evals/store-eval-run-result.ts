@@ -49,6 +49,7 @@ export async function storeEvalRunResult({
             dimensions: judgement.dimensions,
             strengths: judgement.strengths,
             concerns: judgement.concerns,
+            issues: judgement.issues ?? null,
             criteria: judgement.criteria ?? null,
           }
         : { ...provenance, error: judgement.error },

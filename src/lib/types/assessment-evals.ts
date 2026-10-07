@@ -29,6 +29,7 @@ import type {
   CodeEvalAgentOutput,
   CodeTaskReferenceSnapshot,
   EvidenceKeyCitation,
+  StoredCodeEvalIssue,
   StoredCriterionVerdict,
   SuccessCriterionSnapshot,
 } from "@/lib/schemas";
@@ -252,6 +253,14 @@ export type EvalOutputLimits = {
   findingMaxChars: number;
 };
 
+/** How many issues one Code answer may hold, and how long each one's parts may be. */
+export type CodeEvalIssueLimits = {
+  maxIssues: number;
+  titleMaxChars: number;
+  detailMaxChars: number;
+  maxCitations: number;
+};
+
 /** One citation of any kind an eval can store: a hunk, a line range, or an evidence key string. */
 export type EvalCitation =
   | CodeCitation
@@ -280,6 +289,8 @@ export type CompletedEvalJudgement = {
   dimensions: StoredEvalDimension[];
   strengths: StoredEvalFinding[];
   concerns: StoredEvalFinding[];
+  /** A Code run's ordered issues; absent or null on every other eval. */
+  issues?: StoredCodeEvalIssue[] | null;
   /** A Code run's verdict per pinned criterion; absent or null when it judged none. */
   criteria?: StoredCriterionVerdict[] | null;
   /** A Code run's profile; absent or null on every other eval. */
@@ -358,9 +369,20 @@ export type RejectedCodeLineCitation = {
   reason: CodeLineCitationRejection;
 };
 
+/** An issue whose citations all verified, each keeping its lines at head; ids come later. */
+export type VerifiedCodeEvalIssue = Omit<StoredCodeEvalIssue, "id">;
+
+/** The agent's output after verification, its issues carrying their cited lines. */
+export type VerifiedCodeEvalAgentOutput = Omit<
+  CodeEvalAgentOutput,
+  "issues"
+> & {
+  issues: VerifiedCodeEvalIssue[];
+};
+
 /** The agent's output with bad citations dropped, and what was dropped. */
 export type CodeLineCitationVerification = {
-  output: CodeEvalAgentOutput;
+  output: VerifiedCodeEvalAgentOutput;
   rejected: RejectedCodeLineCitation[];
   /** Dimensions left with no valid citation; the run passes only when empty. */
   uncitedDimensions: CodeDimension[];

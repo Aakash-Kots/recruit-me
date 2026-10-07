@@ -1,6 +1,6 @@
 # 06 — Ownership: do they understand what they shipped?
 
-Part of [README](README.md). Depends on [01](01-foundation.md) and [03](03-outcome.md). Uses the follow-up built in the follow-up config, lifecycle, sandbox and workbench work (B1–B5).
+Part of [README](README.md). Depends on [01](01-foundation.md). Grading change questions waits for [03](03-outcome.md), which is deferred ([README](README.md#build-order)). Generating the questions doesn't. Uses the follow-up built in the follow-up config, lifecycle, sandbox and workbench work (B1–B5).
 
 **Measures:** whether the candidate can explain and change the code the agent wrote. It's the strongest separator between an engineer and a passenger: someone who steered understands a design they chose; someone who rubber-stamped can't explain one they never looked at.
 

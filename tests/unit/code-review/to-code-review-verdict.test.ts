@@ -5,6 +5,9 @@ import {
   AssessmentEvalRunStatus,
   AssessmentEvalSettleReason,
   CodeDimension,
+  CodeEvalIssueCategory,
+  CodeEvalIssueConfidence,
+  CodeEvalIssueSeverity,
 } from "@/lib/enums/assessment-evals";
 import { CodeTaskType } from "@/lib/enums/assessments";
 import {
@@ -17,6 +20,7 @@ import {
 } from "@/lib/enums/success-criteria";
 import { toCodeReviewVerdict } from "@/lib/helpers/code-review/to-code-review-verdict";
 import type {
+  CodeEvalAgentIssue,
   CodeLineCitation,
   CodeEvalAgentOutput,
   CodeReviewCitedFiles,
@@ -109,8 +113,38 @@ function buildOutput(
       citations: [citation],
     })),
     strengths: [{ text: "Enforces its limit.", citations: [citation] }],
-    concerns: [],
+    issues: [],
   };
+}
+
+function issueOf(
+  title: string,
+  severity: CodeEvalIssueSeverity,
+  confidence: CodeEvalIssueConfidence,
+): CodeEvalAgentIssue {
+  return {
+    title,
+    detail: "Why it matters.",
+    category: CodeEvalIssueCategory.Defect,
+    severity,
+    confidence,
+    citations: [GOOD],
+  };
+}
+
+/** The completed judgement for an answer carrying these issues. */
+function completedWithIssues(issues: CodeEvalAgentIssue[]) {
+  const verdict = toCodeReviewVerdict({
+    result: completedResult({ output: { ...buildOutput(GOOD), issues } }),
+    ...PROVENANCE,
+  });
+  if (
+    verdict.kind !== CodeReviewSlotVerdictKind.Judged ||
+    verdict.judgement.status !== AssessmentEvalRunStatus.Completed
+  ) {
+    throw new Error("not completed");
+  }
+  return verdict.judgement;
 }
 
 function buildReport(
@@ -440,5 +474,89 @@ describe("toCodeReviewVerdict with success criteria", () => {
       throw new Error("not completed");
     }
     expect(verdict.judgement.criteria).toBeNull();
+  });
+});
+
+describe("toCodeReviewVerdict issues", () => {
+  test("stores verified issues ordered by severity then confidence, with gapless ids and head lines", () => {
+    const judgement = completedWithIssues([
+      {
+        ...issueOf(
+          "Invented.",
+          CodeEvalIssueSeverity.High,
+          CodeEvalIssueConfidence.Likely,
+        ),
+        citations: [INVENTED],
+      },
+      issueOf(
+        "Low.",
+        CodeEvalIssueSeverity.Low,
+        CodeEvalIssueConfidence.Likely,
+      ),
+      issueOf(
+        "High, possible.",
+        CodeEvalIssueSeverity.High,
+        CodeEvalIssueConfidence.Possible,
+      ),
+      issueOf(
+        "Medium.",
+        CodeEvalIssueSeverity.Medium,
+        CodeEvalIssueConfidence.Likely,
+      ),
+      issueOf(
+        "High, likely.",
+        CodeEvalIssueSeverity.High,
+        CodeEvalIssueConfidence.Likely,
+      ),
+    ]);
+
+    expect(judgement.issues?.map(({ id, title }) => [id, title])).toEqual([
+      ["I1", "High, likely."],
+      ["I2", "High, possible."],
+      ["I3", "Medium."],
+      ["I4", "Low."],
+    ]);
+    expect(judgement.issues?.[0]?.citations).toEqual([
+      { ...GOOD, headLines: [QUEUE_SOURCE.split("\n")[3]] },
+    ]);
+    expect(judgement.promptVersion).toBe(8);
+  });
+
+  test("concerns are the top three issue titles, cited without head lines", () => {
+    const judgement = completedWithIssues([
+      issueOf(
+        "Low.",
+        CodeEvalIssueSeverity.Low,
+        CodeEvalIssueConfidence.Likely,
+      ),
+      issueOf(
+        "Medium.",
+        CodeEvalIssueSeverity.Medium,
+        CodeEvalIssueConfidence.Likely,
+      ),
+      issueOf(
+        "High.",
+        CodeEvalIssueSeverity.High,
+        CodeEvalIssueConfidence.Likely,
+      ),
+      issueOf(
+        "Medium, possible.",
+        CodeEvalIssueSeverity.Medium,
+        CodeEvalIssueConfidence.Possible,
+      ),
+    ]);
+
+    expect(judgement.concerns).toEqual([
+      { text: "High.", citations: [GOOD] },
+      { text: "Medium.", citations: [GOOD] },
+      { text: "Medium, possible.", citations: [GOOD] },
+    ]);
+  });
+
+  test("no issues stores an empty list and no concerns", () => {
+    const judgement = completedWithIssues([]);
+
+    expect(judgement.issues).toEqual([]);
+    expect(judgement.concerns).toEqual([]);
   });
 });

@@ -64,6 +64,7 @@ import {
   CODE_EVAL_PROFILES,
 } from "@/lib/constants/code-eval-profiles";
 import {
+  CODE_EVAL_ISSUE_LIMITS,
   CODE_REVIEW_ERROR_TAIL_CHARS,
   CODE_REVIEW_EVENT_TARGET_MAX_CHARS,
   CODE_REVIEW_MAX_CITATION_LINES,
@@ -139,6 +140,9 @@ import {
   AssessmentEval,
   AssessmentEvalRunStatus,
   CodeDimension,
+  CodeEvalIssueCategory,
+  CodeEvalIssueConfidence,
+  CodeEvalIssueSeverity,
   EvalRunEventKind,
 } from "@/lib/enums/assessment-evals";
 import { AiKeyProvider } from "@/lib/enums/ai-keys";
@@ -2640,6 +2644,29 @@ export const codeLineCitationSchema = z.object({
 });
 export type CodeLineCitation = z.infer<typeof codeLineCitationSchema>;
 
+// No id: the server assigns ids after it verifies and orders the issues.
+/** One line-pinned problem in the candidate's code, as the code reviewer writes it. */
+export const codeEvalAgentIssueSchema = z.object({
+  title: z
+    .string()
+    .min(1)
+    .max(CODE_EVAL_ISSUE_LIMITS.titleMaxChars)
+    .describe("One plain sentence: what is wrong."),
+  detail: z
+    .string()
+    .min(1)
+    .max(CODE_EVAL_ISSUE_LIMITS.detailMaxChars)
+    .describe("Why it matters, in plain prose."),
+  category: z.enum(CodeEvalIssueCategory),
+  severity: z.enum(CodeEvalIssueSeverity),
+  confidence: z.enum(CodeEvalIssueConfidence),
+  citations: z
+    .array(codeLineCitationSchema)
+    .min(1)
+    .max(CODE_EVAL_ISSUE_LIMITS.maxCitations),
+});
+export type CodeEvalAgentIssue = z.infer<typeof codeEvalAgentIssueSchema>;
+
 /** The judge output fields every eval shares, and the dimension keys they must cover. */
 function buildEvalJudgeOutputShape<
   TDimension extends z.core.util.EnumLike,
@@ -2675,7 +2702,10 @@ function buildEvalJudgeOutputShape<
         .length(dimensionKeys.length)
         .describe("Exactly one entry per dimension."),
       strengths: z.array(finding).max(limits.maxFindings),
-      concerns: z.array(finding).max(limits.maxFindings),
+      issues: z
+        .array(codeEvalAgentIssueSchema)
+        .max(CODE_EVAL_ISSUE_LIMITS.maxIssues)
+        .describe("Most severe first; empty when there is nothing to fix."),
     },
   };
 }
@@ -2770,6 +2800,21 @@ export const storedCriterionVerdictSchema = z.object({
 export type StoredCriterionVerdict = z.infer<
   typeof storedCriterionVerdictSchema
 >;
+
+/** A verified issue citation, keeping the raw lines it covers at the submitted head. */
+export const storedCodeIssueCitationSchema = codeLineCitationSchema.extend({
+  headLines: z.array(z.string()),
+});
+export type StoredCodeIssueCitation = z.infer<
+  typeof storedCodeIssueCitationSchema
+>;
+
+/** One issue on a completed Code run, as stored in `issues` jsonb. */
+export const storedCodeEvalIssueSchema = codeEvalAgentIssueSchema.extend({
+  id: z.string().min(1),
+  citations: z.array(storedCodeIssueCitationSchema),
+});
+export type StoredCodeEvalIssue = z.infer<typeof storedCodeEvalIssueSchema>;
 
 // The system prompt travels as system.md, pulled in by OpenCode's `{file:}`, since
 // inline config text gets `{env:}` expansion and the brief must never trigger it.

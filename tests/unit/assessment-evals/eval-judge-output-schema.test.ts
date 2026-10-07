@@ -1,9 +1,15 @@
 import { describe, expect, test } from "vitest";
 import { CODE_EVAL_PROFILES } from "@/lib/constants/code-eval-profiles";
-import { CodeDimension } from "@/lib/enums/assessment-evals";
+import {
+  CodeDimension,
+  CodeEvalIssueCategory,
+  CodeEvalIssueConfidence,
+  CodeEvalIssueSeverity,
+} from "@/lib/enums/assessment-evals";
 import { CodeTaskType } from "@/lib/enums/assessments";
 import {
   buildCodeEvalAgentOutputSchema,
+  type CodeEvalAgentIssue,
   type CodeEvalAgentOutput,
 } from "@/lib/schemas";
 
@@ -16,6 +22,15 @@ const CITATION = {
   startLine: 1,
   endLine: 3,
   quote: "export class Queue {",
+};
+
+const ISSUE: CodeEvalAgentIssue = {
+  title: "A full queue drops the job it was given.",
+  detail: "Callers never learn the job was lost.",
+  category: CodeEvalIssueCategory.Defect,
+  severity: CodeEvalIssueSeverity.High,
+  confidence: CodeEvalIssueConfidence.Likely,
+  citations: [CITATION],
 };
 
 /** The output schema for one task type's profile dimensions. */
@@ -58,7 +73,7 @@ const VALID: CodeEvalAgentOutput = {
     },
   ],
   strengths: [],
-  concerns: [],
+  issues: [],
 };
 
 // /////////////////////////////////////////////
@@ -151,12 +166,12 @@ describe("codeEvalAgentOutputSchema", () => {
   });
 
   test("holds code review to its own tight limits", () => {
-    const concern = { text: "Swallows errors.", citations: [CITATION] };
-    const fourConcerns = {
+    const strength = { text: "Bounded.", citations: [CITATION] };
+    const fourStrengths = {
       ...VALID,
-      concerns: [concern, concern, concern, concern],
+      strengths: [strength, strength, strength, strength],
     };
-    expect(codeEvalAgentOutputSchema.safeParse(fourConcerns).success).toBe(
+    expect(codeEvalAgentOutputSchema.safeParse(fourStrengths).success).toBe(
       false,
     );
     expect(
@@ -165,5 +180,46 @@ describe("codeEvalAgentOutputSchema", () => {
         summary: "x".repeat(400),
       }).success,
     ).toBe(false);
+  });
+
+  test.each([0, 1, 8])("accepts %i issues", (count) => {
+    const answer = {
+      ...VALID,
+      issues: Array.from({ length: count }, () => ISSUE),
+    };
+    expect(codeEvalAgentOutputSchema.safeParse(answer).success).toBe(true);
+  });
+
+  test.each([
+    ["a ninth issue", { issues: Array.from({ length: 9 }, () => ISSUE) }],
+    [
+      "a fourth citation",
+      {
+        issues: [
+          { ...ISSUE, citations: [CITATION, CITATION, CITATION, CITATION] },
+        ],
+      },
+    ],
+    ["an uncited issue", { issues: [{ ...ISSUE, citations: [] }] }],
+    ["an unknown category", { issues: [{ ...ISSUE, category: "style" }] }],
+    [
+      "confirmed confidence",
+      { issues: [{ ...ISSUE, confidence: "confirmed" }] },
+    ],
+  ])("rejects %s", (_, override) => {
+    expect(
+      codeEvalAgentOutputSchema.safeParse({ ...VALID, ...override }).success,
+    ).toBe(false);
+  });
+
+  test("rejects an answer with concerns and no issues", () => {
+    const { issues: _issues, ...withoutIssues } = VALID;
+    const concernsOnly = {
+      ...withoutIssues,
+      concerns: [{ text: "Swallows errors.", citations: [CITATION] }],
+    };
+    expect(codeEvalAgentOutputSchema.safeParse(concernsOnly).success).toBe(
+      false,
+    );
   });
 });

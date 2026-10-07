@@ -4,6 +4,8 @@ Part of [README](README.md). Depends on [01](01-foundation.md) and [02](02-check
 
 **Measures:** whether the submission does what the brief and the success criteria ask, by running it.
 
+**Deferred, built near the end** (decided 2026-10-06; [README](README.md#build-order)). Until it lands, the Code reviewer keeps writing criterion verdicts and the Outcomes card reads them, as today. Settle [To revisit](#to-revisit) when it's picked up.
+
 **Zero company configuration.** Companies won't write hidden tests or maintain a grader repo, so v1 has neither. Outcome reads only what a company already writes: the brief and its success criteria (code-assessment-types PR 1, with suggestions from PR 2).
 
 ## At publish
@@ -68,6 +70,17 @@ Today the Code reviewer writes criterion verdicts into `assessment_eval_run.crit
 | [Ownership](06-ownership.md) | the QA pass, reused to grade the follow-up change |
 | [Agent baseline](10-agent-baseline.md) | an Outcome run on the agent's work |
 | [Ranking](07-ranking.md) | the score, and the must-have flag |
+
+## To revisit
+
+Raised 2026-10-06, to settle before this gets a PR doc:
+
+- **Write probes once, at publish, then rerun them.** As planned, the QA agent explores every submission from scratch, twice. Instead, the publish-time job could also write a probe script for each runnable criterion: for example, criterion 2 becomes `curl -d '{}' … → expect 400`. Companies see the probes in the wizard and can edit them, but never have to write them.
+  - Each submission runs the probes with no model call, so every candidate is tested identically.
+  - The QA agent then handles only structural criteria and the probes that couldn't run, such as a candidate who chose a different route name.
+  - That cuts per-submission model spend, and how often a second or third pass is needed.
+  - It works best when the brief pins down the interface: routes, CLI, function names. With vague criteria, the agent still does most of the work.
+- **The runner's open items** ([02 → To revisit](02-check-runner.md#to-revisit)).
 
 ## Done when
 

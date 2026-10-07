@@ -50,6 +50,8 @@ This generalises eval-chain [03](../eval-chain/03-chain-orchestration.md)'s sing
 
 Code stays batched: its `eval-run.requested` events now arrive from the after-run function instead of from `run-evals`, and `batchEvents` groups them the same way.
 
+**Until Outcome lands** (deferred, [README](README.md#build-order)), the map is `{ code: [], steering: [code] }`, as PR 1 shipped it. Outcome adds itself to both entries.
+
 ## Run history
 
 Ranking measures noise and validation measures repeatability, so a re-run must stop overwriting the result it replaces.
@@ -84,6 +86,7 @@ Every new or rebuilt eval ships hidden from scoring until [09](09-validation.md)
 - **An unreleased eval still runs and stores results.** Its tile reads "In calibration" and shows the evidence (verdicts, incidents, answers) but no level.
 - **Ranking and the report summary skip it** ([07](07-ranking.md), [08](08-candidate-report.md)).
 - An eval joins the list in the PR that checks in its passing fixture report.
+- **Steering is the first eval to ship unreleased**, now that Outcome is deferred. The constant and the tile's calibration state land with Steering's judge ([05](05-steering.md#release)), not with Outcome as [PR 1](pr1-foundation.md) assumed.
 
 This replaces eval-chain 09's single `AI_COLLABORATION_LEVEL_RELEASED` flag with one mechanism for every eval.
 

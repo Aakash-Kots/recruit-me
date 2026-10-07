@@ -3,6 +3,9 @@ import { INNGEST_EVENT_ASSESSMENT_EVAL_RUN_REQUESTED } from "@/lib/constants/inn
 import {
   AssessmentEval,
   AssessmentEvalRunStatus,
+  CodeEvalIssueCategory,
+  CodeEvalIssueConfidence,
+  CodeEvalIssueSeverity,
 } from "@/lib/enums/assessment-evals";
 import { CodeTaskType } from "@/lib/enums/assessments";
 import { EvalRunNotRerunnableError } from "@/lib/errors/assessment-evals";
@@ -39,6 +42,15 @@ type RerunScenario = {
 // /////////////////////////////////////////////
 
 const HEAD_SHA = "a".repeat(40);
+const ISSUE = {
+  id: "I1",
+  title: "A full queue throws instead of waiting.",
+  detail: "Bursts of jobs fail rather than queue.",
+  category: CodeEvalIssueCategory.Defect,
+  severity: CodeEvalIssueSeverity.High,
+  confidence: CodeEvalIssueConfidence.Likely,
+  citations: [],
+};
 const COMPLETED_AT = new Date("2026-10-01T12:00:00Z");
 
 function storedRun(scenario: RerunScenario) {
@@ -54,6 +66,7 @@ function storedRun(scenario: RerunScenario) {
     dimensions: [],
     strengths: [],
     concerns: [],
+    issues: [ISSUE],
     criteria: null,
     promptVersion: 4,
     codeTaskType: CodeTaskType.BugFix,
@@ -146,6 +159,7 @@ describe("rerunEvalRun", () => {
           status: AssessmentEvalRunStatus.Completed,
           level: 3,
           summary: "Clear modules.",
+          issues: [ISSUE],
           promptVersion: 4,
           codeTaskType: CodeTaskType.BugFix,
           profileVersion: 1,
@@ -174,6 +188,7 @@ describe("rerunEvalRun", () => {
       status: AssessmentEvalRunStatus.Pending,
       attempt: 3,
       level: null,
+      issues: null,
       promptVersion: null,
       codeTaskType: null,
       profileVersion: null,

@@ -6,7 +6,10 @@ import {
   CODE_EVAL_PROMPT_VERSION,
 } from "@/lib/constants/assessment-evals";
 import {
+  CODE_EVAL_ISSUE_LIMITS,
   CODE_REVIEW_FINDING_MAX_WORDS,
+  CODE_REVIEW_ISSUE_DETAIL_MAX_WORDS,
+  CODE_REVIEW_ISSUE_TITLE_MAX_WORDS,
   CODE_REVIEW_MAX_CITATION_LINES,
   CODE_REVIEW_OUTPUT_LIMITS,
   CODE_REVIEW_RATIONALE_MAX_WORDS,
@@ -14,7 +17,12 @@ import {
   CODE_REVIEW_VERDICT_MAX_WORDS,
 } from "@/lib/constants/code-review";
 import { CODE_TASK_TYPE_POLICIES } from "@/lib/constants/code-task-types";
-import { AssessmentEval } from "@/lib/enums/assessment-evals";
+import {
+  AssessmentEval,
+  CodeEvalIssueCategory,
+  CodeEvalIssueConfidence,
+  CodeEvalIssueSeverity,
+} from "@/lib/enums/assessment-evals";
 import { CodeTaskType } from "@/lib/enums/assessments";
 import { buildEvalSystemTurn } from "@/lib/helpers/assessment-evals/build-eval-system-turn";
 import { renderCodeReviewAssessmentContext } from "@/lib/helpers/assessment-evals/render-code-review-assessment-context";
@@ -39,7 +47,7 @@ import type {
 // /////////////////////////////////////////////
 
 const CODE_REVIEW_CITATION_CONTRACT = [
-  `Every dimension, strength and concern cites 1 to ${ASSESSMENT_EVAL_MAX_CITATIONS_PER_ITEM} places as { path, startLine, endLine, quote }.`,
+  `Every dimension and strength cites 1 to ${ASSESSMENT_EVAL_MAX_CITATIONS_PER_ITEM} places, and every issue 1 to ${CODE_EVAL_ISSUE_LIMITS.maxCitations}, as { path, startLine, endLine, quote }.`,
   "- path is relative to the repository root. Lines are 1-based line numbers in the file as it is now, at HEAD.",
   `- A range is at most ${CODE_REVIEW_MAX_CITATION_LINES} lines and must include at least one line the candidate added or changed. Removed code cannot be cited: cite what replaced it, or the place where it is missing.`,
   `- quote is a verbatim run of ${ASSESSMENT_EVAL_QUOTE_MIN_CHARS} to ${ASSESSMENT_EVAL_QUOTE_MAX_CHARS} characters from inside those lines, without line numbers. Never paraphrase.`,
@@ -49,8 +57,20 @@ const CODE_REVIEW_CITATION_CONTRACT = [
 const CODE_REVIEW_LENGTH_RULES: readonly string[] = [
   `Summary: one verdict sentence of at most ${CODE_REVIEW_VERDICT_MAX_WORDS} words. Add one more sentence only if it changes the picture.`,
   `Each dimension rationale: one sentence of at most ${CODE_REVIEW_RATIONALE_MAX_WORDS} words.`,
-  `Each strength and concern: one sentence of at most ${CODE_REVIEW_FINDING_MAX_WORDS} words, most important first. Say only what a hiring manager would act on; never restate the level or the rubric.`,
+  `Each strength: one sentence of at most ${CODE_REVIEW_FINDING_MAX_WORDS} words, most important first. Say only what a hiring manager would act on; never restate the level or the rubric.`,
 ];
+
+// Issues are data later evals read, so the categories and scales are spelled out
+// here; the tightest range keeps a citation from spilling into starting code.
+const CODE_REVIEW_ISSUE_RULES = [
+  "Issue rules:",
+  `- List every problem worth fixing as an issue, most severe first, at most ${CODE_EVAL_ISSUE_LIMITS.maxIssues}. Leave the list empty rather than pad it.`,
+  `- title: one plain sentence of at most ${CODE_REVIEW_ISSUE_TITLE_MAX_WORDS} words that a recruiter can read. detail: at most ${CODE_REVIEW_ISSUE_DETAIL_MAX_WORDS} words on why it matters. Neither names files or code identifiers.`,
+  `- category: ${CodeEvalIssueCategory.Defect} for wrong behaviour; ${CodeEvalIssueCategory.Security} for unsafe behaviour; ${CodeEvalIssueCategory.TestGap} for changed behaviour with no test, cited at the untested code; ${CodeEvalIssueCategory.Maintainability} for code that works but is costly to change.`,
+  `- severity: ${CodeEvalIssueSeverity.High}, ${CodeEvalIssueSeverity.Medium} or ${CodeEvalIssueSeverity.Low}, by how much breaks and for whom.`,
+  `- confidence: ${CodeEvalIssueConfidence.Likely} when the code shows it; ${CodeEvalIssueConfidence.Possible} when it depends on something the code does not show. Nothing was run, so never claim an issue is proven.`,
+  "- Cite the tightest range that shows the problem.",
+].join("\n");
 
 // The assessment's conditions change what a fair reading of the code is, so
 // these sit beside the rules rather than in the shared ones.
@@ -209,6 +229,8 @@ export function buildCodeReviewAgentPrompt(
       lengthRules: CODE_REVIEW_LENGTH_RULES,
       isLevelComputed: true,
     }),
+    "",
+    CODE_REVIEW_ISSUE_RULES,
     ...renderTaskBlock(
       input.codeTaskType,
       input.codeTaskReference,
