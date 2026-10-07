@@ -1,5 +1,10 @@
 import { describe, expect, test, vi } from "vitest";
-import { AssessmentEvalRunStatus } from "@/lib/enums/assessment-evals";
+import {
+  AssessmentEvalRunStatus,
+  CodeEvalIssueCategory,
+  CodeEvalIssueConfidence,
+  CodeEvalIssueSeverity,
+} from "@/lib/enums/assessment-evals";
 import { CodeTaskType } from "@/lib/enums/assessments";
 import { CriterionVerdict } from "@/lib/enums/success-criteria";
 import type {
@@ -76,6 +81,36 @@ describe("storeEvalRunResult", () => {
 
   test("clears criteria on a judgement without them, so a reclaimed run keeps none", async () => {
     expect(await storedSet(COMPLETED)).toMatchObject({ criteria: null });
+  });
+
+  test("writes a completed run's issues", async () => {
+    const issues = [
+      {
+        id: "I1",
+        title: "A full queue throws instead of waiting.",
+        detail: "Bursts of jobs fail rather than queue.",
+        category: CodeEvalIssueCategory.Defect,
+        severity: CodeEvalIssueSeverity.High,
+        confidence: CodeEvalIssueConfidence.Likely,
+        citations: [
+          {
+            path: "src/queue.ts",
+            startLine: 3,
+            endLine: 3,
+            quote: "throw new Error",
+            headLines: ['    throw new Error("full");'],
+          },
+        ],
+      },
+    ];
+
+    expect(await storedSet({ ...COMPLETED, issues })).toMatchObject({
+      issues,
+    });
+  });
+
+  test("clears issues on a judgement without them, so a reclaimed run keeps none", async () => {
+    expect(await storedSet(COMPLETED)).toMatchObject({ issues: null });
   });
 
   test("stamps the code profile a run was graded with, on both outcomes", async () => {

@@ -2,8 +2,12 @@ import { describe, expect, test } from "vitest";
 import {
   CodeLineCitationRejection,
   CodeDimension,
+  CodeEvalIssueCategory,
+  CodeEvalIssueConfidence,
+  CodeEvalIssueSeverity,
 } from "@/lib/enums/assessment-evals";
 import { buildCodeReviewRetryPrompt } from "@/lib/helpers/assessment-evals/build-code-review-retry-prompt";
+import { verifyCodeLineCitations } from "@/lib/helpers/assessment-evals/verify-code-line-citations";
 
 // /////////////////////////////////////////////
 /* Tests */
@@ -62,5 +66,60 @@ describe("buildCodeReviewRetryPrompt", () => {
     });
     expect(prompt).not.toContain("Cite the code for");
     expect(prompt).not.toContain("Answer C");
+  });
+
+  test("names a rejected issue citation with its hint", () => {
+    const good = {
+      path: "src/a.ts",
+      startLine: 1,
+      endLine: 1,
+      quote: "export function run() {",
+    };
+    const { rejected } = verifyCodeLineCitations({
+      output: {
+        summary: "Fine.",
+        dimensions: [
+          {
+            key: CodeDimension.Readability,
+            level: 3,
+            rationale: "Clear.",
+            citations: [good],
+          },
+        ],
+        strengths: [],
+        issues: [
+          {
+            title: "Swallows errors.",
+            detail: "Failures vanish.",
+            category: CodeEvalIssueCategory.Defect,
+            severity: CodeEvalIssueSeverity.High,
+            confidence: CodeEvalIssueConfidence.Likely,
+            citations: [
+              { ...good, path: "src/gone.ts", startLine: 7, endLine: 7 },
+            ],
+          },
+        ],
+      },
+      criteria: [],
+      files: new Map([
+        [
+          "src/a.ts",
+          {
+            path: "src/a.ts",
+            content: "export function run() {}\n",
+            changedRanges: [{ start: 1, end: 1 }],
+          },
+        ],
+      ]),
+      scopePaths: new Set(["src/a.ts"]),
+    });
+    const prompt = buildCodeReviewRetryPrompt({
+      rejected,
+      uncitedDimensions: [],
+      uncitedCriteria: [],
+      missingCriteria: [],
+      schemaIssues: [],
+    });
+    expect(prompt).toContain("- src/gone.ts L7 · no such file at HEAD");
   });
 });

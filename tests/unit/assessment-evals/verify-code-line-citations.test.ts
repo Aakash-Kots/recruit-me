@@ -2,10 +2,17 @@ import { describe, expect, test } from "vitest";
 import {
   CodeLineCitationRejection,
   CodeDimension,
+  CodeEvalIssueCategory,
+  CodeEvalIssueConfidence,
+  CodeEvalIssueSeverity,
 } from "@/lib/enums/assessment-evals";
 import { CriterionVerdict } from "@/lib/enums/success-criteria";
 import { verifyCodeLineCitations } from "@/lib/helpers/assessment-evals/verify-code-line-citations";
-import type { CodeLineCitation, CodeEvalAgentOutput } from "@/lib/schemas";
+import type {
+  CodeEvalAgentIssue,
+  CodeLineCitation,
+  CodeEvalAgentOutput,
+} from "@/lib/schemas";
 import type { ReviewScopeFile } from "@/lib/types/assessment-evals";
 
 // /////////////////////////////////////////////
@@ -66,6 +73,19 @@ const GOOD: CodeLineCitation = {
   quote: "if (this.items.length >= this.limit) throw new QueueFullError();",
 };
 
+const MISSING: CodeLineCitation = { ...GOOD, path: "src/missing.ts" };
+
+function buildIssue(citations: CodeLineCitation[]): CodeEvalAgentIssue {
+  return {
+    title: "A full queue throws instead of waiting.",
+    detail: "Bursts of jobs fail rather than queue.",
+    category: CodeEvalIssueCategory.Defect,
+    severity: CodeEvalIssueSeverity.Medium,
+    confidence: CodeEvalIssueConfidence.Likely,
+    citations,
+  };
+}
+
 function buildOutput(citation: CodeLineCitation): CodeEvalAgentOutput {
   return {
     summary: "Solid queue with a limit.",
@@ -76,7 +96,7 @@ function buildOutput(citation: CodeLineCitation): CodeEvalAgentOutput {
       citations: [citation],
     })),
     strengths: [{ text: "Enforces its limit.", citations: [citation] }],
-    concerns: [],
+    issues: [],
   };
 }
 
@@ -234,5 +254,55 @@ describe("verifyCodeLineCitations", () => {
     expect(verification.uncitedCriteria).toEqual(["C2"]);
     expect(verification.uncitedDimensions).toEqual([]);
     expect(verification.rejected).toHaveLength(2);
+  });
+
+  test("keeps an issue citation's lines at head, unnormalised", () => {
+    const verification = verifyCodeLineCitations({
+      output: { ...buildOutput(GOOD), issues: [buildIssue([GOOD])] },
+      criteria: [],
+      files: FILES,
+      scopePaths: SCOPE_PATHS,
+    });
+    expect(verification.output.issues[0]?.citations).toEqual([
+      {
+        ...GOOD,
+        headLines: [
+          "  push(job: Job) {",
+          "    if (this.items.length >= this.limit) throw new QueueFullError();",
+          "    this.items.push(job);",
+        ],
+      },
+    ]);
+  });
+
+  test("keeps an issue's good citation, drops an issue left with none, and reports both rejections", () => {
+    const verification = verifyCodeLineCitations({
+      output: {
+        ...buildOutput(GOOD),
+        issues: [buildIssue([MISSING, GOOD]), buildIssue([MISSING])],
+      },
+      criteria: [],
+      files: FILES,
+      scopePaths: SCOPE_PATHS,
+    });
+    expect(verification.output.issues).toHaveLength(1);
+    expect(
+      verification.output.issues[0]?.citations.map(({ path }) => path),
+    ).toEqual([GOOD.path]);
+    expect(verification.rejected).toEqual([
+      {
+        path: MISSING.path,
+        startLine: MISSING.startLine,
+        endLine: MISSING.endLine,
+        reason: CodeLineCitationRejection.UnknownPath,
+      },
+      {
+        path: MISSING.path,
+        startLine: MISSING.startLine,
+        endLine: MISSING.endLine,
+        reason: CodeLineCitationRejection.UnknownPath,
+      },
+    ]);
+    expect(verification.uncitedDimensions).toEqual([]);
   });
 });

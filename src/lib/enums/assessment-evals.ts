@@ -101,6 +101,37 @@ export enum CodeLineCitationRejection {
   QuoteNotInRange = "quote_not_in_range",
 }
 
+// TS-only: lives inside the `issues` jsonb, never a column.
+/** What kind of problem a Code eval issue is. */
+export enum CodeEvalIssueCategory {
+  /** Wrong behaviour. */
+  Defect = "defect",
+  /** Unsafe behaviour. */
+  Security = "security",
+  /** Changed behaviour with no test. */
+  TestGap = "test_gap",
+  /** Works, but costly to change. */
+  Maintainability = "maintainability",
+}
+
+// TS-only: lives inside the `issues` jsonb, never a column.
+/** How much a Code eval issue breaks, and for whom. */
+export enum CodeEvalIssueSeverity {
+  High = "high",
+  Medium = "medium",
+  Low = "low",
+}
+
+// TS-only: lives inside the `issues` jsonb. There is no `confirmed`: the
+// reviewer runs nothing, so nothing it writes is proven.
+/** How sure the reviewer is that a Code eval issue is real. */
+export enum CodeEvalIssueConfidence {
+  /** The code shows it. */
+  Likely = "likely",
+  /** It depends on something the code does not show. */
+  Possible = "possible",
+}
+
 // TS-only: lives inside evidence refs, never a column.
 /** A kind of GitHub or lifecycle evidence an eval cites: a commit, a pull request or an assessment milestone. */
 export enum EvalEvidenceKind {

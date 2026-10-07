@@ -1,7 +1,15 @@
 import { describe, expect, test } from "vitest";
 import { ASSESSMENT_EVAL_QUOTE_MAX_CHARS } from "@/lib/constants/assessment-evals";
-import { CODE_REVIEW_OUTPUT_LIMITS } from "@/lib/constants/code-review";
+import {
+  CODE_EVAL_ISSUE_LIMITS,
+  CODE_REVIEW_OUTPUT_LIMITS,
+} from "@/lib/constants/code-review";
 import { CODE_EVAL_PROFILES } from "@/lib/constants/code-eval-profiles";
+import {
+  CodeEvalIssueCategory,
+  CodeEvalIssueConfidence,
+  CodeEvalIssueSeverity,
+} from "@/lib/enums/assessment-evals";
 import { CodeTaskType } from "@/lib/enums/assessments";
 import { clampCodeReviewAnswer } from "@/lib/helpers/code-review/clamp-code-review-answer";
 import { SUCCESS_CRITERIA_MAX } from "@/lib/constants/success-criteria";
@@ -33,6 +41,15 @@ const codeEvalAgentOutputSchema = buildCodeEvalAgentOutputSchema({
   dimensionKeys: GENERAL_KEYS,
 });
 
+const OVERLONG_ISSUE = {
+  title: LONG_PROSE,
+  detail: LONG_PROSE.repeat(2),
+  category: CodeEvalIssueCategory.Defect,
+  severity: CodeEvalIssueSeverity.High,
+  confidence: CodeEvalIssueConfidence.Likely,
+  citations: [citation],
+};
+
 const OVERLONG_ANSWER = {
   summary: LONG_PROSE,
   dimensions: GENERAL_KEYS.map((key) => ({
@@ -42,7 +59,7 @@ const OVERLONG_ANSWER = {
     citations: [citation],
   })),
   strengths: [{ text: LONG_PROSE, citations: [citation] }],
-  concerns: [{ text: LONG_PROSE, citations: [citation] }],
+  issues: [OVERLONG_ISSUE],
 };
 
 // /////////////////////////////////////////////
@@ -77,13 +94,13 @@ describe("clampCodeReviewAnswer", () => {
     const clamped = codeEvalAgentOutputSchema.parse(
       clampCodeReviewAnswer({
         ...OVERLONG_ANSWER,
-        concerns: [
+        strengths: [
           { text: "Long.", citations: [{ ...citation, quote: oneLine }] },
         ],
       }),
     );
 
-    expect(clamped.concerns[0]?.citations[0]?.quote).toBe(
+    expect(clamped.strengths[0]?.citations[0]?.quote).toBe(
       oneLine.slice(0, ASSESSMENT_EVAL_QUOTE_MAX_CHARS),
     );
   });
@@ -108,21 +125,21 @@ describe("clampCodeReviewAnswer", () => {
   });
 
   test("findings past the limit are dropped, keeping the first", () => {
-    const concerns = Array.from(
+    const strengths = Array.from(
       { length: CODE_REVIEW_OUTPUT_LIMITS.maxFindings + 2 },
       (_, index) => ({
-        text: `Concern ${index + 1}.`,
+        text: `Strength ${index + 1}.`,
         citations: [citation],
       }),
     );
     const clamped = codeEvalAgentOutputSchema.parse(
-      clampCodeReviewAnswer({ ...OVERLONG_ANSWER, concerns }),
+      clampCodeReviewAnswer({ ...OVERLONG_ANSWER, strengths }),
     );
 
-    expect(clamped.concerns.map((concern) => concern.text)).toEqual(
-      concerns
+    expect(clamped.strengths.map((strength) => strength.text)).toEqual(
+      strengths
         .slice(0, CODE_REVIEW_OUTPUT_LIMITS.maxFindings)
-        .map((concern) => concern.text),
+        .map((strength) => strength.text),
     );
   });
 
@@ -164,5 +181,59 @@ describe("clampCodeReviewAnswer", () => {
     expect(clampCodeReviewAnswer(OVERLONG_ANSWER)).not.toHaveProperty(
       "criteria",
     );
+  });
+
+  test("issues past the limit are cut to the first, each clamped", () => {
+    const issues = Array.from(
+      { length: CODE_EVAL_ISSUE_LIMITS.maxIssues + 2 },
+      (_, index) => ({ ...OVERLONG_ISSUE, title: `Issue ${index + 1}.` }),
+    );
+    const clamped = codeEvalAgentOutputSchema.parse(
+      clampCodeReviewAnswer({ ...OVERLONG_ANSWER, issues }),
+    );
+
+    expect(clamped.issues.map((issue) => issue.title)).toEqual(
+      issues
+        .slice(0, CODE_EVAL_ISSUE_LIMITS.maxIssues)
+        .map((issue) => issue.title),
+    );
+  });
+
+  test("an issue's title, detail and quotes are clamped, and its citations cut to the limit", () => {
+    const clamped = codeEvalAgentOutputSchema.parse(
+      clampCodeReviewAnswer({
+        ...OVERLONG_ANSWER,
+        issues: [
+          {
+            ...OVERLONG_ISSUE,
+            citations: Array.from(
+              { length: CODE_EVAL_ISSUE_LIMITS.maxCitations + 2 },
+              (_, index) => ({ ...citation, startLine: index + 1 }),
+            ),
+          },
+        ],
+      }),
+    );
+    const [issue] = clamped.issues;
+
+    expect(issue?.title.length).toBeLessThanOrEqual(
+      CODE_EVAL_ISSUE_LIMITS.titleMaxChars,
+    );
+    expect(issue?.title.endsWith("…")).toBe(true);
+    expect(issue?.detail.length).toBeLessThanOrEqual(
+      CODE_EVAL_ISSUE_LIMITS.detailMaxChars,
+    );
+    expect(issue?.citations.map(({ startLine }) => startLine)).toEqual([
+      1, 2, 3,
+    ]);
+    expect(issue?.citations[0]?.quote.length).toBeLessThanOrEqual(
+      ASSESSMENT_EVAL_QUOTE_MAX_CHARS,
+    );
+  });
+
+  test("a non-array issues is left for the schema to reject", () => {
+    expect(
+      clampCodeReviewAnswer({ ...OVERLONG_ANSWER, issues: "none" }),
+    ).toMatchObject({ issues: "none" });
   });
 });

@@ -1,9 +1,14 @@
 import { MODEL_CODE_REVIEW } from "@/lib/constants/models";
 import {
   AssessmentEval,
+  CodeEvalIssueConfidence,
+  CodeEvalIssueSeverity,
   CodeLineCitationRejection,
 } from "@/lib/enums/assessment-evals";
-import type { EvalOutputLimits } from "@/lib/types/assessment-evals";
+import type {
+  CodeEvalIssueLimits,
+  EvalOutputLimits,
+} from "@/lib/types/assessment-evals";
 
 // /////////////////////////////////////////////
 /* Model proxy */
@@ -30,8 +35,14 @@ export const CODE_REVIEW_VERDICT_MAX_WORDS = 20;
 /** The most words the reviewer is told to spend on one dimension rationale. */
 export const CODE_REVIEW_RATIONALE_MAX_WORDS = 25;
 
-/** The most words the reviewer is told to spend on one strength or concern. */
+/** The most words the reviewer is told to spend on one strength. */
 export const CODE_REVIEW_FINDING_MAX_WORDS = 20;
+
+/** The most words the reviewer is told to spend on one issue's title. */
+export const CODE_REVIEW_ISSUE_TITLE_MAX_WORDS = 15;
+
+/** The most words the reviewer is told to spend on one issue's detail. */
+export const CODE_REVIEW_ISSUE_DETAIL_MAX_WORDS = 60;
 
 // The character caps sit about 1.5x above the word targets the prompt asks for, so
 // the clamp's ellipsis stays rare on an answer that followed the rules.
@@ -42,6 +53,26 @@ export const CODE_REVIEW_OUTPUT_LIMITS: EvalOutputLimits = {
   rationaleMaxChars: 220,
   findingMaxChars: 180,
 };
+
+/** The code reviewer's hard limits on its issues list. */
+export const CODE_EVAL_ISSUE_LIMITS: CodeEvalIssueLimits = {
+  maxIssues: 8,
+  titleMaxChars: 120,
+  detailMaxChars: 600,
+  maxCitations: 3,
+};
+
+/** Issue severities, most serious first; an issue's index is its sort rank. */
+export const CODE_EVAL_ISSUE_SEVERITY_ORDER: readonly CodeEvalIssueSeverity[] =
+  [
+    CodeEvalIssueSeverity.High,
+    CodeEvalIssueSeverity.Medium,
+    CodeEvalIssueSeverity.Low,
+  ];
+
+/** Issue confidences, surest first; an issue's index is its sort rank. */
+export const CODE_EVAL_ISSUE_CONFIDENCE_ORDER: readonly CodeEvalIssueConfidence[] =
+  [CodeEvalIssueConfidence.Likely, CodeEvalIssueConfidence.Possible];
 
 /** The most paths each scope list renders into the agent's prompt; the rest are counted. */
 export const CODE_REVIEW_MAX_SCOPE_PATHS = 400;

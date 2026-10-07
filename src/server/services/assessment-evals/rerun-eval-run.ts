@@ -119,6 +119,7 @@ export async function rerunEvalRun({
           dimensions: null,
           strengths: null,
           concerns: null,
+          issues: null,
           criteria: null,
           promptVersion: null,
           codeTaskType: null,

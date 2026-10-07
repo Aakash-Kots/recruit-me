@@ -1,5 +1,10 @@
 import { describe, expect, test } from "vitest";
-import { CodeDimension } from "@/lib/enums/assessment-evals";
+import {
+  CodeDimension,
+  CodeEvalIssueCategory,
+  CodeEvalIssueConfidence,
+  CodeEvalIssueSeverity,
+} from "@/lib/enums/assessment-evals";
 import { CriterionVerdict } from "@/lib/enums/success-criteria";
 import { listCitedCodePaths } from "@/lib/helpers/code-review/list-cited-code-paths";
 import type { CodeEvalAgentOutput, CodeLineCitation } from "@/lib/schemas";
@@ -27,7 +32,7 @@ const OUTPUT: CodeEvalAgentOutput = {
     },
   ],
   strengths: [{ text: "Clear.", citations: [citationAt("src/a.ts")] }],
-  concerns: [{ text: "Untested.", citations: [citationAt("src/b.ts")] }],
+  issues: [],
 };
 
 // /////////////////////////////////////////////
@@ -50,5 +55,26 @@ describe("listCitedCodePaths", () => {
         },
       ]),
     ).toEqual(["src/a.ts", "src/b.ts", "src/c.ts"]);
+  });
+
+  test("includes a path only an issue cites", () => {
+    const withIssue: CodeEvalAgentOutput = {
+      ...OUTPUT,
+      issues: [
+        {
+          title: "Untested.",
+          detail: "The new branch has no test.",
+          category: CodeEvalIssueCategory.TestGap,
+          severity: CodeEvalIssueSeverity.Low,
+          confidence: CodeEvalIssueConfidence.Likely,
+          citations: [citationAt("src/d.ts")],
+        },
+      ],
+    };
+    expect(listCitedCodePaths(withIssue, [])).toEqual([
+      "src/a.ts",
+      "src/b.ts",
+      "src/d.ts",
+    ]);
   });
 });

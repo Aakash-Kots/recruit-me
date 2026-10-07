@@ -2,7 +2,10 @@ import {
   ASSESSMENT_EVAL_QUOTE_MAX_CHARS,
   ASSESSMENT_EVAL_QUOTE_MIN_CHARS,
 } from "@/lib/constants/assessment-evals";
-import { CODE_REVIEW_OUTPUT_LIMITS } from "@/lib/constants/code-review";
+import {
+  CODE_EVAL_ISSUE_LIMITS,
+  CODE_REVIEW_OUTPUT_LIMITS,
+} from "@/lib/constants/code-review";
 import { SUCCESS_CRITERIA_MAX } from "@/lib/constants/success-criteria";
 
 // /////////////////////////////////////////////
@@ -78,7 +81,7 @@ function clampCitations(item: UnknownRecord): UnknownRecord {
   };
 }
 
-/** A strength or concern with its text and quotes clamped. */
+/** A strength with its text and quotes clamped. */
 function clampFinding(finding: UnknownRecord): UnknownRecord {
   return clampCitations(
     clampStringField({
@@ -91,13 +94,46 @@ function clampFinding(finding: UnknownRecord): UnknownRecord {
 }
 
 // The prompt asks for findings most important first, so the cut keeps the ones
-// that matter and one extra concern no longer fails the whole review.
-/** A strengths or concerns list cut to the contract's count, each finding clamped. */
+// that matter and one extra strength no longer fails the whole review.
+/** A strengths list cut to the contract's count, each finding clamped. */
 function clampFindings(value: unknown): unknown {
   const findings = Array.isArray(value)
     ? value.slice(0, CODE_REVIEW_OUTPUT_LIMITS.maxFindings)
     : value;
   return mapRecords(findings, clampFinding);
+}
+
+/** An issue with its title, detail and quotes clamped, and its citations cut to the contract's count. */
+function clampIssue(issue: UnknownRecord): UnknownRecord {
+  const clamped = clampCitations(
+    clampStringField({
+      record: clampStringField({
+        record: issue,
+        key: "title",
+        clamp: (text) => clampProse(text, CODE_EVAL_ISSUE_LIMITS.titleMaxChars),
+      }),
+      key: "detail",
+      clamp: (text) => clampProse(text, CODE_EVAL_ISSUE_LIMITS.detailMaxChars),
+    }),
+  );
+  return Array.isArray(clamped.citations)
+    ? {
+        ...clamped,
+        citations: clamped.citations.slice(
+          0,
+          CODE_EVAL_ISSUE_LIMITS.maxCitations,
+        ),
+      }
+    : clamped;
+}
+
+// Asked for most severe first, so the cut drops the least severe.
+/** An issues list cut to the contract's count, each issue clamped. */
+function clampIssues(value: unknown): unknown {
+  const issues = Array.isArray(value)
+    ? value.slice(0, CODE_EVAL_ISSUE_LIMITS.maxIssues)
+    : value;
+  return mapRecords(issues, clampIssue);
 }
 
 /** A criteria list cut to the most there can be, each rationale and quote clamped. */
@@ -145,7 +181,7 @@ export function clampCodeReviewAnswer(answer: unknown): unknown {
       ),
     ),
     strengths: clampFindings(answer.strengths),
-    concerns: clampFindings(answer.concerns),
+    issues: clampIssues(answer.issues),
     ...("criteria" in answer
       ? { criteria: clampCriteria(answer.criteria) }
       : {}),

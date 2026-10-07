@@ -2,7 +2,7 @@ import { ASSESSMENT_EVAL_QUOTE_MIN_CHARS } from "@/lib/constants/assessment-eval
 import { CODE_REVIEW_MAX_CITATION_LINES } from "@/lib/constants/code-review";
 import { CodeLineCitationRejection } from "@/lib/enums/assessment-evals";
 import { CriterionVerdict } from "@/lib/enums/success-criteria";
-import type { CodeLineCitation } from "@/lib/schemas";
+import type { CodeLineCitation, StoredCodeIssueCitation } from "@/lib/schemas";
 import type {
   CodeLineCitationVerification,
   RejectedCodeLineCitation,
@@ -14,9 +14,14 @@ import type {
 /* Types */
 // /////////////////////////////////////////////
 
-type CitationCheck = {
+// `headLines` are the raw head lines a valid citation covers, before any
+// normalising, so a later reader sees the code exactly as submitted.
+type CitationCheckResult =
+  | { rejection: CodeLineCitationRejection }
+  | { rejection: null; headLines: string[] };
+
+type CitationCheck = CitationCheckResult & {
   citation: CodeLineCitation;
-  rejection: CodeLineCitationRejection | null;
 };
 
 type CheckCitationInput = {
@@ -57,16 +62,17 @@ function overlapsChangedLines(
   );
 }
 
-/** Why a citation does not point at a verbatim run of changed lines in scope, or null if it does. */
+/** Why a citation does not point at a verbatim run of changed lines in scope, or the lines it covers if it does. */
 function checkCitation({
   citation,
   files,
   scopePaths,
-}: CheckCitationInput): CodeLineCitationRejection | null {
+}: CheckCitationInput): CitationCheckResult {
   const file = files.get(citation.path);
-  if (file === undefined) return CodeLineCitationRejection.UnknownPath;
+  if (file === undefined)
+    return { rejection: CodeLineCitationRejection.UnknownPath };
   if (!scopePaths.has(citation.path))
-    return CodeLineCitationRejection.OutOfScopePath;
+    return { rejection: CodeLineCitationRejection.OutOfScopePath };
 
   const fileLines = file.content.endsWith("\n")
     ? file.content.slice(0, -1).split("\n")
@@ -76,26 +82,26 @@ function checkCitation({
     citation.endLine < citation.startLine ||
     citation.endLine > fileLines.length
   ) {
-    return CodeLineCitationRejection.InvalidRange;
+    return { rejection: CodeLineCitationRejection.InvalidRange };
   }
   if (
     citation.endLine - citation.startLine + 1 >
     CODE_REVIEW_MAX_CITATION_LINES
   ) {
-    return CodeLineCitationRejection.RangeTooLong;
+    return { rejection: CodeLineCitationRejection.RangeTooLong };
   }
   if (!overlapsChangedLines(citation, file)) {
-    return CodeLineCitationRejection.UnchangedLines;
+    return { rejection: CodeLineCitationRejection.UnchangedLines };
   }
 
   const quote = normalizeQuotedCode(citation.quote.split("\n"));
   if (quote.length < ASSESSMENT_EVAL_QUOTE_MIN_CHARS) {
-    return CodeLineCitationRejection.QuoteTooShort;
+    return { rejection: CodeLineCitationRejection.QuoteTooShort };
   }
   const citedLines = fileLines.slice(citation.startLine - 1, citation.endLine);
   return normalizeQuotedCode(citedLines).includes(quote)
-    ? null
-    : CodeLineCitationRejection.QuoteNotInRange;
+    ? { rejection: null, headLines: citedLines }
+    : { rejection: CodeLineCitationRejection.QuoteNotInRange };
 }
 
 // /////////////////////////////////////////////
@@ -113,8 +119,8 @@ export function verifyCodeLineCitations({
 }: VerifyCodeLineCitationsInput): CodeLineCitationVerification {
   const check = (citations: CodeLineCitation[]): CitationCheck[] =>
     citations.map((citation) => ({
+      ...checkCitation({ citation, files, scopePaths }),
       citation,
-      rejection: checkCitation({ citation, files, scopePaths }),
     }));
 
   const dimensionChecks = output.dimensions.map((dimension) => ({
@@ -125,9 +131,9 @@ export function verifyCodeLineCitations({
     finding,
     checks: check(finding.citations),
   }));
-  const concernChecks = output.concerns.map((finding) => ({
-    finding,
-    checks: check(finding.citations),
+  const issueChecks = output.issues.map((issue) => ({
+    issue,
+    checks: check(issue.citations),
   }));
   const criterionChecks = criteria.map((criterion) => ({
     criterion,
@@ -143,23 +149,31 @@ export function verifyCodeLineCitations({
       const citations = validOf(checks);
       return citations.length === 0 ? [] : [{ ...finding, citations }];
     });
+  const verifiedIssues = issueChecks.flatMap(({ issue, checks }) => {
+    const citations = checks.flatMap((entry): StoredCodeIssueCitation[] =>
+      entry.rejection === null
+        ? [{ ...entry.citation, headLines: entry.headLines }]
+        : [],
+    );
+    return citations.length === 0 ? [] : [{ ...issue, citations }];
+  });
 
   const rejected = [
     ...dimensionChecks,
     ...strengthChecks,
-    ...concernChecks,
+    ...issueChecks,
     ...criterionChecks,
   ]
     .flatMap(({ checks }) => checks)
-    .flatMap(({ citation, rejection }): RejectedCodeLineCitation[] =>
-      rejection === null
+    .flatMap((entry): RejectedCodeLineCitation[] =>
+      entry.rejection === null
         ? []
         : [
             {
-              path: citation.path,
-              startLine: citation.startLine,
-              endLine: citation.endLine,
-              reason: rejection,
+              path: entry.citation.path,
+              startLine: entry.citation.startLine,
+              endLine: entry.citation.endLine,
+              reason: entry.rejection,
             },
           ],
     );
@@ -172,7 +186,7 @@ export function verifyCodeLineCitations({
         citations: validOf(checks),
       })),
       strengths: keepCited(strengthChecks),
-      concerns: keepCited(concernChecks),
+      issues: verifiedIssues,
     },
     rejected,
     uncitedDimensions: dimensionChecks

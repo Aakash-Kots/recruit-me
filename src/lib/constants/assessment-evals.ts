@@ -185,7 +185,7 @@ export const ASSESSMENT_EVAL_EVIDENCE_KEY_MAX_CHARS = 120;
 
 // v1 was the structured diff judge; every later version is the agent reviewer.
 /** The agent review contract; bump on any change to the agent prompt, schema or verifier. */
-export const CODE_EVAL_PROMPT_VERSION = 7;
+export const CODE_EVAL_PROMPT_VERSION = 8;
 
 /** The first code eval version the agent reviewer produced; older runs cite diff hunks. */
 export const CODE_EVAL_FIRST_AGENT_PROMPT_VERSION = 2;

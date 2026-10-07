@@ -1,5 +1,8 @@
 import { CODE_EVAL_PROMPT_VERSION } from "@/lib/constants/assessment-evals";
-import { CODE_REVIEW_ERROR_TAIL_CHARS } from "@/lib/constants/code-review";
+import {
+  CODE_REVIEW_ERROR_TAIL_CHARS,
+  CODE_REVIEW_OUTPUT_LIMITS,
+} from "@/lib/constants/code-review";
 import {
   AssessmentEvalRunStatus,
   AssessmentEvalSettleReason,
@@ -14,14 +17,17 @@ import { resolveCodeEvalProfile } from "@/lib/helpers/assessment-evals/resolve-c
 import { verifyCodeLineCitations } from "@/lib/helpers/assessment-evals/verify-code-line-citations";
 import { resolveCodeTaskType } from "@/lib/helpers/assessments/resolve-code-task-type";
 import { clampCodeReviewAnswer } from "@/lib/helpers/code-review/clamp-code-review-answer";
+import { orderCodeEvalIssues } from "@/lib/helpers/code-review/order-code-eval-issues";
 import { readCodeCriterionAnswers } from "@/lib/helpers/code-review/read-code-criterion-answers";
 import { toReviewScopeFiles } from "@/lib/helpers/code-review/to-review-scope-files";
 import {
   buildCodeEvalAgentOutputSchema,
   type CodeCriterionAnswer,
+  type StoredCodeEvalIssue,
   type StoredCriterionVerdict,
   type SuccessCriterionSnapshot,
 } from "@/lib/schemas";
+import type { StoredEvalFinding } from "@/lib/types/assessment-evals";
 import type {
   CodeReviewScope,
   CodeReviewSlotVerdict,
@@ -89,6 +95,22 @@ function toStoredCriterionVerdicts({
       citations: answer.citations,
     };
   });
+}
+
+// Rendered on write, so every concerns reader stays as it is and a run from
+// before issues needs no branch.
+/** The run's concerns: its top issues' titles and citations, without the cited lines. */
+function toConcerns(
+  issues: readonly StoredCodeEvalIssue[],
+): StoredEvalFinding[] {
+  return issues
+    .slice(0, CODE_REVIEW_OUTPUT_LIMITS.maxFindings)
+    .map(({ title, citations }) => ({
+      text: title,
+      citations: citations.map(
+        ({ headLines: _headLines, ...citation }) => citation,
+      ),
+    }));
 }
 
 // /////////////////////////////////////////////
@@ -198,6 +220,7 @@ export function toCodeReviewVerdict({
     };
   }
 
+  const issues = orderCodeEvalIssues(output.issues);
   return {
     kind: CodeReviewSlotVerdictKind.Judged,
     scope,
@@ -208,7 +231,8 @@ export function toCodeReviewVerdict({
       summary: output.summary,
       dimensions: output.dimensions,
       strengths: output.strengths,
-      concerns: output.concerns,
+      concerns: toConcerns(issues),
+      issues,
       criteria:
         successCriteria === null
           ? null
