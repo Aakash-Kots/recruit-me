@@ -55,6 +55,7 @@ import type {
   SimulationConversationEvent,
   SimulationExercise,
   SourceSyncCursor,
+  StoredCodeEvalIssue,
   StoredCriterionVerdict,
   SuccessCriterionSnapshot,
 } from "@/lib/schemas";
@@ -1784,6 +1785,8 @@ export const assessmentEvalRun = pgTable(
     dimensions: jsonb("dimensions").$type<StoredEvalDimension[]>(),
     strengths: jsonb("strengths").$type<StoredEvalFinding[]>(),
     concerns: jsonb("concerns").$type<StoredEvalFinding[]>(),
+    // A Code run's line-pinned issues in stored order; concerns are its top three.
+    issues: jsonb("issues").$type<StoredCodeEvalIssue[]>(),
     // One verdict per pinned success criterion, in pinned order; a Code run's only.
     criteria: jsonb("criteria").$type<StoredCriterionVerdict[]>(),
     wasTruncated: boolean("was_truncated").notNull().default(false),
