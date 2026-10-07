@@ -92,17 +92,17 @@ export const MODEL_ASSESSMENT_EVAL = "deepseek/deepseek-v4-pro-0813";
 /** The agentic code reviewer's model, sent through the eval model proxy; verify the slug against OpenRouter's catalogue. */
 export const MODEL_CODE_REVIEW = "deepseek/deepseek-v4-pro-0813";
 
-// Benchmarked on a live streamed tool loop: fastest to first token, narrates before
-// each tool batch, and cites every key; the fallbacks absorb a vanished stealth slug.
+// Free while the copilot is under test. The fastest live free endpoint on the real
+// prompt and tools, and it narrates before each tool batch; it expires 2026-12-31.
 /** Lead tool-calling model for the workspace copilot, via OpenRouter. */
-export const MODEL_COPILOT = "stealth/space-bunny-alpha";
+export const MODEL_COPILOT = "dots-studio/dots-3-note-preview:free";
 
-// Ordered by how well each held up under a burst: dots narrates between tools like
-// the lead; nemotron never 429'd but writes no prose until its final answer.
+// Super writes no prose until its final answer; ultra is last because it 503s
+// under load and can stall a round for half a minute.
 /** Free models OpenRouter falls through to when the copilot's lead model 429s or errors. */
 export const MODEL_COPILOT_FALLBACKS = [
-  "dots-studio/dots-3-note-preview:free",
   "nvidia/nemotron-3-super-120b-a12b:free",
+  "nvidia/nemotron-3-ultra-550b-a55b:free",
 ] as const;
 
 // Text-out models cannot draw, so the avatars come from OpenRouter's one free
