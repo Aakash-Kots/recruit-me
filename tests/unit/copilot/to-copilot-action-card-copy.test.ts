@@ -2,15 +2,12 @@ import { describe, expect, test } from "vitest";
 import { ROLE_ASSESSMENT_DEFAULT_SETTINGS } from "@/lib/constants/assessments";
 import { AssessmentEval } from "@/lib/enums/assessment-evals";
 import {
-  AssessmentFormat,
   AssessmentStatus,
-  CodeTaskType,
   RoleAssessmentStatus,
 } from "@/lib/enums/assessments";
 import { CopilotActionKind } from "@/lib/enums/copilot";
 import { RoleCandidateStatus } from "@/lib/enums/role-candidates";
 import { RoleCategory, RoleStatus } from "@/lib/enums/roles";
-import { SuccessCriterionPriority } from "@/lib/enums/success-criteria";
 import { toCopilotActionCardCopy } from "@/lib/helpers/copilot/to-copilot-action-card-copy";
 import type {
   CopilotActionPreview,
@@ -90,7 +87,6 @@ describe("toCopilotActionCardCopy", () => {
     expect(copy(preview)).toEqual({
       headline: "Reject Ada Lovelace",
       context: "Backend Engineer",
-      detailsSummary: null,
     });
     expect(
       copy({ ...preview, toStatus: RoleCandidateStatus.Active }).headline,
@@ -110,7 +106,6 @@ describe("toCopilotActionCardCopy", () => {
     ).toEqual({
       headline: "Add a note on Ada Lovelace",
       context: "Backend Engineer · posted as Grace Hopper",
-      detailsSummary: null,
     });
   });
 
@@ -142,7 +137,6 @@ describe("toCopilotActionCardCopy", () => {
     expect(copy(preview)).toEqual({
       headline: "Shortlist Ada Lovelace for Backend Engineer",
       context: "Also on: Payments (Rejected), Platform (Active)",
-      detailsSummary: null,
     });
     expect(copy({ ...preview, otherRoleCandidates: [] }).context).toBeNull();
   });
@@ -163,7 +157,6 @@ describe("toCopilotActionCardCopy", () => {
     expect(copy(preview)).toEqual({
       headline: "Send “Rate limiter” to Ada Lovelace",
       context: "Backend Engineer · ~4h",
-      detailsSummary: null,
     });
   });
 
@@ -180,7 +173,6 @@ describe("toCopilotActionCardCopy", () => {
     expect(copy(preview)).toEqual({
       headline: "Edit Backend Engineer",
       context: null,
-      detailsSummary: null,
     });
   });
 
@@ -197,7 +189,6 @@ describe("toCopilotActionCardCopy", () => {
     ).toEqual({
       headline: "Cancel Ada Lovelace's “Rate limiter”",
       context: "Backend Engineer",
-      detailsSummary: null,
     });
     expect(
       copy({
@@ -209,85 +200,24 @@ describe("toCopilotActionCardCopy", () => {
     ).toBe("Complete Ada Lovelace's “Rate limiter”");
   });
 
-  test("a new assessment's context is its status, time budget and evals", () => {
+  test("a new assessment's context says whether it goes live", () => {
     expect(copy(ADD_ROLE_ASSESSMENT)).toEqual({
       headline: "Add “Rate limiter” to Backend Engineer",
-      context: "Draft · ~4h · Code",
-      detailsSummary: "settings",
+      context: "Added as a draft",
     });
-    expect(
-      copy({
-        ...ADD_ROLE_ASSESSMENT,
-        activate: true,
-        settings: {
-          ...SETTINGS,
-          format: AssessmentFormat.Timed,
-          timeLimitMinutes: 90,
-          enabledEvals: [],
-        },
-      }).context,
-    ).toBe("Active · 90 min timed · None");
-  });
-
-  test("a new assessment's Details summary lists only the rows it has", () => {
-    const summary = copy({
-      ...ADD_ROLE_ASSESSMENT,
-      successCriteria: [
-        { text: "Handles bursts", priority: SuccessCriterionPriority.Must },
-        { text: "Has tests", priority: SuccessCriterionPriority.Should },
-      ],
-      settings: {
-        ...SETTINGS,
-        codeTaskType: CodeTaskType.Greenfield,
-        followUp: {
-          enabled: true,
-          windowHours: 72,
-          questions: [{ prompt: "Why a token bucket?", suggestedMinutes: 3 }],
-        },
-      },
-      codeTaskReference: {
-        type: CodeTaskType.Greenfield,
-        designPoints: ["Token bucket per key"],
-      },
-      stackTags: ["Go"],
-    }).detailsSummary;
-
-    expect(summary).toBe(
-      "criteria 2 · follow-up 1 · reference · task type · stack · settings",
+    expect(copy({ ...ADD_ROLE_ASSESSMENT, activate: true }).context).toBe(
+      "Goes live as soon as it is added",
     );
   });
 
-  test("an assessment edit notes a version bump in its context", () => {
+  test("an assessment edit's context is its role", () => {
     expect(copy(UPDATE_ROLE_ASSESSMENT)).toEqual({
       headline: "Edit “Rate limiter”",
       context: "Backend Engineer",
-      detailsSummary: null,
     });
     expect(
       copy({ ...UPDATE_ROLE_ASSESSMENT, bumpsVersion: true }).context,
-    ).toBe("Backend Engineer · saves as v3, sent ones keep v2");
-  });
-
-  test("an assessment edit's Details summary skips settings that read the same", () => {
-    const summary = copy({
-      ...UPDATE_ROLE_ASSESSMENT,
-      templateRepository: { from: null, to: "acme/rate-limiter" },
-      settings: {
-        from: SETTINGS,
-        to: { ...SETTINGS, expectedHours: 6 },
-      },
-    }).detailsSummary;
-
-    expect(summary).toBe("template");
-    expect(
-      copy({
-        ...UPDATE_ROLE_ASSESSMENT,
-        settings: {
-          from: SETTINGS,
-          to: { ...SETTINGS, enabledEvals: [] },
-        },
-      }).detailsSummary,
-    ).toBe("evals");
+    ).toBe("Backend Engineer");
   });
 
   test("a role assessment status change opens with its verb", () => {
@@ -302,7 +232,6 @@ describe("toCopilotActionCardCopy", () => {
     ).toEqual({
       headline: "Publish “Rate limiter”",
       context: "Backend Engineer",
-      detailsSummary: null,
     });
   });
 
@@ -317,7 +246,6 @@ describe("toCopilotActionCardCopy", () => {
     expect(copy(preview)).toEqual({
       headline: "Remove “Rate limiter” from Backend Engineer",
       context: "Deleted, since none were sent from it",
-      detailsSummary: null,
     });
     expect(copy({ ...preview, sentCount: 3 }).context).toBe(
       "Archived, keeping 3 sent assessments",

@@ -291,15 +291,45 @@ export enum CopilotDaypart {
   Evening = "evening",
 }
 
-// TS-only: the order here is the order a card's Details renders and summarises them.
-/** A row an assessment setup's action card folds behind its Details toggle. */
-export enum CopilotActionDetailRow {
-  SuccessCriteria = "success_criteria",
-  FollowUp = "follow_up",
-  Reference = "reference",
-  TaskType = "task_type",
-  Evals = "evals",
-  Template = "template",
-  Stack = "stack",
-  Settings = "settings",
+// TS-only: the order here is the order a grouped card renders its sections in.
+/** The setup-page section an action card groups a row under once it has many. */
+export enum CopilotActionCardSection {
+  Basics = "basics",
+  Setup = "setup",
+  Brief = "brief",
+  Grading = "grading",
+}
+
+/** Whether an action card shows its rows as one table or as sections. */
+export enum CopilotActionCardLayout {
+  Table = "table",
+  Grouped = "grouped",
+}
+
+/** Whether an action card row compares before with after, or shows one value. */
+export enum CopilotActionCardRowKind {
+  Change = "change",
+  Value = "value",
+}
+
+/** How an action card renders one value. */
+export enum CopilotActionCardValueKind {
+  Text = "text",
+  Muted = "muted",
+  Status = "status",
+  List = "list",
+}
+
+/** What a change does to one item of a listed value. */
+export enum CopilotActionListItemChange {
+  Kept = "kept",
+  Added = "added",
+  Removed = "removed",
+}
+
+/** The prose an action card shows in full under its rows. */
+export enum CopilotActionCardBlockKind {
+  Note = "note",
+  Brief = "brief",
+  BriefDiff = "brief_diff",
 }

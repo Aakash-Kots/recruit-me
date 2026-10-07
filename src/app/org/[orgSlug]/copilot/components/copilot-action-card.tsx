@@ -3,7 +3,6 @@
 import type { ReactNode } from "react";
 import {
   ArrowRight,
-  CaretRight,
   CheckCircle,
   CircleNotch,
   FilePlus,
@@ -25,10 +24,7 @@ import {
 } from "@phosphor-icons/react";
 import { differenceInMinutes } from "date-fns";
 import Link from "next/link";
-import {
-  ActionDetails,
-  ActionUpFront,
-} from "@/app/org/[orgSlug]/copilot/components/copilot-action-fields";
+import { CopilotActionCardContent } from "@/app/org/[orgSlug]/copilot/components/copilot-action-card-content";
 import { useLocalTimeZone } from "@/hooks/use-local-time-zone";
 import { useNow } from "@/hooks/use-now";
 import {
@@ -48,6 +44,7 @@ import { RoleCandidateStatus } from "@/lib/enums/role-candidates";
 import { cn } from "@/lib/helpers/common/cn";
 import { formatDateTime } from "@/lib/helpers/common/format-date-time";
 import { formatTimeDistance } from "@/lib/helpers/common/format-time-distance";
+import { toCopilotActionCardBody } from "@/lib/helpers/copilot/to-copilot-action-card-body";
 import { toCopilotActionCardCopy } from "@/lib/helpers/copilot/to-copilot-action-card-copy";
 import { toCopilotActionDisplayStatus } from "@/lib/helpers/copilot/to-copilot-action-display-status";
 import {
@@ -66,11 +63,6 @@ import type {
   CopilotActionViewer,
 } from "@/lib/types/copilot";
 import { Button } from "@/shadcn-components/button";
-import {
-  Collapsible,
-  CollapsibleContent,
-  CollapsibleTrigger,
-} from "@/shadcn-components/collapsible";
 import {
   Tooltip,
   TooltipContent,
@@ -103,11 +95,6 @@ type ActionCardHeaderProps = {
   preview: CopilotActionPreview;
   copy: CopilotActionCardCopy;
   isDestructive: boolean;
-};
-
-type ActionCardDetailsProps = {
-  preview: CopilotActionPreview;
-  summary: string;
 };
 
 type ExpiryHintProps = {
@@ -244,7 +231,7 @@ const ROLE_CANDIDATE_STATUS_CONFIRM_LABELS: Record<
 /* Helpers */
 // /////////////////////////////////////////////
 
-/** The confirm button's words, taken from the status a status change sets. */
+/** The confirm button's words, taken from the status a status change sets or the version an edit saves. */
 function toConfirmLabel(preview: CopilotActionPreview): ConfirmLabel {
   switch (preview.kind) {
     case CopilotActionKind.SetRoleCandidateStatus:
@@ -254,6 +241,10 @@ function toConfirmLabel(preview: CopilotActionPreview): ConfirmLabel {
     case CopilotActionKind.AddRoleAssessment:
       return preview.activate
         ? ADD_ACTIVE_ROLE_ASSESSMENT_CONFIRM_LABEL
+        : CONFIRM_LABELS[preview.kind];
+    case CopilotActionKind.UpdateRoleAssessment:
+      return preview.bumpsVersion
+        ? { idle: `Save as v${preview.version + 1}`, busy: "Saving…" }
         : CONFIRM_LABELS[preview.kind];
     default:
       return CONFIRM_LABELS[preview.kind];
@@ -343,21 +334,6 @@ function ActionCardHeader({
         )}
       </div>
     </div>
-  );
-}
-
-/** The rows a card folds away, behind a toggle naming what they hold. */
-function ActionCardDetails({ preview, summary }: ActionCardDetailsProps) {
-  return (
-    <Collapsible>
-      <CollapsibleTrigger className="group flex cursor-pointer items-center gap-1 text-xs font-medium text-muted-foreground hover:text-foreground">
-        <CaretRight className="transition-transform group-data-[state=open]:rotate-90" />
-        Details ({summary})
-      </CollapsibleTrigger>
-      <CollapsibleContent className="flex flex-col gap-1.5 pt-2">
-        <ActionDetails preview={preview} />
-      </CollapsibleContent>
-    </Collapsible>
   );
 }
 
@@ -577,7 +553,7 @@ function ActionCardFooter({
 
 // Every label comes from the server-written preview, never the model's prose, so
 // the card shows exactly the change Confirm runs. Expiry is re-derived each minute.
-/** One proposed change as a sentence, what it changes, and its decision footer. */
+/** One proposed change as a sentence, a table of what it changes, and its decision footer. */
 export function CopilotActionCard({ action, viewer }: CopilotActionCardProps) {
   const now = useNow();
   const timeZone = useLocalTimeZone();
@@ -598,11 +574,16 @@ export function CopilotActionCard({ action, viewer }: CopilotActionCardProps) {
   const isDestructive =
     isHiringDecision || preview.kind === CopilotActionKind.CancelAssessment;
   const isPending = displayStatus === CopilotActionDisplayStatus.Pending;
+  const body = toCopilotActionCardBody({
+    action,
+    viewerAccess: viewer.access,
+    timeZone,
+  });
 
   return (
     <div
       className={cn(
-        "flex flex-col gap-3 rounded-xl bg-card p-4 ring-1",
+        "flex flex-col divide-y divide-border overflow-hidden rounded-xl bg-card ring-1",
         !isPending && "ring-border",
         isPending &&
           (isDestructive ? "ring-destructive/30" : "ring-primary/25"),
@@ -611,18 +592,15 @@ export function CopilotActionCard({ action, viewer }: CopilotActionCardProps) {
           "opacity-60",
       )}
     >
-      <ActionCardHeader
-        preview={preview}
-        copy={copy}
-        isDestructive={isDestructive}
-      />
-      <div className="flex flex-col gap-3 pl-10 empty:hidden">
-        <ActionUpFront action={action} viewer={viewer} timeZone={timeZone} />
-        {copy.detailsSummary !== null && (
-          <ActionCardDetails preview={preview} summary={copy.detailsSummary} />
-        )}
+      <div className="px-4 py-3">
+        <ActionCardHeader
+          preview={preview}
+          copy={copy}
+          isDestructive={isDestructive}
+        />
       </div>
-      <div className="pl-10">
+      <CopilotActionCardContent body={body} />
+      <div className="px-4 py-3">
         <ActionCardFooter
           action={action}
           displayStatus={displayStatus}

@@ -7,8 +7,13 @@ import type {
 } from "@/lib/enums/assessments";
 import type { ClaimVerdict } from "@/lib/enums/claims";
 import type {
+  CopilotActionCardBlockKind,
+  CopilotActionCardLayout,
+  CopilotActionCardRowKind,
+  CopilotActionCardSection,
+  CopilotActionCardValueKind,
   CopilotActionDecision,
-  CopilotActionDetailRow,
+  CopilotActionListItemChange,
   CopilotActionStatus,
   CopilotCompareField,
   CopilotCompareKind,
@@ -417,20 +422,64 @@ export type CopilotSocketHandle = {
   decideAction: (actionId: string, decision: CopilotActionDecision) => void;
 };
 
-/** An action card's sentence headline, the line under it, and what its Details holds. */
+/** An action card's sentence headline and the line under it. */
 export type CopilotActionCardCopy = {
   headline: string;
   /** The record the change lands on, or what it leaves behind; null when the headline says it all. */
   context: string | null;
-  /** The Details toggle's list of what it hides; null when there is nothing behind it. */
-  detailsSummary: string | null;
 };
 
-/** One row an action card's Details holds, with the count its toggle label shows. */
-export type CopilotActionDetailEntry = {
-  row: CopilotActionDetailRow;
-  /** How many criteria or follow-up questions the row lists; null for other rows. */
-  count: number | null;
+/** One item of a listed value on an action card, and what the change does to it. */
+export type CopilotActionListItem = {
+  text: string;
+  /** A muted aside after the item, like a criterion's priority. */
+  note: string | null;
+  change: CopilotActionListItemChange;
+};
+
+/** One value an action card shows: plain text, a placeholder, a status badge, or a numbered list. */
+export type CopilotActionCardValue =
+  | {
+      kind: CopilotActionCardValueKind.Text;
+      text: string;
+      /** A muted aside after the text. */
+      note: string | null;
+    }
+  | { kind: CopilotActionCardValueKind.Muted; text: string }
+  | { kind: CopilotActionCardValueKind.Status; label: string }
+  | { kind: CopilotActionCardValueKind.List; items: CopilotActionListItem[] };
+
+/** One labelled row of an action card: a before-and-after change, or a single value. */
+export type CopilotActionCardRow =
+  | {
+      kind: CopilotActionCardRowKind.Change;
+      label: string;
+      section: CopilotActionCardSection;
+      from: CopilotActionCardValue;
+      to: CopilotActionCardValue;
+    }
+  | {
+      kind: CopilotActionCardRowKind.Value;
+      label: string;
+      section: CopilotActionCardSection;
+      value: CopilotActionCardValue;
+    };
+
+/** The prose an action card shows in full: a drafted note, a drafted brief, or a brief edit. */
+export type CopilotActionCardBlock =
+  | { kind: CopilotActionCardBlockKind.Note; body: string }
+  | { kind: CopilotActionCardBlockKind.Brief; body: string }
+  | { kind: CopilotActionCardBlockKind.BriefDiff; from: string; to: string };
+
+/** Everything an action card shows between its headline and its buttons. */
+export type CopilotActionCardBody = {
+  layout: CopilotActionCardLayout;
+  rows: CopilotActionCardRow[];
+  /** Labels of the settings an edit leaves as they are; empty unless it edits settings. */
+  unchangedSettings: string[];
+  block: CopilotActionCardBlock | null;
+  /** Side effects worth reading before confirming, one sentence each. */
+  notes: string[];
 };
 
 // Only the author can decide or re-ask; a reading manager sees each card's state

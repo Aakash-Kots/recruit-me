@@ -2,7 +2,8 @@ import { ORGANIZATION_MANAGER_ROLES } from "@/lib/constants/organizations";
 import { RoleAssessmentStatus } from "@/lib/enums/assessments";
 import { CaptureSearchField } from "@/lib/enums/capture-query";
 import {
-  CopilotActionDetailRow,
+  CopilotActionCardBlockKind,
+  CopilotActionCardSection,
   CopilotCompareField,
   CopilotCompareKind,
   CopilotDaypart,
@@ -250,19 +251,29 @@ export const COPILOT_ROLE_ASSESSMENT_STATUS_VERBS: Record<
   [RoleAssessmentStatus.Archived]: "Archive",
 };
 
-/** What a card's Details toggle calls each row it hides. */
-export const COPILOT_ACTION_DETAIL_ROW_LABELS: Record<
-  CopilotActionDetailRow,
+// Below this many rows, or with every row in one section, a card stays one table.
+/** Rows from which an action card spanning several sections groups them by section. */
+export const COPILOT_ACTION_CARD_GROUPED_MIN_ROWS = 7;
+
+/** The heading a grouped action card gives each section. */
+export const COPILOT_ACTION_CARD_SECTION_LABELS: Record<
+  CopilotActionCardSection,
   string
 > = {
-  [CopilotActionDetailRow.SuccessCriteria]: "criteria",
-  [CopilotActionDetailRow.FollowUp]: "follow-up",
-  [CopilotActionDetailRow.Reference]: "reference",
-  [CopilotActionDetailRow.TaskType]: "task type",
-  [CopilotActionDetailRow.Evals]: "evals",
-  [CopilotActionDetailRow.Template]: "template",
-  [CopilotActionDetailRow.Stack]: "stack",
-  [CopilotActionDetailRow.Settings]: "settings",
+  [CopilotActionCardSection.Basics]: "Basics",
+  [CopilotActionCardSection.Setup]: "Setup",
+  [CopilotActionCardSection.Brief]: "Brief",
+  [CopilotActionCardSection.Grading]: "Grading",
+};
+
+/** The label over an action card's prose block. */
+export const COPILOT_ACTION_CARD_BLOCK_LABELS: Record<
+  CopilotActionCardBlockKind,
+  string
+> = {
+  [CopilotActionCardBlockKind.Note]: "Note",
+  [CopilotActionCardBlockKind.Brief]: "Brief",
+  [CopilotActionCardBlockKind.BriefDiff]: "Brief",
 };
 
 /** Recent server frames kept per thread so a reconnecting tab can replay a live turn. */
