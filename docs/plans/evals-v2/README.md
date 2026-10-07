@@ -94,7 +94,7 @@ Every eval follows the same split, which is what makes scores comparable across 
 | 09 | [Validation](09-validation.md) | Fixtures, labels, targets, the task-type and eval release gates, tooling |
 | 10 | [Agent baseline](10-agent-baseline.md) | Unsteered agent run per role assessment on company-paid keys. **Built last; scaling still open** |
 
-**PR docs:** [PR 1 — Foundation](pr1-foundation.md) (merged via #203).
+**PR docs:** [PR 1 — Foundation](pr1-foundation.md) (merged via #203), [PR 2 — Code issues](pr2-code-issues.md).
 
 Not scored and not in this series: **Approach**, the descriptive card from [eval-chain 11](../eval-chain/11-approach.md), unchanged. It explains **why** the scores came out as they did and feeds the report's process section.
 
