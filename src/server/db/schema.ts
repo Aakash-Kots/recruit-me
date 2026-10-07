@@ -1875,6 +1875,7 @@ export const assessmentEvalRunAttempt = pgTable(
     dimensions: jsonb("dimensions").$type<StoredEvalDimension[]>(),
     strengths: jsonb("strengths").$type<StoredEvalFinding[]>(),
     concerns: jsonb("concerns").$type<StoredEvalFinding[]>(),
+    issues: jsonb("issues").$type<StoredCodeEvalIssue[]>(),
     criteria: jsonb("criteria").$type<StoredCriterionVerdict[]>(),
     promptVersion: integer("prompt_version"),
     codeTaskType: codeTaskTypeEnum("code_task_type"),

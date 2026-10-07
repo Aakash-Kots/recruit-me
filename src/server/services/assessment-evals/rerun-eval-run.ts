@@ -88,6 +88,7 @@ export async function rerunEvalRun({
           dimensions: run.dimensions,
           strengths: run.strengths,
           concerns: run.concerns,
+          issues: run.issues,
           criteria: run.criteria,
           promptVersion: run.promptVersion,
           codeTaskType: run.codeTaskType,
