@@ -1,6 +1,6 @@
 # 08 — Candidate report
 
-Part of [README](README.md). Depends on [01](01-foundation.md) and [03](03-outcome.md). Can start once Outcome, Code and the process metrics exist, and gains sections as [05](05-steering.md), [06](06-ownership.md), [07](07-ranking.md) and [10](10-agent-baseline.md) land.
+Part of [README](README.md). Depends on [01](01-foundation.md). Can start once Code, Steering and the process metrics exist, and gains sections as [03](03-outcome.md), [06](06-ownership.md), [07](07-ranking.md) and [10](10-agent-baseline.md) land. Outcome is deferred ([README](README.md#build-order)).
 
 One report per candidate per role assessment: everything in this series on one page in the app, and the same content as a PDF a recruiter can export and share with a hiring manager.
 
@@ -12,7 +12,7 @@ One report per candidate per role assessment: everything in this series on one p
    - **Strengths** and **Concerns:** two or three bullets each.
    - **Ask about in interview:** two or three questions aimed at the weakest or least certain areas ("Outcome couldn't confirm the retry criterion; ask them to walk through it"). This is probably the most useful part for whoever runs the next round.
 3. **One section per eval:**
-   - **Outcome:** each criterion's verdict with priority, and a one-line evidence excerpt; build and test-suite status.
+   - **Outcome:** each criterion's verdict with priority, and a one-line evidence excerpt; build and test-suite status. Until Outcome lands, this shows the Code reviewer's criterion verdicts, labelled as read from the code rather than run, with no build or test status.
    - **Code:** the four dimension levels as bars, with the profile named; the top issues with file and line.
    - **Steering:** the three dimensions with their rates, and the incidents with their outcomes.
    - **Ownership:** each question, the verdict and a short quote, and the change's verdict. Omitted when skipped.

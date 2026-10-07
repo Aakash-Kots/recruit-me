@@ -2,6 +2,8 @@
 
 Part of [README](README.md). Depends on [01](01-foundation.md) (run history, versions, "In calibration") and the evals' results ([03](03-outcome.md)–[06](06-ownership.md)). Uses the [agent baseline](10-agent-baseline.md) once it exists.
 
+**Built before Outcome**, which is deferred ([README](README.md#build-order)). Until it lands, Outcome is missing for every candidate. The composite renormalises over the evals that exist, and there are no must-have flags.
+
 **Pure computation over settled eval results, Efficiency and, when there is one, the agent baseline.** No model.
 
 ## Efficiency
@@ -56,6 +58,8 @@ The composite maps to `Top tier`, `Strong`, `Mixed` or `Weak` by fixed percentil
 Open: whether tiers should blend in absolute levels or the agent baseline ([README](README.md#open-questions)). Deferred until real cohorts exist.
 
 ## Gates
+
+Gates arrive with Outcome.
 
 **A missed must-have is a flag, not a demotion.** It shows as a red flag on the row, with a "Hide candidates missing a must-have" filter on the cohort view. The v1 must-have verdict comes from an unvalidated QA agent, and an automatic demotion would bury a good candidate on one false negative. Once validation shows Outcome's must-have verdicts are reliable, gates switch to sorting below.
 

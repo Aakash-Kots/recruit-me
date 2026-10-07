@@ -77,5 +77,5 @@ The existing `eval:diff` compares two reports, so every prompt, profile or rule 
 ## Done when
 
 - `bun run eval:fixtures --type general --runs 3` prints a full table against the General fixtures.
-- Outcome and Code pass on General, and both are in `ASSESSMENT_EVALS_RELEASED`.
+- Code and Steering pass on General, and both are in `ASSESSMENT_EVALS_RELEASED`. Outcome joins once it's built ([README](README.md#build-order)).
 - Each further type and eval joins its list only with a checked-in passing report.

@@ -1,6 +1,6 @@
 # 05 — Steering: were they in control of the agent?
 
-Part of [README](README.md). Depends on [01](01-foundation.md), [03](03-outcome.md) and [04](04-code.md).
+Part of [README](README.md). Depends on [01](01-foundation.md) and [04's structured issues](04-code.md#structured-issues). Its Outcome-fed incidents wait for [03](03-outcome.md), which is deferred ([README](README.md#build-order)).
 
 **Measures:** whether the candidate kept control of the agent: looked at what it produced, caught its mistakes, and recovered when it failed.
 
@@ -26,9 +26,11 @@ Already done: eval-chain PR 1 (catalog cleanup), PR 2 (mandatory recording), and
 
 ### Orchestration
 
-eval-chain [03](../eval-chain/03-chain-orchestration.md)'s Code → AI-collaboration hand-off is replaced by [01's chain order](01-foundation.md#chain-order): Steering's upstreams are Outcome and Code. The `eval-run.finished` event and the session-record `step.invoke` are as 03 describes.
+eval-chain [03](../eval-chain/03-chain-orchestration.md)'s Code → AI-collaboration hand-off is replaced by [01's chain order](01-foundation.md#chain-order): Steering's upstream is Code. Outcome joins it when Outcome lands. The `eval-run.finished` event and the session-record `step.invoke` are as 03 describes.
 
-### Outcome feeds incidents
+### When Outcome lands: Outcome feeds incidents
+
+Until then, Steering's incidents come from L1 and Code's issues only.
 
 A criterion Outcome marks `missed` **on both of its first two passes**, where the agent's last reply in the session claimed the work was done, becomes an incident:
 
@@ -57,7 +59,7 @@ Ranking reads **dimension rates** ("caught 4 of 5"), not only levels. The result
 
 ### Release
 
-Steering ships "In calibration" ([01](01-foundation.md#in-calibration)) and joins `ASSESSMENT_EVALS_RELEASED` when its fixtures pass ([09](09-validation.md)). That replaces eval-chain 09's `AI_COLLABORATION_LEVEL_RELEASED` flag.
+Steering is the first eval to ship unreleased, so `ASSESSMENT_EVALS_RELEASED` and the tile's calibration state land with its judge ([01](01-foundation.md#in-calibration)). It ships "In calibration" ([01](01-foundation.md#in-calibration)) and joins `ASSESSMENT_EVALS_RELEASED` when its fixtures pass ([09](09-validation.md)). That replaces eval-chain 09's `AI_COLLABORATION_LEVEL_RELEASED` flag.
 
 ## Cost
 
@@ -67,6 +69,6 @@ Recording-check clips and per-incident questions, capped at $2 per run ([01](01-
 
 eval-chain 05–08's done-when lists, under the new name, plus:
 
-- A dev submission where the agent said "done" on a criterion Outcome marks `missed` shows a `false_success` or `shipped_issue` incident citing Outcome's evidence.
+- Once Outcome lands: a dev submission where the agent said "done" on a criterion Outcome marks `missed` shows a `false_success` or `shipped_issue` incident citing Outcome's evidence.
 - An incident on `unattributed` lines shows the attribution as unknown.
 - The Steering tile shows rates beside each dimension.

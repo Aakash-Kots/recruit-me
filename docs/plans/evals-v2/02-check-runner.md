@@ -2,6 +2,8 @@
 
 Part of [README](README.md). Depends on [01](01-foundation.md).
 
+**Deferred, built near the end** (decided 2026-10-06). Only Outcome and the evals that build on it use the runner, and Outcome is deferred ([README](README.md#build-order)). Settle [To revisit](#to-revisit) when it's picked up.
+
 The sandbox that **runs** a submission: it installs it, builds it, runs its tests and gives a shell to whichever agent needs one. It judges nothing itself. Four pieces use it:
 
 | User | What it runs |
@@ -54,6 +56,25 @@ The untouched-template criteria check uses the same event and debounce, with the
 ## Cost
 
 E2B time per run, plus the model only in setup detection (capped at $2 per detection, [01](01-foundation.md#cost-caps)). Baseline checks make no model calls.
+
+## To revisit
+
+Raised 2026-10-06, to settle before this gets a PR doc:
+
+- **Pre-installed dependencies.** Every submission starts from the same template. Setup detection could snapshot a sandbox with the template's dependencies installed, and each run starts from the snapshot and installs only what the candidate added. Check what E2B supports.
+- **Toolchains in the image.**
+  - Node 22 with npm, plus pnpm and yarn through corepack.
+  - Bun.
+  - Python 3 with pip and uv.
+  - git, curl, build-essential.
+  - Anything else is installed by the stored setup command while the network is still on.
+- **One image or two.** The code-review image already has Node, Bun and git. Isolation may come from how the sandbox is started (one per run, network off after setup, no secrets) rather than a second template. Check before adding one.
+- **Apps that need a database.** E2B doesn't run Docker easily. The v1 options:
+  - support only repos that use SQLite or in-memory stand-ins;
+  - mark criteria that need a service as `not_assessable`, with the reason;
+  - put Postgres and Redis in the image only if real templates need them.
+- **Cutting the network mid-run.** Check whether E2B can switch it off after install, or whether the image needs firewall rules.
+- **Model access for setup detection.** The eval model proxy authenticates eval-run tokens (`server/middleware/eval-run-auth.ts`). Setup detection isn't an eval run, so it needs its own token scope and somewhere to record its cost.
 
 ## Done when
 
