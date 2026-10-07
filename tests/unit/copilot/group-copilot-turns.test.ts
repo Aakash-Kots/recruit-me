@@ -5,6 +5,7 @@ import {
   CopilotMessagePayloadKind,
   CopilotMessageStatus,
   CopilotToolName,
+  CopilotTurnFailure,
 } from "@/lib/enums/copilot";
 import { groupCopilotTurns } from "@/lib/helpers/copilot/group-copilot-turns";
 import type { CopilotActionView } from "@/lib/schemas";
@@ -24,6 +25,7 @@ function user(
 ): CopilotUserMessageView {
   return {
     kind: CopilotMessagePayloadKind.User,
+    sentAt: "2026-10-06T09:00:00.000Z",
     ordinal,
     status,
     text: `question ${ordinal}`,
@@ -42,6 +44,7 @@ function text(
     status,
     text: `answer ${ordinal}`,
     durationMs,
+    failure: null,
   };
 }
 
@@ -70,7 +73,10 @@ function proposal(
   return {
     ...tool(ordinal),
     name: CopilotToolName.AddRoleCandidateNote,
-    args: { roleCandidateId: "role_candidate_1", body: "Strong on systems design." },
+    args: {
+      roleCandidateId: "role_candidate_1",
+      body: "Strong on systems design.",
+    },
     isError: action === null,
     action,
   };
@@ -119,6 +125,7 @@ describe("groupCopilotTurns", () => {
     expect(turns[0]?.durationMs).toBe(4_200);
     expect(turns[1]?.steps).toEqual([]);
     expect(turns[1]?.durationMs).toBe(900);
+    expect(turns[0]?.failure).toBeNull();
   });
 
   test("a failed or canceled row fails the turn and drops its duration", () => {
@@ -130,6 +137,26 @@ describe("groupCopilotTurns", () => {
 
     expect(turn?.status).toBe(CopilotMessageStatus.Failed);
     expect(turn?.durationMs).toBeNull();
+  });
+
+  test("a failed turn takes its failed round's reason", () => {
+    const [turn] = groupCopilotTurns([
+      user(0),
+      text(1),
+      {
+        ...text(2, CopilotMessageStatus.Failed),
+        failure: CopilotTurnFailure.Canceled,
+      },
+    ]);
+
+    expect(turn?.failure).toBe(CopilotTurnFailure.Canceled);
+  });
+
+  test("a turn failed with no answer row falls back to errored", () => {
+    const [turn] = groupCopilotTurns([user(0, CopilotMessageStatus.Failed)]);
+
+    expect(turn?.status).toBe(CopilotMessageStatus.Failed);
+    expect(turn?.failure).toBe(CopilotTurnFailure.Errored);
   });
 
   test("a turn still waiting on a tool or a segment streams", () => {

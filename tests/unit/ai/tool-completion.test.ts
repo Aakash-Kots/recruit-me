@@ -1,6 +1,7 @@
 import { APIUserAbortError } from "openai";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import { z } from "zod/v4";
+import { TOOL_INVALID_ARGUMENTS_PREFIX } from "@/lib/constants/ai";
 import { LlmCallStage, ToolCompletionEventKind } from "@/lib/enums/ai";
 import { NotFoundError } from "@/lib/errors/common";
 import { defineTool } from "@/lib/helpers/copilot/define-tool";
@@ -236,7 +237,7 @@ describe("runToolCompletion", () => {
     expect(callOf(events).args).toEqual({ sha: 42 });
     const result = resultOf(events);
     expect(result.isError).toBe(true);
-    expect(result.result).toMatch(/^Invalid arguments/);
+    expect(result.result.startsWith(TOOL_INVALID_ARGUMENTS_PREFIX)).toBe(true);
     expect(execute).not.toHaveBeenCalled();
   });
 });

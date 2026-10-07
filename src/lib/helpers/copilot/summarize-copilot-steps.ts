@@ -2,11 +2,13 @@ import {
   COPILOT_ENTITY_ARG_KEY,
   COPILOT_TOOL_ENTITY_ARG,
 } from "@/lib/constants/copilot";
-import { CopilotEntityKind } from "@/lib/enums/copilot";
-import type {
-  CopilotStepsSummary,
-  CopilotToolMessageView,
-} from "@/lib/types/copilot";
+import {
+  CopilotEntityKind,
+  CopilotMessageStatus,
+  CopilotStepFailure,
+} from "@/lib/enums/copilot";
+import { toCopilotStepFailure } from "@/lib/helpers/copilot/to-copilot-step-failure";
+import type { CopilotToolMessageView } from "@/lib/types/copilot";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -33,10 +35,19 @@ type EntityRead = {
 // /////////////////////////////////////////////
 
 const ENTITY_NOUNS: Record<CopilotEntityKind, EntityNoun> = {
-  [CopilotEntityKind.Assessment]: { singular: "assessment", plural: "assessments" },
-  [CopilotEntityKind.Candidate]: { singular: "candidate", plural: "candidates" },
+  [CopilotEntityKind.Assessment]: {
+    singular: "assessment",
+    plural: "assessments",
+  },
+  [CopilotEntityKind.Candidate]: {
+    singular: "candidate",
+    plural: "candidates",
+  },
   [CopilotEntityKind.Role]: { singular: "role", plural: "roles" },
-  [CopilotEntityKind.RoleCandidate]: { singular: "role candidate", plural: "role candidates" },
+  [CopilotEntityKind.RoleCandidate]: {
+    singular: "role candidate",
+    plural: "role candidates",
+  },
   [CopilotEntityKind.RoleAssessment]: {
     singular: "role assessment",
     plural: "role assessments",
@@ -61,6 +72,13 @@ function toEntityRead(step: CopilotToolMessageView): EntityRead | null {
   return typeof id === "string" ? { kind, id } : null;
 }
 
+/** "a", "a and b", "a, b and c". */
+function joinAsList(items: string[]): string {
+  const last = items.at(-1);
+  if (items.length < 2 || last === undefined) return last ?? "";
+  return `${items.slice(0, -1).join(", ")} and ${last}`;
+}
+
 /** "4.2s" under a minute, "1m 5s" from there on. */
 function formatStepsDuration(durationMs: number): string {
   // Rounded to tenths before the cut-off, so 59.96s reads "1m 0s", not "60.0s".
@@ -74,15 +92,18 @@ function formatStepsDuration(durationMs: number): string {
 /* Helpers — export */
 // /////////////////////////////////////////////
 
-// Records are counted once however many calls read them, so six lookups over one
-// assessment reads "Read 1 assessment · 6 lookups".
-/** The one-line label a turn's collapsed tool calls show, plus how many failed. */
+// Records are counted once however many calls read them. Only calls that came back
+// count, so a not-found id is never reported as looked at.
+/** The one-line label a turn's collapsed tool calls show. */
 export function summarizeCopilotSteps({
   steps,
   durationMs,
-}: SummarizeCopilotStepsInput): CopilotStepsSummary {
+}: SummarizeCopilotStepsInput): string {
   const reads = steps.flatMap((step) => {
-    const read = toEntityRead(step);
+    const hasSucceeded =
+      step.status === CopilotMessageStatus.Completed &&
+      toCopilotStepFailure(step) === CopilotStepFailure.None;
+    const read = hasSucceeded ? toEntityRead(step) : null;
     return read === null ? [] : [read];
   });
   const entityCounts = Object.values(CopilotEntityKind).flatMap((kind) => {
@@ -94,13 +115,11 @@ export function summarizeCopilotSteps({
     return [`${count} ${count === 1 ? noun.singular : noun.plural}`];
   });
   const parts = [
-    entityCounts.length > 0 ? `Read ${entityCounts.join(", ")}` : null,
-    `${steps.length} ${steps.length === 1 ? "lookup" : "lookups"}`,
+    entityCounts.length > 0
+      ? `Looked at ${joinAsList(entityCounts)}`
+      : "Searched the workspace",
     durationMs === null ? null : formatStepsDuration(durationMs),
   ].filter((part): part is string => part !== null);
 
-  return {
-    label: parts.join(" · "),
-    failedCount: steps.filter((step) => step.isError).length,
-  };
+  return parts.join(" · ");
 }

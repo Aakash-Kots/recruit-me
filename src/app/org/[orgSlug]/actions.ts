@@ -55,6 +55,7 @@ import {
   saveOrganizationAiKeySchema,
   saveRoleAssessmentSchema,
   searchCopilotMentionsSchema,
+  setCopilotThreadDeletedSchema,
   setRoleAssessmentStatusSchema,
   sendSearchAssessmentSchema,
   signRecordingSegmentUrlsSchema,
@@ -94,6 +95,7 @@ import { listCopilotThreads } from "@/server/services/copilot/list-copilot-threa
 import { loadCopilotThread } from "@/server/services/copilot/load-copilot-thread";
 import { mintCopilotAccess } from "@/server/services/copilot/mint-copilot-access";
 import { searchCopilotMentions } from "@/server/services/copilot/search-copilot-mentions";
+import { setCopilotThreadDeleted } from "@/server/services/copilot/set-copilot-thread-deleted";
 import { mintSimulationPreviewCallAccess } from "@/server/services/simulations/mint-simulation-preview-call-access";
 import { disconnectGithubInstallation } from "@/server/services/github-app/disconnect-installation";
 import { addRoleCandidateNote } from "@/server/services/role-candidates/add-role-candidate-note";
@@ -714,6 +716,19 @@ export const listCopilotThreadsAction = createAuthenticatedAction({
       scope: input.scope,
       cursor: input.cursor,
       limit: COPILOT_HISTORY_PAGE_SIZE,
+    }),
+});
+
+/** Move one of the viewer's copilot threads to Deleted, or restore it from there. */
+export const setCopilotThreadDeletedAction = createAuthenticatedAction({
+  schema: setCopilotThreadDeletedSchema,
+  refreshRouter: true,
+  handler: ({ input, user }) =>
+    setCopilotThreadDeleted({
+      organizationId: input.organizationId,
+      userId: user.id,
+      threadId: input.threadId,
+      isDeleted: input.isDeleted,
     }),
 });
 

@@ -14,7 +14,15 @@ describe("stripCopilotEntityLinks", () => {
     ).toBe("Backend has Priya Shah on Take-home.");
   });
 
-  test("leaves other links and citation keys alone", () => {
+  test("keeps only the text of citation links", () => {
+    expect(
+      stripCopilotEntityLinks(
+        "She tested first [prompt at 14:32](cite:E:ev_1), per [Handbook](cite:K:chunk_1).",
+      ),
+    ).toBe("She tested first prompt at 14:32, per Handbook.");
+  });
+
+  test("leaves other links and bare keys alone", () => {
     const text = "See [the handbook](https://example.com) and K:chunk-1.";
 
     expect(stripCopilotEntityLinks(text)).toBe(text);

@@ -101,6 +101,25 @@ export enum CopilotActionDecision {
   Dismiss = "dismiss",
 }
 
+// TS-only: derived from a tool row's error, never stored. Self-corrections are the
+// model fixing its own arguments, so the activity log hides them.
+/** Why a copilot tool call failed, as the activity log shows it. */
+export enum CopilotStepFailure {
+  None = "none",
+  SelfCorrected = "self_corrected",
+  Domain = "domain",
+}
+
+// TS-only: a failed frame carries it, and a reload derives it from the stored row's
+// `canceled` flag. Rate-limit refusals leave no row, so they only ever arrive live.
+/** Why a copilot turn ended without an answer, as its failure notice tells the recruiter. */
+export enum CopilotTurnFailure {
+  Errored = "errored",
+  Canceled = "canceled",
+  UserRateLimited = "user_rate_limited",
+  WorkspaceRateLimited = "workspace_rate_limited",
+}
+
 // DB-backed: mirror of the `copilot_message_role` pgEnum in schema.ts.
 /** Who authored a persisted copilot message. */
 export enum CopilotMessageRole {
@@ -216,10 +235,11 @@ export enum CopilotCloseCode {
   NotFound = 4404,
 }
 
-/** Whose threads the History popover lists: the viewer's own, or every member's. */
+/** Which threads the History popover lists: the viewer's own, every member's, or the viewer's deleted ones. */
 export enum CopilotHistoryScope {
   Mine = "mine",
   AllMembers = "all_members",
+  Deleted = "deleted",
 }
 
 /** The local-calendar recency groups the History popover sorts threads into. */
@@ -269,4 +289,61 @@ export enum CopilotDaypart {
   Morning = "morning",
   Afternoon = "afternoon",
   Evening = "evening",
+}
+
+// TS-only: the order here is the order a grouped card renders its sections in.
+/** The setup-page section an action card groups a row under once it has many. */
+export enum CopilotActionCardSection {
+  Basics = "basics",
+  Setup = "setup",
+  Brief = "brief",
+  Grading = "grading",
+}
+
+/** Whether an action card shows its rows as one table or as sections. */
+export enum CopilotActionCardLayout {
+  Table = "table",
+  Grouped = "grouped",
+}
+
+/** Whether an action card row compares before with after, or shows one value. */
+export enum CopilotActionCardRowKind {
+  Change = "change",
+  Value = "value",
+}
+
+/** How an action card renders one value. */
+export enum CopilotActionCardValueKind {
+  Text = "text",
+  Muted = "muted",
+  Status = "status",
+  List = "list",
+}
+
+/** What a change does to one item of a listed value. */
+export enum CopilotActionListItemChange {
+  Kept = "kept",
+  Added = "added",
+  Removed = "removed",
+}
+
+/** The prose an action card shows in full under its rows. */
+export enum CopilotActionCardBlockKind {
+  Note = "note",
+  Brief = "brief",
+  BriefDiff = "brief_diff",
+}
+
+/** What an answer's evidence citation points at, which picks its chip. */
+export enum CopilotCitationKind {
+  /** `S:`, `E:`, `D:`, `R:` or `O:`, a row of the candidate's captured session. */
+  SessionActivity = "session_activity",
+  /** `C:<sha>`. */
+  Commit = "commit",
+  /** `P:<number>`. */
+  PullRequest = "pull_request",
+  /** `T:<milestone>`, a point in the assessment's timeline. */
+  Milestone = "milestone",
+  /** `K:<chunkId>`, a passage of a company document. */
+  CompanyDocument = "company_document",
 }

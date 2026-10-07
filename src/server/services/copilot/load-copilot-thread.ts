@@ -2,6 +2,7 @@ import { and, asc, eq } from "drizzle-orm";
 import {
   CopilotMessagePayloadKind,
   CopilotMessageStatus,
+  CopilotTurnFailure,
 } from "@/lib/enums/copilot";
 import { CopilotThreadNotFoundError } from "@/lib/errors/copilot";
 import type {
@@ -102,13 +103,15 @@ export async function loadCopilotThread({
           status,
           text: row.payload.text,
           focus: row.payload.focus ?? [],
+          sentAt: row.createdAt.toISOString(),
         };
       case CopilotMessagePayloadKind.Text: {
         // A turn's clock starts at its prompt, the nearest user row before this one.
         const promptedAt = rows
           .slice(0, index)
           .findLast(
-            (earlier) => earlier.payload.kind === CopilotMessagePayloadKind.User,
+            (earlier) =>
+              earlier.payload.kind === CopilotMessagePayloadKind.User,
           )?.createdAt;
         return {
           kind: CopilotMessagePayloadKind.Text,
@@ -121,6 +124,13 @@ export async function loadCopilotThread({
             promptedAt !== undefined
               ? row.completedAt.getTime() - promptedAt.getTime()
               : null,
+          // Only a stop is stored; every other failed round reloads as an error.
+          failure:
+            status !== CopilotMessageStatus.Failed
+              ? null
+              : row.payload.canceled === true
+                ? CopilotTurnFailure.Canceled
+                : CopilotTurnFailure.Errored,
         };
       }
       case CopilotMessagePayloadKind.Tool:

@@ -62,7 +62,9 @@ function toBodyDiffLines(from: string, to: string): BodyDiffLine[] {
       .map((text) => ({ kind, text }));
   });
   const first = lines.findIndex((line) => line.kind !== BodyDiffLineKind.Gap);
-  const last = lines.findLastIndex((line) => line.kind !== BodyDiffLineKind.Gap);
+  const last = lines.findLastIndex(
+    (line) => line.kind !== BodyDiffLineKind.Gap,
+  );
   return first === -1 ? [] : lines.slice(first, last + 1);
 }
 
@@ -77,7 +79,8 @@ export function CopilotBriefBodyDiff({ from, to }: CopilotBriefBodyDiffProps) {
   const [isExpanded, setIsExpanded] = useState(false);
   const lines = toBodyDiffLines(from, to);
   const isLong = lines.length > DIFF_CLAMP_MIN_LINES;
-  const shown = isLong && !isExpanded ? lines.slice(0, DIFF_CLAMP_MIN_LINES) : lines;
+  const shown =
+    isLong && !isExpanded ? lines.slice(0, DIFF_CLAMP_MIN_LINES) : lines;
 
   return (
     <div className="flex flex-col items-start gap-1">
@@ -86,7 +89,7 @@ export function CopilotBriefBodyDiff({ from, to }: CopilotBriefBodyDiffProps) {
           <div
             key={index}
             className={cn(
-              "flex gap-2 px-2 py-px whitespace-pre-wrap",
+              "flex whitespace-pre-wrap",
               line.kind === BodyDiffLineKind.Added &&
                 "bg-status-green-muted text-foreground",
               line.kind === BodyDiffLineKind.Removed &&
@@ -94,10 +97,18 @@ export function CopilotBriefBodyDiff({ from, to }: CopilotBriefBodyDiffProps) {
               line.kind === BodyDiffLineKind.Gap && "text-muted-foreground",
             )}
           >
-            <span aria-hidden className="shrink-0 select-none">
+            {/* A gutter column of its own, so a list dash in the brief never reads as a second marker. */}
+            <span
+              aria-hidden
+              className={cn(
+                "w-6 shrink-0 border-r border-border py-px text-center select-none",
+                line.kind === BodyDiffLineKind.Added && "text-status-green",
+                line.kind === BodyDiffLineKind.Removed && "text-status-red",
+              )}
+            >
               {LINE_PREFIXES[line.kind]}
             </span>
-            <span className="min-w-0 break-words">{line.text}</span>
+            <span className="min-w-0 px-2 py-px break-words">{line.text}</span>
           </div>
         ))}
       </div>

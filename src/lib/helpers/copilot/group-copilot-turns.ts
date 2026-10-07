@@ -3,6 +3,7 @@ import {
   CopilotMessagePayloadKind,
   CopilotMessageStatus,
   CopilotToolEffect,
+  CopilotTurnFailure,
 } from "@/lib/enums/copilot";
 import type {
   CopilotMessageView,
@@ -72,6 +73,13 @@ export function groupCopilotTurns(
       durationMs:
         status === CopilotMessageStatus.Completed
           ? (segments.at(-1)?.durationMs ?? null)
+          : null,
+      // A socket that closed before the server accepted the prompt fails the turn
+      // with no answer row to carry a reason.
+      failure:
+        status === CopilotMessageStatus.Failed
+          ? (segments.findLast((segment) => segment.failure !== null)
+              ?.failure ?? CopilotTurnFailure.Errored)
           : null,
     };
   });

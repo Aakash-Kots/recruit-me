@@ -1,6 +1,13 @@
 "use client";
 
-import { useCallback, useMemo, useRef, useState, useTransition } from "react";
+import {
+  Fragment,
+  useCallback,
+  useMemo,
+  useRef,
+  useState,
+  useTransition,
+} from "react";
 import { ArrowClockwise, ArrowDown, Plus } from "@phosphor-icons/react";
 import { motion, useReducedMotion, type Transition } from "motion/react";
 import { useRouter } from "next/navigation";
@@ -16,6 +23,8 @@ import { CopilotReaderBanner } from "@/app/org/[orgSlug]/copilot/components/copi
 import { CopilotTurn } from "@/app/org/[orgSlug]/copilot/components/copilot-turn";
 import { CopilotEntityLinksContext } from "@/hooks/use-copilot-entity-links";
 import { useCopilotSocket } from "@/hooks/use-copilot-socket";
+import { useLocalTimeZone } from "@/hooks/use-local-time-zone";
+import { useNow } from "@/hooks/use-now";
 import {
   COPILOT_FOCUS_MAX_REFS,
   COPILOT_TAB_LIMIT,
@@ -23,7 +32,6 @@ import {
 import { REDUCED_MOTION_TRANSITION } from "@/lib/constants/motion";
 import {
   CopilotMessagePayloadKind,
-  CopilotMessageStatus,
   CopilotTabKind,
   CopilotThreadAccess,
 } from "@/lib/enums/copilot";
@@ -31,6 +39,7 @@ import { cn } from "@/lib/helpers/common/cn";
 import { buildCopilotActionRetryPrompt } from "@/lib/helpers/copilot/build-copilot-action-retry-prompt";
 import { buildCopilotTabs } from "@/lib/helpers/copilot/build-copilot-tabs";
 import { groupCopilotTurns } from "@/lib/helpers/copilot/group-copilot-turns";
+import { toCopilotDaySeparatorLabels } from "@/lib/helpers/copilot/to-copilot-day-separator-labels";
 import { toCopilotEntityKey } from "@/lib/helpers/copilot/to-copilot-entity-key";
 import {
   buildCopilotRoute,
@@ -44,7 +53,6 @@ import type {
   CopilotCurrentTab,
   CopilotEntityLinks,
   CopilotThreadSummary,
-  CopilotTurnRetry,
   CopilotTurnView,
   CopilotUserMessageView,
   LoadedCopilotThread,
@@ -71,6 +79,8 @@ type CopilotConversationProps = {
   firstName: string;
   /** Managers may list every member's threads in History. */
   canReadAllThreads: boolean;
+  /** The signed-in member, who alone may delete their threads. */
+  viewerUserId: string;
 };
 
 type CopilotSessionProps = CopilotConversationProps & {
@@ -80,8 +90,8 @@ type CopilotSessionProps = CopilotConversationProps & {
 type CopilotMessageListProps = {
   turns: CopilotTurnView[];
   isTurnActive: boolean;
-  /** Set only while the thread's last turn failed and its author may resend. */
-  retry: CopilotTurnRetry | null;
+  /** Set while the author may ask the thread's last question again. */
+  onResend: (() => void) | null;
   viewer: CopilotActionViewer;
   /** Turns on screen when the session opened; only later ones animate in. */
   mountedTurnCount: number;
@@ -89,6 +99,10 @@ type CopilotMessageListProps = {
   contentRef: StickToBottomInstance["contentRef"];
   isAtBottom: boolean;
   onJumpToLatest: () => void;
+};
+
+type DaySeparatorProps = {
+  label: string;
 };
 
 /** One placeholder exchange: the question bubble's width and each answer line's. */
@@ -123,13 +137,28 @@ const SKELETON_TURNS: readonly SkeletonTurn[] = [
 /* Sub-components */
 // /////////////////////////////////////////////
 
+/** A thin rule naming the day the turns below it were sent. */
+function DaySeparator({ label }: DaySeparatorProps) {
+  return (
+    <div
+      role="separator"
+      aria-label={label}
+      className="flex items-center gap-3 text-xs text-muted-foreground"
+    >
+      <span className="h-px flex-1 bg-border" />
+      {label}
+      <span className="h-px flex-1 bg-border" />
+    </div>
+  );
+}
+
 // Keyed by position: a thread only ever appends turns, and an ordinal key would
 // remount the live turn when the server's row replaces the optimistic one.
 /** The scrolling message column, following the newest row until the reader scrolls up. */
 function CopilotMessageList({
   turns,
   isTurnActive,
-  retry,
+  onResend,
   viewer,
   mountedTurnCount,
   scrollRef,
@@ -138,6 +167,21 @@ function CopilotMessageList({
   onJumpToLatest,
 }: CopilotMessageListProps) {
   const lastIndex = turns.length - 1;
+  const now = useNow();
+  const timeZone = useLocalTimeZone();
+  // No reader clock before mount, so separators wait for it rather than render
+  // in the server's zone and then jump.
+  const dayLabels = useMemo(
+    () =>
+      now === null || timeZone === null
+        ? []
+        : toCopilotDaySeparatorLabels({
+            sentAts: turns.map((turn) => turn.user.sentAt),
+            now,
+            timeZone,
+          }),
+    [turns, now, timeZone],
+  );
 
   return (
     <div className="relative flex min-h-0 flex-1 flex-col">
@@ -146,16 +190,21 @@ function CopilotMessageList({
           ref={contentRef}
           className="mx-auto flex w-full max-w-3xl flex-col gap-8 px-4 py-6 sm:px-6"
         >
-          {turns.map((turn, index) => (
-            <CopilotTurn
-              key={index}
-              turn={turn}
-              retry={index === lastIndex ? retry : null}
-              isLive={isTurnActive && index === lastIndex}
-              viewer={viewer}
-              animateEntrance={index >= mountedTurnCount}
-            />
-          ))}
+          {turns.map((turn, index) => {
+            const dayLabel = dayLabels[index] ?? null;
+            return (
+              <Fragment key={index}>
+                {dayLabel !== null && <DaySeparator label={dayLabel} />}
+                <CopilotTurn
+                  turn={turn}
+                  onResend={index === lastIndex ? onResend : null}
+                  isLive={isTurnActive && index === lastIndex}
+                  viewer={viewer}
+                  animateEntrance={index >= mountedTurnCount}
+                />
+              </Fragment>
+            );
+          })}
         </div>
       </div>
       {!isAtBottom && (
@@ -186,7 +235,10 @@ function CopilotThreadSkeleton() {
           {SKELETON_TURNS.map((turn, turnIndex) => (
             <div key={turnIndex} className="flex flex-col gap-4">
               <Skeleton
-                className={cn("h-9 self-end rounded-lg", turn.questionWidth)}
+                className={cn(
+                  "h-11 self-end rounded-2xl rounded-br-md",
+                  turn.questionWidth,
+                )}
               />
               <div className="flex flex-col gap-2">
                 {turn.answerWidths.map((width, lineIndex) => (
@@ -253,6 +305,7 @@ function CopilotSession({
   recentThreads,
   firstName,
   canReadAllThreads,
+  viewerUserId,
   onNewChat,
 }: CopilotSessionProps) {
   const router = useRouter();
@@ -273,7 +326,7 @@ function CopilotSession({
   const { scrollRef, contentRef, scrollToBottom, isAtBottom } =
     useStickToBottom({ initial: "instant", resize: "smooth" });
 
-  const { threadId, messages, isTurnActive, closure, error } = state;
+  const { threadId, messages, isTurnActive, closure } = state;
   const turns = useMemo(() => groupCopilotTurns(messages), [messages]);
   const [mountedTurnCount] = useState(turns.length);
   const isReader = initialThread?.access === CopilotThreadAccess.Reader;
@@ -307,30 +360,27 @@ function CopilotSession({
     limit: COPILOT_TAB_LIMIT,
     switchingToThreadId,
   });
-  const canRetry =
-    !isReader &&
-    !isTurnActive &&
-    closure === null &&
-    messages.at(-1)?.status === CopilotMessageStatus.Failed;
+  const canResend = !isReader && !isTurnActive && closure === null;
 
-  const handleRetry = useCallback((): void => {
+  // Stable across streamed frames, so the memoised settled turns skip them.
+  const handleResend = useCallback((): void => {
     if (lastUserMessage === undefined) return;
     sendMessage(lastUserMessage.text, lastUserMessage.focus);
-  }, [lastUserMessage, sendMessage]);
+    void scrollToBottom();
+  }, [lastUserMessage, sendMessage, scrollToBottom]);
 
   const handleAskAgain = useCallback((preview: CopilotActionPreview): void => {
     setDraft(buildCopilotActionRetryPrompt(preview));
     composerRef.current?.focus();
   }, []);
 
-  // Stable across streamed frames, so the memoised settled turns skip them.
-  const retry = useMemo(
-    () => (canRetry ? { error, onRetry: handleRetry } : null),
-    [canRetry, error, handleRetry],
-  );
   const entityLinks = useMemo(
-    (): CopilotEntityLinks => ({ orgSlug, targets: state.entityTargets }),
-    [orgSlug, state.entityTargets],
+    (): CopilotEntityLinks => ({
+      orgSlug,
+      targets: state.entityTargets,
+      citations: state.citationTargets,
+    }),
+    [orgSlug, state.entityTargets, state.citationTargets],
   );
   const viewer = useMemo(
     (): CopilotActionViewer =>
@@ -431,6 +481,7 @@ function CopilotSession({
         tabs={tabs}
         currentThreadId={threadId}
         canReadAllThreads={canReadAllThreads}
+        viewerUserId={viewerUserId}
         canStartNewChat={messages.length > 0}
         onNewChat={onNewChat}
         onOpenThread={handleOpenThread}
@@ -453,7 +504,7 @@ function CopilotSession({
               <CopilotMessageList
                 turns={turns}
                 isTurnActive={isTurnActive}
-                retry={retry}
+                onResend={canResend ? handleResend : null}
                 viewer={viewer}
                 mountedTurnCount={mountedTurnCount}
                 scrollRef={scrollRef}
@@ -521,6 +572,7 @@ export function CopilotConversation(props: CopilotConversationProps) {
       recentThreads={props.recentThreads}
       firstName={props.firstName}
       canReadAllThreads={props.canReadAllThreads}
+      viewerUserId={props.viewerUserId}
       onNewChat={handleNewChat}
     />
   );

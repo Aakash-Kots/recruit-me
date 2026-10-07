@@ -23,6 +23,7 @@ import { indexCompanyDocumentFunction } from "./company-context/index-document";
 import { ingestCompanyDocumentFunction } from "./company-context/ingest-document";
 import { scheduleCompanySourcesFunction } from "./company-context/schedule-sources";
 import { syncCompanySourceFunction } from "./company-context/sync-source";
+import { purgeDeletedCopilotThreadsFunction } from "./copilot/purge-deleted-threads";
 import { ingestGithubAccountFunction } from "./github/ingest-account";
 import { processGithubWebhookDeliveryFunction } from "./github/process-webhook-delivery";
 import { parseResumeDocumentFunction } from "./resume/parse-document";
@@ -62,6 +63,7 @@ export const functions: InngestFunction.Any[] = [
   ingestCompanyDocumentFunction,
   scheduleCompanySourcesFunction,
   syncCompanySourceFunction,
+  purgeDeletedCopilotThreadsFunction,
   ingestGithubAccountFunction,
   processGithubWebhookDeliveryFunction,
   parseResumeDocumentFunction,

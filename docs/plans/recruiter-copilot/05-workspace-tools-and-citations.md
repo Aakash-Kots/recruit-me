@@ -109,6 +109,13 @@ The three `Record` sites:
 
 ## Citations
 
+> **As built (2026-10-06).** The server-side collector, `CopilotCitation` and the numbered superscript chips below were never built. The shipped design:
+> - The model writes evidence as `[what it is](cite:<key>)` (`COPILOT_CITATION_LINK_SCHEME`), so the key lives only in the link target.
+> - `addCopilotCitationTargets` (`src/lib/helpers/copilot/collect-copilot-citations.ts`) collects every key the thread's reads returned. `CopilotAnswerLink` renders a known key as a chip that shows the model's label, and an unknown key as its label alone.
+> - A `K:` chip opens its document.
+> - `scrubCopilotRawIds` removes any UUID or evidence key the model still writes in prose.
+> - Prompt rule 21 forbids ids on screen.
+
 ### Keys
 
 | Key | Entity | Emitted by |

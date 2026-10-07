@@ -4,7 +4,9 @@ import {
   CopilotMessagePayloadKind,
   CopilotMessageStatus,
   CopilotServerFrameKind,
+  CopilotTurnFailure,
 } from "@/lib/enums/copilot";
+import { addCopilotCitationTargets } from "@/lib/helpers/copilot/collect-copilot-citations";
 import { addCopilotEntityTargets } from "@/lib/helpers/copilot/collect-copilot-entity-targets";
 import type { CopilotActionView, CopilotServerFrame } from "@/lib/schemas";
 import type {
@@ -28,9 +30,9 @@ export const EMPTY_COPILOT_STATE: CopilotState = {
   connection: CopilotConnectionStatus.Idle,
   closure: null,
   isTurnActive: false,
-  error: null,
   actionDecisions: {},
   entityTargets: new Map(),
+  citationTargets: new Map(),
 };
 
 // /////////////////////////////////////////////
@@ -62,7 +64,9 @@ function findByOrdinal(
 
 /** The next free ordinal, mirroring the server's `max + 1`. */
 function nextOrdinal(messages: CopilotMessageView[]): number {
-  return messages.reduce((max, message) => Math.max(max, message.ordinal), -1) + 1;
+  return (
+    messages.reduce((max, message) => Math.max(max, message.ordinal), -1) + 1
+  );
 }
 
 // A turn's rounds stream one at a time, so once a later round or a tool call starts,
@@ -87,11 +91,16 @@ function settleStreamingSegments(
 function failStreamingRows(
   messages: CopilotMessageView[],
 ): CopilotMessageView[] {
-  return messages.map((message) =>
-    message.status === CopilotMessageStatus.Streaming
-      ? { ...message, status: CopilotMessageStatus.Failed }
-      : message,
-  );
+  return messages.map((message) => {
+    if (message.status !== CopilotMessageStatus.Streaming) return message;
+    return message.kind === CopilotMessagePayloadKind.Text
+      ? {
+          ...message,
+          status: CopilotMessageStatus.Failed,
+          failure: CopilotTurnFailure.Errored,
+        }
+      : { ...message, status: CopilotMessageStatus.Failed };
+  });
 }
 
 /** The streaming assistant row at an ordinal, created empty when not seen yet. */
@@ -107,6 +116,7 @@ function streamingSegmentAt(
     status: CopilotMessageStatus.Streaming,
     text: "",
     durationMs: null,
+    failure: null,
   };
 }
 
@@ -175,6 +185,7 @@ function reduceServerFrame(
         status: CopilotMessageStatus.Completed,
         text: frame.text,
         focus: frame.focus,
+        sentAt: frame.sentAt,
       };
       const withoutOptimistic = withSeq.messages.filter(
         (message) =>
@@ -185,7 +196,6 @@ function reduceServerFrame(
         ...withSeq,
         messages: upsertByOrdinal(withoutOptimistic, row),
         isTurnActive: true,
-        error: null,
         entityTargets: addCopilotEntityTargets(withSeq.entityTargets, [row]),
       };
     }
@@ -276,6 +286,9 @@ function reduceServerFrame(
         ...withSeq,
         messages: upsertByOrdinal(withSeq.messages, row),
         entityTargets: addCopilotEntityTargets(withSeq.entityTargets, [row]),
+        citationTargets: addCopilotCitationTargets(withSeq.citationTargets, [
+          row,
+        ]),
       };
     }
     case CopilotServerFrameKind.ActionProposed: {
@@ -305,18 +318,21 @@ function reduceServerFrame(
     }
     case CopilotServerFrameKind.Canceled:
     case CopilotServerFrameKind.Failed: {
-      const message =
-        frame.kind === CopilotServerFrameKind.Failed ? frame.message : null;
+      const failure =
+        frame.kind === CopilotServerFrameKind.Failed
+          ? frame.reason
+          : CopilotTurnFailure.Canceled;
       const existing = findByOrdinal(withSeq.messages, frame.ordinal);
       const row: CopilotTextMessageView =
         existing?.kind === CopilotMessagePayloadKind.Text
-          ? { ...existing, status: CopilotMessageStatus.Failed }
+          ? { ...existing, status: CopilotMessageStatus.Failed, failure }
           : {
               kind: CopilotMessagePayloadKind.Text,
               ordinal: frame.ordinal,
               status: CopilotMessageStatus.Failed,
               text: "",
               durationMs: null,
+              failure,
             };
       return {
         ...withSeq,
@@ -327,7 +343,6 @@ function reduceServerFrame(
           row,
         ),
         isTurnActive: false,
-        error: message,
       };
     }
   }
@@ -358,9 +373,15 @@ export function reduceCopilot(
             message.kind === CopilotMessagePayloadKind.Text &&
             message.status === CopilotMessageStatus.Streaming,
         ),
-        error: null,
         actionDecisions: {},
-        entityTargets: addCopilotEntityTargets(new Map(), action.thread.messages),
+        entityTargets: addCopilotEntityTargets(
+          new Map(),
+          action.thread.messages,
+        ),
+        citationTargets: addCopilotCitationTargets(
+          new Map(),
+          action.thread.messages,
+        ),
       };
     case CopilotDispatchKind.ConnectionChanged:
       return { ...state, connection: action.connection, closure: null };
@@ -380,12 +401,12 @@ export function reduceCopilot(
         status: CopilotMessageStatus.Streaming,
         text: action.text,
         focus: action.focus,
+        sentAt: action.sentAt,
       };
       return {
         ...state,
         messages: upsertByOrdinal(state.messages, row),
         isTurnActive: true,
-        error: null,
         entityTargets: addCopilotEntityTargets(state.entityTargets, [row]),
       };
     }
@@ -398,19 +419,23 @@ export function reduceCopilot(
       const last = state.messages.at(-1);
       const row: CopilotTextMessageView =
         last?.kind === CopilotMessagePayloadKind.Text
-          ? { ...last, status: CopilotMessageStatus.Failed }
+          ? {
+              ...last,
+              status: CopilotMessageStatus.Failed,
+              failure: CopilotTurnFailure.Errored,
+            }
           : {
               kind: CopilotMessagePayloadKind.Text,
               ordinal: nextOrdinal(state.messages),
               status: CopilotMessageStatus.Failed,
               text: "",
               durationMs: null,
+              failure: CopilotTurnFailure.Errored,
             };
       return {
         ...state,
         messages: upsertByOrdinal(failStreamingRows(state.messages), row),
         isTurnActive: false,
-        error: action.message,
       };
     }
     case CopilotDispatchKind.ActionDecisionSent:

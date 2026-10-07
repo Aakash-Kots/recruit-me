@@ -5,6 +5,7 @@ import type { ReactNode } from "react";
 // /////////////////////////////////////////////
 
 type KitSectionProps = {
+  id: string;
   filePath: string;
   title: string;
   children: ReactNode;
@@ -15,9 +16,9 @@ type KitSectionProps = {
 // /////////////////////////////////////////////
 
 /** One kit preview section: a title, the file path of the component it demos, then the demo. */
-export function KitSection({ filePath, title, children }: KitSectionProps) {
+export function KitSection({ id, filePath, title, children }: KitSectionProps) {
   return (
-    <section className="flex flex-col gap-4">
+    <section id={id} className="flex scroll-mt-8 flex-col gap-4">
       <div>
         <h2 className="text-lg font-semibold tracking-tight">{title}</h2>
         <p className="font-mono text-xs text-muted-foreground">{filePath}</p>

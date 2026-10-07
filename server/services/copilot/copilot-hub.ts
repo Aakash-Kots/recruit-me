@@ -3,7 +3,10 @@ import {
   COPILOT_PROTOCOL_VERSION,
   COPILOT_REPLAY_RING_SIZE,
 } from "@/lib/constants/copilot";
-import { CopilotServerFrameKind } from "@/lib/enums/copilot";
+import {
+  CopilotServerFrameKind,
+  CopilotTurnFailure,
+} from "@/lib/enums/copilot";
 import type {
   CopilotActionView,
   CopilotEntityRef,
@@ -31,6 +34,14 @@ type StartCopilotTurnInput = {
   threadId: string;
   userText: string;
   focus: readonly CopilotEntityRef[];
+};
+
+type SendCopilotFailureInput = {
+  threadId: string;
+  socket: WSContext;
+  /** Diagnostics for the client log; the recruiter sees the copy for `reason`. */
+  message: string;
+  reason: CopilotTurnFailure;
 };
 
 type SendCopilotActionDecisionFailureInput = {
@@ -144,11 +155,12 @@ export function cancelCopilotTurn(threadId: string): void {
 // Sent to one socket, not ringed: a pre-turn refusal is specific to the requester
 // and leaves no row, so a second tab never needs to replay it.
 /** Report a pre-turn failure (rate limit, unexpected error) to one socket. */
-export function sendCopilotFailure(
-  threadId: string,
-  socket: WSContext,
-  message: string,
-): void {
+export function sendCopilotFailure({
+  threadId,
+  socket,
+  message,
+  reason,
+}: SendCopilotFailureInput): void {
   const hub = getOrCreateHub(threadId);
   hub.seq += 1;
   if (socket.readyState === 1) {
@@ -159,6 +171,7 @@ export function sendCopilotFailure(
         kind: CopilotServerFrameKind.Failed,
         ordinal: CONTROL_FAILURE_ORDINAL,
         message,
+        reason,
       }),
     );
   }
@@ -243,10 +256,7 @@ async function runTurn(
       publish(hub, frame);
     }
   } catch (error: unknown) {
-    console.error(
-      `[copilot] turn failed on thread ${input.threadId}:`,
-      error,
-    );
+    console.error(`[copilot] turn failed on thread ${input.threadId}:`, error);
     hub.seq += 1;
     publish(hub, {
       v: COPILOT_PROTOCOL_VERSION,
@@ -254,6 +264,7 @@ async function runTurn(
       kind: CopilotServerFrameKind.Failed,
       ordinal: CONTROL_FAILURE_ORDINAL,
       message: "The assistant could not answer.",
+      reason: CopilotTurnFailure.Errored,
     });
   } finally {
     hub.abort = null;

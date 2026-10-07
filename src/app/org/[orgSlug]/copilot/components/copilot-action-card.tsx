@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import type { ReactNode } from "react";
 import {
   ArrowRight,
   CheckCircle,
@@ -22,66 +22,53 @@ import {
   Warning,
   XCircle,
 } from "@phosphor-icons/react";
+import { differenceInMinutes } from "date-fns";
 import Link from "next/link";
-import { CopilotBriefBodyDiff } from "@/app/org/[orgSlug]/copilot/components/copilot-brief-body-diff";
+import { CopilotActionCardContent } from "@/app/org/[orgSlug]/copilot/components/copilot-action-card-content";
 import { useLocalTimeZone } from "@/hooks/use-local-time-zone";
 import { useNow } from "@/hooks/use-now";
-import { ASSESSMENT_EVAL_CATALOG } from "@/lib/constants/assessment-evals";
-import { CODE_TASK_TYPE_POLICIES } from "@/lib/constants/code-task-types";
-import { SUCCESS_CRITERION_PRIORITY_LABELS } from "@/lib/constants/success-criteria";
 import {
-  ROLE_ASSESSMENT_STATUS_LABELS,
-  ASSESSMENT_STATUS_LABELS,
-} from "@/lib/constants/assessments";
-import {
-  ROLE_CANDIDATE_SOURCE_LABELS,
-  ROLE_CANDIDATE_STATUS_LABELS,
-  ROLE_CANDIDATE_TERMINAL_STATUSES,
-} from "@/lib/constants/role-candidates";
-import {
-  ROLE_CATEGORY_LABELS,
-  ROLE_STATUS_LABELS,
-} from "@/lib/constants/roles";
-import { AssessmentEval } from "@/lib/enums/assessment-evals";
-import {
-  RoleAssessmentStatus,
-  AssessmentStatus,
-  CodeTaskType,
-} from "@/lib/enums/assessments";
+  COPILOT_ACTION_EXPIRY_SHOWN_UNDER_MINUTES,
+  COPILOT_ROLE_ASSESSMENT_STATUS_VERBS,
+  COPILOT_ROLE_CANDIDATE_STATUS_VERBS,
+} from "@/lib/constants/copilot";
+import { ROLE_CANDIDATE_TERMINAL_STATUSES } from "@/lib/constants/role-candidates";
+import { RoleAssessmentStatus } from "@/lib/enums/assessments";
 import {
   CopilotActionDecision,
   CopilotActionDisplayStatus,
   CopilotActionKind,
   CopilotThreadAccess,
 } from "@/lib/enums/copilot";
-import {
-  RoleCandidateSource,
-  RoleCandidateStatus,
-} from "@/lib/enums/role-candidates";
-import { areFollowUpQuestionsEqual } from "@/lib/helpers/assessments/are-follow-up-questions-equal";
-import { describeAssessmentSettings } from "@/lib/helpers/assessments/describe-assessment-settings";
-import { describeCodeTaskReference } from "@/lib/helpers/assessments/describe-code-task-reference";
+import { RoleCandidateStatus } from "@/lib/enums/role-candidates";
 import { cn } from "@/lib/helpers/common/cn";
 import { formatDateTime } from "@/lib/helpers/common/format-date-time";
 import { formatTimeDistance } from "@/lib/helpers/common/format-time-distance";
-import { pluralize } from "@/lib/helpers/common/pluralize";
+import { scrubCopilotRawIds } from "@/lib/helpers/copilot/scrub-copilot-raw-ids";
+import { toCopilotActionCardBody } from "@/lib/helpers/copilot/to-copilot-action-card-body";
+import { toCopilotActionCardCopy } from "@/lib/helpers/copilot/to-copilot-action-card-copy";
 import { toCopilotActionDisplayStatus } from "@/lib/helpers/copilot/to-copilot-action-display-status";
 import {
   buildOrgAssessmentRoute,
-  buildOrgRoleCandidateRoute,
   buildOrgRoleAssessmentRoute,
+  buildOrgRoleCandidateRoute,
   buildOrgRoleRoute,
 } from "@/lib/helpers/routes/build-org-route";
 import type {
-  CodeTaskReference,
   CopilotActionOutcome,
   CopilotActionPreview,
   CopilotActionView,
-  RoleAssessmentFollowUpQuestion,
-  RoleAssessmentSuccessCriterion,
 } from "@/lib/schemas";
-import type { CopilotActionViewer } from "@/lib/types/copilot";
+import type {
+  CopilotActionCardCopy,
+  CopilotActionViewer,
+} from "@/lib/types/copilot";
 import { Button } from "@/shadcn-components/button";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/shadcn-components/tooltip";
 import { PrimaryCtaButton } from "@/shared-components/primary-cta-button";
 
 // /////////////////////////////////////////////
@@ -107,45 +94,14 @@ type OutcomeLink = {
 
 type ActionCardHeaderProps = {
   preview: CopilotActionPreview;
+  copy: CopilotActionCardCopy;
+  isDestructive: boolean;
 };
 
-type ActionFieldRowProps = {
-  label: string;
-  children: React.ReactNode;
-};
-
-type DraftedBodyProps = {
-  body: string;
-};
-
-type FollowUpQuestionsRowProps = {
-  questions: RoleAssessmentFollowUpQuestion[];
-};
-
-type SuccessCriteriaRowProps = {
-  successCriteria: RoleAssessmentSuccessCriterion[];
-};
-
-type CodeTaskReferenceRowProps = {
-  reference: CodeTaskReference | null;
-};
-
-type ActionFieldsProps = {
-  action: CopilotActionView;
-  viewer: CopilotActionViewer;
-  /** The reader's zone, or null before mount, when an outcome's own zone stands in. */
-  timeZone: string | null;
-};
-
-type RoleAssessmentEditFieldsProps = {
-  preview: Extract<
-    CopilotActionPreview,
-    { kind: CopilotActionKind.UpdateRoleAssessment }
-  >;
-};
-
-type HiringDecisionWarningProps = {
-  candidateName: string;
+type ExpiryHintProps = {
+  /** Null before mount, or once the countdown sits in the tooltip instead. */
+  expiresIn: string | null;
+  children: ReactNode;
 };
 
 type ActionCardFooterProps = {
@@ -154,6 +110,7 @@ type ActionCardFooterProps = {
   viewer: CopilotActionViewer;
   /** A hiring decision or a cancellation, whose Confirm reads as destructive. */
   isDestructive: boolean;
+  isHiringDecision: boolean;
   /** Null before mount, when no relative time is shown. */
   now: Date | null;
   timeZone: string | null;
@@ -187,21 +144,6 @@ const ACTION_ICONS: Record<CopilotActionKind, Icon> = {
   [CopilotActionKind.RemoveRoleAssessment]: LinkBreak,
   [CopilotActionKind.UpdateRoleAssessment]: PencilLine,
   [CopilotActionKind.SetRoleAssessmentStatus]: Rocket,
-};
-
-const ACTION_KIND_LABELS: Record<CopilotActionKind, string> = {
-  [CopilotActionKind.SetRoleCandidateStatus]: "Set status",
-  [CopilotActionKind.AddRoleCandidateNote]: "Add note",
-  [CopilotActionKind.CreateRole]: "Create role",
-  [CopilotActionKind.ShortlistCandidate]: "Shortlist",
-  [CopilotActionKind.IssueAssessment]: "Issue assessment",
-  [CopilotActionKind.UpdateRole]: "Edit role",
-  [CopilotActionKind.CancelAssessment]: "Cancel assessment",
-  [CopilotActionKind.CompleteAssessment]: "Complete assessment",
-  [CopilotActionKind.AddRoleAssessment]: "Add assessment",
-  [CopilotActionKind.RemoveRoleAssessment]: "Remove assessment",
-  [CopilotActionKind.UpdateRoleAssessment]: "Edit assessment",
-  [CopilotActionKind.SetRoleAssessmentStatus]: "Change assessment status",
 };
 
 // The button names the change it makes, so a Reject never reads as a bland
@@ -250,55 +192,47 @@ const ROLE_ASSESSMENT_STATUS_CONFIRM_LABELS: Record<
   RoleAssessmentStatus,
   ConfirmLabel
 > = {
-  [RoleAssessmentStatus.Active]: { idle: "Publish", busy: "Publishing…" },
-  [RoleAssessmentStatus.Draft]: { idle: "Move to draft", busy: "Moving…" },
-  [RoleAssessmentStatus.Archived]: { idle: "Archive", busy: "Archiving…" },
+  [RoleAssessmentStatus.Active]: {
+    idle: COPILOT_ROLE_ASSESSMENT_STATUS_VERBS[RoleAssessmentStatus.Active],
+    busy: "Publishing…",
+  },
+  [RoleAssessmentStatus.Draft]: {
+    idle: COPILOT_ROLE_ASSESSMENT_STATUS_VERBS[RoleAssessmentStatus.Draft],
+    busy: "Moving…",
+  },
+  [RoleAssessmentStatus.Archived]: {
+    idle: COPILOT_ROLE_ASSESSMENT_STATUS_VERBS[RoleAssessmentStatus.Archived],
+    busy: "Archiving…",
+  },
 };
 
 const ROLE_CANDIDATE_STATUS_CONFIRM_LABELS: Record<
   RoleCandidateStatus,
   ConfirmLabel
 > = {
-  [RoleCandidateStatus.Active]: { idle: "Reopen", busy: "Reopening…" },
-  [RoleCandidateStatus.Hired]: { idle: "Hire", busy: "Hiring…" },
-  [RoleCandidateStatus.Rejected]: { idle: "Reject", busy: "Rejecting…" },
-  [RoleCandidateStatus.Withdrawn]: { idle: "Withdraw", busy: "Withdrawing…" },
+  [RoleCandidateStatus.Active]: {
+    idle: COPILOT_ROLE_CANDIDATE_STATUS_VERBS[RoleCandidateStatus.Active],
+    busy: "Reopening…",
+  },
+  [RoleCandidateStatus.Hired]: {
+    idle: COPILOT_ROLE_CANDIDATE_STATUS_VERBS[RoleCandidateStatus.Hired],
+    busy: "Hiring…",
+  },
+  [RoleCandidateStatus.Rejected]: {
+    idle: COPILOT_ROLE_CANDIDATE_STATUS_VERBS[RoleCandidateStatus.Rejected],
+    busy: "Rejecting…",
+  },
+  [RoleCandidateStatus.Withdrawn]: {
+    idle: COPILOT_ROLE_CANDIDATE_STATUS_VERBS[RoleCandidateStatus.Withdrawn],
+    busy: "Withdrawing…",
+  },
 };
-
-// Past either bound the note is clamped behind Show more, so a long draft
-// cannot push the card's buttons out of view.
-const NOTE_CLAMP_MIN_CHARS = 280;
-const NOTE_CLAMP_MIN_LINES = 4;
 
 // /////////////////////////////////////////////
 /* Helpers */
 // /////////////////////////////////////////////
 
-/** The line under the kind label naming what the change touches. */
-function toTargetLine(preview: CopilotActionPreview): string {
-  switch (preview.kind) {
-    case CopilotActionKind.CreateRole:
-      return preview.name;
-    case CopilotActionKind.ShortlistCandidate:
-      return `${preview.candidateName} → ${preview.roleName}`;
-    case CopilotActionKind.UpdateRole:
-      return preview.roleName;
-    case CopilotActionKind.AddRoleAssessment:
-      return `${preview.title} · ${preview.roleName}`;
-    case CopilotActionKind.RemoveRoleAssessment:
-    case CopilotActionKind.UpdateRoleAssessment:
-    case CopilotActionKind.SetRoleAssessmentStatus:
-      return `${preview.assessmentTitle} · ${preview.roleName}`;
-    case CopilotActionKind.SetRoleCandidateStatus:
-    case CopilotActionKind.AddRoleCandidateNote:
-    case CopilotActionKind.IssueAssessment:
-    case CopilotActionKind.CancelAssessment:
-    case CopilotActionKind.CompleteAssessment:
-      return `${preview.candidateName} · ${preview.roleName}`;
-  }
-}
-
-/** The confirm button's words, taken from the status a status change sets. */
+/** The confirm button's words, taken from the status a status change sets or the version an edit saves. */
 function toConfirmLabel(preview: CopilotActionPreview): ConfirmLabel {
   switch (preview.kind) {
     case CopilotActionKind.SetRoleCandidateStatus:
@@ -308,6 +242,10 @@ function toConfirmLabel(preview: CopilotActionPreview): ConfirmLabel {
     case CopilotActionKind.AddRoleAssessment:
       return preview.activate
         ? ADD_ACTIVE_ROLE_ASSESSMENT_CONFIRM_LABEL
+        : CONFIRM_LABELS[preview.kind];
+    case CopilotActionKind.UpdateRoleAssessment:
+      return preview.bumpsVersion
+        ? { idle: `Save as v${preview.version + 1}`, busy: "Saving…" }
         : CONFIRM_LABELS[preview.kind];
     default:
       return CONFIRM_LABELS[preview.kind];
@@ -361,15 +299,6 @@ function toOutcomeLink(
   }
 }
 
-// Listed in the enum's order rather than as stored, so two sets read the same.
-/** A role assessment's enabled evals as one line of labels. */
-function toEvalsLine(enabledEvals: AssessmentEval[]): string {
-  const labels = Object.values(AssessmentEval)
-    .filter((entry) => enabledEvals.includes(entry))
-    .map((entry) => ASSESSMENT_EVAL_CATALOG[entry].label);
-  return labels.length === 0 ? "None" : labels.join(", ");
-}
-
 /** Who confirms the thread's actions, as the card names them to this viewer. */
 function toDeciderName(viewer: CopilotActionViewer): string {
   if (viewer.access === CopilotThreadAccess.Author) return "you";
@@ -380,497 +309,46 @@ function toDeciderName(viewer: CopilotActionViewer): string {
 /* Sub-components */
 // /////////////////////////////////////////////
 
-/** The kind icon and label, and the line naming what the change touches. */
-function ActionCardHeader({ preview }: ActionCardHeaderProps) {
+/** The kind icon in a tinted circle, the headline sentence, and its context line. */
+function ActionCardHeader({
+  preview,
+  copy,
+  isDestructive,
+}: ActionCardHeaderProps) {
   const KindIcon = ACTION_ICONS[preview.kind];
   return (
-    <div className="flex items-start gap-3 px-4 pt-3 pb-2">
-      <KindIcon className="mt-0.5 size-4 shrink-0 text-primary" />
-      <div className="flex min-w-0 flex-col">
-        <p className="text-xs font-medium tracking-wide text-muted-foreground uppercase">
-          {ACTION_KIND_LABELS[preview.kind]}
-        </p>
-        <p className="truncate text-sm font-medium text-foreground">
-          {toTargetLine(preview)}
-        </p>
+    <div className="flex items-start gap-3">
+      <span
+        className={cn(
+          "flex size-7 shrink-0 items-center justify-center rounded-full",
+          isDestructive
+            ? "bg-destructive/10 text-destructive"
+            : "bg-primary/10 text-primary",
+        )}
+      >
+        <KindIcon className="size-4" />
+      </span>
+      <div className="flex min-w-0 flex-col pt-0.5">
+        <p className="text-sm font-medium text-foreground">{copy.headline}</p>
+        {copy.context !== null && (
+          <p className="text-xs text-muted-foreground">{copy.context}</p>
+        )}
       </div>
     </div>
   );
 }
 
-/** One labelled row of a card's fields. */
-function ActionFieldRow({ label, children }: ActionFieldRowProps) {
+// Most cards have most of a day left, so the countdown waits in a tooltip
+// rather than adding a line every card repeats.
+/** Wrap a pending card's controls in a tooltip carrying its countdown, when there is one. */
+function ExpiryHint({ expiresIn, children }: ExpiryHintProps) {
+  if (expiresIn === null) return children;
   return (
-    <div className="grid grid-cols-[6.5rem_1fr] gap-3 text-sm">
-      <span className="text-muted-foreground">{label}</span>
-      <span className="min-w-0 text-foreground">{children}</span>
-    </div>
+    <Tooltip>
+      <TooltipTrigger asChild>{children}</TooltipTrigger>
+      <TooltipContent>Expires in {expiresIn}</TooltipContent>
+    </Tooltip>
   );
-}
-
-// A note or a brief body is model-written text, so it is rendered as plain text
-// under a rule, never as Markdown.
-/** A drafted note or brief body, clamped behind Show more once it runs long. */
-function DraftedBody({ body }: DraftedBodyProps) {
-  const [isExpanded, setIsExpanded] = useState(false);
-  const isLong =
-    body.length > NOTE_CLAMP_MIN_CHARS ||
-    body.split("\n").length > NOTE_CLAMP_MIN_LINES;
-
-  return (
-    <div className="flex flex-col items-start gap-1 border-l-2 border-border pl-3">
-      <p
-        className={cn(
-          "text-sm whitespace-pre-wrap text-foreground",
-          isLong && !isExpanded && "line-clamp-4",
-        )}
-      >
-        {body}
-      </p>
-      {isLong && (
-        <button
-          type="button"
-          className="cursor-pointer text-xs font-medium text-muted-foreground hover:text-foreground"
-          onClick={() => setIsExpanded((current) => !current)}
-        >
-          {isExpanded ? "Show less" : "Show more"}
-        </button>
-      )}
-    </div>
-  );
-}
-
-/** The follow-up questions a card sets, numbered in the order they are asked. */
-function FollowUpQuestionsRow({ questions }: FollowUpQuestionsRowProps) {
-  return (
-    <ActionFieldRow label="Follow-up">
-      {questions.length === 0 ? (
-        <span className="text-muted-foreground">No questions</span>
-      ) : (
-        <ol className="flex list-decimal flex-col gap-1 pl-4">
-          {questions.map((question, index) => (
-            <li key={index}>
-              {question.prompt}
-              <span className="text-muted-foreground">
-                {" "}
-                · ~{question.suggestedMinutes} min
-              </span>
-            </li>
-          ))}
-        </ol>
-      )}
-    </ActionFieldRow>
-  );
-}
-
-/** The success criteria a card sets, numbered in the order they are judged, each with its priority. */
-function SuccessCriteriaRow({ successCriteria }: SuccessCriteriaRowProps) {
-  return (
-    <ActionFieldRow label="Criteria">
-      {successCriteria.length === 0 ? (
-        <span className="text-muted-foreground">None</span>
-      ) : (
-        <ol className="flex list-decimal flex-col gap-1 pl-4">
-          {successCriteria.map((criterion, index) => (
-            <li key={index}>
-              {criterion.text}
-              <span className="text-muted-foreground">
-                {" "}
-                · {SUCCESS_CRITERION_PRIORITY_LABELS[criterion.priority]}
-              </span>
-            </li>
-          ))}
-        </ol>
-      )}
-    </ActionFieldRow>
-  );
-}
-
-/** The grader reference a card sets, summarised and marked as never shown to the candidate. */
-function CodeTaskReferenceRow({ reference }: CodeTaskReferenceRowProps) {
-  return (
-    <ActionFieldRow label="Reference">
-      {reference === null ? "Cleared" : describeCodeTaskReference(reference)}
-      <span className="text-muted-foreground"> · grader only</span>
-    </ActionFieldRow>
-  );
-}
-
-/** The warning a hiring decision carries above its destructive button. */
-function HiringDecisionWarning({ candidateName }: HiringDecisionWarningProps) {
-  return (
-    <p className="flex items-center gap-1.5 text-xs text-destructive">
-      <Warning weight="fill" className="shrink-0" />A hiring decision.{" "}
-      {candidateName} is no longer active in this role.
-    </p>
-  );
-}
-
-/** The before → after rows of a role assessment edit, content and settings alike. */
-function RoleAssessmentEditFields({ preview }: RoleAssessmentEditFieldsProps) {
-  const fromEvals =
-    preview.settings === null
-      ? ""
-      : toEvalsLine(preview.settings.from.enabledEvals);
-  const toEvals =
-    preview.settings === null
-      ? ""
-      : toEvalsLine(preview.settings.to.enabledEvals);
-  const changesFollowUpQuestions =
-    preview.settings !== null &&
-    !areFollowUpQuestionsEqual(
-      preview.settings.from.followUp.questions,
-      preview.settings.to.followUp.questions,
-    );
-  return (
-    <>
-      {preview.title !== null && (
-        <ActionFieldRow label="Title">
-          <span className="inline-flex flex-wrap items-center gap-1.5">
-            {preview.title.from}
-            <ArrowRight className="text-muted-foreground" />
-            {preview.title.to}
-          </span>
-        </ActionFieldRow>
-      )}
-      {preview.stackTags !== null && (
-        <ActionFieldRow label="Stack">
-          {preview.stackTags.to.length === 0 ? (
-            <span className="text-muted-foreground">Cleared</span>
-          ) : (
-            preview.stackTags.to.join(", ")
-          )}
-        </ActionFieldRow>
-      )}
-      {preview.templateRepository !== null && (
-        <ActionFieldRow label="Starts from">
-          {preview.templateRepository.to ?? (
-            <span className="text-muted-foreground">A blank repository</span>
-          )}
-        </ActionFieldRow>
-      )}
-      {preview.settings !== null && (
-        <ActionFieldRow label="Given as">
-          <span className="inline-flex flex-wrap items-center gap-1.5">
-            {describeAssessmentSettings(preview.settings.from).join(" · ")}
-            <ArrowRight className="text-muted-foreground" />
-            {describeAssessmentSettings(preview.settings.to).join(" · ")}
-          </span>
-        </ActionFieldRow>
-      )}
-      {fromEvals !== toEvals && (
-        <ActionFieldRow label="Evals">
-          <span className="inline-flex flex-wrap items-center gap-1.5">
-            {fromEvals}
-            <ArrowRight className="text-muted-foreground" />
-            {toEvals}
-          </span>
-        </ActionFieldRow>
-      )}
-      {preview.settings !== null && changesFollowUpQuestions && (
-        <FollowUpQuestionsRow
-          questions={preview.settings.to.followUp.questions}
-        />
-      )}
-      {preview.successCriteria !== null && (
-        <SuccessCriteriaRow successCriteria={preview.successCriteria.to} />
-      )}
-      {preview.codeTaskReference !== null && (
-        <CodeTaskReferenceRow reference={preview.codeTaskReference.to} />
-      )}
-      {preview.bumpsVersion && (
-        <ActionFieldRow label="Version">
-          v{preview.version}
-          <ArrowRight className="mx-1.5 inline text-muted-foreground" />v
-          {preview.version + 1}
-          <span className="text-muted-foreground">
-            {" "}
-            · sent assessments keep v{preview.version}
-          </span>
-        </ActionFieldRow>
-      )}
-      {preview.body !== null && (
-        <CopilotBriefBodyDiff from={preview.body.from} to={preview.body.to} />
-      )}
-      {preview.settings !== null && (
-        <p className="text-xs text-muted-foreground">
-          Assessments already sent keep the settings they went out with.
-        </p>
-      )}
-    </>
-  );
-}
-
-// Deadlines read as relative to the confirm until one happens, then as the
-// instants the confirm actually set.
-/** The labelled before → after rows for each kind of change. */
-function ActionFields({ action, viewer, timeZone }: ActionFieldsProps) {
-  const { preview, outcome } = action;
-  switch (preview.kind) {
-    case CopilotActionKind.SetRoleCandidateStatus:
-      return (
-        <ActionFieldRow label="Status">
-          <span className="inline-flex flex-wrap items-center gap-1.5">
-            {ROLE_CANDIDATE_STATUS_LABELS[preview.fromStatus]}
-            <ArrowRight className="text-muted-foreground" />
-            {ROLE_CANDIDATE_STATUS_LABELS[preview.toStatus]}
-          </span>
-        </ActionFieldRow>
-      );
-    case CopilotActionKind.AddRoleCandidateNote:
-      return (
-        <>
-          <DraftedBody body={preview.body} />
-          <p className="text-xs text-muted-foreground">
-            Posted as {toDeciderName(viewer)}
-          </p>
-        </>
-      );
-    case CopilotActionKind.CreateRole:
-      return (
-        <>
-          <ActionFieldRow label="Category">
-            {ROLE_CATEGORY_LABELS[preview.category]}
-            {preview.categoryGuessed && (
-              <span className="text-muted-foreground">
-                {" "}
-                (guessed from the name)
-              </span>
-            )}
-          </ActionFieldRow>
-          {preview.description !== null && (
-            <ActionFieldRow label="Description">
-              <span className="line-clamp-2">{preview.description}</span>
-            </ActionFieldRow>
-          )}
-        </>
-      );
-    case CopilotActionKind.ShortlistCandidate:
-      return (
-        <>
-          <ActionFieldRow label="Source">
-            {ROLE_CANDIDATE_SOURCE_LABELS[RoleCandidateSource.Copilot]}
-          </ActionFieldRow>
-          {preview.otherRoleCandidates.length > 0 && (
-            <ActionFieldRow label="Also on">
-              <ul className="flex flex-col">
-                {preview.otherRoleCandidates.map((other) => (
-                  <li key={other.roleName}>
-                    {other.roleName} ·{" "}
-                    {ROLE_CANDIDATE_STATUS_LABELS[other.status]}
-                  </li>
-                ))}
-              </ul>
-            </ActionFieldRow>
-          )}
-        </>
-      );
-    case CopilotActionKind.IssueAssessment: {
-      const issued =
-        outcome?.kind === CopilotActionKind.IssueAssessment ? outcome : null;
-      const confirmWhen =
-        viewer.access === CopilotThreadAccess.Author
-          ? "after you confirm"
-          : "after confirmation";
-      return (
-        <>
-          <ActionFieldRow label="Assessment">
-            {preview.assessmentTitle}
-            <span className="text-muted-foreground">
-              {" "}
-              · ~{preview.expectedHours}h
-            </span>
-          </ActionFieldRow>
-          <ActionFieldRow label="Invitation">
-            {issued === null
-              ? `Expires ${pluralize(preview.expiresInDays, "day")} ${confirmWhen}`
-              : `Expires ${formatDateTime({
-                  value: new Date(issued.invitationExpiresAt),
-                  timeZone: timeZone ?? issued.timeZone,
-                })}`}
-          </ActionFieldRow>
-          <ActionFieldRow label="Due">
-            {issued !== null && issued.dueAt !== null ? (
-              formatDateTime({
-                value: new Date(issued.dueAt),
-                timeZone: timeZone ?? issued.timeZone,
-              })
-            ) : preview.timeLimitMinutes !== null ? (
-              `No due date · ${pluralize(preview.timeLimitMinutes, "minute")} from when they press Start`
-            ) : preview.dueInDays === null ? (
-              <>
-                {pluralize(preview.deadlineDays, "day")} after they accept
-                <span className="text-muted-foreground">
-                  {" "}
-                  (assessment default)
-                </span>
-              </>
-            ) : (
-              `${pluralize(preview.dueInDays, "day")} ${confirmWhen}`
-            )}
-          </ActionFieldRow>
-          <ActionFieldRow label="Email">
-            None sent. Share the link from the candidate page
-          </ActionFieldRow>
-        </>
-      );
-    }
-    case CopilotActionKind.UpdateRole:
-      return (
-        <>
-          {preview.name !== null && (
-            <ActionFieldRow label="Name">
-              <span className="inline-flex flex-wrap items-center gap-1.5">
-                {preview.name.from}
-                <ArrowRight className="text-muted-foreground" />
-                {preview.name.to}
-              </span>
-            </ActionFieldRow>
-          )}
-          {preview.description !== null && (
-            <ActionFieldRow label="Description">
-              {preview.description.to === null ? (
-                <span className="text-muted-foreground">Cleared</span>
-              ) : (
-                <span className="line-clamp-2">{preview.description.to}</span>
-              )}
-            </ActionFieldRow>
-          )}
-          {preview.category !== null && (
-            <ActionFieldRow label="Category">
-              <span className="inline-flex flex-wrap items-center gap-1.5">
-                {ROLE_CATEGORY_LABELS[preview.category.from]}
-                <ArrowRight className="text-muted-foreground" />
-                {ROLE_CATEGORY_LABELS[preview.category.to]}
-              </span>
-            </ActionFieldRow>
-          )}
-          {preview.status !== null && (
-            <ActionFieldRow label="Status">
-              <span className="inline-flex flex-wrap items-center gap-1.5">
-                {ROLE_STATUS_LABELS[preview.status.from]}
-                <ArrowRight className="text-muted-foreground" />
-                {ROLE_STATUS_LABELS[preview.status.to]}
-              </span>
-            </ActionFieldRow>
-          )}
-        </>
-      );
-    case CopilotActionKind.CancelAssessment:
-      return (
-        <>
-          <ActionFieldRow label="Assessment">
-            {preview.assessmentTitle}
-          </ActionFieldRow>
-          <ActionFieldRow label="Status">
-            <span className="inline-flex flex-wrap items-center gap-1.5">
-              {ASSESSMENT_STATUS_LABELS[preview.fromStatus]}
-              <ArrowRight className="text-muted-foreground" />
-              {ASSESSMENT_STATUS_LABELS[AssessmentStatus.Cancelled]}
-            </span>
-          </ActionFieldRow>
-          {preview.freezesRepository && (
-            <ActionFieldRow label="Repository">
-              {preview.fromStatus === AssessmentStatus.Ready
-                ? "Frozen before they start, so they keep read access only"
-                : "Frozen, so the candidate can no longer push"}
-            </ActionFieldRow>
-          )}
-        </>
-      );
-    case CopilotActionKind.CompleteAssessment:
-      return (
-        <>
-          <ActionFieldRow label="Assessment">
-            {preview.assessmentTitle}
-          </ActionFieldRow>
-          <ActionFieldRow label="Status">
-            <span className="inline-flex flex-wrap items-center gap-1.5">
-              {ASSESSMENT_STATUS_LABELS[AssessmentStatus.Submitted]}
-              <ArrowRight className="text-muted-foreground" />
-              {ASSESSMENT_STATUS_LABELS[AssessmentStatus.Completed]}
-            </span>
-          </ActionFieldRow>
-        </>
-      );
-    case CopilotActionKind.AddRoleAssessment:
-      return (
-        <>
-          {preview.settings.codeTaskType !== null &&
-            preview.settings.codeTaskType !== CodeTaskType.General && (
-              <ActionFieldRow label="Task">
-                {CODE_TASK_TYPE_POLICIES[preview.settings.codeTaskType].label}
-              </ActionFieldRow>
-            )}
-          <ActionFieldRow label="Given as">
-            {describeAssessmentSettings(preview.settings).join(" · ")}
-          </ActionFieldRow>
-          <ActionFieldRow label="Evals">
-            {toEvalsLine(preview.settings.enabledEvals)}
-          </ActionFieldRow>
-          {preview.templateRepositoryFullName !== null && (
-            <ActionFieldRow label="Starts from">
-              {preview.templateRepositoryFullName}
-            </ActionFieldRow>
-          )}
-          {preview.codeTaskReference !== null && (
-            <CodeTaskReferenceRow reference={preview.codeTaskReference} />
-          )}
-          {preview.settings.followUp.enabled && (
-            <FollowUpQuestionsRow
-              questions={preview.settings.followUp.questions}
-            />
-          )}
-          {preview.successCriteria.length > 0 && (
-            <SuccessCriteriaRow successCriteria={preview.successCriteria} />
-          )}
-          {preview.stackTags.length > 0 && (
-            <ActionFieldRow label="Stack">
-              {preview.stackTags.join(", ")}
-            </ActionFieldRow>
-          )}
-          <ActionFieldRow label="Status">
-            {preview.activate
-              ? `${ROLE_ASSESSMENT_STATUS_LABELS[RoleAssessmentStatus.Active]}, ready to send`
-              : `${ROLE_ASSESSMENT_STATUS_LABELS[RoleAssessmentStatus.Draft]}, not sendable until published`}
-          </ActionFieldRow>
-          <DraftedBody body={preview.body} />
-        </>
-      );
-    case CopilotActionKind.UpdateRoleAssessment:
-      return <RoleAssessmentEditFields preview={preview} />;
-    case CopilotActionKind.SetRoleAssessmentStatus:
-      return (
-        <>
-          <ActionFieldRow label="Status">
-            <span className="inline-flex flex-wrap items-center gap-1.5">
-              {ROLE_ASSESSMENT_STATUS_LABELS[preview.from]}
-              <ArrowRight className="text-muted-foreground" />
-              {ROLE_ASSESSMENT_STATUS_LABELS[preview.to]}
-            </span>
-          </ActionFieldRow>
-          {preview.to === RoleAssessmentStatus.Active && (
-            <p className="text-xs text-muted-foreground">
-              {preview.roleName} can send it to candidates once it is published.
-            </p>
-          )}
-        </>
-      );
-    case CopilotActionKind.RemoveRoleAssessment:
-      return (
-        <>
-          <ActionFieldRow label="Assessment">
-            {preview.assessmentTitle}
-          </ActionFieldRow>
-          <ActionFieldRow label="Role">{preview.roleName}</ActionFieldRow>
-          <ActionFieldRow label="Sent">
-            {preview.sentCount === 0
-              ? "None sent from it, so it is deleted"
-              : `${pluralize(preview.sentCount, "assessment")} kept, so it is archived rather than deleted`}
-          </ActionFieldRow>
-        </>
-      );
-  }
 }
 
 /** Dismiss and the verb Confirm, with a spinner on whichever was sent. */
@@ -896,7 +374,7 @@ function PendingControls({
   );
 
   return (
-    <div className="flex shrink-0 items-center gap-2">
+    <>
       <Button
         variant="ghost"
         size="sm"
@@ -931,7 +409,7 @@ function PendingControls({
           {confirmContent}
         </PrimaryCtaButton>
       )}
-    </div>
+    </>
   );
 }
 
@@ -950,12 +428,13 @@ function AskAgainButton({ preview, viewer }: AskAgainButtonProps) {
   );
 }
 
-/** The card's last line: expiry and buttons while pending, what happened after. */
+/** The card's last line: warning, expiry and buttons while pending, what happened after. */
 function ActionCardFooter({
   action,
   displayStatus,
   viewer,
   isDestructive,
+  isHiringDecision,
   now,
   timeZone,
 }: ActionCardFooterProps) {
@@ -970,24 +449,45 @@ function ActionCardFooter({
         now === null
           ? null
           : formatTimeDistance({ from: now, to: action.expiresAt });
+      const isExpiryShown =
+        now !== null &&
+        differenceInMinutes(action.expiresAt, now) <
+          COPILOT_ACTION_EXPIRY_SHOWN_UNDER_MINUTES;
+      const tooltipExpiresIn = isExpiryShown ? null : expiresIn;
       if (viewer.access === CopilotThreadAccess.Reader) {
         return (
-          <p className="text-xs text-muted-foreground">
-            Waiting for {toDeciderName(viewer)}&apos;s confirmation
-            {expiresIn !== null && ` · expires in ${expiresIn}`}
-          </p>
+          <ExpiryHint expiresIn={tooltipExpiresIn}>
+            <p className="self-start text-xs text-muted-foreground">
+              Waiting for {toDeciderName(viewer)}&apos;s confirmation
+              {isExpiryShown && ` · expires in ${expiresIn}`}
+            </p>
+          </ExpiryHint>
         );
       }
       return (
-        <div className="flex items-center justify-between gap-3">
-          <p className="text-xs text-muted-foreground">
-            {expiresIn !== null && `Expires in ${expiresIn}`}
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <p className="flex items-center gap-1.5 text-xs text-destructive">
+            {isHiringDecision && (
+              <>
+                <Warning weight="fill" className="shrink-0" />
+                This is a hiring decision.
+              </>
+            )}
           </p>
-          <PendingControls
-            action={action}
-            viewer={viewer}
-            isDestructive={isDestructive}
-          />
+          <ExpiryHint expiresIn={tooltipExpiresIn}>
+            <div className="ml-auto flex shrink-0 items-center gap-2">
+              {isExpiryShown && (
+                <span className="text-xs text-muted-foreground">
+                  Expires in {expiresIn}
+                </span>
+              )}
+              <PendingControls
+                action={action}
+                viewer={viewer}
+                isDestructive={isDestructive}
+              />
+            </div>
+          </ExpiryHint>
         </div>
       );
     }
@@ -1040,7 +540,10 @@ function ActionCardFooter({
         <div className="flex items-center justify-between gap-3">
           <p className="flex items-start gap-1.5 text-xs text-destructive">
             <XCircle weight="fill" className="mt-0.5 shrink-0" />
-            {action.errorMessage ?? "It could not be applied."} Nothing changed.
+            {action.errorMessage === null
+              ? "It could not be applied."
+              : scrubCopilotRawIds(action.errorMessage)}{" "}
+            Nothing changed.
           </p>
           <AskAgainButton preview={action.preview} viewer={viewer} />
         </div>
@@ -1054,7 +557,7 @@ function ActionCardFooter({
 
 // Every label comes from the server-written preview, never the model's prose, so
 // the card shows exactly the change Confirm runs. Expiry is re-derived each minute.
-/** One proposed change: what it touches, before → after, and its decision footer. */
+/** One proposed change as a sentence, a table of what it changes, and its decision footer. */
 export function CopilotActionCard({ action, viewer }: CopilotActionCardProps) {
   const now = useNow();
   const timeZone = useLocalTimeZone();
@@ -1065,47 +568,49 @@ export function CopilotActionCard({ action, viewer }: CopilotActionCardProps) {
     now: now ?? action.proposedAt,
   });
   const { preview } = action;
-  const hiringDecisionCandidate =
+  const copy = toCopilotActionCardCopy({
+    preview,
+    deciderName: toDeciderName(viewer),
+  });
+  const isHiringDecision =
     preview.kind === CopilotActionKind.SetRoleCandidateStatus &&
-    ROLE_CANDIDATE_TERMINAL_STATUSES.includes(preview.toStatus)
-      ? preview.candidateName
-      : null;
+    ROLE_CANDIDATE_TERMINAL_STATUSES.includes(preview.toStatus);
   const isDestructive =
-    hiringDecisionCandidate !== null ||
-    preview.kind === CopilotActionKind.CancelAssessment;
-  const isSettledUnchanged =
-    displayStatus === CopilotActionDisplayStatus.Dismissed ||
-    displayStatus === CopilotActionDisplayStatus.Expired;
+    isHiringDecision || preview.kind === CopilotActionKind.CancelAssessment;
+  const isPending = displayStatus === CopilotActionDisplayStatus.Pending;
+  const body = toCopilotActionCardBody({
+    action,
+    viewerAccess: viewer.access,
+    timeZone,
+  });
 
   return (
     <div
       className={cn(
-        "flex flex-col rounded-xl border border-border bg-card",
-        isSettledUnchanged && "opacity-60",
+        "flex flex-col divide-y divide-border overflow-hidden rounded-xl bg-card ring-1",
+        !isPending && "ring-border",
+        isPending &&
+          (isDestructive ? "ring-destructive/30" : "ring-primary/25"),
+        (displayStatus === CopilotActionDisplayStatus.Dismissed ||
+          displayStatus === CopilotActionDisplayStatus.Expired) &&
+          "opacity-60",
       )}
     >
-      <ActionCardHeader preview={preview} />
-      <div
-        className={cn(
-          "flex flex-col gap-1.5 border-t border-border px-4 py-3",
-          displayStatus === CopilotActionDisplayStatus.Dismissed &&
-            "line-through",
-        )}
-      >
-        <ActionFields action={action} viewer={viewer} timeZone={timeZone} />
+      <div className="px-4 py-3">
+        <ActionCardHeader
+          preview={preview}
+          copy={copy}
+          isDestructive={isDestructive}
+        />
       </div>
-      {hiringDecisionCandidate !== null &&
-        displayStatus === CopilotActionDisplayStatus.Pending && (
-          <div className="px-4 pb-3">
-            <HiringDecisionWarning candidateName={hiringDecisionCandidate} />
-          </div>
-        )}
-      <div className="border-t border-border px-4 py-2.5">
+      <CopilotActionCardContent body={body} />
+      <div className="px-4 py-3">
         <ActionCardFooter
           action={action}
           displayStatus={displayStatus}
           viewer={viewer}
           isDestructive={isDestructive}
+          isHiringDecision={isHiringDecision}
           now={now}
           timeZone={timeZone}
         />

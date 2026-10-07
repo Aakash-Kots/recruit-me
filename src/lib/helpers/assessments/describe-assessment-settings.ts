@@ -1,6 +1,7 @@
 import { ASSESSMENT_KIND_POLICIES } from "@/lib/constants/assessment-kinds";
 import { ASSESSMENT_ENVIRONMENT_LABELS } from "@/lib/constants/assessments";
-import { AssessmentFormat, AssessmentKind } from "@/lib/enums/assessments";
+import { AssessmentFormat } from "@/lib/enums/assessments";
+import { isAssessmentScreenRecorded } from "@/lib/helpers/assessments/is-assessment-screen-recorded";
 import { describeStartWindow } from "@/lib/helpers/assessments/describe-timed-format";
 import { formatUsd } from "@/lib/helpers/common/format-usd";
 import { pluralize } from "@/lib/helpers/common/pluralize";
@@ -27,7 +28,10 @@ export function describeAssessmentTimeBudget(
         : `start within ${describeStartWindow(settings.startWindowHours)}`,
     ];
   }
-  return [`~${settings.expectedHours}h`, pluralize(settings.deadlineDays, "day")];
+  return [
+    `~${settings.expectedHours}h`,
+    pluralize(settings.deadlineDays, "day"),
+  ];
 }
 
 /** A role assessment's time budget, any screen recording, where the candidate works, any AI key, then any recorded follow-up, in display order. */
@@ -36,8 +40,7 @@ export function describeAssessmentSettings(
 ): string[] {
   return [
     ...describeAssessmentTimeBudget(settings),
-    ...(settings.kind === AssessmentKind.Code &&
-    settings.format === AssessmentFormat.Timed
+    ...(isAssessmentScreenRecorded(settings)
       ? ["screen + audio recorded"]
       : []),
     settings.environment === null
@@ -47,7 +50,9 @@ export function describeAssessmentSettings(
       ? [`${formatUsd(settings.aiBudgetUsd)} AI key`]
       : []),
     ...(settings.followUp.enabled
-      ? [`follow-up · ${pluralize(settings.followUp.questions.length, "question")}`]
+      ? [
+          `follow-up · ${pluralize(settings.followUp.questions.length, "question")}`,
+        ]
       : []),
   ];
 }

@@ -63,8 +63,6 @@ const FORBIDDEN_REASON = "You no longer have access to this workspace.";
 
 const NOT_FOUND_REASON = "This chat no longer exists or is not yours to open.";
 
-const WATCHDOG_REASON = "Copilot stopped responding. Try again.";
-
 const DECISION_OFFLINE_REASON =
   "Copilot is not connected, so nothing was sent. Try again once it reconnects.";
 
@@ -100,7 +98,9 @@ function toReconnectDelayMs(attempt: number): number {
 }
 
 /** Seed the reducer from the thread the server page loaded, or empty for a new chat. */
-function toInitialState(initialThread: LoadedCopilotThread | null): CopilotState {
+function toInitialState(
+  initialThread: LoadedCopilotThread | null,
+): CopilotState {
   return initialThread === null
     ? EMPTY_COPILOT_STATE
     : reduceCopilot(EMPTY_COPILOT_STATE, {
@@ -146,7 +146,10 @@ export function useCopilotSocket({
 
   const reloadThread = useCallback(
     async (threadId: string): Promise<void> => {
-      const loaded = await loadCopilotThreadAction({ organizationId, threadId });
+      const loaded = await loadCopilotThreadAction({
+        organizationId,
+        threadId,
+      });
       if (!loaded.ok) return;
       dispatch({ kind: CopilotDispatchKind.ThreadLoaded, thread: loaded.data });
     },
@@ -209,7 +212,10 @@ export function useCopilotSocket({
         kind: CopilotDispatchKind.ConnectionChanged,
         connection: CopilotConnectionStatus.Reconnecting,
       });
-      retryTimer = setTimeout(() => void connect(), toReconnectDelayMs(failures));
+      retryTimer = setTimeout(
+        () => void connect(),
+        toReconnectDelayMs(failures),
+      );
     }
 
     function handleMessage(raw: string): void {
@@ -219,7 +225,8 @@ export function useCopilotSocket({
       // A gap means the client's last seq fell out of the server ring; the only
       // recovery is to reload the thread from the database it is persisted to.
       if (parsed.data.kind === CopilotServerFrameKind.ReplayGap) {
-        if (threadIdRef.current !== null) void reloadThread(threadIdRef.current);
+        if (threadIdRef.current !== null)
+          void reloadThread(threadIdRef.current);
         return;
       }
 
@@ -353,10 +360,7 @@ export function useCopilotSocket({
     if (!state.isTurnActive) return;
     const watchdog = setTimeout(() => {
       console.error("[copilot] turn watchdog fired with no server frame");
-      dispatch({
-        kind: CopilotDispatchKind.TurnTimedOut,
-        message: WATCHDOG_REASON,
-      });
+      dispatch({ kind: CopilotDispatchKind.TurnTimedOut });
     }, COPILOT_TURN_WATCHDOG_MS);
     return () => clearTimeout(watchdog);
   }, [state.isTurnActive, state.lastSeq]);
@@ -371,6 +375,7 @@ export function useCopilotSocket({
         kind: CopilotDispatchKind.UserMessageSent,
         text: trimmed,
         focus,
+        sentAt: new Date().toISOString(),
       });
       const frame: CopilotClientFrame = {
         v: COPILOT_PROTOCOL_VERSION,

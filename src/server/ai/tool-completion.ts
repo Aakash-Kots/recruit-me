@@ -1,6 +1,10 @@
 import type OpenAI from "openai";
 import { APIUserAbortError } from "openai";
 import { z } from "zod/v4";
+import {
+  TOOL_ARGUMENTS_NOT_JSON_MESSAGE,
+  TOOL_INVALID_ARGUMENTS_PREFIX,
+} from "@/lib/constants/ai";
 import { LlmProvider, ToolCompletionEventKind } from "@/lib/enums/ai";
 import { AppError } from "@/lib/errors/common";
 import { accumulateToolCallDeltas } from "@/lib/helpers/ai/accumulate-tool-call-deltas";
@@ -90,7 +94,7 @@ function parseToolArguments(raw: string): ToolArgumentsOutcome {
   try {
     return { ok: true, value: JSON.parse(trimmed) };
   } catch {
-    return { ok: false, failure: "Arguments were not valid JSON" };
+    return { ok: false, failure: TOOL_ARGUMENTS_NOT_JSON_MESSAGE };
   }
 }
 
@@ -135,7 +139,8 @@ async function executeTool({
 /** A diagnosable one-line description of a failed tool loop. */
 function describeFailure(models: readonly string[], error: unknown): string {
   const status = (error as { status?: number }).status;
-  const reason = error instanceof Error ? error.message : "the model call failed";
+  const reason =
+    error instanceof Error ? error.message : "the model call failed";
   const statusText = typeof status === "number" ? ` (HTTP ${status})` : "";
   return `openrouter ${models.join(" → ")}${statusText}: ${reason}`;
 }
@@ -249,16 +254,18 @@ async function* streamToolTurns<TName extends string>({
         kind: ToolCompletionEventKind.ToolCall,
         callId: call.id,
         name: tool.name,
-        args: argsOutcome.ok ? (parsed?.data ?? argsOutcome.value) : call.arguments,
+        args: argsOutcome.ok
+          ? (parsed?.data ?? argsOutcome.value)
+          : call.arguments,
       };
 
-      // Bad arguments surface as a failed card and replay from history, so the
-      // recruiter sees the mistake and the model does not repeat it.
+      // Bad arguments are kept and replay from history so the model does not repeat
+      // them; their shared prefixes let the UI hide them as self-corrections.
       const outcome: ToolExecutionOutcome = !argsOutcome.ok
         ? { text: argsOutcome.failure, truncated: false, isError: true }
         : parsed !== null && !parsed.success
           ? {
-              text: `Invalid arguments: ${z.prettifyError(parsed.error)}`,
+              text: `${TOOL_INVALID_ARGUMENTS_PREFIX}${z.prettifyError(parsed.error)}`,
               truncated: false,
               isError: true,
             }

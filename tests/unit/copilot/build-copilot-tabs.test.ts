@@ -34,6 +34,7 @@ function summary(id: string, createdDay: number): CopilotThreadSummary {
     title: `Title ${id}`,
     lastMessageAt: new Date(2026, 8, 20),
     createdAt: new Date(2026, 8, createdDay + 1),
+    deletedAt: null,
     author: { userId: "usr_1", name: "Sam" },
   };
 }

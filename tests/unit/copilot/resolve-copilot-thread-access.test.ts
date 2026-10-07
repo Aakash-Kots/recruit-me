@@ -95,6 +95,15 @@ describe("resolveCopilotThreadAccess", () => {
     ]);
   });
 
+  test("a deleted thread is missing even to its author", async () => {
+    const { fake, access } = resolveAs(AUTHOR_ID, new Map());
+
+    await expect(access).rejects.toThrow(CopilotThreadNotFoundError);
+    expect(renderCondition(fake.queries[0]?.where).sql).toContain(
+      '"copilot_thread"."deleted_at" is null',
+    );
+  });
+
   test("a non-member is refused before the thread is read", async () => {
     assertOrganizationMemberMock.mockRejectedValue(
       new OrganizationMembershipRequiredError(),

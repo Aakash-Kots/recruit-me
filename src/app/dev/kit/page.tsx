@@ -13,7 +13,7 @@ export const metadata: Metadata = {
 /* Component */
 // /////////////////////////////////////////////
 
-/** Dev-only preview of every shared kit component, for visual QA against the storyboard. */
+/** Dev-only preview of every shared kit component, for visual QA. */
 export default function KitPage() {
   return <KitPreview />;
 }

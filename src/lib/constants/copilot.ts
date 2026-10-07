@@ -1,6 +1,13 @@
+import { CAPTURE_EVIDENCE_KEY_PREFIXES } from "@/lib/constants/capture";
+import { COMPANY_CHUNK_CITATION_KEY_PREFIX } from "@/lib/constants/company-context";
 import { ORGANIZATION_MANAGER_ROLES } from "@/lib/constants/organizations";
+import { AssessmentEvalMilestone } from "@/lib/enums/assessment-evals";
+import { RoleAssessmentStatus } from "@/lib/enums/assessments";
 import { CaptureSearchField } from "@/lib/enums/capture-query";
 import {
+  CopilotActionCardBlockKind,
+  CopilotActionCardSection,
+  CopilotCitationKind,
   CopilotCompareField,
   CopilotCompareKind,
   CopilotDaypart,
@@ -9,8 +16,10 @@ import {
   CopilotSearchHitKind,
   CopilotToolEffect,
   CopilotToolName,
+  CopilotTurnFailure,
 } from "@/lib/enums/copilot";
 import { OrganizationRole } from "@/lib/enums/organizations";
+import { RoleCandidateStatus } from "@/lib/enums/role-candidates";
 import type { CopilotMentionKind } from "@/lib/types/copilot";
 
 // /////////////////////////////////////////////
@@ -198,6 +207,39 @@ export const COPILOT_FOCUS_PARAM_PREFIX: Record<CopilotEntityKind, string> = {
   [CopilotEntityKind.RoleAssessment]: "B",
 };
 
+// An evidence key rides in the link target, never the text, so a recruiter sees
+// the model's description of the evidence rather than the key.
+/** The scheme an answer's evidence citation links use: `[prompt at 14:32](cite:E:<id>)`. */
+export const COPILOT_CITATION_LINK_SCHEME = "cite:";
+
+// Every workspace record and evidence row is keyed by a UUID, so one in an answer's
+// prose is always an id the recruiter should never have seen.
+/** A record id as a regex source: any UUID. */
+export const COPILOT_UUID_PATTERN =
+  "[0-9a-fA-F]{8}-(?:[0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12}";
+
+/** Each kind of evidence key an answer may cite, as a regex source for the whole key. */
+export const COPILOT_CITATION_KEY_PATTERNS: Readonly<
+  Record<CopilotCitationKind, string>
+> = {
+  [CopilotCitationKind.SessionActivity]: `(?:${Object.values(CAPTURE_EVIDENCE_KEY_PREFIXES).join("|")})${COPILOT_UUID_PATTERN}`,
+  [CopilotCitationKind.Commit]: "C:[0-9a-fA-F]{7,40}",
+  [CopilotCitationKind.PullRequest]: "P:[1-9][0-9]*",
+  [CopilotCitationKind.Milestone]: `T:(?:${Object.values(AssessmentEvalMilestone).join("|")})`,
+  [CopilotCitationKind.CompanyDocument]: `${COMPANY_CHUNK_CITATION_KEY_PREFIX}${COPILOT_UUID_PATTERN}`,
+};
+
+/** What a citation chip's tooltip says its evidence is. */
+export const COPILOT_CITATION_KIND_LABELS: Readonly<
+  Record<CopilotCitationKind, string>
+> = {
+  [CopilotCitationKind.SessionActivity]: "From the candidate's session",
+  [CopilotCitationKind.Commit]: "Commit",
+  [CopilotCitationKind.PullRequest]: "Pull request",
+  [CopilotCitationKind.Milestone]: "Assessment timeline",
+  [CopilotCitationKind.CompanyDocument]: "Company document",
+};
+
 /** The query param a copilot deep link carries its pinned entities in. */
 export const COPILOT_FOCUS_PARAM = "focus";
 
@@ -219,6 +261,57 @@ export const COPILOT_WS_PONG_TIMEOUT_MS = 10_000;
 // enough that a forgotten card cannot apply a change against a stale board.
 /** How long a proposed copilot action stays confirmable. */
 export const COPILOT_ACTION_TTL_MS = 24 * 60 * 60 * 1_000;
+
+// A card with most of its day left keeps the countdown in a tooltip; inside the
+// last hour it shows beside the buttons.
+/** Minutes left under which a pending action card shows its expiry outright. */
+export const COPILOT_ACTION_EXPIRY_SHOWN_UNDER_MINUTES = 60;
+
+/** The verb a role candidate status change opens its headline and its Confirm with. */
+export const COPILOT_ROLE_CANDIDATE_STATUS_VERBS: Record<
+  RoleCandidateStatus,
+  string
+> = {
+  [RoleCandidateStatus.Active]: "Reopen",
+  [RoleCandidateStatus.Hired]: "Hire",
+  [RoleCandidateStatus.Rejected]: "Reject",
+  [RoleCandidateStatus.Withdrawn]: "Withdraw",
+};
+
+/** The verb a role assessment status change opens its headline and its Confirm with. */
+export const COPILOT_ROLE_ASSESSMENT_STATUS_VERBS: Record<
+  RoleAssessmentStatus,
+  string
+> = {
+  [RoleAssessmentStatus.Active]: "Publish",
+  [RoleAssessmentStatus.Draft]: "Move to draft",
+  [RoleAssessmentStatus.Archived]: "Archive",
+};
+
+// Below this many rows, or with every row in one section, a card stays one table.
+/** Rows from which an action card spanning several sections groups them by section. */
+export const COPILOT_ACTION_CARD_GROUPED_MIN_ROWS = 7;
+
+/** The heading a grouped action card gives each section. */
+export const COPILOT_ACTION_CARD_SECTION_LABELS: Record<
+  CopilotActionCardSection,
+  string
+> = {
+  [CopilotActionCardSection.Basics]: "Basics",
+  [CopilotActionCardSection.Setup]: "Setup",
+  [CopilotActionCardSection.Brief]: "Brief",
+  [CopilotActionCardSection.Grading]: "Grading",
+};
+
+/** The label over an action card's prose block. */
+export const COPILOT_ACTION_CARD_BLOCK_LABELS: Record<
+  CopilotActionCardBlockKind,
+  string
+> = {
+  [CopilotActionCardBlockKind.Note]: "Note",
+  [CopilotActionCardBlockKind.Brief]: "Brief",
+  [CopilotActionCardBlockKind.BriefDiff]: "Brief",
+};
 
 /** Recent server frames kept per thread so a reconnecting tab can replay a live turn. */
 export const COPILOT_REPLAY_RING_SIZE = 256;
@@ -271,7 +364,7 @@ export const COPILOT_TAB_LIMIT = 5;
 /** Threads the History popover loads per page. */
 export const COPILOT_HISTORY_PAGE_SIZE = 30;
 
-// Everyone lists their own threads; reading other members' is a manager's act.
+// Everyone lists their own threads, deleted ones included; reading other members' is a manager's act.
 /** The workspace roles allowed to list each History scope. */
 export const COPILOT_HISTORY_SCOPE_ROLES: Record<
   CopilotHistoryScope,
@@ -279,7 +372,22 @@ export const COPILOT_HISTORY_SCOPE_ROLES: Record<
 > = {
   [CopilotHistoryScope.Mine]: Object.values(OrganizationRole),
   [CopilotHistoryScope.AllMembers]: ORGANIZATION_MANAGER_ROLES,
+  [CopilotHistoryScope.Deleted]: Object.values(OrganizationRole),
 };
+
+/** Days a deleted thread stays restorable before the purge job removes it for good. */
+export const COPILOT_DELETED_THREAD_RETENTION_DAYS = 30;
+
+// Nightly: retention is measured in days, so a few hours' slack changes nothing.
+/** When the deleted-thread purge runs. */
+export const COPILOT_THREAD_PURGE_CRON = "0 4 * * *";
+
+/** How many times the deleted-thread purge retries before giving up. */
+export const COPILOT_THREAD_PURGE_RETRIES = 3;
+
+// A backlog drains over successive nights rather than in one unbounded delete.
+/** Most deleted threads one purge run removes. */
+export const COPILOT_THREAD_PURGE_BATCH_SIZE = 500;
 
 /** The empty-state greeting for each part of the viewer's local day. */
 export const COPILOT_GREETING_BY_DAYPART: Record<CopilotDaypart, string> = {
@@ -311,48 +419,150 @@ export const COPILOT_FOCUS_STARTERS: Record<
   [CopilotEntityKind.RoleAssessment]: [],
 };
 
-// The wire enum values are snake_case tool ids; recruiters read a plain label.
-/** The recruiter-facing label for each copilot tool. */
-export const COPILOT_TOOL_LABELS: Record<CopilotToolName, string> = {
-  [CopilotToolName.SearchWorkspace]: "Search the workspace",
-  [CopilotToolName.GetAssessmentOverview]: "Read the assessment overview",
-  [CopilotToolName.ListCommits]: "List commits",
+// The wire enum values are snake_case tool ids; recruiters read a plain line per
+// call. A proposal only reaches the steps list when its preflight refused it.
+/** The past-tense line the activity log shows for each finished copilot tool call. */
+export const COPILOT_TOOL_DONE_LABELS: Record<CopilotToolName, string> = {
+  [CopilotToolName.SearchWorkspace]: "Searched the workspace",
+  [CopilotToolName.GetAssessmentOverview]: "Read an assessment overview",
+  [CopilotToolName.ListCommits]: "Listed commits",
   [CopilotToolName.GetPullRequests]: "Read pull requests",
-  [CopilotToolName.ListPrompts]: "List prompts",
-  [CopilotToolName.ListAgentSessions]: "List agent sessions",
-  [CopilotToolName.GetTranscriptWindow]: "Read a transcript window",
-  [CopilotToolName.ListTerminalCommands]: "List terminal commands",
+  [CopilotToolName.ListPrompts]: "Listed prompts",
+  [CopilotToolName.ListAgentSessions]: "Listed agent sessions",
+  [CopilotToolName.GetTranscriptWindow]: "Read part of a transcript",
+  [CopilotToolName.ListTerminalCommands]: "Listed terminal commands",
   [CopilotToolName.GetReasoningGraph]: "Read the reasoning graph",
-  [CopilotToolName.ResolveEvidence]: "Resolve evidence",
-  [CopilotToolName.SearchActivity]: "Search activity",
-  [CopilotToolName.ListTurns]: "Find turns",
-  [CopilotToolName.GetWindow]: "Read a window",
-  [CopilotToolName.ListChanges]: "List file changes",
-  [CopilotToolName.ListRoles]: "List roles",
-  [CopilotToolName.GetRole]: "Read a role's candidates",
-  [CopilotToolName.GetRoleCandidate]: "Read a role candidate",
-  [CopilotToolName.ListRoleAssessments]: "List role assessments",
+  [CopilotToolName.ResolveEvidence]: "Checked cited evidence",
+  [CopilotToolName.SearchActivity]: "Searched a candidate's activity",
+  [CopilotToolName.ListTurns]: "Found prompts",
+  [CopilotToolName.GetWindow]: "Read part of a session",
+  [CopilotToolName.ListChanges]: "Listed file changes",
+  [CopilotToolName.ListRoles]: "Listed roles",
+  [CopilotToolName.GetRole]: "Read a role",
+  [CopilotToolName.GetRoleCandidate]: "Read a candidate on a role",
+  [CopilotToolName.ListRoleAssessments]: "Listed role assessments",
   [CopilotToolName.GetRoleAssessment]: "Read a role assessment",
-  [CopilotToolName.ListCandidates]: "List candidates",
+  [CopilotToolName.ListCandidates]: "Listed candidates",
   [CopilotToolName.GetCandidate]: "Read a candidate",
   [CopilotToolName.GetCandidateResume]: "Read a resume",
-  [CopilotToolName.ListAssessments]: "List assessments",
-  [CopilotToolName.Compare]: "Compare side by side",
-  [CopilotToolName.SetRoleCandidateStatus]: "Propose a status change",
-  [CopilotToolName.AddRoleCandidateNote]: "Propose a note",
-  [CopilotToolName.CreateRole]: "Propose a role",
-  [CopilotToolName.ShortlistCandidate]: "Propose a shortlist",
-  [CopilotToolName.IssueAssessment]: "Propose an assessment",
-  [CopilotToolName.UpdateRole]: "Propose a role edit",
-  [CopilotToolName.CancelAssessment]: "Propose a cancellation",
-  [CopilotToolName.CompleteAssessment]: "Propose completing an assessment",
-  [CopilotToolName.AddRoleAssessment]: "Propose adding an assessment to a role",
+  [CopilotToolName.ListAssessments]: "Listed assessments",
+  [CopilotToolName.Compare]: "Compared side by side",
+  [CopilotToolName.SetRoleCandidateStatus]: "Proposed a status change",
+  [CopilotToolName.AddRoleCandidateNote]: "Proposed a note",
+  [CopilotToolName.CreateRole]: "Proposed a role",
+  [CopilotToolName.ShortlistCandidate]: "Proposed a shortlist",
+  [CopilotToolName.IssueAssessment]: "Proposed sending an assessment",
+  [CopilotToolName.UpdateRole]: "Proposed a role edit",
+  [CopilotToolName.CancelAssessment]: "Proposed a cancellation",
+  [CopilotToolName.CompleteAssessment]: "Proposed completing an assessment",
+  [CopilotToolName.AddRoleAssessment]:
+    "Proposed adding an assessment to a role",
   [CopilotToolName.RemoveRoleAssessment]:
-    "Propose taking an assessment off a role",
-  [CopilotToolName.UpdateRoleAssessment]: "Propose an assessment edit",
+    "Proposed taking an assessment off a role",
+  [CopilotToolName.UpdateRoleAssessment]: "Proposed an assessment edit",
   [CopilotToolName.SetRoleAssessmentStatus]:
-    "Propose publishing or archiving an assessment",
-  [CopilotToolName.SearchCompanyContext]: "Search company docs",
+    "Proposed publishing or archiving an assessment",
+  [CopilotToolName.SearchCompanyContext]: "Searched company docs",
+};
+
+/** The present-tense line a turn shows while each copilot tool call is in flight. */
+export const COPILOT_TOOL_LIVE_LABELS: Record<CopilotToolName, string> = {
+  [CopilotToolName.SearchWorkspace]: "Searching the workspace…",
+  [CopilotToolName.GetAssessmentOverview]: "Reading an assessment overview…",
+  [CopilotToolName.ListCommits]: "Listing commits…",
+  [CopilotToolName.GetPullRequests]: "Reading pull requests…",
+  [CopilotToolName.ListPrompts]: "Listing prompts…",
+  [CopilotToolName.ListAgentSessions]: "Listing agent sessions…",
+  [CopilotToolName.GetTranscriptWindow]: "Reading part of a transcript…",
+  [CopilotToolName.ListTerminalCommands]: "Listing terminal commands…",
+  [CopilotToolName.GetReasoningGraph]: "Reading the reasoning graph…",
+  [CopilotToolName.ResolveEvidence]: "Checking cited evidence…",
+  [CopilotToolName.SearchActivity]: "Searching a candidate's activity…",
+  [CopilotToolName.ListTurns]: "Finding prompts…",
+  [CopilotToolName.GetWindow]: "Reading part of a session…",
+  [CopilotToolName.ListChanges]: "Listing file changes…",
+  [CopilotToolName.ListRoles]: "Listing roles…",
+  [CopilotToolName.GetRole]: "Reading a role…",
+  [CopilotToolName.GetRoleCandidate]: "Reading a candidate on a role…",
+  [CopilotToolName.ListRoleAssessments]: "Listing role assessments…",
+  [CopilotToolName.GetRoleAssessment]: "Reading a role assessment…",
+  [CopilotToolName.ListCandidates]: "Listing candidates…",
+  [CopilotToolName.GetCandidate]: "Reading a candidate…",
+  [CopilotToolName.GetCandidateResume]: "Reading a resume…",
+  [CopilotToolName.ListAssessments]: "Listing assessments…",
+  [CopilotToolName.Compare]: "Comparing side by side…",
+  [CopilotToolName.SetRoleCandidateStatus]: "Drafting a status change…",
+  [CopilotToolName.AddRoleCandidateNote]: "Drafting a note…",
+  [CopilotToolName.CreateRole]: "Drafting a role…",
+  [CopilotToolName.ShortlistCandidate]: "Drafting a shortlist…",
+  [CopilotToolName.IssueAssessment]: "Drafting an assessment invite…",
+  [CopilotToolName.UpdateRole]: "Drafting a role edit…",
+  [CopilotToolName.CancelAssessment]: "Drafting a cancellation…",
+  [CopilotToolName.CompleteAssessment]: "Drafting an assessment completion…",
+  [CopilotToolName.AddRoleAssessment]: "Drafting a new role assessment…",
+  [CopilotToolName.RemoveRoleAssessment]: "Drafting an assessment removal…",
+  [CopilotToolName.UpdateRoleAssessment]: "Drafting an assessment edit…",
+  [CopilotToolName.SetRoleAssessmentStatus]: "Drafting a status change…",
+  [CopilotToolName.SearchCompanyContext]: "Searching company docs…",
+};
+
+// Exhaustive so a new tool must say how it fails. The error the model saw is never
+// shown: it is model-facing text, kept in the row and the server logs.
+/** The line the activity log shows for each copilot tool call that failed or was cut off. */
+export const COPILOT_TOOL_FAILED_LABELS: Record<CopilotToolName, string> = {
+  [CopilotToolName.SearchWorkspace]: "Couldn't search the workspace",
+  [CopilotToolName.GetAssessmentOverview]: "Couldn't open an assessment",
+  [CopilotToolName.ListCommits]: "Couldn't list commits",
+  [CopilotToolName.GetPullRequests]: "Couldn't read pull requests",
+  [CopilotToolName.ListPrompts]: "Couldn't list prompts",
+  [CopilotToolName.ListAgentSessions]: "Couldn't list agent sessions",
+  [CopilotToolName.GetTranscriptWindow]: "Couldn't read a transcript",
+  [CopilotToolName.ListTerminalCommands]: "Couldn't list terminal commands",
+  [CopilotToolName.GetReasoningGraph]: "Couldn't read the reasoning graph",
+  [CopilotToolName.ResolveEvidence]: "Couldn't check cited evidence",
+  [CopilotToolName.SearchActivity]: "Couldn't search a candidate's activity",
+  [CopilotToolName.ListTurns]: "Couldn't find prompts",
+  [CopilotToolName.GetWindow]: "Couldn't read part of a session",
+  [CopilotToolName.ListChanges]: "Couldn't list file changes",
+  [CopilotToolName.ListRoles]: "Couldn't list roles",
+  [CopilotToolName.GetRole]: "Couldn't open a role",
+  [CopilotToolName.GetRoleCandidate]: "Couldn't open a candidate on a role",
+  [CopilotToolName.ListRoleAssessments]: "Couldn't list role assessments",
+  [CopilotToolName.GetRoleAssessment]: "Couldn't open a role assessment",
+  [CopilotToolName.ListCandidates]: "Couldn't list candidates",
+  [CopilotToolName.GetCandidate]: "Couldn't open a candidate",
+  [CopilotToolName.GetCandidateResume]: "Couldn't read a resume",
+  [CopilotToolName.ListAssessments]: "Couldn't list assessments",
+  [CopilotToolName.Compare]: "Couldn't compare side by side",
+  [CopilotToolName.SetRoleCandidateStatus]: "Couldn't propose a status change",
+  [CopilotToolName.AddRoleCandidateNote]: "Couldn't propose a note",
+  [CopilotToolName.CreateRole]: "Couldn't propose a role",
+  [CopilotToolName.ShortlistCandidate]: "Couldn't propose a shortlist",
+  [CopilotToolName.IssueAssessment]: "Couldn't propose sending an assessment",
+  [CopilotToolName.UpdateRole]: "Couldn't propose a role edit",
+  [CopilotToolName.CancelAssessment]: "Couldn't propose a cancellation",
+  [CopilotToolName.CompleteAssessment]:
+    "Couldn't propose completing an assessment",
+  [CopilotToolName.AddRoleAssessment]:
+    "Couldn't propose adding an assessment to a role",
+  [CopilotToolName.RemoveRoleAssessment]:
+    "Couldn't propose taking an assessment off a role",
+  [CopilotToolName.UpdateRoleAssessment]: "Couldn't propose an assessment edit",
+  [CopilotToolName.SetRoleAssessmentStatus]:
+    "Couldn't propose publishing or archiving an assessment",
+  [CopilotToolName.SearchCompanyContext]: "Couldn't search company docs",
+};
+
+// Fixed copy, never the error text: a failed frame's message carries model-chain
+// diagnostics meant for the logs.
+/** The line a failed turn's notice shows for each way a turn can end without an answer. */
+export const COPILOT_TURN_FAILURE_COPY: Record<CopilotTurnFailure, string> = {
+  [CopilotTurnFailure.Errored]: "Copilot hit a snag answering this.",
+  [CopilotTurnFailure.Canceled]: "You stopped this answer.",
+  [CopilotTurnFailure.UserRateLimited]:
+    "You've reached your hourly Copilot limit. Try again later.",
+  [CopilotTurnFailure.WorkspaceRateLimited]:
+    "This workspace has reached its hourly Copilot limit. Try again later.",
 };
 
 // Exhaustive so a new tool must decide whether it writes: a proposal renders as an
@@ -399,7 +609,7 @@ export const COPILOT_TOOL_EFFECT: Record<CopilotToolName, CopilotToolEffect> = {
 };
 
 // Exhaustive so every new tool must say which record it reads, keeping the steps
-// summary's "Read 2 assessments" count honest.
+// summary's "Looked at 2 assessments" count honest.
 /** The entity kind whose id each tool takes as an argument, or null for none. */
 export const COPILOT_TOOL_ENTITY_ARG: Record<
   CopilotToolName,

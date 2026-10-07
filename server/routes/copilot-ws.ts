@@ -16,6 +16,7 @@ import {
   type CopilotActionDecision,
   CopilotClientFrameKind,
   CopilotThreadAccess,
+  CopilotTurnFailure,
 } from "@/lib/enums/copilot";
 import { AppError } from "@/lib/errors/common";
 import { CopilotReadOnlyError } from "@/lib/errors/copilot";
@@ -140,21 +141,24 @@ async function dispatchUserMessage({
 }: DispatchUserMessageInput): Promise<void> {
   try {
     if (!(await tryConsume(userTurnRateLimiter, claims.userId))) {
-      sendCopilotFailure(
-        claims.threadId,
+      sendCopilotFailure({
+        threadId: claims.threadId,
         socket,
-        "You have reached your hourly Copilot limit. Try again later.",
-      );
+        message: "You have reached your hourly Copilot limit. Try again later.",
+        reason: CopilotTurnFailure.UserRateLimited,
+      });
       return;
     }
     if (
       !(await tryConsume(organizationTurnRateLimiter, claims.organizationId))
     ) {
-      sendCopilotFailure(
-        claims.threadId,
+      sendCopilotFailure({
+        threadId: claims.threadId,
         socket,
-        "This workspace has reached its hourly Copilot limit. Try again later.",
-      );
+        message:
+          "This workspace has reached its hourly Copilot limit. Try again later.",
+        reason: CopilotTurnFailure.WorkspaceRateLimited,
+      });
       return;
     }
 
@@ -170,11 +174,12 @@ async function dispatchUserMessage({
     // Called as a floating promise, so any dispatch fault (limiter infra, turn
     // kickoff) must reach the client as a failure frame rather than vanish.
     console.error("[copilot] failed to dispatch user message", error);
-    sendCopilotFailure(
-      claims.threadId,
+    sendCopilotFailure({
+      threadId: claims.threadId,
       socket,
-      "Copilot could not start. Try again.",
-    );
+      message: "Copilot could not start. Try again.",
+      reason: CopilotTurnFailure.Errored,
+    });
   }
 }
 
@@ -197,7 +202,9 @@ async function dispatchActionDecision({
     });
   try {
     if (!(await tryConsume(actionDecisionRateLimiter, claims.userId))) {
-      fail("You have made too many Copilot decisions this hour. Try again later.");
+      fail(
+        "You have made too many Copilot decisions this hour. Try again later.",
+      );
       return;
     }
     const action = await decideCopilotAction({
@@ -251,11 +258,12 @@ export const copilotWsRoutes = new Hono().get(
         switch (frame.kind) {
           case CopilotClientFrameKind.UserMessage:
             if (isReader) {
-              sendCopilotFailure(
-                auth.claims.threadId,
-                ws,
-                new CopilotReadOnlyError().message,
-              );
+              sendCopilotFailure({
+                threadId: auth.claims.threadId,
+                socket: ws,
+                message: new CopilotReadOnlyError().message,
+                reason: CopilotTurnFailure.Errored,
+              });
               return;
             }
             void dispatchUserMessage({

@@ -1,9 +1,6 @@
 import { and, asc, eq, gt, max } from "drizzle-orm";
 import { APIUserAbortError } from "openai";
-import {
-  MODEL_COPILOT,
-  MODEL_COPILOT_FALLBACKS,
-} from "@/lib/constants/models";
+import { MODEL_COPILOT, MODEL_COPILOT_FALLBACKS } from "@/lib/constants/models";
 import {
   COPILOT_MAX_TOOL_TURNS,
   COPILOT_PROTOCOL_VERSION,
@@ -19,6 +16,7 @@ import {
   CopilotServerFrameKind,
   CopilotThreadAccess,
   CopilotToolEffect,
+  CopilotTurnFailure,
 } from "@/lib/enums/copilot";
 import { CopilotReadOnlyError } from "@/lib/errors/copilot";
 import { OrganizationMembershipRequiredError } from "@/lib/errors/organizations";
@@ -78,6 +76,8 @@ type SettleSegmentInput = {
   threadId: string;
   segment: ChatSegment;
   status: CopilotMessageStatus;
+  /** The recruiter stopped the turn, so a reload says so rather than calling it a failure. */
+  isCanceled: boolean;
 };
 
 type AbandonTurnInput = {
@@ -85,6 +85,7 @@ type AbandonTurnInput = {
   threadId: string;
   segment: ChatSegment;
   userOrdinal: number;
+  isCanceled: boolean;
 };
 
 // /////////////////////////////////////////////
@@ -115,6 +116,7 @@ async function settleSegment({
   threadId,
   segment,
   status,
+  isCanceled,
 }: SettleSegmentInput): Promise<void> {
   await database
     .update(copilotMessage)
@@ -124,6 +126,7 @@ async function settleSegment({
         kind: CopilotMessagePayloadKind.Text,
         text: segment.text,
         reasoning: segment.reasoning,
+        ...(isCanceled && { canceled: true }),
       },
       completedAt: new Date(),
     })
@@ -142,6 +145,7 @@ async function abandonTurn({
   threadId,
   segment,
   userOrdinal,
+  isCanceled,
 }: AbandonTurnInput): Promise<void> {
   await database.transaction(async (tx) => {
     await settleSegment({
@@ -149,6 +153,7 @@ async function abandonTurn({
       threadId,
       segment,
       status: CopilotMessageStatus.Failed,
+      isCanceled,
     });
     await tx
       .update(copilotMessage)
@@ -230,6 +235,7 @@ export async function* runCopilotTurn({
           text: userText,
           focus: resolvedFocus,
         },
+        createdAt: now,
         completedAt: new Date(),
       },
       {
@@ -237,7 +243,11 @@ export async function* runCopilotTurn({
         ordinal: assistantOrdinal,
         role: CopilotMessageRole.Assistant,
         status: CopilotMessageStatus.Streaming,
-        payload: { kind: CopilotMessagePayloadKind.Text, text: "", reasoning: "" },
+        payload: {
+          kind: CopilotMessagePayloadKind.Text,
+          text: "",
+          reasoning: "",
+        },
       },
     ]);
     // The first message names the freshly-created, placeholder-titled thread.
@@ -256,6 +266,7 @@ export async function* runCopilotTurn({
     ordinal: userOrdinal,
     text: userText,
     focus: resolvedFocus,
+    sentAt: now.toISOString(),
   };
 
   const actionsByMessageId = await readCopilotThreadActions({
@@ -291,14 +302,15 @@ export async function* runCopilotTurn({
 
   const toolCalls = new Map<string, PendingToolCall>();
   let nextOrdinal = assistantOrdinal + 1;
-  let segment: ChatSegment = { ordinal: assistantOrdinal, text: "", reasoning: "" };
+  let segment: ChatSegment = {
+    ordinal: assistantOrdinal,
+    text: "",
+    reasoning: "",
+  };
 
   try {
     for await (const event of runToolCompletion({
-      models: [
-        MODEL_COPILOT,
-        ...MODEL_COPILOT_FALLBACKS,
-      ],
+      models: [MODEL_COPILOT, ...MODEL_COPILOT_FALLBACKS],
       messages: buildCopilotMessages({
         organizationName: workspace.name,
         history,
@@ -340,6 +352,7 @@ export async function* runCopilotTurn({
             threadId,
             segment,
             status: CopilotMessageStatus.Completed,
+            isCanceled: false,
           });
           segment = { ordinal: nextOrdinal, text: "", reasoning: "" };
           nextOrdinal += 1;
@@ -498,13 +511,20 @@ export async function* runCopilotTurn({
             `[copilot] model call failed on thread ${threadId}:`,
             event.message,
           );
-          await abandonTurn({ database, threadId, segment, userOrdinal });
+          await abandonTurn({
+            database,
+            threadId,
+            segment,
+            userOrdinal,
+            isCanceled: false,
+          });
           yield {
             v: COPILOT_PROTOCOL_VERSION,
             seq: nextSeq(),
             kind: CopilotServerFrameKind.Failed,
             ordinal: segment.ordinal,
             message: event.message,
+            reason: CopilotTurnFailure.Errored,
           };
           return;
         }
@@ -514,7 +534,13 @@ export async function* runCopilotTurn({
     // A caller-side abort is the recruiter pressing Stop or leaving; persist the
     // in-flight round as failed and report it as canceled, not as a real failure.
     if (!(error instanceof APIUserAbortError)) throw error;
-    await abandonTurn({ database, threadId, segment, userOrdinal });
+    await abandonTurn({
+      database,
+      threadId,
+      segment,
+      userOrdinal,
+      isCanceled: true,
+    });
     yield {
       v: COPILOT_PROTOCOL_VERSION,
       seq: nextSeq(),

@@ -861,18 +861,6 @@ export const PULL_REQUEST_CI_VERDICT_LABELS: Record<
   [PullRequestCiVerdict.NoRuns]: "No CI configured",
 };
 
-// Running is gray, not amber: nobody is waiting on the viewer while CI runs.
-/** Colour of the CI verdict shown against a pull request. */
-export const PULL_REQUEST_CI_VERDICT_TONES: Record<
-  PullRequestCiVerdict,
-  StatusTone
-> = {
-  [PullRequestCiVerdict.Passing]: StatusTone.Green,
-  [PullRequestCiVerdict.Failing]: StatusTone.Red,
-  [PullRequestCiVerdict.Running]: StatusTone.Gray,
-  [PullRequestCiVerdict.NoRuns]: StatusTone.Gray,
-};
-
 /** Display copy for what a completed check run concluded. */
 export const CHECK_RUN_CONCLUSION_LABELS: Record<CheckRunConclusion, string> = {
   [CheckRunConclusion.Success]: "Passed",
@@ -885,33 +873,11 @@ export const CHECK_RUN_CONCLUSION_LABELS: Record<CheckRunConclusion, string> = {
   [CheckRunConclusion.Stale]: "Stale",
 };
 
-/** Colour of what a completed check run concluded. */
-export const CHECK_RUN_CONCLUSION_TONES: Record<
-  CheckRunConclusion,
-  StatusTone
-> = {
-  [CheckRunConclusion.Success]: StatusTone.Green,
-  [CheckRunConclusion.Failure]: StatusTone.Red,
-  [CheckRunConclusion.Neutral]: StatusTone.Gray,
-  [CheckRunConclusion.Cancelled]: StatusTone.Gray,
-  [CheckRunConclusion.TimedOut]: StatusTone.Red,
-  [CheckRunConclusion.ActionRequired]: StatusTone.Amber,
-  [CheckRunConclusion.Skipped]: StatusTone.Gray,
-  [CheckRunConclusion.Stale]: StatusTone.Gray,
-};
-
 /** Display copy for where a pull request stands. */
 export const PULL_REQUEST_STATE_LABELS: Record<PullRequestState, string> = {
   [PullRequestState.Open]: "Open",
   [PullRequestState.Closed]: "Closed",
   [PullRequestState.Merged]: "Merged",
-};
-
-/** Colour of where a pull request stands. */
-export const PULL_REQUEST_STATE_TONES: Record<PullRequestState, StatusTone> = {
-  [PullRequestState.Open]: StatusTone.Green,
-  [PullRequestState.Closed]: StatusTone.Red,
-  [PullRequestState.Merged]: StatusTone.Purple,
 };
 
 /** Display copy for where a brief's candidates do the work. */

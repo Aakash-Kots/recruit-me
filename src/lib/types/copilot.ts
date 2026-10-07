@@ -7,7 +7,14 @@ import type {
 } from "@/lib/enums/assessments";
 import type { ClaimVerdict } from "@/lib/enums/claims";
 import type {
+  CopilotActionCardBlockKind,
+  CopilotCitationKind,
+  CopilotActionCardLayout,
+  CopilotActionCardRowKind,
+  CopilotActionCardSection,
+  CopilotActionCardValueKind,
   CopilotActionDecision,
+  CopilotActionListItemChange,
   CopilotActionStatus,
   CopilotCompareField,
   CopilotCompareKind,
@@ -22,6 +29,7 @@ import type {
   CopilotTabKind,
   CopilotThreadAccess,
   CopilotToolName,
+  CopilotTurnFailure,
 } from "@/lib/enums/copilot";
 import type {
   CaptureCapability,
@@ -206,6 +214,8 @@ export type CopilotUserMessageView = {
   text: string;
   /** The draft's chips while optimistic, then the ones the server resolved. */
   focus: CopilotEntity[];
+  /** ISO instant: the client's send while optimistic, then the stored row's. */
+  sentAt: string;
 };
 
 /** A rendered assistant answer: one model round's prose; its stored reasoning is never shown. */
@@ -216,6 +226,8 @@ export type CopilotTextMessageView = {
   text: string;
   /** Wall time from the turn's prompt to this round completing; null until it has. */
   durationMs: number | null;
+  /** Why the round ended without an answer; null unless it failed. */
+  failure: CopilotTurnFailure | null;
 };
 
 /** A rendered tool row: one call and its truncated result, shown as a card. */
@@ -255,20 +267,8 @@ export type CopilotTurnView = {
   status: CopilotMessageStatus;
   /** Set only on a completed turn. */
   durationMs: number | null;
-};
-
-/** The failure a retryable turn shows, and how to ask its question again. */
-export type CopilotTurnRetry = {
-  error: string | null;
-  onRetry: () => void;
-};
-
-/** What a turn's collapsed steps line says about its tool calls. */
-export type CopilotStepsSummary = {
-  /** e.g. "Read 2 assessments · 6 lookups · 4.2s". */
-  label: string;
-  /** Tool calls that returned an error, shown apart in the destructive tone. */
-  failedCount: number;
+  /** Why the turn ended without an answer; null unless it failed. */
+  failure: CopilotTurnFailure | null;
 };
 
 /** The author of a listed copilot thread. */
@@ -283,6 +283,8 @@ export type CopilotThreadSummary = {
   title: string;
   lastMessageAt: Date;
   createdAt: Date;
+  /** Set once the author deletes it; the thread is restorable until the purge. */
+  deletedAt: Date | null;
   author: CopilotThreadAuthor;
 };
 
@@ -361,12 +363,12 @@ export type CopilotState = {
   closure: CopilotConnectionClosure | null;
   /** True while an assistant turn is streaming, so the composer shows Stop. */
   isTurnActive: boolean;
-  /** A turn-level failure message, cleared when the next turn starts. */
-  error: string | null;
   /** Decisions sent and not yet settled, keyed by action id, so their cards show a spinner. */
   actionDecisions: Readonly<Record<string, CopilotActionDecision>>;
   /** Every record this thread has seen an id for, keyed by `toCopilotEntityKey`, so answers may link it. */
   entityTargets: ReadonlyMap<string, CopilotEntityLinkTarget>;
+  /** Every evidence key this thread's reads returned, so answers may cite it as a chip. */
+  citationTargets: ReadonlyMap<string, CopilotCitationTarget>;
 };
 
 /** A linkable record that opens from its own id. */
@@ -390,10 +392,30 @@ export type CopilotEntityLinkTarget =
   | CopilotRecordLinkTarget
   | CopilotRoleAssessmentLinkTarget;
 
-/** What an answer's entity links resolve against: the thread's seen records and the org they live in. */
+/** A cited piece of candidate evidence, which has no page of its own to open. */
+export type CopilotEvidenceCitationTarget = {
+  kind: Exclude<CopilotCitationKind, CopilotCitationKind.CompanyDocument>;
+};
+
+/** A cited company document passage, which opens its document. */
+export type CopilotCompanyDocumentCitationTarget = {
+  kind: CopilotCitationKind.CompanyDocument;
+  documentId: string;
+  /** The document's own web address, or null to open its row in settings. */
+  documentUri: string | null;
+};
+
+/** An evidence key a tool returned, which an answer may cite as a chip. */
+export type CopilotCitationTarget =
+  | CopilotEvidenceCitationTarget
+  | CopilotCompanyDocumentCitationTarget;
+
+/** What an answer's entity and citation links resolve against: the thread's seen records and keys, and their org. */
 export type CopilotEntityLinks = {
   orgSlug: string;
   targets: ReadonlyMap<string, CopilotEntityLinkTarget>;
+  /** Every evidence key the thread's reads returned, keyed by the key itself. */
+  citations: ReadonlyMap<string, CopilotCitationTarget>;
 };
 
 /** Build the page path of one record an answer links to. */
@@ -421,6 +443,66 @@ export type CopilotSocketHandle = {
   reconnect: () => void;
   /** Confirm or dismiss a pending action; every tab learns the outcome from the server. */
   decideAction: (actionId: string, decision: CopilotActionDecision) => void;
+};
+
+/** An action card's sentence headline and the line under it. */
+export type CopilotActionCardCopy = {
+  headline: string;
+  /** The record the change lands on, or what it leaves behind; null when the headline says it all. */
+  context: string | null;
+};
+
+/** One item of a listed value on an action card, and what the change does to it. */
+export type CopilotActionListItem = {
+  text: string;
+  /** A muted aside after the item, like a criterion's priority. */
+  note: string | null;
+  change: CopilotActionListItemChange;
+};
+
+/** One value an action card shows: plain text, a placeholder, a status badge, or a numbered list. */
+export type CopilotActionCardValue =
+  | {
+      kind: CopilotActionCardValueKind.Text;
+      text: string;
+      /** A muted aside after the text. */
+      note: string | null;
+    }
+  | { kind: CopilotActionCardValueKind.Muted; text: string }
+  | { kind: CopilotActionCardValueKind.Status; label: string }
+  | { kind: CopilotActionCardValueKind.List; items: CopilotActionListItem[] };
+
+/** One labelled row of an action card: a before-and-after change, or a single value. */
+export type CopilotActionCardRow =
+  | {
+      kind: CopilotActionCardRowKind.Change;
+      label: string;
+      section: CopilotActionCardSection;
+      from: CopilotActionCardValue;
+      to: CopilotActionCardValue;
+    }
+  | {
+      kind: CopilotActionCardRowKind.Value;
+      label: string;
+      section: CopilotActionCardSection;
+      value: CopilotActionCardValue;
+    };
+
+/** The prose an action card shows in full: a drafted note, a drafted brief, or a brief edit. */
+export type CopilotActionCardBlock =
+  | { kind: CopilotActionCardBlockKind.Note; body: string }
+  | { kind: CopilotActionCardBlockKind.Brief; body: string }
+  | { kind: CopilotActionCardBlockKind.BriefDiff; from: string; to: string };
+
+/** Everything an action card shows between its headline and its buttons. */
+export type CopilotActionCardBody = {
+  layout: CopilotActionCardLayout;
+  rows: CopilotActionCardRow[];
+  /** Labels of the settings an edit leaves as they are; empty unless it edits settings. */
+  unchangedSettings: string[];
+  block: CopilotActionCardBlock | null;
+  /** Side effects worth reading before confirming, one sentence each. */
+  notes: string[];
 };
 
 // Only the author can decide or re-ask; a reading manager sees each card's state
@@ -463,6 +545,8 @@ export type CopilotDispatch =
       kind: CopilotDispatchKind.UserMessageSent;
       text: string;
       focus: CopilotEntity[];
+      /** Stamped by the sender, so the reducer stays pure. */
+      sentAt: string;
     }
   // Batched per animation frame, so a burst of deltas costs one render, not one each.
   | {
@@ -471,7 +555,7 @@ export type CopilotDispatch =
     }
   // The client watchdog fired: a turn went silent with no terminal frame, so the
   // streaming row is failed locally and the recruiter is offered a retry.
-  | { kind: CopilotDispatchKind.TurnTimedOut; message: string }
+  | { kind: CopilotDispatchKind.TurnTimedOut }
   | {
       kind: CopilotDispatchKind.ActionDecisionSent;
       actionId: string;

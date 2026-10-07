@@ -5,6 +5,7 @@ import {
   eq,
   ilike,
   inArray,
+  isNull,
   max,
   or,
   type SQL,
@@ -359,7 +360,7 @@ export function requireCollectedScope(scope: CopilotAssessmentScope): void {
 }
 
 // Owners and Admins may read any member's thread but never write to it; everyone
-// else sees only their own, and a thread they cannot read reads as missing.
+// else sees only their own. A thread they cannot read, or a deleted one, reads as missing.
 /** The member's access to a copilot thread, or not-found when they have none. */
 export async function resolveCopilotThreadAccess({
   organizationId,
@@ -379,6 +380,7 @@ export async function resolveCopilotThreadAccess({
       and(
         eq(copilotThread.id, threadId),
         eq(copilotThread.organizationId, organizationId),
+        isNull(copilotThread.deletedAt),
       ),
     )
     .limit(1);

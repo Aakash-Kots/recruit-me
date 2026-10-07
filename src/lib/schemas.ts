@@ -230,6 +230,7 @@ import {
   CopilotServerFrameKind,
   CopilotThreadAccess,
   CopilotToolName,
+  CopilotTurnFailure,
 } from "@/lib/enums/copilot";
 import {
   COPILOT_ACCESS_TOKEN_AUDIENCE,
@@ -5865,6 +5866,8 @@ export const copilotMessagePayloadSchema = z.discriminatedUnion("kind", [
     kind: z.literal(CopilotMessagePayloadKind.Text),
     text: z.string(),
     reasoning: z.string(),
+    /** Set when the recruiter stopped the turn mid-round; absent otherwise. */
+    canceled: z.boolean().optional(),
   }),
   z.object({
     kind: z.literal(CopilotMessagePayloadKind.Tool),
@@ -6273,6 +6276,8 @@ export const copilotServerFrameSchema = z.discriminatedUnion("kind", [
     ordinal: z.number().int().nonnegative(),
     text: z.string(),
     focus: z.array(copilotEntitySchema),
+    /** When the prompt row was stored, which places the turn under its day. */
+    sentAt: z.iso.datetime(),
   }),
   z.object({
     v: z.literal(COPILOT_PROTOCOL_VERSION),
@@ -6338,7 +6343,10 @@ export const copilotServerFrameSchema = z.discriminatedUnion("kind", [
     seq: z.number().int().nonnegative(),
     kind: z.literal(CopilotServerFrameKind.Failed),
     ordinal: z.number().int().nonnegative(),
+    /** Diagnostics for the logs; the recruiter only ever sees the copy for `reason`. */
     message: z.string(),
+    /** Defaulted, so a frame from a server that predates it still parses. */
+    reason: z.enum(CopilotTurnFailure).default(CopilotTurnFailure.Errored),
   }),
   // No `ordinal`: the gap means the client's last `seq` fell out of the ring, so it
   // must reload the whole thread from the DB rather than fold this frame.
@@ -6412,11 +6420,11 @@ export const loadCopilotThreadSchema = z.object({
 });
 export type LoadCopilotThreadInput = z.infer<typeof loadCopilotThreadSchema>;
 
-// `lastMessageAt` is written with a JS Date, so millisecond precision is exact and
-// the (lastMessageAt, id) pair never skips a row across pages.
+// `sortedAt` is the scope's sort column (`lastMessageAt`, or `deletedAt` for Deleted),
+// written with a JS Date, so the (sortedAt, id) pair never skips a row across pages.
 /** Where the next History page starts: the last listed thread's sort key. */
 export const copilotThreadCursorSchema = z.object({
-  lastMessageAt: z.date(),
+  sortedAt: z.date(),
   id: z.string().min(1),
 });
 export type CopilotThreadCursor = z.infer<typeof copilotThreadCursorSchema>;
@@ -6428,6 +6436,16 @@ export const listCopilotThreadsSchema = z.object({
   cursor: copilotThreadCursorSchema.nullable(),
 });
 export type ListCopilotThreadsInput = z.infer<typeof listCopilotThreadsSchema>;
+
+/** Soft-delete one of the viewer's own threads, or restore it from Deleted. */
+export const setCopilotThreadDeletedSchema = z.object({
+  organizationId: z.string().min(1),
+  threadId: z.string().min(1),
+  isDeleted: z.boolean(),
+});
+export type SetCopilotThreadDeletedInput = z.infer<
+  typeof setCopilotThreadDeletedSchema
+>;
 
 // No `kinds` field: which kinds are mentionable is the server's rule, not the caller's.
 /** Input for the composer's @ picker; an empty query lists the most recent records. */
