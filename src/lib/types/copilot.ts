@@ -416,6 +416,15 @@ export type CopilotSocketHandle = {
   decideAction: (actionId: string, decision: CopilotActionDecision) => void;
 };
 
+/** An action card's sentence headline, the line under it, and what its Details holds. */
+export type CopilotActionCardCopy = {
+  headline: string;
+  /** The record the change lands on, or what it leaves behind; null when the headline says it all. */
+  context: string | null;
+  /** The Details toggle's list of what it hides; null when there is nothing behind it. */
+  detailsSummary: string | null;
+};
+
 // Only the author can decide or re-ask; a reading manager sees each card's state
 // and whose confirmation it is waiting on, never a button.
 /** Who is looking at a thread's action cards, and what they may do with them. */

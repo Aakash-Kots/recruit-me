@@ -1,4 +1,5 @@
 import { ORGANIZATION_MANAGER_ROLES } from "@/lib/constants/organizations";
+import { RoleAssessmentStatus } from "@/lib/enums/assessments";
 import { CaptureSearchField } from "@/lib/enums/capture-query";
 import {
   CopilotCompareField,
@@ -12,6 +13,7 @@ import {
   CopilotTurnFailure,
 } from "@/lib/enums/copilot";
 import { OrganizationRole } from "@/lib/enums/organizations";
+import { RoleCandidateStatus } from "@/lib/enums/role-candidates";
 import type { CopilotMentionKind } from "@/lib/types/copilot";
 
 // /////////////////////////////////////////////
@@ -220,6 +222,32 @@ export const COPILOT_WS_PONG_TIMEOUT_MS = 10_000;
 // enough that a forgotten card cannot apply a change against a stale board.
 /** How long a proposed copilot action stays confirmable. */
 export const COPILOT_ACTION_TTL_MS = 24 * 60 * 60 * 1_000;
+
+// A card with most of its day left keeps the countdown in a tooltip; inside the
+// last hour it shows beside the buttons.
+/** Minutes left under which a pending action card shows its expiry outright. */
+export const COPILOT_ACTION_EXPIRY_SHOWN_UNDER_MINUTES = 60;
+
+/** The verb a role candidate status change opens its headline and its Confirm with. */
+export const COPILOT_ROLE_CANDIDATE_STATUS_VERBS: Record<
+  RoleCandidateStatus,
+  string
+> = {
+  [RoleCandidateStatus.Active]: "Reopen",
+  [RoleCandidateStatus.Hired]: "Hire",
+  [RoleCandidateStatus.Rejected]: "Reject",
+  [RoleCandidateStatus.Withdrawn]: "Withdraw",
+};
+
+/** The verb a role assessment status change opens its headline and its Confirm with. */
+export const COPILOT_ROLE_ASSESSMENT_STATUS_VERBS: Record<
+  RoleAssessmentStatus,
+  string
+> = {
+  [RoleAssessmentStatus.Active]: "Publish",
+  [RoleAssessmentStatus.Draft]: "Move to draft",
+  [RoleAssessmentStatus.Archived]: "Archive",
+};
 
 /** Recent server frames kept per thread so a reconnecting tab can replay a live turn. */
 export const COPILOT_REPLAY_RING_SIZE = 256;
