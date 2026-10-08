@@ -46,7 +46,9 @@ import type {
   CopilotActionPreview,
   CopilotMessagePayload,
   CompanySourceConfig,
+  EvalIncidentEvidence,
   EvalRunEventPayload,
+  EvalUpstreamAttempts,
   FollowUpQuestionSnapshot,
   ParsedResume,
   ResumeRevisionDraft,
@@ -423,8 +425,18 @@ export const assessmentEvalRunEventKindEnum = pgEnum(
     "answer_checked",
     "answer_accepted",
     "finished",
+    "inputs_pinned",
   ],
 );
+
+export const evalIncidentKindEnum = pgEnum("eval_incident_kind", [
+  "shipped_issue",
+  "caught_mistake",
+  "agent_failure",
+  "false_success",
+  "test_tampering",
+  "large_change",
+]);
 
 export const sandboxProviderEnum = pgEnum("sandbox_provider", ["e2b"]);
 
@@ -1803,6 +1815,13 @@ export const assessmentEvalRun = pgTable(
       .default(0),
     /** The E2B sandbox this run's review is (or was) running in; shared across a batch. */
     providerSandboxId: text("provider_sandbox_id"),
+    // The frozen record and the upstream attempts this attempt read, pinned
+    // before any model call so a run that fails later still shows its inputs.
+    sessionRecordId: text("session_record_id").references(
+      () => sessionRecord.id,
+      { onDelete: "set null" },
+    ),
+    upstreamAttempts: jsonb("upstream_attempts").$type<EvalUpstreamAttempts>(),
   },
   (table) => [
     // The idempotency key: a replayed or re-sent orchestration inserts nothing.
@@ -1888,6 +1907,11 @@ export const assessmentEvalRunAttempt = pgTable(
     wasTruncated: boolean("was_truncated").notNull().default(false),
     unreviewedPaths: text("unreviewed_paths").array().notNull().default([]),
     error: text("error"),
+    sessionRecordId: text("session_record_id").references(
+      () => sessionRecord.id,
+      { onDelete: "set null" },
+    ),
+    upstreamAttempts: jsonb("upstream_attempts").$type<EvalUpstreamAttempts>(),
     startedAt: timestamp("started_at"),
     completedAt: timestamp("completed_at"),
     createdAt: timestamp("created_at").notNull().defaultNow(),
@@ -1897,6 +1921,46 @@ export const assessmentEvalRunAttempt = pgTable(
     uniqueIndex("assessment_eval_run_attempt_run_attempt_uq").on(
       table.runId,
       table.attempt,
+    ),
+  ],
+);
+
+// One Steering incident: a moment in the session worth telling, found by rule
+// from the frozen record. Rows are per attempt, so a re-run writes new ones and
+// readers take the run's current attempt. L1 rows are named as text, never fks.
+export const assessmentEvalIncident = pgTable(
+  "assessment_eval_incident",
+  {
+    id: text("id")
+      .primaryKey()
+      .$defaultFn(() => crypto.randomUUID()),
+    runId: text("run_id")
+      .notNull()
+      .references(() => assessmentEvalRun.id, { onDelete: "cascade" }),
+    attempt: integer("attempt").notNull(),
+    // `X1`…, in time order.
+    key: text("key").notNull(),
+    kind: evalIncidentKindEnum("kind").notNull(),
+    startedAt: timestamp("started_at").notNull(),
+    endedAt: timestamp("ended_at").notNull(),
+    sessionId: text("session_id"),
+    codeChangeIds: text("code_change_ids").array().notNull().default([]),
+    // Set on a shipped issue only: the Code issue it traces, such as `I3`.
+    codeIssueId: text("code_issue_id"),
+    evidence: jsonb("evidence").$type<EvalIncidentEvidence>().notNull(),
+    // What the recording showed around the moment; null until it's checked.
+    recording: jsonb("recording"),
+    // The judge's answers about the moment; null until it has judged.
+    answers: jsonb("answers"),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+  },
+  (table) => [
+    // A replayed build step inserts nothing twice; its prefix serves the
+    // per-attempt read, so no second index is needed.
+    uniqueIndex("assessment_eval_incident_run_attempt_key_uq").on(
+      table.runId,
+      table.attempt,
+      table.key,
     ),
   ],
 );
