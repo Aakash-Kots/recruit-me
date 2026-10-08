@@ -99,6 +99,8 @@ export async function rerunEvalRun({
           wasTruncated: run.wasTruncated,
           unreviewedPaths: run.unreviewedPaths,
           error: run.error,
+          sessionRecordId: run.sessionRecordId,
+          upstreamAttempts: run.upstreamAttempts,
           startedAt: run.startedAt,
           completedAt: run.completedAt,
         })
@@ -138,6 +140,8 @@ export async function rerunEvalRun({
           tokenHash: null,
           costNanoUsd: 0,
           providerSandboxId: null,
+          sessionRecordId: null,
+          upstreamAttempts: null,
         })
         .where(
           and(

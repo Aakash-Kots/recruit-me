@@ -394,3 +394,11 @@ export const HARNESS_RECENT_AGENT_WRITES_WINDOW_MS = 5 * 60 * 1000;
 /** The Marketplace listing for the VS Code-family editor extension. */
 export const HARNESS_EXTENSION_MARKETPLACE_URL =
   "https://marketplace.visualstudio.com/items?itemName=telos.telos-harness";
+
+// Launchers that host a harness (Conductor, for one) prepend their own instructions
+// to the candidate's prompt. Only listed tags are stripped, so `<div>` text survives.
+/** Tags of the wrapper blocks prepended ahead of a candidate's own prompt text. */
+export const HARNESS_PROMPT_WRAPPER_TAGS: readonly string[] = [
+  "system_instruction",
+  "system-reminder",
+];

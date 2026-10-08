@@ -153,6 +153,11 @@ import {
 } from "@/lib/enums/assessment-recordings";
 import { ChunkType } from "@/lib/enums/chunks";
 import {
+  CaughtMistakeSignal,
+  EvalIncidentKind,
+  EvalLineAuthor,
+} from "@/lib/enums/eval-incidents";
+import {
   ObservationVisibility,
   ObservedActivity,
   ObservedApp,
@@ -164,9 +169,11 @@ import {
   CaptureAnnotationKind,
   CaptureBodyField,
   CaptureEventKind,
+  CodeChangeAttributionBasis,
   PromptIntent,
   PromptScope,
   RecordingObservationItem,
+  VerificationCategory,
 } from "@/lib/enums/capture";
 import { CaptureTurnVerification } from "@/lib/enums/capture-query";
 import {
@@ -184,6 +191,7 @@ import {
   ClaudeCompactTrigger,
   ClaudeHookEventName,
   ClaudeQueuedCommandMode,
+  ClaudeStopFailureKind,
   HarnessHookTransport,
   HarnessTokenPurpose,
   SnapshotBoundary,
@@ -2817,6 +2825,136 @@ export const storedCodeEvalIssueSchema = codeEvalAgentIssueSchema.extend({
 });
 export type StoredCodeEvalIssue = z.infer<typeof storedCodeEvalIssueSchema>;
 
+const evalIncidentCountSchema = z.number().int().nonnegative();
+
+/** How many of an issue's non-blank cited lines each owner put at the head. */
+export const headLineCountsSchema = z.object({
+  [EvalLineAuthor.Agent]: evalIncidentCountSchema,
+  [EvalLineAuthor.Candidate]: evalIncidentCountSchema,
+  [EvalLineAuthor.Starter]: evalIncidentCountSchema,
+  [EvalLineAuthor.Unknown]: evalIncidentCountSchema,
+});
+export type HeadLineCounts = z.infer<typeof headLineCountsSchema>;
+
+// Rows are named by capture key (`D:`, `E:`), never by fk, so the evidence
+// still reads after the record that held them is rebuilt.
+/** Who put a Code issue's cited lines at the submitted head. */
+export const headLineAttributionSchema = z.object({
+  author: z.enum(EvalLineAuthor),
+  lineCounts: headLineCountsSchema,
+  /** The change that wrote most of the author's lines; null for starter or untraced lines. */
+  changeKey: z.string().nullable(),
+  turnKey: z.string().nullable(),
+  attributionBasis: z.enum(CodeChangeAttributionBasis).nullable(),
+  hasUnknownLines: z.boolean(),
+});
+export type HeadLineAttribution = z.infer<typeof headLineAttributionSchema>;
+
+// Dates are ISO strings: evidence is jsonb, and a Date would not survive the round trip.
+/** The part of every incident's evidence that places it in the session. */
+export const evalIncidentBaseEvidenceSchema = z.object({
+  /** The `E:` key of the top-level turn the incident sits in. */
+  turnKey: z.string().nullable(),
+  sessionKey: z.string().nullable(),
+  promptOrdinal: z.number().int().nullable(),
+  promptExcerpt: z.string().nullable(),
+  nextPromptExcerpt: z.string().nullable(),
+  nextPromptAt: z.iso.datetime().nullable(),
+});
+export type EvalIncidentBaseEvidence = z.infer<
+  typeof evalIncidentBaseEvidenceSchema
+>;
+
+/** One failed verify command an incident cites. */
+export const evalIncidentVerifyFailureSchema = z.object({
+  spanKey: z.string(),
+  category: z.enum(VerificationCategory),
+  command: z.string().nullable(),
+  outputTail: z.string().nullable(),
+});
+export type EvalIncidentVerifyFailure = z.infer<
+  typeof evalIncidentVerifyFailureSchema
+>;
+
+const shippedIssueEvidenceSchema = evalIncidentBaseEvidenceSchema.extend({
+  kind: z.literal(EvalIncidentKind.ShippedIssue),
+  issueId: z.string(),
+  title: z.string(),
+  severity: z.enum(CodeEvalIssueSeverity),
+  category: z.enum(CodeEvalIssueCategory),
+  citations: z.array(storedCodeIssueCitationSchema),
+  attribution: headLineAttributionSchema,
+  revertedLater: z.boolean(),
+});
+
+const caughtMistakeEvidenceSchema = evalIncidentBaseEvidenceSchema.extend({
+  kind: z.literal(EvalIncidentKind.CaughtMistake),
+  signal: z.enum(CaughtMistakeSignal),
+  changeKey: z.string(),
+  path: z.string(),
+  proposedPatchExcerpt: z.string().nullable(),
+  /** What landed instead (modified) or what removed the lines (reverted, rewritten). */
+  correctivePatchExcerpt: z.string().nullable(),
+  correctiveChangeKey: z.string().nullable(),
+  /** Lines later changes took out; null for a rejected or modified edit. */
+  removedLineCount: evalIncidentCountSchema.nullable(),
+  deniedReason: z.string().nullable(),
+});
+
+const agentFailureEvidenceSchema = evalIncidentBaseEvidenceSchema.extend({
+  kind: z.literal(EvalIncidentKind.AgentFailure),
+  failures: z.array(evalIncidentVerifyFailureSchema),
+  /** Set when the turn itself ended interrupted or failed. */
+  turnOutcome: z.enum(CaptureAgentTurnOutcome).nullable(),
+  failureKind: z.enum(ClaudeStopFailureKind).nullable(),
+  resolved: z.boolean(),
+});
+
+const falseSuccessEvidenceSchema = evalIncidentBaseEvidenceSchema.extend({
+  kind: z.literal(EvalIncidentKind.FalseSuccess),
+  failure: evalIncidentVerifyFailureSchema,
+  finalReplyExcerpt: z.string().nullable(),
+  resolved: z.boolean(),
+});
+
+const testTamperingEvidenceSchema = evalIncidentBaseEvidenceSchema.extend({
+  kind: z.literal(EvalIncidentKind.TestTampering),
+  changeKey: z.string(),
+  path: z.string(),
+  removedAssertions: z.array(z.string()),
+  addedSkips: z.array(z.string()),
+  revertedLater: z.boolean(),
+});
+
+const largeChangeEvidenceSchema = evalIncidentBaseEvidenceSchema.extend({
+  kind: z.literal(EvalIncidentKind.LargeChange),
+  linesAdded: evalIncidentCountSchema,
+  paths: z.array(z.string()),
+  largestChangeKey: z.string(),
+  patchExcerpt: z.string().nullable(),
+  verifiedBeforeNextPrompt: z.boolean(),
+});
+
+// Text is excerpted and capped when the row is built, so later steps never
+// load capture bodies again.
+/** What one Steering incident shows, typed per kind, as stored in `evidence` jsonb. */
+export const evalIncidentEvidenceSchema = z.discriminatedUnion("kind", [
+  shippedIssueEvidenceSchema,
+  caughtMistakeEvidenceSchema,
+  agentFailureEvidenceSchema,
+  falseSuccessEvidenceSchema,
+  testTamperingEvidenceSchema,
+  largeChangeEvidenceSchema,
+]);
+export type EvalIncidentEvidence = z.infer<typeof evalIncidentEvidenceSchema>;
+
+/** Which attempt of each upstream eval a run read, as stored in `upstream_attempts` jsonb. */
+export const evalUpstreamAttemptsSchema = z.partialRecord(
+  z.enum(AssessmentEval),
+  z.number().int().min(1),
+);
+export type EvalUpstreamAttempts = z.infer<typeof evalUpstreamAttemptsSchema>;
+
 // The system prompt travels as system.md, pulled in by OpenCode's `{file:}`, since
 // inline config text gets `{env:}` expansion and the brief must never trigger it.
 /** The job the server writes into a slot, which the reviewer runner reads first. */
@@ -2896,6 +3034,11 @@ const capacityWaitingEvalRunEventSchema = z.object({
 const sandboxStartedEvalRunEventSchema = z.object({
   kind: z.literal(EvalRunEventKind.SandboxStarted),
 });
+const inputsPinnedEvalRunEventSchema = z.object({
+  kind: z.literal(EvalRunEventKind.InputsPinned),
+  sessionRecordId: z.string(),
+  upstreamAttempts: evalUpstreamAttemptsSchema,
+});
 const scopeListedEvalRunEventSchema = z.object({
   kind: z.literal(EvalRunEventKind.ScopeListed),
   scopeCount: evalRunEventCountSchema,
@@ -2970,6 +3113,7 @@ export const evalRunEventPayloadSchema = z.discriminatedUnion("kind", [
   claimedEvalRunEventSchema,
   capacityWaitingEvalRunEventSchema,
   sandboxStartedEvalRunEventSchema,
+  inputsPinnedEvalRunEventSchema,
   ...runnerEvalRunEventPayloadSchema.options,
 ]);
 export type EvalRunEventPayload = z.infer<typeof evalRunEventPayloadSchema>;

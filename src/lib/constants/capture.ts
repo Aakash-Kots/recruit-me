@@ -310,6 +310,9 @@ export const CAPTURE_QUERY_NOT_WATCHED_SENTENCES: Readonly<
     "no watched recording window covers this stretch",
 };
 
+/** How many sub-agent launches a turn is climbed through; guards a malformed launch cycle. */
+export const CAPTURE_MAX_SUBAGENT_DEPTH = 8;
+
 /** The prefix each kind of capture evidence key is spelled with. */
 export const CAPTURE_EVIDENCE_KEY_PREFIXES: Readonly<
   Record<CaptureEvidenceKeyKind, string>

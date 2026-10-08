@@ -482,6 +482,21 @@ export type CaptureRowSet = {
 /** Capture body contents by sha256. */
 export type CaptureBodyContents = ReadonlyMap<string, string>;
 
+/** The fields that decide whether a change's stored patch is readable. */
+export type PatchReadabilityFields = Pick<CodeChangeRow, "patchTruncated" | "path">;
+
+/** The fields that place a code change in time order. */
+export type CodeChangeOrderFields = Pick<
+  CodeChangeRow,
+  "id" | "resolvedAt" | "proposedAt"
+>;
+
+/** One unified-diff hunk's added and removed lines, without their `+`/`-` markers. */
+export type PatchHunkLines = {
+  added: string[];
+  removed: string[];
+};
+
 /** A scope's captured file texts by git blob sha; null for a binary file. */
 export type CaptureFileContents = ReadonlyMap<string, string | null>;
 
