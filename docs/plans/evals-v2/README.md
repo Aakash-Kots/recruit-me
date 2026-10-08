@@ -94,7 +94,7 @@ Every eval follows the same split, which is what makes scores comparable across 
 | 09 | [Validation](09-validation.md) | Fixtures, labels, targets, the task-type and eval release gates, tooling |
 | 10 | [Agent baseline](10-agent-baseline.md) | Unsteered agent run per role assessment on company-paid keys. **Built last; scaling still open** |
 
-**PR docs:** [PR 1 — Foundation](pr1-foundation.md) (merged via #203), [PR 2 — Code issues](pr2-code-issues.md).
+**PR docs:** [PR 1 — Foundation](pr1-foundation.md) (merged via #203), [PR 2 — Code issues](pr2-code-issues.md) (merged via #204), [PR 3 — Steering](pr3-steering/README.md) (one PR, four part docs).
 
 Not scored and not in this series: **Approach**, the descriptive card from [eval-chain 11](../eval-chain/11-approach.md), unchanged. It explains **why** the scores came out as they did and feeds the report's process section.
 
@@ -125,7 +125,7 @@ Rough order, not PR docs:
 
 1. **Foundation** ([01](01-foundation.md)). Merged via #203.
 2. **Code issues** ([04 → Structured issues](04-code.md#structured-issues)). The reviewer stores line-pinned issues with severity, category and confidence.
-3. **Steering** ([05](05-steering.md)): incidents, then the recording check and judge, then the incident report UI, then validation and release.
+3. **Steering** ([05](05-steering.md)): one build PR ([PR 3](pr3-steering/README.md)) ships incidents, the recording check, the judge and the report UI "In calibration"; a follow-up PR adds the fixtures and releases it ([09](09-validation.md)).
 4. **Ranking and Efficiency** ([07](07-ranking.md)), then the **candidate report** ([08](08-candidate-report.md)).
 5. **Ownership** ([06](06-ownership.md)), once its grading approach is settled. Change questions are graded once Outcome exists.
 6. **Check runner and Outcome** ([02](02-check-runner.md), [03](03-outcome.md)), then the "When Outcome lands" parts of 04–08.
