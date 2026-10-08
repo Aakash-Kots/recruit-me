@@ -2,26 +2,35 @@ import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { RateLimiterMemory, RateLimiterRes } from "rate-limiter-flexible";
 import { env } from "@/env";
-import { EVAL_MODEL_PROXY_MODELS } from "@/lib/constants/code-review";
 import {
-  OPENROUTER_API_BASE_URL,
-  OPENROUTER_FREE_EVAL_PROVIDER_PREFERENCES,
-  OPENROUTER_FREE_MODEL_SUFFIX,
-  OPENROUTER_PROVIDER_PREFERENCES,
-} from "@/lib/constants/openrouter";
+  ANTHROPIC_API_VERSION,
+  ANTHROPIC_ORIGIN,
+} from "@/lib/constants/anthropic";
+import {
+  CODE_REVIEW_EFFORT,
+  EVAL_MODEL_PROXY_MODELS,
+} from "@/lib/constants/code-review";
+import { AnthropicErrorType } from "@/lib/enums/ai";
 import { evalModelProxyRequestSchema } from "@/lib/schemas";
 import {
+  ANTHROPIC_FORCED_TOOL_CHOICE_TYPES,
+  ANTHROPIC_MAX_CACHE_BREAKPOINTS,
+  EVAL_MODEL_PROXY_ANTHROPIC_BETAS,
   EVAL_MODEL_PROXY_BODY_LIMIT_BYTES,
+  EVAL_MODEL_PROXY_CACHE_CONTROL,
+  EVAL_MODEL_PROXY_FALLBACKS,
   EVAL_MODEL_PROXY_RATE_LIMIT,
   EVAL_MODEL_PROXY_RATE_LIMIT_WINDOW_SECONDS,
+  EVAL_MODEL_PROXY_STRIPPED_FIELDS,
+  EVAL_MODEL_PROXY_THINKING,
+  EVAL_MODEL_PROXY_TOOL_CHOICE,
   EVAL_MODEL_PROXY_UPSTREAM_TIMEOUT_MS,
 } from "../lib/constants/eval-model-proxy";
-import { OpenAiErrorType } from "../lib/enums/eval-model-proxy";
 import {
   meterProxiedStream,
   recordProxiedCompletion,
 } from "../lib/helpers/evals/meter-proxied-completion";
-import type { OpenAiErrorBody } from "../lib/types/eval-model-proxy";
+import type { AnthropicErrorBody } from "../lib/types/eval-model-proxy";
 import {
   evalRunAuthMiddleware,
   type EvalRunAuthEnv,
@@ -43,22 +52,22 @@ const evalModelProxyRateLimiter = new RateLimiterMemory({
 /* Routes */
 // /////////////////////////////////////////////
 
-// The sandbox holds only a run token. The OpenRouter key, the model and the
-// provider block are all decided here, whatever the request body asks for.
-/** An OpenAI-compatible chat-completions endpoint for agentic evals, metered per run; OpenAI-shaped, never `{ data }`. */
+// The sandbox holds only a run token. The Anthropic key, the model, the thinking
+// config and the effort are all decided here, whatever the request body asks for.
+/** An Anthropic Messages endpoint for agentic evals, metered per run; Anthropic-shaped, never `{ data }`. */
 export const evalModelProxyRoutes = new Hono<EvalRunAuthEnv>()
   .use("*", evalRunAuthMiddleware)
   .post(
-    "/openrouter/v1/chat/completions",
+    "/anthropic/v1/messages",
     bodyLimit({
       maxSize: EVAL_MODEL_PROXY_BODY_LIMIT_BYTES,
       onError: (c) =>
-        c.json<OpenAiErrorBody>(
+        c.json<AnthropicErrorBody>(
           {
+            type: "error",
             error: {
+              type: AnthropicErrorType.RequestTooLarge,
               message: "Request body too large.",
-              type: OpenAiErrorType.InvalidRequest,
-              code: "BODY_TOO_LARGE",
             },
           },
           413,
@@ -70,12 +79,12 @@ export const evalModelProxyRoutes = new Hono<EvalRunAuthEnv>()
       } catch (error) {
         if (!(error instanceof RateLimiterRes)) throw error;
         c.header("Retry-After", String(Math.ceil(error.msBeforeNext / 1000)));
-        return c.json<OpenAiErrorBody>(
+        return c.json<AnthropicErrorBody>(
           {
+            type: "error",
             error: {
+              type: AnthropicErrorType.RateLimit,
               message: "Too many model calls for this run.",
-              type: OpenAiErrorType.RateLimit,
-              code: "RATE_LIMITED",
             },
           },
           429,
@@ -89,12 +98,12 @@ export const evalModelProxyRoutes = new Hono<EvalRunAuthEnv>()
         await c.req.json().catch(() => null),
       );
       if (!parsed.success) {
-        return c.json<OpenAiErrorBody>(
+        return c.json<AnthropicErrorBody>(
           {
+            type: "error",
             error: {
-              message: "Body is not a chat-completions request.",
-              type: OpenAiErrorType.InvalidRequest,
-              code: "INVALID_BODY",
+              type: AnthropicErrorType.InvalidRequest,
+              message: "Body is not a Messages API request.",
             },
           },
           400,
@@ -106,38 +115,81 @@ export const evalModelProxyRoutes = new Hono<EvalRunAuthEnv>()
         console.error(
           `[eval-model-proxy] model REJECTED: run ${evalRun.runId} asked for "${request.model}"`,
         );
-        return c.json<OpenAiErrorBody>(
+        return c.json<AnthropicErrorBody>(
           {
+            type: "error",
             error: {
+              type: AnthropicErrorType.InvalidRequest,
               message: `Model "${request.model}" is not served by this proxy.`,
-              type: OpenAiErrorType.InvalidRequest,
-              code: "MODEL_NOT_ALLOWED",
             },
           },
           400,
         );
       }
 
+      const apiKey = env.ANTHROPIC_API_KEY;
+      if (apiKey === undefined) {
+        console.error(
+          `[eval-model-proxy] ANTHROPIC_API_KEY is unset; run ${evalRun.runId} cannot call the model`,
+        );
+        return c.json<AnthropicErrorBody>(
+          {
+            type: "error",
+            error: {
+              type: AnthropicErrorType.Api,
+              message: "The model provider is not configured.",
+            },
+          },
+          500,
+        );
+      }
+
       const isStream = request.stream === true;
-      // No free endpoint is ZDR, so an allowed free model gets the free block;
-      // every paid one keeps the ZDR guarantee.
-      const provider = request.model.endsWith(OPENROUTER_FREE_MODEL_SUFFIX)
-        ? OPENROUTER_FREE_EVAL_PROVIDER_PREFERENCES
-        : OPENROUTER_PROVIDER_PREFERENCES;
-      // Spread last so our provider block replaces any the client sent.
+      const forwarded = Object.fromEntries(
+        Object.entries(request).filter(
+          ([field]) => !EVAL_MODEL_PROXY_STRIPPED_FIELDS.includes(field),
+        ),
+      );
+      const isToolChoiceForced =
+        request.tool_choice !== undefined &&
+        ANTHROPIC_FORCED_TOOL_CHOICE_TYPES.includes(request.tool_choice.type);
+      const explicitBreakpoints =
+        JSON.stringify([request.system, request.messages, request.tools]).match(
+          /"cache_control":/g,
+        )?.length ?? 0;
+      const hasFreeBreakpoint =
+        request.cache_control === undefined &&
+        explicitBreakpoints < ANTHROPIC_MAX_CACHE_BREAKPOINTS;
+      // Spread last so our fields replace any the client sent.
       const upstreamBody = {
-        ...request,
-        provider,
-        usage: { include: true },
-        ...(isStream ? { stream_options: { include_usage: true } } : {}),
+        ...forwarded,
+        thinking: EVAL_MODEL_PROXY_THINKING,
+        output_config: { ...request.output_config, effort: CODE_REVIEW_EFFORT },
+        fallbacks: EVAL_MODEL_PROXY_FALLBACKS,
+        ...(isToolChoiceForced
+          ? { tool_choice: EVAL_MODEL_PROXY_TOOL_CHOICE }
+          : {}),
+        ...(hasFreeBreakpoint
+          ? { cache_control: EVAL_MODEL_PROXY_CACHE_CONTROL }
+          : {}),
       };
+      const betas = new Set([
+        ...(c.req.header("anthropic-beta") ?? "")
+          .split(",")
+          .map((beta) => beta.trim())
+          .filter((beta) => beta.length > 0),
+        ...EVAL_MODEL_PROXY_ANTHROPIC_BETAS,
+      ]);
 
       let upstream: Response;
       try {
-        upstream = await fetch(`${OPENROUTER_API_BASE_URL}/chat/completions`, {
+        upstream = await fetch(`${ANTHROPIC_ORIGIN}/v1/messages`, {
           method: "POST",
           headers: {
-            Authorization: `Bearer ${env.OPENROUTER_API_KEY}`,
+            "x-api-key": apiKey,
+            "anthropic-version":
+              c.req.header("anthropic-version") ?? ANTHROPIC_API_VERSION,
+            "anthropic-beta": [...betas].join(","),
             "content-type": "application/json",
           },
           body: JSON.stringify(upstreamBody),
@@ -152,19 +204,19 @@ export const evalModelProxyRoutes = new Hono<EvalRunAuthEnv>()
           `[eval-model-proxy] upstream unreachable for run ${evalRun.runId}:`,
           error,
         );
-        return c.json<OpenAiErrorBody>(
+        return c.json<AnthropicErrorBody>(
           {
+            type: "error",
             error: {
+              type: AnthropicErrorType.Api,
               message: "The model provider could not be reached.",
-              type: OpenAiErrorType.Api,
-              code: "UPSTREAM_UNREACHABLE",
             },
           },
           502,
         );
       }
 
-      // Unbilled: OpenRouter charges nothing for a refused call.
+      // Unbilled: Anthropic charges nothing for a call it refuses with an error status.
       if (!upstream.ok || upstream.body === null) {
         return new Response(upstream.body, {
           status: upstream.status,
@@ -211,13 +263,10 @@ export const evalModelProxyRoutes = new Hono<EvalRunAuthEnv>()
   )
   .all("*", (c) => {
     console.error(`[eval-model-proxy] unproxied ${c.req.method} ${c.req.path}`);
-    return c.json<OpenAiErrorBody>(
+    return c.json<AnthropicErrorBody>(
       {
-        error: {
-          message: "Not found.",
-          type: OpenAiErrorType.InvalidRequest,
-          code: "NOT_FOUND",
-        },
+        type: "error",
+        error: { type: AnthropicErrorType.NotFound, message: "Not found." },
       },
       404,
     );

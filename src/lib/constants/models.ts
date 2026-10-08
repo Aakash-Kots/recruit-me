@@ -4,9 +4,9 @@ import type { SimulationVoicePrice } from "@/lib/types/simulations";
 /* Constants */
 // /////////////////////////////////////////////
 // Each production stage calls its own MODEL_* constant below via OpenRouter. The
-// copilot is the one exception — it runs its own free-model chain. The open-weight
-// field moves monthly, so model choice is a constant here — re-verify slugs against
-// OpenRouter's API — a wrong one 404s.
+// exceptions: the copilot runs its own free-model chain, and the code reviewer calls
+// Anthropic. The open-weight field moves monthly, so model choice is a constant
+// here — re-verify slugs against OpenRouter's API — a wrong one 404s.
 
 /** Claim decomposition quality gates every downstream verdict. */
 export const MODEL_CLAIM_EXTRACTION = "moonshotai/kimi-k3";
@@ -87,10 +87,10 @@ export const MODEL_SUCCESS_CRITERIA_SUGGESTION =
 /** Fallback for every assessment eval judge; verify the slug against OpenRouter's catalogue. */
 export const MODEL_ASSESSMENT_EVAL = "deepseek/deepseek-v4-pro-0813";
 
-// The free qwen endpoint 429'd mid-review; a paid model also keeps the proxy's ZDR
-// provider block, so a real candidate's code is never logged by the endpoint.
-/** The agentic code reviewer's model, sent through the eval model proxy; verify the slug against OpenRouter's catalogue. */
-export const MODEL_CODE_REVIEW = "deepseek/deepseek-v4-pro-0813";
+// Called on Anthropic directly, not OpenRouter: the proxy bills it from
+// ANTHROPIC_MODEL_PRICES, so a new id needs a price row there too.
+/** The agentic code reviewer's model, an Anthropic model id sent through the eval model proxy. */
+export const MODEL_CODE_REVIEW = "claude-sonnet-5-5";
 
 // Free while the copilot is under test. The fastest live free endpoint on the real
 // prompt and tools, and it narrates before each tool batch; it expires 2026-12-31.

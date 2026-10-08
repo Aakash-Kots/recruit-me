@@ -4,10 +4,10 @@ import {
   EvalRunBudgetExhaustedError,
   EvalRunNotAuthenticatedError,
 } from "@/lib/errors/assessment-evals";
+import { AnthropicErrorType } from "@/lib/enums/ai";
 import type { AuthenticatedEvalRun } from "@/lib/types/assessment-evals";
 import { authenticateEvalRunToken } from "@/server/services/assessment-evals/authenticate-eval-run-token";
-import { OpenAiErrorType } from "../lib/enums/eval-model-proxy";
-import type { OpenAiErrorBody } from "../lib/types/eval-model-proxy";
+import type { AnthropicErrorBody } from "../lib/types/eval-model-proxy";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -24,29 +24,32 @@ export type EvalRunAuthEnv = {
 /* Middleware */
 // /////////////////////////////////////////////
 
-// Errors are OpenAI-shaped because the caller is an OpenAI-compatible provider
-// client. The cap is read before forwarding, so concurrent calls can overshoot it by one.
+// Errors are Anthropic-shaped because the caller is an Anthropic SDK client, which
+// sends its key as `x-api-key`. The cap is read before forwarding, so concurrent
+// calls can overshoot it by one.
 /** Require a running eval run's proxy token with budget left; set the run on the context. */
 export async function evalRunAuthMiddleware(
   c: Context<EvalRunAuthEnv>,
   next: Next,
 ) {
-  const header = c.req.header("Authorization");
-  const token = header?.startsWith("Bearer ")
-    ? header.slice("Bearer ".length)
-    : null;
+  const authorization = c.req.header("Authorization");
+  const token =
+    c.req.header("x-api-key") ??
+    (authorization?.startsWith("Bearer ")
+      ? authorization.slice("Bearer ".length)
+      : null);
 
   if (token === null) {
     const missing = new EvalRunNotAuthenticatedError("Missing token");
     console.error(
-      `[eval-model-proxy] auth REJECTED: no Bearer token on ${c.req.method} ${c.req.path}`,
+      `[eval-model-proxy] auth REJECTED: no token on ${c.req.method} ${c.req.path}`,
     );
-    return c.json<OpenAiErrorBody>(
+    return c.json<AnthropicErrorBody>(
       {
+        type: "error",
         error: {
+          type: AnthropicErrorType.Authentication,
           message: missing.message,
-          type: OpenAiErrorType.Authentication,
-          code: missing.code,
         },
       },
       401,
@@ -58,12 +61,12 @@ export async function evalRunAuthMiddleware(
     evalRun = await authenticateEvalRunToken({ token });
   } catch (error) {
     if (!(error instanceof EvalRunNotAuthenticatedError)) throw error;
-    return c.json<OpenAiErrorBody>(
+    return c.json<AnthropicErrorBody>(
       {
+        type: "error",
         error: {
+          type: AnthropicErrorType.Authentication,
           message: error.message,
-          type: OpenAiErrorType.Authentication,
-          code: error.code,
         },
       },
       401,
@@ -75,12 +78,12 @@ export async function evalRunAuthMiddleware(
     console.error(
       `[eval-model-proxy] budget REJECTED: run ${evalRun.runId} attempt ${evalRun.attempt} has spent ${evalRun.costNanoUsd} nano-USD`,
     );
-    return c.json<OpenAiErrorBody>(
+    return c.json<AnthropicErrorBody>(
       {
+        type: "error",
         error: {
+          type: AnthropicErrorType.Billing,
           message: exhausted.message,
-          type: OpenAiErrorType.InsufficientQuota,
-          code: exhausted.code,
         },
       },
       402,

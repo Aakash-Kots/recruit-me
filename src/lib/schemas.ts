@@ -3126,12 +3126,14 @@ export const evidenceKeyCitationSchema = z
   .describe("An evidence key exactly as written inside its [brackets].");
 export type EvidenceKeyCitation = z.infer<typeof evidenceKeyCitationSchema>;
 
-// Loose on purpose: the body is forwarded, not modelled, so a field OpenRouter
+// Loose on purpose: the body is forwarded, not modelled, so a field Anthropic
 // adds tomorrow still reaches it.
-/** The fields the eval model proxy reads off an OpenAI chat-completions body; the rest passes through. */
+/** The fields the eval model proxy reads off a Messages API body; the rest passes through. */
 export const evalModelProxyRequestSchema = z.looseObject({
   model: z.string().min(1),
   stream: z.boolean().optional(),
+  output_config: z.looseObject({}).optional(),
+  tool_choice: z.looseObject({ type: z.string() }).optional(),
 });
 
 // /////////////////////////////////////////////
