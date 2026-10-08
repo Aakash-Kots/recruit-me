@@ -1,8 +1,11 @@
-import { parsePatch } from "diff";
 import { CAPTURE_LANDED_CODE_CHANGE_STATUSES } from "@/lib/constants/capture";
 import { CodeChangeOrigin } from "@/lib/enums/capture";
+import {
+  compareCodeChangeOrder,
+  isPatchReadable,
+  toPatchHunkLines,
+} from "@/lib/helpers/capture-projector/code-change-patches";
 import { isSamePathEitherWay } from "@/lib/helpers/capture-projector/is-same-path-either-way";
-import { isSensitiveFilePath } from "@/lib/helpers/harness/is-sensitive-file-path";
 import type { ProjectedCodeChangeRow } from "@/lib/types/capture";
 
 // /////////////////////////////////////////////
@@ -14,11 +17,6 @@ type AgentLinePool = {
   changeId: string;
   path: string;
   counts: Map<string, number>;
-};
-
-type PatchHunkLines = {
-  added: string[];
-  removed: string[];
 };
 
 type ConsumeAgentLineInput = {
@@ -37,20 +35,6 @@ type LineFate = {
 /* Helpers */
 // /////////////////////////////////////////////
 
-function toHunkLines(patch: string): PatchHunkLines[] {
-  if (patch.trim() === "") return [];
-  return parsePatch(patch).flatMap((file) =>
-    file.hunks.map((hunk) => ({
-      added: hunk.lines
-        .filter((line) => line.startsWith("+"))
-        .map((line) => line.slice(1)),
-      removed: hunk.lines
-        .filter((line) => line.startsWith("-"))
-        .map((line) => line.slice(1)),
-    })),
-  );
-}
-
 /** Take one copy of a removed line out of the earliest matching pool; the change it came from. */
 function consumeAgentLine({
   pools,
@@ -67,10 +51,6 @@ function consumeAgentLine({
   return pool.changeId;
 }
 
-function isRetentionKnown(change: ProjectedCodeChangeRow): boolean {
-  return !change.patchTruncated && !isSensitiveFilePath(change.path);
-}
-
 // /////////////////////////////////////////////
 /* Helper */
 // /////////////////////////////////////////////
@@ -81,23 +61,18 @@ function isRetentionKnown(change: ProjectedCodeChangeRow): boolean {
 export function applyEditRetention(
   changes: readonly ProjectedCodeChangeRow[],
 ): ProjectedCodeChangeRow[] {
-  const ordered = changes.toSorted(
-    (left, right) =>
-      (left.resolvedAt ?? left.proposedAt ?? new Date(0)).getTime() -
-        (right.resolvedAt ?? right.proposedAt ?? new Date(0)).getTime() ||
-      (left.id < right.id ? -1 : 1),
-  );
+  const ordered = changes.toSorted(compareCodeChangeOrder);
   const pools: AgentLinePool[] = [];
   const fates = new Map<string, LineFate>();
 
   for (const change of ordered) {
     if (
       !CAPTURE_LANDED_CODE_CHANGE_STATUSES.has(change.status) ||
-      !isRetentionKnown(change)
+      !isPatchReadable(change)
     ) {
       continue;
     }
-    const hunks = toHunkLines(change.patch);
+    const hunks = toPatchHunkLines(change.patch);
     for (const hunk of hunks) {
       for (const line of hunk.removed) {
         const changeId = consumeAgentLine({ pools, path: change.path, line });

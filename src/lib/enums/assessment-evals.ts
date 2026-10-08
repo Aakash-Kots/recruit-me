@@ -36,6 +36,15 @@ export enum EvalRunEventKind {
   AnswerChecked = "answer_checked",
   AnswerAccepted = "answer_accepted",
   Finished = "finished",
+  /** A run recorded the session record and upstream attempts it read. */
+  InputsPinned = "inputs_pinned",
+}
+
+// Mirrors the `assessment_eval_run_event_source` pgEnum in schema.ts.
+/** What wrote an eval run event: the server's workflow or the reviewer in its VM. */
+export enum EvalRunEventSource {
+  Server = "server",
+  Runner = "runner",
 }
 
 // TS-only: stored as a key inside the `dimensions` jsonb, never as a column.

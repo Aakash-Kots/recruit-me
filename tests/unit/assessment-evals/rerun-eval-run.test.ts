@@ -77,6 +77,8 @@ function storedRun(scenario: RerunScenario) {
     wasTruncated: false,
     unreviewedPaths: [],
     error: null,
+    sessionRecordId: "record_1",
+    upstreamAttempts: { [AssessmentEval.Code]: 1 },
     startedAt: new Date("2026-10-01T11:50:00Z"),
     completedAt: COMPLETED_AT,
   };
@@ -165,13 +167,15 @@ describe("rerunEvalRun", () => {
           profileVersion: 1,
           modelId: "deepseek/v4-pro",
           costNanoUsd: 900_000_000,
+          sessionRecordId: "record_1",
+          upstreamAttempts: { [AssessmentEval.Code]: 1 },
           completedAt: COMPLETED_AT,
         },
       ],
     });
   });
 
-  test("resets the run for the next attempt in the same transaction, clearing its version stamps", async () => {
+  test("resets the run for the next attempt in the same transaction, clearing its stamps and lineage", async () => {
     const recording = recordRerun(COMPLETED_CODE);
 
     const rerun = await rerunEvalRun({
@@ -192,6 +196,8 @@ describe("rerunEvalRun", () => {
       promptVersion: null,
       codeTaskType: null,
       profileVersion: null,
+      sessionRecordId: null,
+      upstreamAttempts: null,
     });
   });
 

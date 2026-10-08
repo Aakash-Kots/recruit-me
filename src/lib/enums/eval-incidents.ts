@@ -1,0 +1,59 @@
+// /////////////////////////////////////////////
+/* Enums */
+// /////////////////////////////////////////////
+
+// Mirrors the `eval_incident_kind` pgEnum in schema.ts.
+/** One kind of moment where working with the agent could have gone right or wrong. */
+export enum EvalIncidentKind {
+  /** A traced Code issue whose cited lines the agent mostly wrote. */
+  ShippedIssue = "shipped_issue",
+  /** An agent change the candidate rejected, modified, reverted or rewrote. */
+  CaughtMistake = "caught_mistake",
+  /** A failed verify command, or a turn that ended interrupted or failed. */
+  AgentFailure = "agent_failure",
+  /** A completed turn whose last verify command failed. */
+  FalseSuccess = "false_success",
+  /** An agent change that weakened a test file. */
+  TestTampering = "test_tampering",
+  /** One agent turn that landed many lines or touched many files. */
+  LargeChange = "large_change",
+}
+
+// TS-only: lives inside the incident's `evidence` jsonb.
+/** Who put a line, or most of an issue's lines, at the submitted head. */
+export enum EvalLineAuthor {
+  Agent = "agent",
+  Candidate = "candidate",
+  /** In the file before the session started. */
+  Starter = "starter",
+  /** Written by an unattributed or untracked change, or by one whose patch is unknown. */
+  Unknown = "unknown",
+  /** No owner holds the majority of the non-starter lines. */
+  Mixed = "mixed",
+}
+
+// TS-only: lives inside a `caught_mistake` incident's `evidence` jsonb.
+/** How the candidate caught an agent change. */
+export enum CaughtMistakeSignal {
+  /** Declined at the permission prompt. */
+  Rejected = "rejected",
+  /** Changed before it landed. */
+  Modified = "modified",
+  /** Its lines were removed with nothing put in their place. */
+  Reverted = "reverted",
+  /** Its lines were replaced. */
+  Rewritten = "rewritten",
+}
+
+// TS-only: decides whether Steering builds shipped issues and flags partial evidence.
+/** What Steering could read of the Code run on the same head. */
+export enum CodeEvalIssuesInputStatus {
+  /** A completed run with stored issues. */
+  Read = "read",
+  /** A completed run from before issues were stored. */
+  Stale = "stale",
+  /** A run that ended without issues, or was re-run after Steering pinned it. */
+  Missing = "missing",
+  /** Code isn't enabled on the assessment. */
+  NotEnabled = "not_enabled",
+}

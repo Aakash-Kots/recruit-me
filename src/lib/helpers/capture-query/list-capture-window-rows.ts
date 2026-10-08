@@ -1,16 +1,13 @@
+import { CAPTURE_MAX_SUBAGENT_DEPTH } from "@/lib/constants/capture";
 import { RecordingObservationItem } from "@/lib/enums/capture";
 import { CaptureWindowRowKind } from "@/lib/enums/capture-query";
 import { listObservationItems } from "@/lib/helpers/capture-query/list-observation-items";
-import type {
-  AgentSessionRow,
-  AgentSpanRow,
-  AgentTurnRow,
-} from "@/lib/types/capture";
 import type {
   CaptureObservationItem,
   CaptureView,
   CaptureWindowInclude,
   CaptureWindowRow,
+  TurnNesting,
 } from "@/lib/types/capture-query";
 
 // /////////////////////////////////////////////
@@ -22,24 +19,12 @@ type ListCaptureWindowRowsInput = {
   include: CaptureWindowInclude;
 };
 
-type TurnNesting = {
-  turnById: ReadonlyMap<string, AgentTurnRow>;
-  spanById: ReadonlyMap<string, AgentSpanRow>;
-  sessionById: ReadonlyMap<string, AgentSessionRow>;
-};
-
 type TurnDepthInput = {
   turnId: string;
   nesting: TurnNesting;
   /** Guards a malformed launch cycle; no real session nests this deep. */
   hopsLeft: number;
 };
-
-// /////////////////////////////////////////////
-/* Constants */
-// /////////////////////////////////////////////
-
-const MAX_SUBAGENT_DEPTH = 8;
 
 // /////////////////////////////////////////////
 /* Helpers */
@@ -118,7 +103,7 @@ export function listCaptureWindowRows({
   const depthUnder = (turnId: string | null) =>
     turnId === null
       ? 0
-      : 1 + toTurnDepth({ turnId, nesting, hopsLeft: MAX_SUBAGENT_DEPTH });
+      : 1 + toTurnDepth({ turnId, nesting, hopsLeft: CAPTURE_MAX_SUBAGENT_DEPTH });
 
   return [
     ...turns.map(
@@ -130,7 +115,7 @@ export function listCaptureWindowRows({
         depth: toTurnDepth({
           turnId: row.id,
           nesting,
-          hopsLeft: MAX_SUBAGENT_DEPTH,
+          hopsLeft: CAPTURE_MAX_SUBAGENT_DEPTH,
         }),
       }),
     ),

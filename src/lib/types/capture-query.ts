@@ -29,6 +29,7 @@ import type {
 import type { SubagentTypeCounts } from "@/lib/schemas";
 import type { AssessmentEvidenceResolution } from "@/lib/types/assessment-evals";
 import type {
+  AgentSessionRow,
   AgentSpanRow,
   AgentTurnRow,
   CaptureAnnotationRow,
@@ -59,6 +60,14 @@ import type {
 // /////////////////////////////////////////////
 /* Types */
 // /////////////////////////////////////////////
+
+// A sub-agent's session names the span that launched it, and that span its turn.
+/** The rows that place a turn under the sub-agent launches above it, by id. */
+export type TurnNesting = {
+  turnById: ReadonlyMap<string, AgentTurnRow>;
+  spanById: ReadonlyMap<string, AgentSpanRow>;
+  sessionById: ReadonlyMap<string, AgentSessionRow>;
+};
 
 // The kind is carried so a reader can tell a run that labelled nothing from no run.
 /** One completed model run a capture view sees the rows of. */

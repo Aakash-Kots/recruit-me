@@ -341,6 +341,11 @@ export const CODE_DIMENSION_DEFINITIONS: Record<
 /** Bumped when the steering contract changes, so results stay comparable by version. */
 export const STEERING_PROMPT_VERSION = 2;
 
+// Covers the ingest grace and a slow projection; the record build sleeps through
+// the grace before it freezes anything.
+/** How long a Steering run waits on its session record before giving up. */
+export const STEERING_RECORD_WAIT_TIMEOUT = "2h";
+
 // A level describes how the candidate worked with the agent, judged from the
 // session digests, never how much they used it.
 /** The four steering dimensions and the anchored descriptor of each level. */

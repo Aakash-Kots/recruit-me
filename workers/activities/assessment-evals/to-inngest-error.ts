@@ -14,6 +14,7 @@ import {
   EvalRunNotRunningError,
 } from "@/lib/errors/assessment-evals";
 import { AssessmentNotFoundError } from "@/lib/errors/assessments";
+import { CaptureBodyMissingError } from "@/lib/errors/capture";
 import {
   CodeReviewCapacityUnavailableError,
   ReviewSandboxConfigurationError,
@@ -26,6 +27,10 @@ import {
   GithubRestError,
   GithubTokenInvalidError,
 } from "@/lib/errors/github";
+import {
+  SessionRecordNotFoundError,
+  SessionRecordUnreadableError,
+} from "@/lib/errors/session-record";
 
 // /////////////////////////////////////////////
 /* Helper */
@@ -34,8 +39,9 @@ import {
 // A rate limit waits for its exact reset, or a fixed pause for Gemini's quota;
 // timeouts and transient GitHub failures fall through to a plain retry. A stale
 // head, a missing run, a revoked token or a judge answer that failed its schema
-// reproduces on retry, as does an unconfigured or vanished review VM or Gemini,
-// so each fails fast into the guarded onFailure (or the batch's abandon) instead.
+// reproduces on retry, as does an unconfigured or vanished review VM or Gemini, or a
+// gone or broken session record, so each fails fast into the guarded onFailure (or
+// the batch's abandon) instead.
 /** Translate eval pipeline errors into Inngest's retry policy. */
 export function toInngestError(error: unknown): Error {
   if (error instanceof GithubRateLimitError) {
@@ -64,7 +70,10 @@ export function toInngestError(error: unknown): Error {
     error instanceof StructuredCompletionError ||
     error instanceof StructuredCompletionTruncatedError ||
     error instanceof NotFoundError ||
-    error instanceof ValidationError
+    error instanceof ValidationError ||
+    error instanceof SessionRecordNotFoundError ||
+    error instanceof SessionRecordUnreadableError ||
+    error instanceof CaptureBodyMissingError
   ) {
     return new NonRetriableError(error.message, { cause: error });
   }
