@@ -121,10 +121,10 @@ export const ASSESSMENT_EVAL_SETTLE_SUMMARIES: Record<
 
 // Checked before each call is forwarded, so concurrent calls can overshoot by one
 // completion; the cap bounds a leaked token, not the bill to the cent.
-/** The most one attempt of each eval may spend on the model, in nano-USD ($2). */
+/** The most one attempt of each eval may spend on the model, in nano-USD ($10 Code, $2 Steering). */
 export const ASSESSMENT_EVAL_MAX_COST_NANO_USD: Record<AssessmentEval, number> =
   {
-    [AssessmentEval.Code]: 2_000_000_000,
+    [AssessmentEval.Code]: 10_000_000_000,
     [AssessmentEval.Steering]: 2_000_000_000,
   };
 

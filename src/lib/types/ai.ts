@@ -108,15 +108,6 @@ export type OpenRouterUsage = {
   costNanoUsd: number | null;
 };
 
-/** What an OpenRouter completion, plain or streamed, reported about who served it and at what cost. */
-export type OpenRouterCompletionUsage = {
-  /** The model that served the call; null when no payload named one. */
-  modelId: string | null;
-  /** OpenRouter's name for the upstream provider; null when no payload named one. */
-  providerSlug: string | null;
-  usage: OpenRouterUsage;
-};
-
 // An object lets a long question keep its supporting text in named fields, which
 // the question then refers to by name in backticks.
 /** What a decision model is asked to decide, as prose or as named parts. */

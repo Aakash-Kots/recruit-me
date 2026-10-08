@@ -30,18 +30,6 @@ export const OPENROUTER_FREE_PROVIDER_PREFERENCES = {
   quantizations: OPENROUTER_PROVIDER_PREFERENCES.quantizations,
 } as const;
 
-// OpenRouter's suffix for a model's free variant, which is served by free endpoints only.
-/** Marks a model slug as free-tier. */
-export const OPENROUTER_FREE_MODEL_SUFFIX = ":free";
-
-// Most free endpoints serve fp4 or report no quantization, so the quantization
-// guard above would route the code reviewer's free model to nothing. Free
-// endpoints log prompts, so this is for test repos only.
-/** Provider block for a free eval model under test: the parameter guard alone. */
-export const OPENROUTER_FREE_EVAL_PROVIDER_PREFERENCES = {
-  require_parameters: true,
-} as const;
-
 // The decision endpoint takes no generation parameters and its one provider
 // reports no quantization, so the chat block above would route to nothing.
 // Privacy is the part that still applies, and it is not optional here either.

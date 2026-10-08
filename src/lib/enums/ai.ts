@@ -93,6 +93,22 @@ export enum LlmProvider {
   OpenRouter = "openrouter",
   /** The direct Gemini API, for recording video only. */
   Gemini = "gemini",
+  /** The direct Anthropic API, for the Code eval reviewer only. */
+  Anthropic = "anthropic",
+}
+
+// TS-only: never persisted. Anthropic's own names, so an Anthropic SDK maps a
+// proxy refusal to the right exception.
+/** The error `type` strings Anthropic answers with. */
+export enum AnthropicErrorType {
+  InvalidRequest = "invalid_request_error",
+  Authentication = "authentication_error",
+  Billing = "billing_error",
+  Permission = "permission_error",
+  NotFound = "not_found_error",
+  RequestTooLarge = "request_too_large",
+  RateLimit = "rate_limit_error",
+  Api = "api_error",
 }
 
 // Only the pick-one kind is asked today; the API's other kinds join as a caller needs them.

@@ -7,7 +7,7 @@ import { buildSlotConfig } from "../build-slot-config.ts";
 /* Helpers */
 // /////////////////////////////////////////////
 
-const MODEL = "vendor/model:free";
+const MODEL = "claude-sonnet-5-5";
 
 const config = buildSlotConfig({
   systemFile: "/review/0/out/system.md",
@@ -32,7 +32,9 @@ describe("buildSlotConfig", () => {
 
   test("denies everything first, so later rules win", () => {
     const permission = reviewer?.permission;
-    expect(typeof permission === "object" && Object.entries(permission)[0]).toEqual(["*", "deny"]);
+    expect(
+      typeof permission === "object" && Object.entries(permission)[0],
+    ).toEqual(["*", "deny"]);
   });
 
   test("allows reads and denies edits, the web and paths outside the repo", () => {
@@ -56,9 +58,21 @@ describe("buildSlotConfig", () => {
   });
 
   test("serves the job's model through the proxy provider", () => {
-    const [providerId, provider] = Object.entries(config.provider ?? {})[0] ?? [];
+    const [providerId, provider] =
+      Object.entries(config.provider ?? {})[0] ?? [];
     expect(config.model).toBe(`${providerId}/${MODEL}`);
     expect(Object.keys(provider?.models ?? {})).toEqual([MODEL]);
+  });
+
+  test("speaks the Anthropic API, with no temperature for the model to reject", () => {
+    const provider = Object.values(config.provider ?? {})[0];
+    expect(provider?.npm).toBe("@ai-sdk/anthropic");
+    expect(provider?.models?.[MODEL]?.temperature).toBe(false);
+    expect(reviewer?.temperature).toBeUndefined();
+  });
+
+  test("never prunes history, so the prompt cache stays warm", () => {
+    expect(config.compaction?.prune).toBe(false);
   });
 
   test("disables the built-in agents and project instructions", () => {

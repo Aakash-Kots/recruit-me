@@ -35,6 +35,9 @@ export const env = createEnv({
     /** Sender for every email, on a domain verified in Resend. */
     EMAIL_FROM: z.string().min(1).default("Telos <onboarding@resend.dev>"),
     OPENROUTER_API_KEY: z.string().min(1),
+    // Optional so the stack boots without it; code evals fail until it is set.
+    /** Anthropic API key the eval model proxy calls the Code eval reviewer with. */
+    ANTHROPIC_API_KEY: z.string().min(1).optional(),
     VOYAGE_API_KEY: z.string().min(1),
     // Optional so the stack boots without it; recording observations fail until it is set.
     /** A paid-tier Gemini API key, used only to watch assessment recordings. */

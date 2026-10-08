@@ -87,6 +87,14 @@ export const ANTHROPIC_MODEL_PRICES: Readonly<Record<string, AiModelPrice>> = {
     cacheWrite1hNanoUsd: 10_000,
     webSearchRequestNanoUsd: ANTHROPIC_WEB_SEARCH_NANO_USD,
   },
+  "claude-sonnet-5-5": {
+    inputNanoUsd: 2000,
+    outputNanoUsd: 10_000,
+    cacheReadNanoUsd: 200,
+    cacheWrite5mNanoUsd: 2500,
+    cacheWrite1hNanoUsd: 4000,
+    webSearchRequestNanoUsd: ANTHROPIC_WEB_SEARCH_NANO_USD,
+  },
   "claude-sonnet-5": {
     inputNanoUsd: 2000,
     outputNanoUsd: 10_000,

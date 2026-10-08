@@ -1,4 +1,5 @@
 import { MODEL_CODE_REVIEW } from "@/lib/constants/models";
+import { ReasoningEffort } from "@/lib/enums/ai";
 import {
   AssessmentEval,
   CodeEvalIssueConfidence,
@@ -21,6 +22,11 @@ export const EVAL_MODEL_PROXY_EVALS: readonly AssessmentEval[] = [
 
 /** The models the proxy forwards; anything else is config drift and refused. */
 export const EVAL_MODEL_PROXY_MODELS: readonly string[] = [MODEL_CODE_REVIEW];
+
+// Anthropic's starting point for agentic coding; the proxy sets it on every call,
+// whatever the agent asks for, so one constant moves the whole review.
+/** How hard the reviewer model thinks on each turn. */
+export const CODE_REVIEW_EFFORT = ReasoningEffort.Medium;
 
 // /////////////////////////////////////////////
 /* Agent review contract */
@@ -129,9 +135,6 @@ export const CODE_REVIEW_SLOT_BASE_PORT = 4100;
 /** The most model round-trips one review session may take before it must answer. */
 export const CODE_REVIEW_AGENT_MAX_STEPS = 60;
 
-/** The reviewer's sampling temperature. */
-export const CODE_REVIEW_AGENT_TEMPERATURE = 0.1;
-
 /** How long one slot may run, from job written to outcome.json, before it times out. */
 export const CODE_REVIEW_SLOT_TIMEOUT_MS = 15 * 60_000;
 
@@ -148,8 +151,9 @@ export const CODE_REVIEW_OPENCODE_START_TIMEOUT_MS = 30_000;
 /** The longest error tail a slot writes to outcome.json. */
 export const CODE_REVIEW_ERROR_TAIL_CHARS = 2000;
 
+// The Anthropic SDK appends `/messages`, so the path stops at the API version.
 /** The proxy path, under the Hono server's public URL, the reviewer's model calls go to. */
-export const CODE_REVIEW_MODEL_PROXY_PATH = "/api/evals/model/openrouter/v1";
+export const CODE_REVIEW_MODEL_PROXY_PATH = "/api/evals/model/anthropic/v1";
 
 /** The OpenCode provider id that points at the model proxy. */
 export const CODE_REVIEW_OPENCODE_PROVIDER = "telos";
