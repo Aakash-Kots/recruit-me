@@ -41,6 +41,7 @@ Pay particular attention to categories linters miss:
 **Helpers and duplication**
 - Simple wrapper functions that only forward calls are violations.
 - Duplicated helper logic must be extracted to a shared helper file.
+- New helper files holding a single small function are violations: the function belongs in the concept file its callers already import from, or privately in its only caller. Flag any new `src/lib/helpers/<domain>/` folder that adds many one-function files.
 
 **Schemas and enums**
 - All Zod schemas live in `src/lib/schemas.ts`; none inline.

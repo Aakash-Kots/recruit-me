@@ -88,7 +88,12 @@ Given a helper function, follow this decision tree:
 3. **Domain-specific?** (references domain types) → `src/lib/helpers/<domain>/<descriptive-name>.ts`
 4. **Generic cross-domain?** (formatters, pure functions) → `src/lib/helpers/common/<descriptive-name>.ts`
 
-- **No grab-bag `utils.ts` or `helpers.ts`** — every file has a descriptive name matching its contents. The one exception is `src/server/services/<service>/helpers.ts`, scoped by its service folder.
+- **One file per concept, not per function** — a helper file holds a cohesive family of functions around one concept (`head-line-walk.ts` walks, attributes and orders landed lines; `code-change-patches.ts` orders, reads and splits change patches). Never create a file for a single small function. Before adding a file, look for an existing one in the domain folder that the function belongs with, and add it there.
+- **A helper used by one file stays in that file** — keep it private in that file's Helpers section. Only export it and move it out when a second file needs it, and then into the concept file it belongs to, not a new one-function file.
+- **Small shared helpers join their family** — a 10–40 line predicate, formatter or lookup (`toCodeChangeTime`, `isPatchReadable`, `toRootTurnId`) goes into the concept file its callers already import from. A standalone single-function file is only for a self-contained primitive with no siblings (`is-sensitive-file-path.ts`).
+- **Aim for a handful of files per feature** — a new feature folder in `src/lib/helpers/<domain>/` should land as a few concept files (inputs, context/lookups, one file per finder or stage group, the entry point), not dozens. If a folder grows past ~8 files, consolidate before adding more.
+- **Several exports share one `Helpers` section** — private helpers sit just above the export that uses them; no per-function sections.
+- **No grab-bag `utils.ts` or `helpers.ts`** — every file has a descriptive name matching its contents. The one exception is `src/server/services/<service>/helpers.ts`, scoped by its service folder. Consolidating is not an excuse for a grab bag: the file name must still describe everything in it.
 - **`cn()` lives in `src/lib/helpers/common/cn.ts`.**
 
 ## Dependencies

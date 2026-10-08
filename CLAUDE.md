@@ -105,6 +105,7 @@ scripts/db/                 drizzle generate/migrate wrappers
 - **Shared constants in constants folders** — `src/lib/constants/<domain>.ts` or `server/lib/constants/<domain>.ts`.
 - **No simple wrapper functions** — delete wrappers that only forward calls without adding policy, validation, or orchestration.
 - **Deduplicate helpers into descriptively-named files** — no grab-bag `utils.ts`/`helpers.ts` (except `src/server/services/<service>/helpers.ts`).
+- **Consolidated helper files, not one function per file** — group helpers by concept into a few files per feature; a helper used by one file stays private in it. See `.claude/rules/code-style.md` → Helpers and Utilities.
 - **Named exports with JSDoc** — one sentence is almost always enough; see `.claude/rules/code-style.md` → Comments.
 - **Immutability** — never mutate objects or arrays.
 - **No dead code or TODOs** — no commented-out code, unused imports, unreachable branches, or TODO comments.
