@@ -2,11 +2,16 @@
 
 Part of [evals-v2](../README.md). The build plan for the third PR of the series, checked against `main` at `e53e2f3`. It covers the design in [05](../05-steering.md), which adopts [eval-chain 05–08](../../eval-chain/README.md) under the new name.
 
-One PR, planned in four docs so each stays readable. Nothing here is a separate merge.
+Planned in four docs, and **shipped as one PR per doc**, in order. Each doc names its PR's title and what the run does once it merges.
 
-`feat(evals): judge Steering from incidents`
+| Part | PR | State |
+|---|---|---|
+| 01 | `feat(evals): steering incidents from the session record` | Merged as #206 (`afb0cac`), migration 0109 |
+| 02 | `feat(evals): check the recording around steering incidents` | Planned, no migration |
+| 03 | `feat(evals): judge Steering from incidents` | Planned |
+| 04 | Report UI | Planned |
 
-After this PR:
+After all four:
 
 - a Steering run waits for the session record, finds **incidents** without a model, checks the recording around each one, asks the model narrow questions per incident, and computes `oversight`, `catching_mistakes` and `recovery` with a fixed rule;
 - each dimension stores its rate ("caught 4 of 5") beside its level, and "Not enough evidence" when fewer than 2 incidents count;
@@ -26,7 +31,7 @@ After this PR:
 | 03 | [Judge and levels](03-judge.md) | Per-incident answers, the outcome table, the level rule and rates, the narrative, evidence keys, "In calibration", stale-upstream re-run |
 | 04 | [Report UI](04-report-ui.md) | Tile, scorecard rates, the incident list, recording markers and `?at=`, Code's "who wrote it", inspector, tour, skeletons |
 
-Build them in this order. Each doc's tests pass on its own, but the run only completes once 03 is in.
+Each part's tests pass on its own. Until 03 merges, the run still settles `NotAssessable`/`BeingRebuilt` after its last step.
 
 ## Corrections that cut across all four docs
 
@@ -55,8 +60,8 @@ eval-chain 05–08 were written on 2026-10-01, before the agentic data layer cut
 | `pin-inputs` | Writes `session_record_id` and `upstream_attempts`, plus an `inputs_pinned` event | [01](01-incidents.md#8-lineage) |
 | `build-incidents` | Loads the record, Code's issues and the baseline, then attributes, finds, caps and inserts. Returns keys and counts only | [01](01-incidents.md) |
 | — | **Zero incidents:** score at once. Nothing is counted, so the run settles `TooLittleAgentWork` with no model call | [03](03-judge.md#overall) |
-| `check-footage` | `checkRecordingObservationFootage({ sessionRecordId })`, plus the take-home rule | [02](02-recording-check.md#3-no-footage) |
-| `list-incident-clips` | Merges windows into clips and returns clip keys | [02](02-recording-check.md#2-incident-windows) |
+| `check-footage` | `checkRecordingObservationFootage({ sessionRecordId })`, plus the take-home rule. An unwatchable attempt writes `unavailable` on every incident and skips the clips | [02](02-recording-check.md#3-no-footage) |
+| `list-incident-clips` | Writes `unrecorded` on incidents under 50% coverage, merges the rest into clips, and returns clip keys | [02](02-recording-check.md#2-incident-windows) |
 | `observe-clip-<key>` × N | One Gemini call per clip, in turn, each one budget-checked. Writes `recording` onto its incidents | [02](02-recording-check.md) |
 | `answer-incidents` | One structured call answers every incident. Writes `answers` | [03](03-judge.md#2-per-incident-answers) |
 | `score` | Pure: outcomes, rates and levels from the rows | [03](03-judge.md#4-the-level-rule) |
@@ -72,23 +77,19 @@ eval-chain 05–08 were written on 2026-10-01, before the agentic data layer cut
 
 - **The old dimensions.** `SteeringDimension`'s four values and `STEERING_DIMENSIONS`' descriptors (`src/lib/constants/assessment-evals.ts:347-393`) are replaced ([03](03-judge.md#1-dimensions)).
 - **`AssessmentEvalSettleReason.BeingRebuilt`** and its settle sentence (`constants/assessment-evals.ts:105`). Settled rows keep the sentence in `summary`, so nothing reads the value after this PR.
-- **`NoObservableFootage`** (`enums/assessment-evals.ts:81`), unused on main. Delete it if nothing else reads it once this PR is built. `checkRecordingObservationFootage` doesn't return it.
+- **`NoObservableFootage`** (`enums/assessment-evals.ts:90`) and its settle sentence. Nothing sets it. [02](02-recording-check.md#7-what-goes) deletes it, and adds `TakeHome` in its place.
 - **The catalog's Steering description** (`constants/assessment-evals.ts:36`) names the four old dimensions. It's rewritten for the three new ones.
 
 ## Migration
 
-The agent edits `schema.ts` only. All of it is generated, with no hand fix:
+The agent edits `schema.ts` only. All of it is generated, with no hand fix. 01's share (the table, its pgEnum, the two lineage columns and `inputs_pinned`) shipped in 0109. 02 adds none. The rest comes with 03:
 
-- a new table, `assessment_eval_incident`, with a new pgEnum `eval_incident_kind` ([01](01-incidents.md#7-the-incident-table));
 - on `assessment_eval_run`:
-  - `session_record_id`, an fk to `session_record` with set null, nullable;
-  - `upstream_attempts`, jsonb, nullable ([01](01-incidents.md#8-lineage));
   - `recording_prompt_version` and `narrative_prompt_version`, integers, nullable ([03](03-judge.md#corrections-to-eval-chain-07));
   - `coverage`, jsonb, nullable ([03](03-judge.md#7-storing));
-- the same five columns on `assessment_eval_run_attempt`, so a re-run's history keeps them;
-- `inputs_pinned` added to `assessment_eval_run_event_kind`, with `ADD VALUE` and unused in the same migration.
+- the same three columns on `assessment_eval_run_attempt`, so a re-run's history keeps them.
 
-You run `db:generate`, then `db:migrate`. The `ADD VALUE` must not be used inside the migration that adds it, and nothing in this PR's migration does.
+You run `db:generate`, then `db:migrate`, for 03.
 
 **Existing Steering runs** are all settled `NotAssessable`/`BeingRebuilt`. The re-run rule gains `NotAssessable` ([03](03-judge.md#re-running-settled-runs)), so after deploy `bun run ops:run-evals --assessment <id> --eval steering` judges an old submission. The UI doesn't offer it.
 

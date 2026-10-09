@@ -224,6 +224,13 @@ export type AuthenticatedEvalRun = {
   costNanoUsd: number;
 };
 
+/** What one attempt has spent of its eval's model cap, and what's left. */
+export type EvalRunBudget = {
+  spentNanoUsd: number;
+  /** Negative once a call overshot the cap. */
+  remainingNanoUsd: number;
+};
+
 // /////////////////////////////////////////////
 /* Stored results */
 // /////////////////////////////////////////////

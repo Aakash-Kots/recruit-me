@@ -1,15 +1,12 @@
 import { RECORDING_OBSERVATION_ATTEMPTS } from "@/lib/constants/recording-observations";
 import { LlmCallStage } from "@/lib/enums/ai";
-import {
-  AssessmentRecordingSegmentStatus,
-  AssessmentRecordingStream,
-} from "@/lib/enums/assessment-recordings";
 import { RecordingObservationWindowOutcome } from "@/lib/enums/recording-observations";
 import {
   GeminiCompletionError,
   GeminiFileProcessingError,
 } from "@/lib/errors/ai";
 import { sumOpenRouterUsage } from "@/lib/helpers/ai/sum-openrouter-usage";
+import { toWindowSegments } from "@/lib/helpers/recording-observations/build-observation-windows";
 import { buildWindowObservationRequest } from "@/lib/helpers/recording-observations/build-window-observation-request";
 import { normalizeWindowObservation } from "@/lib/helpers/recording-observations/normalize-window-observation";
 import { recordingObservationSchema } from "@/lib/schemas";
@@ -72,15 +69,7 @@ export async function observeRecordingWindow({
   contextTurnKeys,
   tuning,
 }: ObserveRecordingWindowInput): Promise<WindowObservationResult> {
-  const segments = window.clips.map((clip) => ({
-    id: clip.segmentId,
-    stream: AssessmentRecordingStream.Screen,
-    status: AssessmentRecordingSegmentStatus.Uploaded,
-    storageKey: clip.storageKey,
-    mimeType: clip.mimeType,
-    startedAt: clip.startedAt,
-    endedAt: clip.endedAt,
-  }));
+  const segments = toWindowSegments(window);
 
   const observeClips = withUploadedWindowClips({ segments }, async (clips) => {
     let usages: OpenRouterUsage[] = [];

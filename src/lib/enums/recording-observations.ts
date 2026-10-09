@@ -47,6 +47,20 @@ export enum RecordingObservationWindowOutcome {
   Failed = "failed",
 }
 
+/** How closely the candidate looked at the agent's work. */
+export enum ReviewDepth {
+  /** Never looked at it. */
+  None = "none",
+  /** Scrolled past or opened it for a moment. */
+  Glance = "glance",
+  /** Read through it. */
+  Read = "read",
+  /** Read it and checked it by running or testing. */
+  Verified = "verified",
+  /** The footage doesn't settle it. */
+  Unclear = "unclear",
+}
+
 /** The frame resolutions calibration can ask Gemini for. */
 export enum RecordingObservationResolution {
   Low = "low",

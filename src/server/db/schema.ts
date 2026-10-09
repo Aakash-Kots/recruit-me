@@ -59,6 +59,7 @@ import type {
   SourceSyncCursor,
   StoredCodeEvalIssue,
   StoredCriterionVerdict,
+  StoredIncidentRecording,
   SuccessCriterionSnapshot,
 } from "@/lib/schemas";
 import type {
@@ -1949,7 +1950,7 @@ export const assessmentEvalIncident = pgTable(
     codeIssueId: text("code_issue_id"),
     evidence: jsonb("evidence").$type<EvalIncidentEvidence>().notNull(),
     // What the recording showed around the moment; null until it's checked.
-    recording: jsonb("recording"),
+    recording: jsonb("recording").$type<StoredIncidentRecording>(),
     // The judge's answers about the moment; null until it has judged.
     answers: jsonb("answers"),
     createdAt: timestamp("created_at").notNull().defaultNow(),

@@ -8,17 +8,26 @@ import type {
   EvalIncidentEvidence,
   EvalUpstreamAttempts,
   HeadLineAttribution,
+  IncidentClipAnswer,
   StoredCodeEvalIssue,
   StoredCodeIssueCitation,
+  StoredIncidentObservation,
+  StoredIncidentRecording,
+  StoredIncidentRecordingWindow,
 } from "@/lib/schemas";
 import type {
   AgentSpanRow,
   AgentTurnRow,
   CaptureBodyContents,
   CodeChangeRow,
+  MediaCoverageRow,
   PatchHunkLines,
 } from "@/lib/types/capture";
-import type { TurnNesting } from "@/lib/types/capture-query";
+import type { CaptureMetricValues, TurnNesting } from "@/lib/types/capture-query";
+import type {
+  RecordingObservationSegment,
+  RecordingObservationWindow,
+} from "@/lib/types/recording-observations";
 import type { SessionRecord } from "@/lib/types/session-record";
 
 // /////////////////////////////////////////////
@@ -231,3 +240,128 @@ export type BuiltEvalIncidents = {
   issueAuthors: Record<string, EvalLineAuthor>;
   codeIssuesStatus: CodeEvalIssuesInputStatus;
 };
+
+/** One stored incident as the recording check reads it. */
+export type StoredEvalIncident = {
+  key: string;
+  startedAt: Date;
+  endedAt: Date;
+  evidence: EvalIncidentEvidence;
+};
+
+/** The stretch of footage one incident's recording check watches. */
+export type IncidentWindow = {
+  incidentKey: string;
+  start: Date;
+  end: Date;
+  /** The window was cut to the cap. */
+  isCapped: boolean;
+};
+
+/** An incident and the frozen record its turns and changes are looked up in. */
+export type ToIncidentWindowInput = {
+  incident: StoredEvalIncident;
+  record: SessionRecord;
+};
+
+/** Incidents whose windows share footage, watched in one call and keyed `K<n>`. */
+export type IncidentClip = RecordingObservationWindow & {
+  incidentKeys: string[];
+};
+
+/** The incident windows to cut into clips, and the footage to cut them from. */
+export type ToIncidentClipsInput = {
+  windows: readonly IncidentWindow[];
+  segments: readonly RecordingObservationSegment[];
+  record: SessionRecord;
+};
+
+/** The clips a run watches, and the incidents too little footage covers to watch. */
+export type IncidentClips = {
+  clips: IncidentClip[];
+  unrecordedKeys: string[];
+};
+
+/** An incident's window, and what the record says about the gaps around it. */
+export type ToStoredIncidentWindowInput = {
+  window: IncidentWindow;
+  mediaCoverage: readonly MediaCoverageRow[];
+  metrics: CaptureMetricValues;
+};
+
+/** The incident and the 1-based index a moment key is built from. */
+export type IncidentMomentKeyInput = {
+  incidentKey: string;
+  index: number;
+};
+
+/** One clip's incidents and their windows, and the rejection a re-ask carries. */
+export type BuildIncidentClipRequestInput = {
+  clip: IncidentClip;
+  incidents: readonly StoredEvalIncident[];
+  windows: readonly IncidentWindow[];
+  /** Why the previous answer was rejected, on the re-ask; null on the first call. */
+  previousAnswerError: string | null;
+};
+
+/** Gemini's answer for one clip, and the clip, incidents and windows it answers. */
+export type NormalizeIncidentClipAnswerInput = {
+  answer: IncidentClipAnswer;
+  clip: IncidentClip;
+  incidents: readonly StoredEvalIncident[];
+  windows: readonly IncidentWindow[];
+};
+
+/** One incident's normalised answer, before its window and model are stamped on. */
+export type ObservedIncidentAnswer = StoredIncidentObservation & {
+  incidentKey: string;
+};
+
+/** One incident's recording-check result, written onto its row. */
+export type IncidentRecordingWrite = {
+  key: string;
+  recording: StoredIncidentRecording;
+};
+
+/** A run's current attempt, its pinned record, and the assessment whose footage it watches. */
+export type IncidentRecordingCheckInput = {
+  runId: string;
+  attempt: number;
+  sessionRecordId: string;
+  assessmentId: string;
+};
+
+/** A run's incidents with their windows, and the frozen record and metrics they were cut from. */
+export type IncidentWindowPlan = {
+  incidents: StoredEvalIncident[];
+  record: SessionRecord;
+  metrics: CaptureMetricValues;
+  windows: IncidentWindow[];
+};
+
+/** Which of a plan's incidents to stamp windows for. */
+export type ToStoredIncidentWindowsInput = {
+  plan: IncidentWindowPlan;
+  keys: readonly string[];
+};
+
+/** One incident's key and the window its recording stores. */
+export type StoredIncidentWindowEntry = {
+  key: string;
+  window: StoredIncidentRecordingWindow;
+};
+
+/** Whether a run's attempt has footage the clip steps may watch. */
+export type CheckedIncidentFootage = {
+  isObservable: boolean;
+};
+
+/** One clip the observe steps watch, named by keys alone. */
+export type ListedIncidentClip = {
+  clipKey: string;
+  incidentKeys: string[];
+};
+
+/** One clip of a run's recording check, by key. */
+export type ObserveIncidentClipInput = IncidentRecordingCheckInput &
+  ListedIncidentClip;

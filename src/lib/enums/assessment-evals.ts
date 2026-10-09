@@ -87,7 +87,8 @@ export enum AssessmentEvalSettleReason {
   RecordingConsentPredatesAnalysis = "recording_consent_predates_analysis",
   FootageDeleted = "footage_deleted",
   LowRecordingCoverage = "low_recording_coverage",
-  NoObservableFootage = "no_observable_footage",
+  /** A take-home is never recorded, so there is no footage to check. */
+  TakeHome = "take_home",
   /** The recording was still unfinalized when the session record froze. */
   RecordingNotFinalized = "recording_not_finalized",
   /** The run spent its model cap before it could answer. */
