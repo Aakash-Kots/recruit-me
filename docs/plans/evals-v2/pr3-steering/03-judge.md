@@ -131,9 +131,10 @@ The constants (`STEERING_DEADLINE_SHARE`, `STEERING_MIN_COUNTED` and `STEERING_L
 
 ### 6. Evidence keys
 
-`src/lib/helpers/eval-incidents/eval-incident-evidence-key.ts` ([02](02-recording-check.md) Correction 6):
+`src/lib/helpers/eval-incidents/eval-incident-evidence-key.ts`, created by [02](02-recording-check.md) (Correction 6) with `toIncidentMomentKey({ incidentKey, index })`. This PR adds:
 
-- `toIncidentKey(n)`, `toIncidentMomentKey({ incidentKey, index })` and `parseIncidentEvidenceKey(key)` → `{ kind: Incident, incidentKey }`, `{ kind: Moment, incidentKey, index }`, or null.
+- `toIncidentKey(n)`, replacing the inline `` `X${index + 1}` `` in `find-eval-incidents.ts:92`;
+- `parseIncidentEvidenceKey(key)` → `{ kind: Incident, incidentKey }`, `{ kind: Moment, incidentKey, index }`, or null. It matches strictly (`^X\d+$`, `^M:(X\d+):(\d+)$`), because `M:` is also a retired capture prefix and a legacy key must never read as a moment.
 - `EvalIncidentEvidenceKeyKind` is a TS-only enum.
 
 **Resolution** happens in `load-assessment-evals.ts`, which today resolves GitHub keys only (`:96-112`):
@@ -149,7 +150,7 @@ The `store` step:
 - `storeEvalRunResult({ runId, attempt, judgement })`, with `CompletedEvalJudgement` (`types/assessment-evals.ts:285`) gaining three optional fields:
   - `coverage`;
   - `narrativePromptVersion`;
-  - `recordingPromptVersion`.
+  - `recordingPromptVersion`, copied from the observed incidents' `promptVersion` ([02](02-recording-check.md#1-enums-constants-and-schemas)), null when none was observed.
 - `issues` and `criteria` stay null.
 - Then `announceEvalRunFinished` after commit (`src/server/services/assessment-evals/helpers.ts:85`). `storeEvalRunResult` doesn't announce on its own.
 
@@ -218,7 +219,7 @@ Correction 6:
 - **`verify-incident-answers.test.ts`:** a quote not in evidence becomes `unclear` and is counted; whitespace and case differences still match; unknown keys are dropped; a missing incident is all `unclear`.
 - **`build-incident-answer-messages.test.ts`:** no dimension or outcome words; `large_change` isn't sent.
 - **`verify-steering-citations.test.ts`:** a foreign key is dropped; a moment of a missing incident is dropped; an uncited finding is dropped; an uncited rationale falls back to its incidents.
-- **`eval-incident-evidence-key.test.ts`:** round-trips; `O:<uuid>` and `C:` aren't incident keys.
+- **`eval-incident-evidence-key.test.ts`:** round-trips; `O:<uuid>`, `C:` and a retired `M:<uuid>` aren't incident keys.
 - **`is-eval-upstream-changed.test.ts`:** an earlier attempt, the same attempt, an upstream still running, and no recorded attempts.
 - **`is-eval-rerun-offered.test.ts`:** an upstream-changed completed run is offered; a `not_assessable` run isn't.
 - **`to-assessment-eval-run-view.test.ts`:**
