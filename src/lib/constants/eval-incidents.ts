@@ -74,3 +74,23 @@ export const EVAL_INCIDENT_PATCH_LINE_MAX_CHARS = 240;
 
 /** Characters of a verify command kept in an incident's evidence. */
 export const EVAL_INCIDENT_COMMAND_MAX_CHARS = 500;
+
+/** The longest stretch of footage one incident's recording check watches. */
+export const EVAL_INCIDENT_RECORDING_WINDOW_MAX_MS = 5 * 60_000;
+
+/** How long after its start an incident with no next prompt is watched. */
+export const EVAL_INCIDENT_RECORDING_TAIL_MS = 3 * 60_000;
+
+/** How far past a catch its window runs, so the correction itself is on screen. */
+export const EVAL_INCIDENT_RECORDING_CATCH_TAIL_MS = 30_000;
+
+/** The share of an incident's window the screen recording must cover for it to be watched. */
+export const EVAL_INCIDENT_RECORDING_MIN_COVERAGE = 0.5;
+
+// One capped window's worst case: five minutes starting mid-segment spans six,
+// so a merge never makes a call bigger than one window alone could.
+/** The most segments one incident clip uploads. */
+export const EVAL_INCIDENT_CLIP_MAX_SEGMENTS = 6;
+
+/** Quotes said aloud kept per incident. */
+export const EVAL_INCIDENT_SPOKEN_QUOTES_MAX = 2;

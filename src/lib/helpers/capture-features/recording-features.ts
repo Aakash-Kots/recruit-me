@@ -28,7 +28,8 @@ function toScreenCoverage(
 
 // Clipped to the span and merged, so two takes overlapping at a hand-off never
 // count the same second twice.
-function toCoveredMs(rows: CaptureRowSet, scopeSpan: CaptureScopeSpan): number {
+/** How many milliseconds of a span the screen recording covered. */
+export function toCoveredMs(rows: CaptureRowSet, scopeSpan: CaptureScopeSpan): number {
   const clipped = toScreenCoverage(rows, true)
     .map(({ startedAt, endedAt }) => ({
       startMs: Math.max(startedAt.getTime(), scopeSpan.startedAt.getTime()),

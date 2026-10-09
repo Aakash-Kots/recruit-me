@@ -111,8 +111,8 @@ export const ASSESSMENT_EVAL_SETTLE_SUMMARIES: Record<
     "The recording's footage was deleted under the retention policy before it could be analysed.",
   [AssessmentEvalSettleReason.LowRecordingCoverage]:
     "The screen recording covers too little of the session to judge.",
-  [AssessmentEvalSettleReason.NoObservableFootage]:
-    "No part of the screen recording could be made out, so there was nothing to judge.",
+  [AssessmentEvalSettleReason.TakeHome]:
+    "Take-home assessments aren't screen recorded, so there was no footage to watch.",
   [AssessmentEvalSettleReason.RecordingNotFinalized]:
     "The screen recording was never finalized, so its footage was not analysed.",
   [AssessmentEvalSettleReason.CostCapReached]:
@@ -340,6 +340,14 @@ export const CODE_DIMENSION_DEFINITIONS: Record<
 
 /** Bumped when the steering contract changes, so results stay comparable by version. */
 export const STEERING_PROMPT_VERSION = 2;
+
+/** Bumped when the incident recording check's prompt or answer shape changes. */
+export const INCIDENT_RECORDING_PROMPT_VERSION = 1;
+
+// The clip calls stop short of the cap, so the text calls that read their
+// answers still have room on a run that spent its video budget.
+/** What a Steering run keeps back from its cap for its text calls, in nano-USD (25¢). */
+export const STEERING_TEXT_CALL_RESERVE_NANO_USD = 250_000_000;
 
 // Covers the ingest grace and a slow projection; the record build sleeps through
 // the grace before it freezes anything.

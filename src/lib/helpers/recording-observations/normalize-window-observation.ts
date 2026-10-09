@@ -10,9 +10,11 @@ import {
   ObservationVisibility,
   RecordingObservationWindowOutcome,
 } from "@/lib/enums/recording-observations";
+import { toWallClockMs } from "@/lib/helpers/recording-observations/clip-time";
 import type { RecordingObservation } from "@/lib/schemas";
 import type { RecordingObservationStepValue } from "@/lib/types/capture";
 import type {
+  ClipTime,
   NormalizedObservationItem,
   NormalizedWindowObservation,
   RecordingObservationItemValue,
@@ -28,11 +30,6 @@ type NormalizeWindowObservationInput = {
   window: RecordingObservationWindow;
   /** The `E:` turn keys the window's context showed; a step may cite only these. */
   contextTurnKeys: readonly string[];
-};
-
-type ClipTime = {
-  clip: number;
-  offset: string;
 };
 
 type TimedItem = Omit<NormalizedObservationItem, "itemKey" | "rangeStart" | "rangeEnd"> & {
@@ -52,14 +49,6 @@ type ToTimedMomentsInput<TSource extends ClipTime> = {
 };
 
 // /////////////////////////////////////////////
-/* Constants */
-// /////////////////////////////////////////////
-
-// Fractional seconds are tolerated and truncated: the clips play at 1 fps, and
-// dropping a whole step over a stray `.5` would lose more than the rounding does.
-const CLIP_OFFSET_PATTERN = /^(\d{1,3}):([0-5]\d)(?:\.\d+)?$/;
-
-// /////////////////////////////////////////////
 /* Helpers */
 // /////////////////////////////////////////////
 
@@ -67,22 +56,6 @@ const CLIP_OFFSET_PATTERN = /^(\d{1,3}):([0-5]\d)(?:\.\d+)?$/;
 function clipText(text: string, maxChars: number): string {
   const flat = text.replace(/\s+/g, " ").trim();
   return flat.length <= maxChars ? flat : `${flat.slice(0, maxChars - 1)}…`;
-}
-
-// An offset past the clip's end clamps to it rather than spilling into the next
-// clip, which the model never said it was looking at.
-/** A `Clip n @ mm:ss` citation on the wall clock, or null for an unknown clip or a malformed offset. */
-function toWallClockMs(
-  window: RecordingObservationWindow,
-  { clip, offset }: ClipTime,
-): number | null {
-  const cited = window.clips.find((candidate) => candidate.index === clip);
-  const match = CLIP_OFFSET_PATTERN.exec(offset.trim());
-  if (cited === undefined || match === null) return null;
-
-  const offsetMs = (Number(match[1]) * 60 + Number(match[2])) * 1_000;
-  const clipMs = cited.endedAt.getTime() - cited.startedAt.getTime();
-  return cited.startedAt.getTime() + Math.min(offsetMs, clipMs);
 }
 
 // Each step starts no earlier than the one before it ended, so steps never
@@ -93,8 +66,16 @@ function toTimedSteps(
 ): TimedStep[] {
   const knownTurnKeys = new Set(contextTurnKeys);
   const parsed = observation.steps.flatMap((step): TimedStep[] => {
-    const startMs = toWallClockMs(window, { clip: step.clip, offset: step.start });
-    const endMs = toWallClockMs(window, { clip: step.clip, offset: step.end });
+    const startMs = toWallClockMs({
+      clips: window.clips,
+      clip: step.clip,
+      offset: step.start,
+    });
+    const endMs = toWallClockMs({
+      clips: window.clips,
+      clip: step.clip,
+      offset: step.end,
+    });
     if (startMs === null || endMs === null || endMs < startMs) return [];
     const turnKey = step.turnKey?.trim() ?? null;
     return [
@@ -132,7 +113,11 @@ function toTimedMoments<TSource extends ClipTime>({
 }: ToTimedMomentsInput<TSource>): TimedItem[] {
   return sources
     .flatMap((source): TimedItem[] => {
-      const atMs = toWallClockMs(window, source);
+      const atMs = toWallClockMs({
+        clips: window.clips,
+        clip: source.clip,
+        offset: source.offset,
+      });
       return atMs === null
         ? []
         : [{ startMs: atMs, endMs: atMs, turnKey: null, ...toItem(source) }];

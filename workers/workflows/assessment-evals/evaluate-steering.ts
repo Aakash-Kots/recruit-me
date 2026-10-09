@@ -11,8 +11,11 @@ import {
   AssessmentEvalSettleReason,
 } from "@/lib/enums/assessment-evals";
 import { executeBuildEvalIncidentsActivity } from "../../activities/assessment-evals/build-eval-incidents";
+import { executeCheckIncidentFootageActivity } from "../../activities/assessment-evals/check-incident-footage";
 import { executeClaimEvalRunActivity } from "../../activities/assessment-evals/claim-eval-run";
 import { executeFailEvalRunActivity } from "../../activities/assessment-evals/fail-eval-run";
+import { executeListIncidentClipsActivity } from "../../activities/assessment-evals/list-incident-clips";
+import { executeObserveIncidentClipActivity } from "../../activities/assessment-evals/observe-incident-clip";
 import { executePinEvalRunInputsActivity } from "../../activities/assessment-evals/pin-eval-run-inputs";
 import { executeSettleEvalRunActivity } from "../../activities/assessment-evals/settle-eval-run";
 import { inngest } from "../inngest-client";
@@ -22,9 +25,9 @@ import { sessionRecordBuildFunction } from "../session-record/build";
 /* Workflow */
 // /////////////////////////////////////////////
 
-// The judge is being rebuilt on the capture layers: a run pins its inputs and
-// stores its incidents, then still settles as not assessable until it judges them.
-/** Build one steering run's incidents from its session record, then settle it while the judge is rebuilt. */
+// The judge is being rebuilt on the capture layers: a run pins its inputs, stores its
+// incidents and watches the recording around them, then still settles as not assessable.
+/** Build one steering run's incidents, check the recording around them, then settle it while the judge is rebuilt. */
 export const evaluateSteeringFunction = inngest.createFunction(
   {
     id: "assessment-evals-steering",
@@ -76,7 +79,7 @@ export const evaluateSteeringFunction = inngest.createFunction(
       );
       if (pinned === null) return;
 
-      await step.run("build-incidents", () =>
+      const incidents = await step.run("build-incidents", () =>
         executeBuildEvalIncidentsActivity({
           runId,
           attempt,
@@ -86,6 +89,38 @@ export const evaluateSteeringFunction = inngest.createFunction(
           codeAttempt: pinned.codeAttempt,
         }),
       );
+
+      if (incidents.incidentCount > 0) {
+        const footage = await step.run("check-footage", () =>
+          executeCheckIncidentFootageActivity({
+            runId,
+            attempt,
+            sessionRecordId,
+          }),
+        );
+        if (footage.isObservable) {
+          const clips = await step.run("list-incident-clips", () =>
+            executeListIncidentClipsActivity({
+              runId,
+              attempt,
+              sessionRecordId,
+              assessmentId,
+            }),
+          );
+          // One clip per step, in turn, so each spends against what the last one billed.
+          for (const clip of clips) {
+            await step.run(`observe-clip-${clip.clipKey}`, () =>
+              executeObserveIncidentClipActivity({
+                runId,
+                attempt,
+                sessionRecordId,
+                assessmentId,
+                ...clip,
+              }),
+            );
+          }
+        }
+      }
     }
 
     await step.run("settle", () =>

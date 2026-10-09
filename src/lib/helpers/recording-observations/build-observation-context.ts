@@ -6,7 +6,7 @@ import { CaptureWindowRowKind } from "@/lib/enums/capture-query";
 import { renderCaptureRows } from "@/lib/helpers/capture-query/render-capture-rows";
 import { toCaptureWindowRowKey } from "@/lib/helpers/capture-query/to-capture-window-row-key";
 import { escapeTagDelimiters } from "@/lib/helpers/common/escape-tag-delimiters";
-import { toClipTimeLabel } from "@/lib/helpers/recording-observations/to-clip-time-label";
+import { toClipTimeLabel } from "@/lib/helpers/recording-observations/clip-time";
 import type { CaptureBodyContents } from "@/lib/types/capture";
 import type { CaptureWindowRow } from "@/lib/types/capture-query";
 import type {

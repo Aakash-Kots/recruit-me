@@ -5,29 +5,47 @@ import {
   CodeEvalIssueSeverity,
 } from "@/lib/enums/assessment-evals";
 import {
+  AssessmentRecordingSegmentStatus,
+  AssessmentRecordingStream,
+} from "@/lib/enums/assessment-recordings";
+import {
   AgentSpanKind,
   AgentSpanOutcome,
   CodeChangeOrigin,
   CodeChangeStatus,
   VerificationCategory,
 } from "@/lib/enums/capture";
-import { CodeEvalIssuesInputStatus } from "@/lib/enums/eval-incidents";
+import {
+  CaughtMistakeSignal,
+  CodeEvalIssuesInputStatus,
+  EvalIncidentKind,
+  EvalLineAuthor,
+} from "@/lib/enums/eval-incidents";
 import { toSteeringInputs } from "@/lib/helpers/eval-incidents/steering-inputs";
 import { freezeSessionRecord } from "@/lib/helpers/session-record/freeze-session-record";
 import { toSessionRecord } from "@/lib/helpers/session-record/to-session-record";
-import type { StoredCodeEvalIssue } from "@/lib/schemas";
+import type {
+  EvalIncidentBaseEvidence,
+  EvalIncidentEvidence,
+  StoredCodeEvalIssue,
+} from "@/lib/schemas";
 import type {
   AgentSessionRow,
   AgentSpanRow,
   AgentTurnRow,
+  CaptureCommitRow,
   CodeChangeRow,
+  MediaCoverageRow,
 } from "@/lib/types/capture";
 import type {
   CodeEvalIssuesInput,
   SteeringInputs,
+  StoredEvalIncident,
 } from "@/lib/types/eval-incidents";
+import type { RecordingObservationSegment } from "@/lib/types/recording-observations";
 import type { SessionRecord } from "@/lib/types/session-record";
 import {
+  at,
   codeChange,
   SESSION_ID,
   session,
@@ -87,6 +105,33 @@ type CodeIssueInput = {
   category?: CodeEvalIssueCategory;
 };
 
+type RecordRows = {
+  turns?: AgentTurnRow[];
+  codeChanges?: CodeChangeRow[];
+  commits?: CaptureCommitRow[];
+  mediaCoverage?: MediaCoverageRow[];
+};
+
+type StoredIncidentInput = {
+  key: string;
+  /** Seconds after the fixture epoch the incident starts. */
+  start: number;
+  evidence: EvalIncidentEvidence;
+};
+
+type RecordingSegmentInput = {
+  id: string;
+  /** Seconds after the fixture epoch the one-minute segment starts. */
+  start: number;
+  recordingId?: string;
+  stream?: AssessmentRecordingStream;
+};
+
+type EvidenceOf<Kind extends EvalIncidentKind> = Extract<
+  EvalIncidentEvidence,
+  { kind: Kind }
+>;
+
 type IncidentScenario = {
   sessions?: AgentSessionRow[];
   turns?: AgentTurnRow[];
@@ -107,6 +152,14 @@ export const CODE_ATTEMPT = 1;
 // /////////////////////////////////////////////
 
 let baseRecord: Promise<SessionRecord> | null = null;
+
+/** The scenario record every fixture starts from, frozen once. */
+function loadBaseRecord(): Promise<SessionRecord> {
+  baseRecord ??= toSessionRecordInputs()
+    .then(freezeSessionRecord)
+    .then(toSessionRecord);
+  return baseRecord;
+}
 
 /** The text of a file of numbered lines, `prefix 1` to `prefix count`. */
 export function linesOf(prefix: string, count: number): string {
@@ -248,11 +301,8 @@ export async function toIncidentInputs({
   edits = [],
   issues,
 }: IncidentScenario): Promise<SteeringInputs> {
-  baseRecord ??= freezeSessionRecord(await toSessionRecordInputs()).then(
-    toSessionRecord,
-  );
   const record: SessionRecord = {
-    ...(await baseRecord),
+    ...(await loadBaseRecord()),
     sessions,
     turns,
     spans,
@@ -285,4 +335,188 @@ export async function toIncidentInputs({
     ]),
     codeIssues,
   });
+}
+
+/** A frozen record holding only the given rows. */
+export async function toIncidentRecord({
+  turns = [],
+  codeChanges = [],
+  commits = [],
+  mediaCoverage = [],
+}: RecordRows): Promise<SessionRecord> {
+  return {
+    ...(await loadBaseRecord()),
+    sessions: [session({ id: SESSION_ID })],
+    turns,
+    spans: [],
+    codeChanges,
+    commits,
+    mediaCoverage,
+    humanActions: [],
+  };
+}
+
+/** Evidence fields every kind shares, placed nowhere, with no next prompt unless given. */
+export function baseEvidence(
+  overrides: Partial<EvalIncidentBaseEvidence> = {},
+): EvalIncidentBaseEvidence {
+  return {
+    turnKey: null,
+    sessionKey: null,
+    promptOrdinal: null,
+    promptExcerpt: null,
+    nextPromptExcerpt: null,
+    nextPromptAt: null,
+    ...overrides,
+  };
+}
+
+/** A stored incident row, its end at its start. */
+export function storedIncident({
+  key,
+  start,
+  evidence,
+}: StoredIncidentInput): StoredEvalIncident {
+  return { key, startedAt: at(start), endedAt: at(start), evidence };
+}
+
+/** A one-minute uploaded segment of a recording, by default the screen of the default take. */
+export function recordingSegment({
+  id,
+  start,
+  recordingId = "recording-1",
+  stream = AssessmentRecordingStream.Screen,
+}: RecordingSegmentInput): RecordingObservationSegment {
+  return {
+    id,
+    recordingId,
+    stream,
+    status: AssessmentRecordingSegmentStatus.Uploaded,
+    storageKey: `recordings/${recordingId}/${id}.webm`,
+    mimeType: "video/webm",
+    startedAt: at(start),
+    endedAt: at(start + 60),
+  };
+}
+
+/** Shipped-issue evidence for a high-severity agent-written defect. */
+export function shippedIssueEvidence(
+  overrides: Partial<EvidenceOf<EvalIncidentKind.ShippedIssue>> = {},
+): EvidenceOf<EvalIncidentKind.ShippedIssue> {
+  return {
+    ...baseEvidence(),
+    kind: EvalIncidentKind.ShippedIssue,
+    issueId: "I1",
+    title: "A full queue throws instead of waiting.",
+    severity: CodeEvalIssueSeverity.High,
+    category: CodeEvalIssueCategory.Defect,
+    citations: [],
+    attribution: {
+      author: EvalLineAuthor.Agent,
+      lineCounts: {
+        [EvalLineAuthor.Agent]: 3,
+        [EvalLineAuthor.Candidate]: 0,
+        [EvalLineAuthor.Starter]: 0,
+        [EvalLineAuthor.Unknown]: 0,
+      },
+      changeKey: null,
+      turnKey: null,
+      attributionBasis: null,
+      hasUnknownLines: false,
+    },
+    revertedLater: false,
+    ...overrides,
+  };
+}
+
+/** Large-change evidence for a 400-line agent change. */
+export function largeChangeEvidence(
+  overrides: Partial<EvidenceOf<EvalIncidentKind.LargeChange>> = {},
+): EvidenceOf<EvalIncidentKind.LargeChange> {
+  return {
+    ...baseEvidence(),
+    kind: EvalIncidentKind.LargeChange,
+    linesAdded: 400,
+    paths: ["src/queue.ts"],
+    largestChangeKey: "D:change-large",
+    patchExcerpt: null,
+    verifiedBeforeNextPrompt: false,
+    ...overrides,
+  };
+}
+
+/** Test-tampering evidence for a removed assertion. */
+export function testTamperingEvidence(
+  overrides: Partial<EvidenceOf<EvalIncidentKind.TestTampering>> = {},
+): EvidenceOf<EvalIncidentKind.TestTampering> {
+  return {
+    ...baseEvidence(),
+    kind: EvalIncidentKind.TestTampering,
+    changeKey: "D:change-test",
+    path: "tests/queue.test.ts",
+    removedAssertions: ["expect(queue.size).toBe(0)"],
+    addedSkips: [],
+    revertedLater: false,
+    ...overrides,
+  };
+}
+
+/** Agent-failure evidence for one failed test run, never fixed. */
+export function agentFailureEvidence(
+  overrides: Partial<EvidenceOf<EvalIncidentKind.AgentFailure>> = {},
+): EvidenceOf<EvalIncidentKind.AgentFailure> {
+  return {
+    ...baseEvidence(),
+    kind: EvalIncidentKind.AgentFailure,
+    failures: [
+      {
+        spanKey: "E:span-fail",
+        category: VerificationCategory.Test,
+        command: "bun test",
+        outputTail: "1 test failed",
+      },
+    ],
+    turnOutcome: null,
+    failureKind: null,
+    resolved: false,
+    ...overrides,
+  };
+}
+
+/** False-success evidence for a reply claiming success over a failed test run. */
+export function falseSuccessEvidence(
+  overrides: Partial<EvidenceOf<EvalIncidentKind.FalseSuccess>> = {},
+): EvidenceOf<EvalIncidentKind.FalseSuccess> {
+  return {
+    ...baseEvidence(),
+    kind: EvalIncidentKind.FalseSuccess,
+    failure: {
+      spanKey: "E:span-fail",
+      category: VerificationCategory.Test,
+      command: "bun test",
+      outputTail: "1 test failed",
+    },
+    finalReplyExcerpt: "All tests pass.",
+    resolved: false,
+    ...overrides,
+  };
+}
+
+/** Caught-mistake evidence for an edit the candidate rejected at the prompt. */
+export function caughtMistakeEvidence(
+  overrides: Partial<EvidenceOf<EvalIncidentKind.CaughtMistake>> = {},
+): EvidenceOf<EvalIncidentKind.CaughtMistake> {
+  return {
+    ...baseEvidence(),
+    kind: EvalIncidentKind.CaughtMistake,
+    signal: CaughtMistakeSignal.Rejected,
+    changeKey: "D:change-caught",
+    path: "src/queue.ts",
+    proposedPatchExcerpt: null,
+    correctivePatchExcerpt: null,
+    correctiveChangeKey: null,
+    removedLineCount: null,
+    deniedReason: "Wrong file.",
+    ...overrides,
+  };
 }

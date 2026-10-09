@@ -27,7 +27,7 @@ After this PR, a Steering run writes `recording` on every incident it stored, bi
    - **Segment loading is shared.** `loadObservationWindows` (`src/server/services/capture-annotations/helpers.ts`) loads the work-session segments and cuts windows in one go. Its load half becomes `loadObservationSegments({ assessmentId, database })` → `RecordingObservationSegment[]` in the same file, and Steering imports it.
    - **What was watchable is decided once.** `buildObservationWindows` keeps only screen segments that start inside a covered screen row of the same recording. That filter becomes an exported `listCoveredScreenSegments({ mediaCoverage, segments })` in `build-observation-windows.ts`, and Steering's clips are cut from it. The window → `ObservableRecordingSegment[]` mapping inside `observeRecordingWindow` becomes `toWindowSegments(window)` in the same file, and both calls use it.
 4. **Clips are whole segments,** 60 s each (`ASSESSMENT_RECORDING_SEGMENT_MS`). There's no trimming. A 5-minute window that starts mid-segment uploads 6. That's fine: the context text names each incident's window in clip time, and moments outside it are rejected (§4).
-5. **`ReviewDepth` must be recreated.** It went with decision points. It's TS-only, in `src/lib/enums/recording-observations.ts`: `none`, `glance`, `read`, `verified`. `ObservedApp` and `ObservationVisibility` are still there.
+5. **`ReviewDepth` must be recreated.** It went with decision points. It's TS-only, in `src/lib/enums/recording-observations.ts`: `none`, `glance`, `read`, `verified`, plus `unclear` so an unanswerable review reads like the other enums. `ObservedApp` and `ObservationVisibility` are still there.
 6. **Moment keys aren't `O:X3:01`.**
    - `O:` is a capture key holding an L3 observation's uuid, and `parseCaptureKey` (`src/lib/helpers/capture-query/capture-evidence-key.ts`) requires one. Two shapes under one prefix makes every parser guess.
    - Incident moments get their own prefix, `M:X3:01` (incident key plus a 1-based index), built by `toIncidentMomentKey` in a new `src/lib/helpers/eval-incidents/eval-incident-evidence-key.ts`. [03](03-judge.md#6-evidence-keys) adds the parser to the same file.
@@ -53,7 +53,7 @@ After this PR, a Steering run writes `recording` on every incident it stored, bi
 
 | Enum | Where | Values |
 |---|---|---|
-| `ReviewDepth` | `enums/recording-observations.ts` | `none`, `glance`, `read`, `verified` (Correction 5) |
+| `ReviewDepth` | `enums/recording-observations.ts` | `none`, `glance`, `read`, `verified`, `unclear` (Correction 5) |
 | `IncidentRecordingStatus` | `enums/eval-incidents.ts` | `observed`, `unrecorded`, `unavailable`, `failed`, `skipped_cost_cap` |
 | `HowNoticed` | `enums/eval-incidents.ts` | `read_diff`, `ran_code`, `saw_error`, `already_knew`, `unclear` |
 | `FailureResponse` | `enums/eval-incidents.ts` | `investigated`, `reprompted`, `ignored`, `unclear` |
@@ -88,7 +88,7 @@ Per-kind fields follow eval-chain 06's table:
 
 | Kind | Fields |
 |---|---|
-| all | `visibility` (`ObservationVisibility`), `onScreen` (`ObservedApp[]`, in order) |
+| all | `visibility` (`ObservationVisibility`, null when the answer skipped the incident), `onScreen` (`ObservedApp[]`, in order) |
 | `shipped_issue`, `large_change` | `reviewDepth` + moment, `ranCode` (`TriState` + moment) |
 | `caught_mistake` | `howNoticed` + moment |
 | `agent_failure`, `false_success` | `sawFailure` (`TriState` + moment), `response` (`FailureResponse`) |
@@ -111,7 +111,7 @@ Pure, in `src/lib/helpers/eval-incidents/incident-clips.ts`. One file, because t
 - Every window is capped at `WINDOW_MAX_MS`. The cap cuts the end for `shipped_issue`, `large_change` and `test_tampering`, where the review follows the agent stopping. It cuts the start for `caught_mistake`, `agent_failure` and `false_success`, where the reaction comes last. `isCapped` records it.
 - A turn or change the evidence names but the record lacks falls back to `started_at`. The record is frozen, so this only happens on a bug, and a shorter window is the safe failure.
 
-**`toIncidentClips({ windows, segments, mediaCoverage })`** → clips and the incidents with no footage:
+**`toIncidentClips({ windows, segments, record })`** → clips and the incidents with no footage:
 
 1. Per incident, the segments from `listCoveredScreenSegments` overlapping its window, in order, and its coverage share: `toCoveredMs` over the window ÷ window ms. `toCoveredMs` is the private union-of-covered-screen-rows helper in `src/lib/helpers/capture-features/recording-features.ts`, exported here rather than written twice. A camera-only stretch counts as uncovered.
 2. Share < `MIN_COVERAGE` (or no segments): the incident is `unrecorded`, and joins no clip.
@@ -120,7 +120,7 @@ Pure, in `src/lib/helpers/eval-incidents/incident-clips.ts`. One file, because t
 
 The same frozen record, incident rows and segments always cut the same clips, so a step can recompute its clip from keys alone.
 
-**`isInUnrecordedStretch({ window, mediaCoverage, metrics })`**: true when the window overlaps a screen row with `covered: false` **and** the attempt's `UnrecordedPromptCount` or `UnrecordedEditCount` is non-zero. That's the gap `countInGaps` (`recording-features.ts`) counts the metrics against, so the flag and the counts agree. A take-home has no coverage rows, so it reads false. The report shows it, and the level rule ignores it.
+**`toStoredIncidentWindow({ window, mediaCoverage, metrics })`**: the window as every recording variant stores it. Its `inUnrecordedStretch` is true when the window overlaps a screen row with `covered: false` **and** the attempt's `UnrecordedPromptCount` or `UnrecordedEditCount` is non-zero. That's the gap `countInGaps` (`recording-features.ts`) counts the metrics against, so the flag and the counts agree. A take-home has no coverage rows, so it reads false. The report shows it, and the level rule ignores it.
 
 ### 3. No footage
 
@@ -212,7 +212,7 @@ PR 1 Correction 7 deferred this to the first direct caller.
   - < 50% coverage is `unrecorded` and joins no clip;
   - windows sharing a segment merge; ones that would exceed `CLIP_MAX_SEGMENTS` don't;
   - every covered incident is in exactly one clip; the same input gives the same keys;
-  - `isInUnrecordedStretch` true only with an uncovered overlap and non-zero counts.
+  - `inUnrecordedStretch` true only with an uncovered overlap and non-zero counts.
 - **`clip-time.test.ts`:** `to-clip-time-label.test.ts` renamed, plus `toWallClockMs` cases with the new input shape.
 - **`incident-clip-call.test.ts`,** the normaliser:
   - clip offset to wall clock across segments;

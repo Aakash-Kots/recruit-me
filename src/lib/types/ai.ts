@@ -65,6 +65,15 @@ export type StructuredCompletionInput<TResult> = {
   // response while the completion keeps running, and keeps billing.
   /** Cancels the request when the caller goes away. */
   signal?: AbortSignal;
+  /** Called after each attempt is ledgered, so a caller can bill schema retries too. */
+  onAttemptUsage?: (attemptUsage: StructuredCompletionAttemptUsage) => Promise<void>;
+};
+
+/** One attempt's usage and who served it, as `onAttemptUsage` receives it. */
+export type StructuredCompletionAttemptUsage = {
+  usage: OpenRouterUsage;
+  servingModel: string;
+  servingProvider: string | null;
 };
 
 // Sparse by design: the reranker returns only the documents that survived top_k,

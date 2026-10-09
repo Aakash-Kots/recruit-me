@@ -57,3 +57,44 @@ export enum CodeEvalIssuesInputStatus {
   /** Code isn't enabled on the assessment. */
   NotEnabled = "not_enabled",
 }
+
+// TS-only: lives inside the incident's `recording` jsonb.
+/** What the recording check found for one incident. */
+export enum IncidentRecordingStatus {
+  Observed = "observed",
+  /** The incident's window is mostly outside the covered screen footage. */
+  Unrecorded = "unrecorded",
+  /** The attempt has no footage the check may watch. */
+  Unavailable = "unavailable",
+  /** Gemini couldn't process the footage, or gave no usable answer. */
+  Failed = "failed",
+  /** The run's budget was spent before the incident's clip was watched. */
+  SkippedCostCap = "skipped_cost_cap",
+}
+
+/** How the candidate noticed the agent's mistake, as the recording shows it. */
+export enum HowNoticed {
+  ReadDiff = "read_diff",
+  RanCode = "ran_code",
+  SawError = "saw_error",
+  /** Acted with no visible trigger on screen. */
+  AlreadyKnew = "already_knew",
+  Unclear = "unclear",
+}
+
+/** What the candidate did after a failure, as the recording shows it. */
+export enum FailureResponse {
+  /** Read the output or code themselves. */
+  Investigated = "investigated",
+  /** Sent the agent back without looking. */
+  Reprompted = "reprompted",
+  Ignored = "ignored",
+  Unclear = "unclear",
+}
+
+/** A yes or no the recording might not settle. */
+export enum TriState {
+  Yes = "yes",
+  No = "no",
+  Unclear = "unclear",
+}

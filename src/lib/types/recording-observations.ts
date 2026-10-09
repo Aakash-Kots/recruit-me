@@ -90,6 +90,17 @@ export type RecordingObservationClip = {
   endedAt: Date;
 };
 
+/** A model's clip-time citation: a `Clip <n>` index and an `mm:ss` offset into it. */
+export type ClipTime = {
+  clip: number;
+  offset: string;
+};
+
+/** A clip-time citation and the clips it indexes into. */
+export type ToWallClockMsInput = ClipTime & {
+  clips: readonly RecordingObservationClip[];
+};
+
 /** Consecutive screen segments inside one take, sent together in one observation call. */
 export type RecordingObservationWindow = {
   /** `W<n>`, numbered in time order; the same record always cuts the same keys. */

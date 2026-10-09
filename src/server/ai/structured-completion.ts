@@ -148,6 +148,11 @@ async function runCompletionAttempt<TResult>({
       providerSlug: readServingProvider(completion),
       ...usage,
     });
+    await input.onAttemptUsage?.({
+      usage,
+      servingModel: completion.model,
+      servingProvider: readServingProvider(completion),
+    });
 
     // Truncation produces invalid JSON that a retry reproduces exactly, because
     // the retry inherits the same output ceiling. Fail instead of burning it.

@@ -13,6 +13,7 @@ import {
   RESUME_REVISION_MAX_SUMMARY_CHARACTERS,
   RESUME_REVISION_MAX_URL_CHARACTERS,
 } from "@/lib/constants/resume-revision";
+import { EVAL_INCIDENT_SPOKEN_QUOTES_MAX } from "@/lib/constants/eval-incidents";
 import {
   RECORDING_OBSERVATION_MAX_SAID_ALOUD,
   RECORDING_OBSERVATION_MAX_STEPS,
@@ -139,6 +140,7 @@ import {
 import {
   AssessmentEval,
   AssessmentEvalRunStatus,
+  AssessmentEvalSettleReason,
   CodeDimension,
   CodeEvalIssueCategory,
   CodeEvalIssueConfidence,
@@ -156,12 +158,17 @@ import {
   CaughtMistakeSignal,
   EvalIncidentKind,
   EvalLineAuthor,
+  FailureResponse,
+  HowNoticed,
+  IncidentRecordingStatus,
+  TriState,
 } from "@/lib/enums/eval-incidents";
 import {
   ObservationVisibility,
   ObservedActivity,
   ObservedApp,
   RecordingObservationWindowOutcome,
+  ReviewDepth,
 } from "@/lib/enums/recording-observations";
 import {
   AgentSpanKind,
@@ -2947,6 +2954,153 @@ export const evalIncidentEvidenceSchema = z.discriminatedUnion("kind", [
   largeChangeEvidenceSchema,
 ]);
 export type EvalIncidentEvidence = z.infer<typeof evalIncidentEvidenceSchema>;
+
+// A clip time is null when the answer is `unclear`: there is no moment to point at.
+const incidentAnswerClipTimeFields = {
+  clip: z.number().int().nullable().describe(clipIndexDescription),
+  offset: z.string().nullable().describe(clipTimeDescription),
+};
+
+const reviewDepthClipAnswerSchema = z.object({
+  value: z.enum(ReviewDepth),
+  ...incidentAnswerClipTimeFields,
+});
+
+const triStateClipAnswerSchema = z.object({
+  value: z.enum(TriState),
+  ...incidentAnswerClipTimeFields,
+});
+
+const howNoticedClipAnswerSchema = z.object({
+  value: z.enum(HowNoticed),
+  ...incidentAnswerClipTimeFields,
+});
+
+// Flat, with every kind's fields nullable on every incident: Gemini answers one
+// flat object more reliably than a union, and the normaliser keeps the kind's.
+/** What Gemini returns for one incident clip: categorical answers pinned to clip times. */
+export const incidentClipAnswerSchema = z.object({
+  incidents: z.array(
+    z.object({
+      incidentKey: z
+        .string()
+        .describe("The incident's X key, copied from <incidents>."),
+      visibility: z.enum(ObservationVisibility),
+      onScreen: z
+        .array(z.enum(ObservedApp))
+        .describe(
+          "The apps in the foreground during the incident's window, in order.",
+        ),
+      reviewDepth: reviewDepthClipAnswerSchema.nullable(),
+      ranCode: triStateClipAnswerSchema.nullable(),
+      howNoticed: howNoticedClipAnswerSchema.nullable(),
+      sawFailure: triStateClipAnswerSchema.nullable(),
+      response: z.enum(FailureResponse).nullable(),
+    }),
+  ),
+  spokenAloud: z
+    .array(
+      z.object({
+        quote: z.string().describe(`Verbatim. ${noteDescription}`),
+        ...incidentAnswerClipTimeFields,
+      }),
+    )
+    .describe(
+      `At most ${EVAL_INCIDENT_SPOKEN_QUOTES_MAX} quotes per incident window.`,
+    ),
+});
+export type IncidentClipAnswer = z.infer<typeof incidentClipAnswerSchema>;
+
+/** One point in an incident's footage an answer cites, keyed `M:X3:01`. */
+export const storedIncidentMomentSchema = z.object({
+  key: z.string(),
+  at: z.iso.datetime(),
+});
+export type StoredIncidentMoment = z.infer<typeof storedIncidentMomentSchema>;
+
+const storedReviewDepthAnswerSchema = z.object({
+  value: z.enum(ReviewDepth),
+  moment: storedIncidentMomentSchema.nullable(),
+});
+
+const storedTriStateAnswerSchema = z.object({
+  value: z.enum(TriState),
+  moment: storedIncidentMomentSchema.nullable(),
+});
+
+/** The recording check's answers for one incident, typed by its kind. */
+export const storedIncidentAnswersSchema = z.discriminatedUnion("kind", [
+  z.object({
+    kind: z.literal([EvalIncidentKind.ShippedIssue, EvalIncidentKind.LargeChange]),
+    reviewDepth: storedReviewDepthAnswerSchema,
+    ranCode: storedTriStateAnswerSchema,
+  }),
+  z.object({
+    kind: z.literal(EvalIncidentKind.CaughtMistake),
+    howNoticed: z.object({
+      value: z.enum(HowNoticed),
+      moment: storedIncidentMomentSchema.nullable(),
+    }),
+  }),
+  z.object({
+    kind: z.literal([EvalIncidentKind.AgentFailure, EvalIncidentKind.FalseSuccess]),
+    sawFailure: storedTriStateAnswerSchema,
+    response: z.enum(FailureResponse),
+  }),
+  z.object({
+    kind: z.literal(EvalIncidentKind.TestTampering),
+    reviewDepth: storedReviewDepthAnswerSchema,
+  }),
+]);
+export type StoredIncidentAnswers = z.infer<typeof storedIncidentAnswersSchema>;
+
+// Every status carries the window, so the report and the judge never recompute it.
+/** The footage window one incident's recording check covers. */
+export const storedIncidentRecordingWindowSchema = z.object({
+  windowStart: z.iso.datetime(),
+  windowEnd: z.iso.datetime(),
+  windowCapped: z.boolean(),
+  inUnrecordedStretch: z.boolean(),
+});
+export type StoredIncidentRecordingWindow = z.infer<
+  typeof storedIncidentRecordingWindowSchema
+>;
+
+/** What the footage showed around one incident, its moments on the wall clock. */
+export const storedIncidentObservationSchema = z.object({
+  /** Null when the answer skipped the incident, so every question is unclear. */
+  visibility: z.enum(ObservationVisibility).nullable(),
+  onScreen: z.array(z.enum(ObservedApp)),
+  answers: storedIncidentAnswersSchema,
+  spokenAloud: z.array(z.object({ quote: z.string(), at: z.iso.datetime() })),
+});
+export type StoredIncidentObservation = z.infer<
+  typeof storedIncidentObservationSchema
+>;
+
+/** What the recording check wrote for one incident, as stored in `recording` jsonb. */
+export const storedIncidentRecordingSchema = z.discriminatedUnion("status", [
+  storedIncidentRecordingWindowSchema.extend({
+    status: z.literal(IncidentRecordingStatus.Observed),
+    ...storedIncidentObservationSchema.shape,
+    modelId: z.string(),
+    promptVersion: z.number().int(),
+  }),
+  storedIncidentRecordingWindowSchema.extend({
+    status: z.literal(IncidentRecordingStatus.Unavailable),
+    reason: z.enum(AssessmentEvalSettleReason),
+  }),
+  storedIncidentRecordingWindowSchema.extend({
+    status: z.literal([
+      IncidentRecordingStatus.Unrecorded,
+      IncidentRecordingStatus.Failed,
+      IncidentRecordingStatus.SkippedCostCap,
+    ]),
+  }),
+]);
+export type StoredIncidentRecording = z.infer<
+  typeof storedIncidentRecordingSchema
+>;
 
 /** Which attempt of each upstream eval a run read, as stored in `upstream_attempts` jsonb. */
 export const evalUpstreamAttemptsSchema = z.partialRecord(
