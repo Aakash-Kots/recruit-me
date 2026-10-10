@@ -20,6 +20,7 @@ import type {
   EvalDistributionBucket,
   EvalEvidenceKind,
 } from "@/lib/enums/assessment-evals";
+import type { EvalIncidentKind } from "@/lib/enums/eval-incidents";
 import type { CriterionVerdict } from "@/lib/enums/success-criteria";
 import type {
   AssessmentEvalRunRequestedEvent,
@@ -28,12 +29,15 @@ import type {
   CodeLineCitation,
   CodeEvalAgentOutput,
   CodeTaskReferenceSnapshot,
+  EvalUpstreamAttempts,
   EvidenceKeyCitation,
   StoredCodeEvalIssue,
   StoredCriterionVerdict,
+  StoredEvalRunCoverage,
   SuccessCriterionSnapshot,
 } from "@/lib/schemas";
 import type { AssessmentSummary } from "@/lib/types/assessments";
+import type { EvalIncidentView } from "@/lib/types/eval-incidents";
 
 // /////////////////////////////////////////////
 /* Catalog */
@@ -274,12 +278,30 @@ export type EvalCitation =
   | CodeLineCitation
   | EvidenceKeyCitation;
 
+// Good, partial and missed are weighted (a high-severity miss counts 2, a miss
+// near the deadline 0.5); unknown, excluded and counted are plain incident counts.
+/** How a Steering dimension's incidents counted toward its level. */
+export type StoredEvalDimensionRate = {
+  good: number;
+  partial: number;
+  missed: number;
+  unknown: number;
+  excluded: number;
+  /** `(good + 0.5·partial) / (good + partial + missed)`, or null when nothing counted. */
+  weightedScore: number | null;
+  /** Incidents that came out good, partial or missed. */
+  counted: number;
+};
+
 /** One dimension of a completed run, as stored in `dimensions` jsonb. */
 export type StoredEvalDimension = {
   key: string;
-  level: number;
+  /** Null when too few incidents counted toward a Steering dimension to judge it. */
+  level: number | null;
   rationale: string;
   citations: EvalCitation[];
+  /** Steering only: the counts its level came from. */
+  rate?: StoredEvalDimensionRate;
 };
 
 /** One strength or concern of a completed run, as stored in jsonb. */
@@ -302,6 +324,12 @@ export type CompletedEvalJudgement = {
   criteria?: StoredCriterionVerdict[] | null;
   /** A Code run's profile; absent or null on every other eval. */
   codeProfile?: CodeEvalProfileStamp | null;
+  /** A Steering run's evidence coverage; absent or null on every other eval. */
+  coverage?: StoredEvalRunCoverage | null;
+  /** A Steering run's narrative prompt version; absent or null on every other eval. */
+  narrativePromptVersion?: number | null;
+  /** The recording check version a Steering run's observed incidents carry; null when none was observed. */
+  recordingPromptVersion?: number | null;
   promptVersion: number;
   modelId: string;
   providerSlug: string | null;
@@ -547,6 +575,23 @@ export type MilestoneEvidenceResolution = {
   at: Date;
 };
 
+/** A Steering incident of the run, cited by its `X` key. */
+export type IncidentEvidenceResolution = {
+  kind: EvalCitationKind.Incident;
+  key: string;
+  incidentKind: EvalIncidentKind;
+  startedAt: Date;
+};
+
+/** A point in a Steering incident's footage, cited by its `M:X3:01` key. */
+export type MomentEvidenceResolution = {
+  kind: EvalCitationKind.Moment;
+  key: string;
+  incidentKey: string;
+  incidentKind: EvalIncidentKind;
+  at: Date;
+};
+
 /** A key naming no evidence of this assessment: malformed, or deleted since it was cited. */
 export type UnresolvedEvidenceResolution = {
   kind: EvalCitationKind.Unresolved;
@@ -558,6 +603,8 @@ export type AssessmentEvidenceResolution =
   | CommitEvidenceResolution
   | PullRequestEvidenceResolution
   | MilestoneEvidenceResolution
+  | IncidentEvidenceResolution
+  | MomentEvidenceResolution
   | UnresolvedEvidenceResolution;
 
 /** A GitHub link for a citation, null when the assessment has no repository. */
@@ -592,6 +639,8 @@ export type AssessmentEvalCitationView =
   | CommitEvalCitationView
   | PullRequestEvalCitationView
   | MilestoneEvidenceResolution
+  | IncidentEvidenceResolution
+  | MomentEvidenceResolution
   | UnresolvedEvidenceResolution;
 
 /** One graded dimension of a completed run, in the order its eval defines. */
@@ -599,11 +648,14 @@ export type AssessmentEvalDimensionView = {
   /** The stored key, shown as the label when the catalog no longer defines it. */
   key: string;
   label: string;
-  level: number;
-  /** The anchored text of this level, or null for a dimension the catalog no longer defines. */
+  /** Null when there wasn't enough evidence to judge it, or while its eval is in calibration. */
+  level: number | null;
+  /** The anchored text of this level, or null with no level or a dimension the catalog no longer defines. */
   descriptor: string | null;
   rationale: string;
   citations: AssessmentEvalCitationView[];
+  /** Steering only: the counts its level came from, shown even in calibration. */
+  rate: StoredEvalDimensionRate | null;
 };
 
 /** One success criterion's verdict on a completed Code run, with its resolved citations. */
@@ -653,6 +705,8 @@ export type AssessmentEvalRunMeta = {
   unreviewedPaths: AssessmentEvalPathView[];
   /** The results earlier attempts left before a re-run replaced them, newest first. */
   earlierAttempts: EvalRunAttemptSummary[];
+  /** Whether an upstream eval this run read has been re-run since. */
+  isUpstreamChanged: boolean;
 };
 
 /** One replaced attempt of a run, as its report lists it. */
@@ -670,11 +724,9 @@ export type InFlightEvalRunView = AssessmentEvalRunMeta & {
   status: AssessmentEvalRunStatus.Pending | AssessmentEvalRunStatus.Running;
 };
 
-/** A run whose judgement verified, the only status that carries a level. */
-export type CompletedEvalRunView = AssessmentEvalRunMeta & {
+/** What every completed run shows, whether or not its eval is released. */
+type CompletedEvalRunBase = AssessmentEvalRunMeta & {
   status: AssessmentEvalRunStatus.Completed;
-  level: number;
-  levelLabel: string;
   summary: string;
   dimensions: AssessmentEvalDimensionView[];
   strengths: AssessmentEvalClaimView[];
@@ -683,7 +735,30 @@ export type CompletedEvalRunView = AssessmentEvalRunMeta & {
   criteria: CriterionVerdictView[] | null;
   /** Whether the run was judged under an older contract than the eval runs today. */
   isPromptStale: boolean;
+  /** Steering only: how complete its evidence was, null on other evals and older runs. */
+  coverage: StoredEvalRunCoverage | null;
+  /** Steering only: the incidents it was judged on, empty on other evals. */
+  incidents: EvalIncidentView[];
 };
+
+/** A completed run of a released eval, with its level. */
+export type ReleasedEvalRunView = CompletedEvalRunBase & {
+  isInCalibration: false;
+  level: number;
+  levelLabel: string;
+};
+
+// The stored level exists, but the view never carries it, so no component can
+// show it by accident; only the inspector reads it, from `calibrationLevels`.
+/** A completed run of an eval still in calibration, with every level hidden. */
+export type CalibratingEvalRunView = CompletedEvalRunBase & {
+  isInCalibration: true;
+  level: null;
+  levelLabel: null;
+};
+
+/** A run whose judgement verified, the only status that can carry a level. */
+export type CompletedEvalRunView = ReleasedEvalRunView | CalibratingEvalRunView;
 
 /** A run that ended without a verified result, with what went wrong. */
 export type ErroredEvalRunView = AssessmentEvalRunMeta & {
@@ -708,11 +783,26 @@ export type AssessmentEvalRunView =
   | ErroredEvalRunView
   | SettledEvalRunView;
 
+/** One dimension's stored level on a run in calibration. */
+export type EvalCalibrationDimensionLevel = {
+  key: string;
+  label: string;
+  level: number | null;
+};
+
+/** The levels a run in calibration stored, which only the inspector shows. */
+export type EvalCalibrationLevels = {
+  level: number;
+  dimensions: EvalCalibrationDimensionLevel[];
+};
+
 /** One visible eval and its run on the submitted head, or null when it has not run. */
 export type AssessmentEvalView = {
   eval: AssessmentEval;
   label: string;
   run: AssessmentEvalRunView | null;
+  /** The hidden levels of a completed run in calibration; null otherwise. */
+  calibrationLevels: EvalCalibrationLevels | null;
 };
 
 /** Every visible eval of one assessment, judged on its submitted head. */
@@ -805,11 +895,17 @@ export type StoredEvalRunRecord = {
   status: AssessmentEvalRunStatus;
   attempt: number;
   promptVersion: number | null;
+  /** Steering only: the narrative and recording check versions it was judged under. */
+  narrativePromptVersion: number | null;
+  recordingPromptVersion: number | null;
   /** Code eval only: the profile's task type, null before profiles. */
   codeTaskType: CodeTaskType | null;
   profileVersion: number | null;
   modelId: string | null;
   providerSlug: string | null;
+  /** Which attempt of each upstream eval the run read; null when it read none. */
+  upstreamAttempts: EvalUpstreamAttempts | null;
+  coverage: StoredEvalRunCoverage | null;
   level: number | null;
   summary: string | null;
   dimensions: StoredEvalDimension[] | null;
@@ -832,18 +928,32 @@ export type ToAssessmentEvalRunViewInput = {
   /** Every evidence key the run cites, by key. */
   resolutions: ReadonlyMap<string, AssessmentEvidenceResolution>;
   earlierAttempts: EvalRunAttemptSummary[];
+  /** The other runs on the same head, which an upstream re-run is read from. */
+  headRuns: readonly EvalChainRun[];
+  /** A Steering run's incidents for its current attempt; empty on other evals. */
+  incidents: EvalIncidentView[];
+};
+
+/** A run's recorded upstream attempts, and the other runs on its head. */
+export type IsEvalUpstreamChangedInput = {
+  eval: AssessmentEval;
+  upstreamAttempts: EvalUpstreamAttempts | null;
+  headRuns: readonly EvalChainRun[];
 };
 
 /** The visible evals, and the run each has on the submitted head. */
 export type ListAssessmentEvalTilesInput = {
   visible: readonly AssessmentEval[];
   runsByEval: ReadonlyMap<AssessmentEval, AssessmentEvalRunView>;
+  calibrationLevelsByEval: ReadonlyMap<AssessmentEval, EvalCalibrationLevels>;
 };
 
 /** A run's eval, the contract version it was judged under, and a Code run's profile. */
 export type IsEvalPromptStaleInput = {
   eval: AssessmentEval;
   promptVersion: number | null;
+  narrativePromptVersion: number | null;
+  recordingPromptVersion: number | null;
   codeTaskType: CodeTaskType | null;
   profileVersion: number | null;
 };
@@ -868,11 +978,24 @@ export type EvalRerunState = {
 // /////////////////////////////////////////////
 
 /** A run that carries a level, reduced to what a cohort cell and a state pill read. */
-export type CompletedEvalRunState = {
+export type ReleasedEvalRunState = {
   status: AssessmentEvalRunStatus.Completed;
+  isInCalibration: false;
   level: number;
   isPromptStale: boolean;
 };
+
+/** A completed run of an eval still in calibration, whose level stays hidden. */
+export type CalibratingEvalRunState = {
+  status: AssessmentEvalRunStatus.Completed;
+  isInCalibration: true;
+  isPromptStale: boolean;
+};
+
+/** A completed run, reduced to what a cohort cell and a state pill read. */
+export type CompletedEvalRunState =
+  | ReleasedEvalRunState
+  | CalibratingEvalRunState;
 
 /** A run with no level, reduced to its status. */
 export type UnscoredEvalRunState = {
@@ -894,6 +1017,8 @@ export type EvalRunLevelRecord = {
   status: AssessmentEvalRunStatus;
   level: number | null;
   promptVersion: number | null;
+  narrativePromptVersion: number | null;
+  recordingPromptVersion: number | null;
   codeTaskType: CodeTaskType | null;
   profileVersion: number | null;
 };
@@ -914,8 +1039,9 @@ export type ToEvalCellSummariesInput = {
   runs: readonly EvalRunLevelRecord[];
 };
 
-/** A run's status and stored level, to place in a distribution bucket. */
+/** A run's eval, status and stored level, to place in a distribution bucket. */
 export type ToEvalDistributionBucketInput = {
+  eval: AssessmentEval;
   status: AssessmentEvalRunStatus;
   level: number | null;
 };

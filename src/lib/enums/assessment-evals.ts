@@ -65,12 +65,11 @@ export enum CodeDimension {
 }
 
 // TS-only: stored as a key inside the `dimensions` jsonb, never as a column.
-/** One dimension the steering eval grades the candidate's captured sessions on. */
+/** One dimension the steering eval grades the candidate's incidents on. */
 export enum SteeringDimension {
-  PromptClarityAndContext = "prompt_clarity_and_context",
-  TaskDecomposition = "task_decomposition",
-  VerificationOfAiOutput = "verification_of_ai_output",
-  SteeringAndRecovery = "steering_and_recovery",
+  Oversight = "oversight",
+  CatchingMistakes = "catching_mistakes",
+  Recovery = "recovery",
 }
 
 // TS-only: a run settled for a reason stores the reason's fixed sentence in `summary`.
@@ -81,8 +80,6 @@ export enum AssessmentEvalSettleReason {
   NoReviewableFiles = "no_reviewable_files",
   CompareUnavailable = "compare_unavailable",
   LocalEnvironment = "local_environment",
-  /** The steering judge is paused while it is rebuilt on the capture layers. */
-  BeingRebuilt = "being_rebuilt",
   NoRecording = "no_recording",
   RecordingConsentPredatesAnalysis = "recording_consent_predates_analysis",
   FootageDeleted = "footage_deleted",
@@ -93,6 +90,8 @@ export enum AssessmentEvalSettleReason {
   RecordingNotFinalized = "recording_not_finalized",
   /** The run spent its model cap before it could answer. */
   CostCapReached = "cost_cap_reached",
+  /** No Steering dimension had enough counted incidents for a level. */
+  TooLittleAgentWork = "too_little_agent_work",
 }
 
 // TS-only: a verification outcome fed back to the agent on a retry, never stored.
@@ -198,6 +197,10 @@ export enum EvalCitationKind {
   Commit = "commit",
   PullRequest = "pull_request",
   Milestone = "milestone",
+  /** A Steering incident, cited by its `X` key. */
+  Incident = "incident",
+  /** A point in a Steering incident's footage, cited by its `M:X3:01` key. */
+  Moment = "moment",
   /** A key that no longer names evidence of this assessment. */
   Unresolved = "unresolved",
 }
@@ -214,6 +217,8 @@ export enum EvalDistributionBucket {
   Skipped = "skipped",
   CitationsIncomplete = "citations_incomplete",
   Failed = "failed",
+  /** Completed with a level the UI hides until the eval is released. */
+  InCalibration = "in_calibration",
   /** Pending or running, including a downstream eval waiting on its upstreams. */
   Queued = "queued",
   /** The eval is visible on the assessment but has no run on the submitted head. */

@@ -51,6 +51,9 @@ export async function storeEvalRunResult({
             concerns: judgement.concerns,
             issues: judgement.issues ?? null,
             criteria: judgement.criteria ?? null,
+            coverage: judgement.coverage ?? null,
+            narrativePromptVersion: judgement.narrativePromptVersion ?? null,
+            recordingPromptVersion: judgement.recordingPromptVersion ?? null,
           }
         : { ...provenance, error: judgement.error },
     )

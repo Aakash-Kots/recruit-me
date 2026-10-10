@@ -1,5 +1,6 @@
 import { and, eq, inArray } from "drizzle-orm";
 import { parseArgs } from "node:util";
+import { CODE_EVAL_PROMPT_VERSION } from "@/lib/constants/assessment-evals";
 import {
   CODE_REVIEW_SANDBOX_TIMEOUT_MS,
   CODE_REVIEW_SLOT_USERS,
@@ -172,7 +173,12 @@ async function storeSlot(
       return;
     }
     case CodeReviewSlotVerdictKind.Settled:
-      await settleEvalRun({ runId, attempt, ...verdict.settle });
+      await settleEvalRun({
+        runId,
+        attempt,
+        ...verdict.settle,
+        promptVersion: CODE_EVAL_PROMPT_VERSION,
+      });
       console.log(
         `settled ${verdict.settle.status} (${verdict.settle.reason})`,
       );

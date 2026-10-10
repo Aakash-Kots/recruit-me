@@ -1,5 +1,10 @@
 import { describe, expect, test } from "vitest";
-import { CODE_EVAL_PROMPT_VERSION } from "@/lib/constants/assessment-evals";
+import {
+  CODE_EVAL_PROMPT_VERSION,
+  INCIDENT_RECORDING_PROMPT_VERSION,
+  STEERING_NARRATIVE_PROMPT_VERSION,
+  STEERING_PROMPT_VERSION,
+} from "@/lib/constants/assessment-evals";
 import { CODE_EVAL_PROFILES } from "@/lib/constants/code-eval-profiles";
 import {
   AssessmentEval,
@@ -18,6 +23,7 @@ import { buildOrgAssessmentEvalRoute } from "@/lib/helpers/routes/build-org-rout
 import type {
   AssessmentEvalRunMeta,
   AssessmentEvalRunView,
+  ReleasedEvalRunView,
 } from "@/lib/types/assessment-evals";
 
 // /////////////////////////////////////////////
@@ -37,11 +43,13 @@ const RUN_META: AssessmentEvalRunMeta = {
   wasTruncated: false,
   unreviewedPaths: [],
   earlierAttempts: [],
+  isUpstreamChanged: false,
 };
 
-const COMPLETED_RUN: AssessmentEvalRunView = {
+const COMPLETED_RUN: ReleasedEvalRunView = {
   ...RUN_META,
   status: AssessmentEvalRunStatus.Completed,
+  isInCalibration: false,
   level: 3,
   levelLabel: "Competent",
   summary: "Clear modules.",
@@ -50,6 +58,8 @@ const COMPLETED_RUN: AssessmentEvalRunView = {
   concerns: [],
   criteria: null,
   isPromptStale: false,
+  coverage: null,
+  incidents: [],
 };
 
 // /////////////////////////////////////////////
@@ -105,7 +115,12 @@ describe("buildEvalMeterSegments", () => {
 });
 
 describe("isEvalPromptStale", () => {
-  const PRE_PROFILE = { codeTaskType: null, profileVersion: null };
+  const PRE_PROFILE = {
+    codeTaskType: null,
+    profileVersion: null,
+    narrativePromptVersion: null,
+    recordingPromptVersion: null,
+  };
 
   test("is stale only below the current version", () => {
     expect(
@@ -140,6 +155,8 @@ describe("isEvalPromptStale", () => {
       isEvalPromptStale({
         eval: AssessmentEval.Code,
         promptVersion: CODE_EVAL_PROMPT_VERSION,
+        narrativePromptVersion: null,
+        recordingPromptVersion: null,
         codeTaskType: CodeTaskType.BugFix,
         profileVersion: current - 1,
       }),
@@ -148,8 +165,50 @@ describe("isEvalPromptStale", () => {
       isEvalPromptStale({
         eval: AssessmentEval.Code,
         promptVersion: CODE_EVAL_PROMPT_VERSION,
+        narrativePromptVersion: null,
+        recordingPromptVersion: null,
         codeTaskType: CodeTaskType.BugFix,
         profileVersion: current,
+      }),
+    ).toBe(false);
+  });
+
+  const CURRENT_STEERING = {
+    ...PRE_PROFILE,
+    eval: AssessmentEval.Steering,
+    promptVersion: STEERING_PROMPT_VERSION,
+    narrativePromptVersion: STEERING_NARRATIVE_PROMPT_VERSION,
+    recordingPromptVersion: INCIDENT_RECORDING_PROMPT_VERSION,
+  };
+
+  test("is current when every Steering version is current", () => {
+    expect(isEvalPromptStale(CURRENT_STEERING)).toBe(false);
+  });
+
+  test("is stale when the Steering narrative prompt is below its current version", () => {
+    expect(
+      isEvalPromptStale({
+        ...CURRENT_STEERING,
+        narrativePromptVersion: STEERING_NARRATIVE_PROMPT_VERSION - 1,
+      }),
+    ).toBe(true);
+  });
+
+  test("is stale when the incident recording check is below its current version", () => {
+    expect(
+      isEvalPromptStale({
+        ...CURRENT_STEERING,
+        recordingPromptVersion: INCIDENT_RECORDING_PROMPT_VERSION - 1,
+      }),
+    ).toBe(true);
+  });
+
+  test("is never stale on a missing narrative or recording version", () => {
+    expect(
+      isEvalPromptStale({
+        ...CURRENT_STEERING,
+        narrativePromptVersion: null,
+        recordingPromptVersion: null,
       }),
     ).toBe(false);
   });
@@ -251,6 +310,7 @@ describe("listAssessmentEvalTiles", () => {
     const tiles = listAssessmentEvalTiles({
       visible: [AssessmentEval.Steering],
       runsByEval: new Map([[AssessmentEval.Code, COMPLETED_RUN]]),
+      calibrationLevelsByEval: new Map(),
     });
     expect(
       tiles.map((tile) => [tile.eval, tile.label, tile.run?.status ?? null]),

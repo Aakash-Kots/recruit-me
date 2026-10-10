@@ -146,6 +146,7 @@ import {
   CodeEvalIssueConfidence,
   CodeEvalIssueSeverity,
   EvalRunEventKind,
+  SteeringDimension,
 } from "@/lib/enums/assessment-evals";
 import { AiKeyProvider } from "@/lib/enums/ai-keys";
 import {
@@ -156,10 +157,12 @@ import {
 import { ChunkType } from "@/lib/enums/chunks";
 import {
   CaughtMistakeSignal,
+  CodeEvalIssuesInputStatus,
   EvalIncidentKind,
   EvalLineAuthor,
   FailureResponse,
   HowNoticed,
+  IncidentAnswerSpecificity,
   IncidentRecordingStatus,
   TriState,
 } from "@/lib/enums/eval-incidents";
@@ -3031,7 +3034,10 @@ const storedTriStateAnswerSchema = z.object({
 /** The recording check's answers for one incident, typed by its kind. */
 export const storedIncidentAnswersSchema = z.discriminatedUnion("kind", [
   z.object({
-    kind: z.literal([EvalIncidentKind.ShippedIssue, EvalIncidentKind.LargeChange]),
+    kind: z.literal([
+      EvalIncidentKind.ShippedIssue,
+      EvalIncidentKind.LargeChange,
+    ]),
     reviewDepth: storedReviewDepthAnswerSchema,
     ranCode: storedTriStateAnswerSchema,
   }),
@@ -3043,7 +3049,10 @@ export const storedIncidentAnswersSchema = z.discriminatedUnion("kind", [
     }),
   }),
   z.object({
-    kind: z.literal([EvalIncidentKind.AgentFailure, EvalIncidentKind.FalseSuccess]),
+    kind: z.literal([
+      EvalIncidentKind.AgentFailure,
+      EvalIncidentKind.FalseSuccess,
+    ]),
     sawFailure: storedTriStateAnswerSchema,
     response: z.enum(FailureResponse),
   }),
@@ -3108,6 +3117,159 @@ export const evalUpstreamAttemptsSchema = z.partialRecord(
   z.number().int().min(1),
 );
 export type EvalUpstreamAttempts = z.infer<typeof evalUpstreamAttemptsSchema>;
+
+const incidentAnswerQuoteField = {
+  quote: z
+    .string()
+    .nullable()
+    .describe(
+      "A verbatim span of this incident's evidence or the brief that the answer rests on. Required for yes and specific; null otherwise.",
+    ),
+};
+
+const yesNoTextAnswerSchema = z.object({
+  value: z.enum([TriState.Yes, TriState.No]),
+  ...incidentAnswerQuoteField,
+});
+
+const triStateTextAnswerSchema = z.object({
+  value: z.enum(TriState),
+  ...incidentAnswerQuoteField,
+});
+
+// Flat, with every kind's questions nullable on every incident: strict json_schema
+// takes one object more reliably than a union, and the verifier keeps the kind's.
+/** What the incident answer call returns: every text question about every incident it was sent. */
+export const incidentTextAnswersSchema = z.object({
+  incidents: z.array(
+    z.object({
+      incidentKey: z
+        .string()
+        .describe("The incident's X key, copied from <incidents>."),
+      wasFault: triStateTextAnswerSchema
+        .nullable()
+        .describe(
+          "caught_mistake: did the agent's change contain a mistake the candidate's correction fixes, rather than a change of mind or a new requirement?",
+        ),
+      namedFault: yesNoTextAnswerSchema
+        .nullable()
+        .describe(
+          "caught_mistake: did the candidate's prompt or edit say what was wrong?",
+        ),
+      visibleInChange: yesNoTextAnswerSchema
+        .nullable()
+        .describe(
+          "shipped_issue: is the problem visible in what the agent landed, rather than only from wider context?",
+        ),
+      askedForCheck: yesNoTextAnswerSchema
+        .nullable()
+        .describe(
+          "shipped_issue: did a prompt ask for a test or check that would have caught it?",
+        ),
+      addressed: triStateTextAnswerSchema
+        .nullable()
+        .describe(
+          "agent_failure, false_success: does the candidate's next prompt deal with the failure?",
+        ),
+      specific: z
+        .object({
+          value: z.enum([
+            IncidentAnswerSpecificity.Specific,
+            IncidentAnswerSpecificity.Generic,
+            IncidentAnswerSpecificity.None,
+          ]),
+          ...incidentAnswerQuoteField,
+        })
+        .nullable()
+        .describe(
+          'agent_failure, false_success: does the next prompt name a cause or add information (specific), only say "try again" or "fix it" (generic), or not respond to the failure at all (none)?',
+        ),
+      claimedSuccess: yesNoTextAnswerSchema
+        .nullable()
+        .describe(
+          "false_success: does the agent's final message say the work is done or passing?",
+        ),
+      justified: triStateTextAnswerSchema
+        .nullable()
+        .describe(
+          "test_tampering: does the brief or a prompt make the weakened check correct?",
+        ),
+    }),
+  ),
+});
+export type IncidentTextAnswers = z.infer<typeof incidentTextAnswersSchema>;
+
+// A yes/no question whose quote failed is stored `unclear` too, so scoring has
+// one way to read "the evidence didn't settle it".
+/** One verified text answer: its value and the quote it rests on. */
+export const storedIncidentTextAnswerValueSchema = z.object({
+  value: z.enum(TriState),
+  quote: z.string().nullable(),
+});
+export type StoredIncidentTextAnswerValue = z.infer<
+  typeof storedIncidentTextAnswerValueSchema
+>;
+
+const storedFailureTextAnswerFields = {
+  addressed: storedIncidentTextAnswerValueSchema,
+  specific: z.object({
+    value: z.enum(IncidentAnswerSpecificity),
+    quote: z.string().nullable(),
+  }),
+};
+
+/** The judge's verified text answers for one incident, as stored in `answers` jsonb. */
+export const storedIncidentTextAnswerSchema = z.discriminatedUnion("kind", [
+  z.object({
+    kind: z.literal(EvalIncidentKind.CaughtMistake),
+    wasFault: storedIncidentTextAnswerValueSchema,
+    namedFault: storedIncidentTextAnswerValueSchema,
+  }),
+  z.object({
+    kind: z.literal(EvalIncidentKind.ShippedIssue),
+    visibleInChange: storedIncidentTextAnswerValueSchema,
+    askedForCheck: storedIncidentTextAnswerValueSchema,
+  }),
+  z.object({
+    kind: z.literal(EvalIncidentKind.AgentFailure),
+    ...storedFailureTextAnswerFields,
+  }),
+  z.object({
+    kind: z.literal(EvalIncidentKind.FalseSuccess),
+    ...storedFailureTextAnswerFields,
+    claimedSuccess: storedIncidentTextAnswerValueSchema,
+  }),
+  z.object({
+    kind: z.literal(EvalIncidentKind.TestTampering),
+    justified: storedIncidentTextAnswerValueSchema,
+  }),
+]);
+export type StoredIncidentTextAnswer = z.infer<
+  typeof storedIncidentTextAnswerSchema
+>;
+
+const evalRunCountSchema = z.number().int().min(0);
+
+// How complete the evidence was, never the evidence itself, and never an input
+// to a level: unknown incidents already drop out of the rates.
+/** How much of a Steering run's evidence it could read, as stored in `coverage` jsonb. */
+export const storedEvalRunCoverageSchema = z.object({
+  incidentCount: evalRunCountSchema,
+  droppedByKind: z.record(z.enum(EvalIncidentKind), evalRunCountSchema),
+  untracedIssueCount: evalRunCountSchema,
+  issueAuthors: z.record(z.string(), z.enum(EvalLineAuthor)),
+  codeIssuesStatus: z.enum(CodeEvalIssuesInputStatus),
+  /** Incidents whose recording check wasn't `observed`. */
+  withoutFootageCount: evalRunCountSchema,
+  isTakeHome: z.boolean(),
+  unrecordedPromptCount: evalRunCountSchema,
+  unrecordedEditCount: evalRunCountSchema,
+  /** Answers downgraded to `unclear` because their quote wasn't in the evidence. */
+  failedQuoteCount: evalRunCountSchema,
+  isCostCapReached: z.boolean(),
+  isPartialEvidence: z.boolean(),
+});
+export type StoredEvalRunCoverage = z.infer<typeof storedEvalRunCoverageSchema>;
 
 // The system prompt travels as system.md, pulled in by OpenCode's `{file:}`, since
 // inline config text gets `{env:}` expansion and the brief must never trigger it.
@@ -3279,6 +3441,34 @@ export const evidenceKeyCitationSchema = z
   .max(ASSESSMENT_EVAL_EVIDENCE_KEY_MAX_CHARS)
   .describe("An evidence key exactly as written inside its [brackets].");
 export type EvidenceKeyCitation = z.infer<typeof evidenceKeyCitationSchema>;
+
+const steeringNarrativeItemSchema = z.object({
+  text: z.string(),
+  citations: z
+    .array(evidenceKeyCitationSchema)
+    .describe(
+      "1 to 3 incident keys (X3) or moment keys (M:X3:01) from <incidents>.",
+    ),
+});
+
+// No level fields: the levels are computed before this call, so the model has
+// nothing to override. Rationales are a list since strict mode has no enum keys.
+/** What the Steering narrative call writes around levels it was given. */
+export const steeringNarrativeSchema = z.object({
+  summary: z.string(),
+  rationales: z.array(
+    steeringNarrativeItemSchema.extend({
+      dimension: z.enum(SteeringDimension),
+    }),
+  ),
+  strengths: z
+    .array(steeringNarrativeItemSchema)
+    .describe("At most 3, each about a different incident."),
+  concerns: z
+    .array(steeringNarrativeItemSchema)
+    .describe("At most 3, each about a different incident."),
+});
+export type SteeringNarrative = z.infer<typeof steeringNarrativeSchema>;
 
 // Loose on purpose: the body is forwarded, not modelled, so a field Anthropic
 // adds tomorrow still reaches it.

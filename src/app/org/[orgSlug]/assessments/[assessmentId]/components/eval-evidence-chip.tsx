@@ -2,11 +2,13 @@
 
 import {
   FileCode,
+  FilmStrip,
   Flag,
   GitCommit,
   GitPullRequest,
   type Icon,
   Question,
+  Warning,
 } from "@phosphor-icons/react";
 import { useEvalReportUrlState } from "@/hooks/use-eval-report-url-state";
 import { EvalCitationKind } from "@/lib/enums/assessment-evals";
@@ -35,6 +37,8 @@ const CITATION_KIND_ICONS: Record<EvalCitationKind, Icon> = {
   [EvalCitationKind.Commit]: GitCommit,
   [EvalCitationKind.PullRequest]: GitPullRequest,
   [EvalCitationKind.Milestone]: Flag,
+  [EvalCitationKind.Incident]: Warning,
+  [EvalCitationKind.Moment]: FilmStrip,
   [EvalCitationKind.Unresolved]: Question,
 };
 

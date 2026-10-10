@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, test, vi } from "vitest";
+import { CODE_EVAL_PROMPT_VERSION } from "@/lib/constants/assessment-evals";
 import {
   AssessmentEvalRunStatus,
   AssessmentEvalSettleReason,
@@ -20,8 +21,12 @@ vi.mock("@/server/services/code-review/record-code-review-scope", () => ({
 vi.mock("@/server/services/assessment-evals/store-eval-run-result", () => ({
   storeEvalRunResult,
 }));
-vi.mock("@/server/services/assessment-evals/settle-eval-run", () => ({ settleEvalRun }));
-vi.mock("@/server/services/assessment-evals/fail-eval-run", () => ({ failEvalRun }));
+vi.mock("@/server/services/assessment-evals/settle-eval-run", () => ({
+  settleEvalRun,
+}));
+vi.mock("@/server/services/assessment-evals/fail-eval-run", () => ({
+  failEvalRun,
+}));
 vi.mock("@/server/services/assessment-evals/helpers", () => ({
   announceEvalRunFinished,
 }));
@@ -61,12 +66,15 @@ beforeEach(() => {
       transactionState.isCommitted = true;
     });
   transactionState.isCommitted = false;
-  announceEvalRunFinished
-    .mockReset()
-    .mockImplementation(async () => {
-      expect(transactionState.isCommitted).toBe(true);
-    });
-  for (const writer of [recordCodeReviewScope, storeEvalRunResult, settleEvalRun, failEvalRun]) {
+  announceEvalRunFinished.mockReset().mockImplementation(async () => {
+    expect(transactionState.isCommitted).toBe(true);
+  });
+  for (const writer of [
+    recordCodeReviewScope,
+    storeEvalRunResult,
+    settleEvalRun,
+    failEvalRun,
+  ]) {
     writer.mockReset().mockResolvedValue(undefined);
   }
 });
@@ -146,6 +154,7 @@ describe("storeCodeReviewVerdict", () => {
       attempt: 2,
       status: AssessmentEvalRunStatus.NotAssessable,
       reason: AssessmentEvalSettleReason.NoReviewableFiles,
+      promptVersion: CODE_EVAL_PROMPT_VERSION,
       database: DATABASE,
     });
     expect(transaction).not.toHaveBeenCalled();

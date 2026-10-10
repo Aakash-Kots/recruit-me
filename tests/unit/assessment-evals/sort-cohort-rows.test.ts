@@ -48,7 +48,20 @@ function completedCell(level: number): EvalCellSummary {
     isVisible: true,
     run: {
       status: AssessmentEvalRunStatus.Completed,
+      isInCalibration: false,
       level,
+      isPromptStale: false,
+    },
+  };
+}
+
+function calibratingCell(): EvalCellSummary {
+  return {
+    eval: AssessmentEval.Code,
+    isVisible: true,
+    run: {
+      status: AssessmentEvalRunStatus.Completed,
+      isInCalibration: true,
       isPromptStale: false,
     },
   };
@@ -141,6 +154,32 @@ describe("sortCohortRows", () => {
       "level-4-newer",
       "level-4-older",
       "level-2",
+      "failed",
+      "not-run",
+      "off",
+    ]);
+  });
+
+  test("sorts a run in calibration after every level and before every unscored status", () => {
+    const rows = [
+      ...ROWS,
+      buildRow({
+        id: "calibrating",
+        candidateName: "Gu",
+        submittedAt: "2026-09-07T00:00:00Z",
+        cell: calibratingCell(),
+      }),
+    ];
+    expect(
+      sortCohortRows({
+        rows,
+        sort: { key: BriefCohortSortKey.Eval, eval: AssessmentEval.Code },
+      }).map((row) => row.assessment.id),
+    ).toEqual([
+      "level-4-newer",
+      "level-4-older",
+      "level-2",
+      "calibrating",
       "failed",
       "not-run",
       "off",

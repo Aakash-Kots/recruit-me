@@ -2,6 +2,9 @@ import { describe, expect, test } from "vitest";
 import {
   ASSESSMENT_EVAL_RUN_STATUS_NOTES,
   CODE_EVAL_PROMPT_VERSION,
+  INCIDENT_RECORDING_PROMPT_VERSION,
+  STEERING_NARRATIVE_PROMPT_VERSION,
+  STEERING_PROMPT_VERSION,
 } from "@/lib/constants/assessment-evals";
 import {
   AssessmentEval,
@@ -16,6 +19,7 @@ import { CriterionVerdict } from "@/lib/enums/success-criteria";
 import { toAssessmentEvalRunView } from "@/lib/helpers/assessment-evals/to-assessment-eval-run-view";
 import type {
   AssessmentEvidenceResolution,
+  StoredEvalDimensionRate,
   StoredEvalRunRecord,
   ToAssessmentEvalRunViewInput,
 } from "@/lib/types/assessment-evals";
@@ -34,10 +38,14 @@ const STORED_RUN: StoredEvalRunRecord = {
   status: AssessmentEvalRunStatus.Completed,
   attempt: 2,
   promptVersion: CODE_EVAL_PROMPT_VERSION,
+  narrativePromptVersion: null,
+  recordingPromptVersion: null,
   codeTaskType: null,
   profileVersion: null,
   modelId: "model",
   providerSlug: "provider",
+  upstreamAttempts: null,
+  coverage: null,
   level: 4,
   summary: "Clear modules.",
   dimensions: [
@@ -101,6 +109,45 @@ const INPUT: ToAssessmentEvalRunViewInput = {
   repositoryHtmlUrl: HTML_URL,
   resolutions: RESOLUTIONS,
   earlierAttempts: [],
+  headRuns: [],
+  incidents: [],
+};
+
+const STEERING_RATE: StoredEvalDimensionRate = {
+  good: 3,
+  partial: 1,
+  missed: 1,
+  unknown: 0,
+  excluded: 2,
+  weightedScore: 0.7,
+  counted: 5,
+};
+
+const STEERING_RUN: StoredEvalRunRecord = {
+  ...STORED_RUN,
+  eval: AssessmentEval.Steering,
+  promptVersion: STEERING_PROMPT_VERSION,
+  narrativePromptVersion: STEERING_NARRATIVE_PROMPT_VERSION,
+  recordingPromptVersion: INCIDENT_RECORDING_PROMPT_VERSION,
+  level: 4,
+  dimensions: [
+    {
+      key: SteeringDimension.Oversight,
+      level: 4,
+      rationale: "Checked each diff.",
+      citations: [],
+      rate: STEERING_RATE,
+    },
+    {
+      key: SteeringDimension.Recovery,
+      level: null,
+      rationale: "Too few incidents.",
+      citations: [],
+    },
+  ],
+  baseSha: null,
+  wasTruncated: false,
+  unreviewedPaths: [],
 };
 
 // /////////////////////////////////////////////
@@ -326,7 +373,7 @@ describe("toAssessmentEvalRunView", () => {
     ).toBe(true);
   });
 
-  test("reads a completed row with no level as failed", () => {
+  test("reads a completed row of a released eval with no level as failed", () => {
     const view = toAssessmentEvalRunView({
       ...INPUT,
       run: { ...STORED_RUN, level: null },
@@ -380,7 +427,7 @@ describe("toAssessmentEvalRunView", () => {
         eval: AssessmentEval.Steering,
         dimensions: [
           {
-            key: SteeringDimension.TaskDecomposition,
+            key: SteeringDimension.Oversight,
             level: 3,
             rationale: "",
             citations: ["T:started"],
@@ -405,5 +452,85 @@ describe("toAssessmentEvalRunView", () => {
     expect(view.dimensions[0]?.citations[0]?.kind).toBe(
       EvalCitationKind.Milestone,
     );
+  });
+
+  test("hides every level of a completed Steering run, which is in calibration", () => {
+    const view = toAssessmentEvalRunView({
+      ...INPUT,
+      run: STEERING_RUN,
+      earlierAttempts: [
+        {
+          attempt: 1,
+          status: AssessmentEvalRunStatus.Completed,
+          level: 3,
+          promptVersion: STEERING_PROMPT_VERSION,
+          modelId: "model",
+          completedAt: new Date("2026-09-26T09:00:00Z"),
+        },
+      ],
+    });
+    if (view.status !== AssessmentEvalRunStatus.Completed)
+      throw new Error("expected completed");
+    expect(view).toMatchObject({
+      isInCalibration: true,
+      level: null,
+      levelLabel: null,
+      summary: "Clear modules.",
+      isPromptStale: false,
+    });
+    expect(
+      view.dimensions.map(({ key, level, descriptor, rate }) => ({
+        key,
+        level,
+        descriptor,
+        rate,
+      })),
+    ).toEqual([
+      {
+        key: SteeringDimension.Oversight,
+        level: null,
+        descriptor: null,
+        rate: STEERING_RATE,
+      },
+      {
+        key: SteeringDimension.Recovery,
+        level: null,
+        descriptor: null,
+        rate: null,
+      },
+    ]);
+    expect(
+      view.earlierAttempts.map(({ attempt, level }) => ({ attempt, level })),
+    ).toEqual([{ attempt: 1, level: null }]);
+  });
+
+  test("reads a completed Steering run with no level as in calibration, not failed", () => {
+    const view = toAssessmentEvalRunView({
+      ...INPUT,
+      run: { ...STEERING_RUN, level: null },
+    });
+    expect(view).toMatchObject({
+      status: AssessmentEvalRunStatus.Completed,
+      isInCalibration: true,
+      level: null,
+    });
+  });
+
+  test("keeps a released Code run's earlier attempt levels", () => {
+    const view = toAssessmentEvalRunView({
+      ...INPUT,
+      earlierAttempts: [
+        {
+          attempt: 1,
+          status: AssessmentEvalRunStatus.Completed,
+          level: 3,
+          promptVersion: CODE_EVAL_PROMPT_VERSION,
+          modelId: "model",
+          completedAt: new Date("2026-09-26T09:00:00Z"),
+        },
+      ],
+    });
+    expect(view.earlierAttempts[0]?.level).toBe(3);
+    expect(view).toMatchObject({ isInCalibration: false, level: 4 });
   });
 });

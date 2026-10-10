@@ -1,3 +1,4 @@
+import { CODE_EVAL_PROMPT_VERSION } from "@/lib/constants/assessment-evals";
 import { CodeReviewSlotVerdictKind } from "@/lib/enums/code-review";
 import type { CollectedCodeReviewVerdict } from "@/lib/types/code-review";
 import { db, type DbOrTransaction } from "@/server/db/client";
@@ -50,7 +51,13 @@ export async function storeCodeReviewVerdict({
       await announceEvalRunFinished({ runId, attempt, database });
       return;
     case CodeReviewSlotVerdictKind.Settled:
-      await settleEvalRun({ runId, attempt, ...verdict.settle, database });
+      await settleEvalRun({
+        runId,
+        attempt,
+        ...verdict.settle,
+        promptVersion: CODE_EVAL_PROMPT_VERSION,
+        database,
+      });
       return;
     case CodeReviewSlotVerdictKind.Failed:
       await failEvalRun({ runId, attempt, error: verdict.error, database });

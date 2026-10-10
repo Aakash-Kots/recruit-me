@@ -28,6 +28,8 @@ import type {
   EvalIncidentBaseEvidence,
   EvalIncidentEvidence,
   StoredCodeEvalIssue,
+  StoredIncidentRecording,
+  StoredIncidentTextAnswer,
 } from "@/lib/schemas";
 import type {
   AgentSessionRow,
@@ -117,6 +119,8 @@ type StoredIncidentInput = {
   /** Seconds after the fixture epoch the incident starts. */
   start: number;
   evidence: EvalIncidentEvidence;
+  recording?: StoredIncidentRecording | null;
+  answers?: StoredIncidentTextAnswer | null;
 };
 
 type RecordingSegmentInput = {
@@ -371,13 +375,22 @@ export function baseEvidence(
   };
 }
 
-/** A stored incident row, its end at its start. */
+/** A stored incident row, its end at its start, by default with no recording check or answers. */
 export function storedIncident({
   key,
   start,
   evidence,
+  recording = null,
+  answers = null,
 }: StoredIncidentInput): StoredEvalIncident {
-  return { key, startedAt: at(start), endedAt: at(start), evidence };
+  return {
+    key,
+    startedAt: at(start),
+    endedAt: at(start),
+    evidence,
+    recording,
+    answers,
+  };
 }
 
 /** A one-minute uploaded segment of a recording, by default the screen of the default take. */

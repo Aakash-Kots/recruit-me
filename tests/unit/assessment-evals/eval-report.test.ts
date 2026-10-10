@@ -66,6 +66,7 @@ const DIMENSIONS: AssessmentEvalDimensionView[] = [
     descriptor: "Clear seams.",
     rationale: "Modules are well split. Each has one job.",
     citations: [README_LINES],
+    rate: null,
   },
   {
     key: "errors",
@@ -74,6 +75,7 @@ const DIMENSIONS: AssessmentEvalDimensionView[] = [
     descriptor: "Errors are swallowed.",
     rationale: "The retry loop never gives up.",
     citations: [RETRY_OTHER_LINES],
+    rate: null,
   },
 ];
 
@@ -100,7 +102,9 @@ const COMPLETED_RUN = {
   wasTruncated: false,
   unreviewedPaths: [],
   earlierAttempts: [],
+  isUpstreamChanged: false,
   status: AssessmentEvalRunStatus.Completed,
+  isInCalibration: false,
   level: 3,
   levelLabel: "Competent",
   summary: "Solid structure, e.g. clear modules. Error handling lags.",
@@ -109,6 +113,8 @@ const COMPLETED_RUN = {
   concerns: CONCERNS,
   criteria: null,
   isPromptStale: false,
+  coverage: null,
+  incidents: [],
 } satisfies CompletedEvalRunView;
 
 const DETAIL = {

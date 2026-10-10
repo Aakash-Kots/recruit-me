@@ -72,6 +72,14 @@ function readEvalTile({ run }: AssessmentEvalView): EvalTileReading {
   if (run === null) return empty;
   switch (run.status) {
     case AssessmentEvalRunStatus.Completed:
+      // An eval in calibration shows its summary but no level, so no shape either.
+      if (run.isInCalibration) {
+        return {
+          ...empty,
+          text: splitLeadSentence(run.summary).lead,
+          concernCount: run.concerns.length,
+        };
+      }
       return {
         level: run.level,
         levelLabel: `${run.levelLabel} · ${run.level} of ${ASSESSMENT_EVAL_LEVEL_LABELS.length}`,
@@ -120,7 +128,7 @@ function toTileAccessibleName(
 ): string {
   const { run, label } = view;
   const reading =
-    run?.status === AssessmentEvalRunStatus.Completed
+    run?.status === AssessmentEvalRunStatus.Completed && !run.isInCalibration
       ? `level ${run.level} of ${ASSESSMENT_EVAL_LEVEL_LABELS.length}, ${run.levelLabel}`
       : null;
   const parts = [label, reading, pill?.label].filter((part) => part !== null);

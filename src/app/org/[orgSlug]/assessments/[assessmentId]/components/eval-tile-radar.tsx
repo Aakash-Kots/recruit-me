@@ -9,7 +9,10 @@ import {
   RadarChart,
   type TooltipContentProps,
 } from "recharts";
-import { ASSESSMENT_EVAL_LEVEL_LABELS } from "@/lib/constants/assessment-evals";
+import {
+  ASSESSMENT_EVAL_LEVEL_LABELS,
+  EVAL_DIMENSION_UNLEVELLED_LABEL,
+} from "@/lib/constants/assessment-evals";
 import type { AssessmentEvalDimensionView } from "@/lib/types/assessment-evals";
 import {
   type ChartConfig,
@@ -58,6 +61,9 @@ const RADAR_CHART_CONFIG = {
 
 const LEVEL_COUNT = ASSESSMENT_EVAL_LEVEL_LABELS.length;
 
+// An unlevelled dimension sits at the centre, with its label saying why.
+const UNLEVELLED_RADAR_LEVEL = 0;
+
 // A spoke label longer than this wraps onto a second line at its middlemost space.
 const LABEL_WRAP_CHARS = 12;
 
@@ -73,13 +79,21 @@ const SPOKE_VERTICAL_SINE = 0.3;
 function toRadarPoints(
   dimensions: AssessmentEvalDimensionView[],
 ): RadarPoint[] {
-  return dimensions.map((dimension) => ({
-    label: dimension.label,
-    level: dimension.level,
-    levelLabel:
-      ASSESSMENT_EVAL_LEVEL_LABELS[dimension.level - 1] ??
-      `Level ${dimension.level}`,
-  }));
+  return dimensions.map((dimension) =>
+    dimension.level === null
+      ? {
+          label: dimension.label,
+          level: UNLEVELLED_RADAR_LEVEL,
+          levelLabel: EVAL_DIMENSION_UNLEVELLED_LABEL,
+        }
+      : {
+          label: dimension.label,
+          level: dimension.level,
+          levelLabel:
+            ASSESSMENT_EVAL_LEVEL_LABELS[dimension.level - 1] ??
+            `Level ${dimension.level}`,
+        },
+  );
 }
 
 function splitLabel(label: string): SplitLabel {

@@ -48,7 +48,11 @@ function EvalCellLink({ href, children }: EvalCellLinkProps) {
 // A completed run reads as its meter and numeral; anything else reads as the
 // same pill the answer board shows, so a cell and the board never disagree.
 /** One eval of one assessment as a table cell value, linking to the eval's report. */
-export function EvalCellValue({ orgSlug, assessmentId, cell }: EvalCellValueProps) {
+export function EvalCellValue({
+  orgSlug,
+  assessmentId,
+  cell,
+}: EvalCellValueProps) {
   if (!cell.isVisible) {
     return (
       <span className="text-muted-foreground">
@@ -65,7 +69,10 @@ export function EvalCellValue({ orgSlug, assessmentId, cell }: EvalCellValueProp
   });
   const view = { eval: cell.eval, run: cell.run };
   const pill = toEvalRunPill(view);
-  if (cell.run?.status !== AssessmentEvalRunStatus.Completed) {
+  if (
+    cell.run?.status !== AssessmentEvalRunStatus.Completed ||
+    cell.run.isInCalibration
+  ) {
     return (
       <EvalCellLink href={href}>
         {pill === null ? null : <EvalRunPillLabel view={view} pill={pill} />}

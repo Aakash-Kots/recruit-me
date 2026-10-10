@@ -1,6 +1,9 @@
 import { CaretRight } from "@phosphor-icons/react/ssr";
 import { EvalEvidenceChipRow } from "@/app/org/[orgSlug]/assessments/[assessmentId]/components/eval-evidence-chip-row";
-import { ASSESSMENT_EVAL_LEVEL_LABELS } from "@/lib/constants/assessment-evals";
+import {
+  ASSESSMENT_EVAL_LEVEL_LABELS,
+  EVAL_DIMENSION_UNLEVELLED_LABEL,
+} from "@/lib/constants/assessment-evals";
 import { EvalLevelMeterSize } from "@/lib/enums/assessment-evals";
 import { TourTarget } from "@/lib/enums/onboarding";
 import type {
@@ -48,13 +51,17 @@ function DimensionRow({ entry, chipContext }: DimensionRowProps) {
           <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
             <span className="text-sm font-medium">{dimension.label}</span>
             <span className="ml-auto flex items-center gap-2">
-              <EvalLevelMeter
-                level={dimension.level}
-                size={EvalLevelMeterSize.Compact}
-              />
+              {dimension.level === null ? null : (
+                <EvalLevelMeter
+                  level={dimension.level}
+                  size={EvalLevelMeterSize.Compact}
+                />
+              )}
               <span className="text-muted-foreground w-24 text-xs tabular-nums">
-                {ASSESSMENT_EVAL_LEVEL_LABELS[dimension.level - 1] ??
-                  `Level ${dimension.level}`}
+                {dimension.level === null
+                  ? EVAL_DIMENSION_UNLEVELLED_LABEL
+                  : (ASSESSMENT_EVAL_LEVEL_LABELS[dimension.level - 1] ??
+                    `Level ${dimension.level}`)}
               </span>
             </span>
           </span>

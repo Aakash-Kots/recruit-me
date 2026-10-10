@@ -14,10 +14,12 @@ import type {
 export function listAssessmentEvalTiles({
   visible,
   runsByEval,
+  calibrationLevelsByEval,
 }: ListAssessmentEvalTilesInput): AssessmentEvalView[] {
   return visible.map((assessmentEval) => ({
     eval: assessmentEval,
     label: ASSESSMENT_EVAL_CATALOG[assessmentEval].label,
     run: runsByEval.get(assessmentEval) ?? null,
+    calibrationLevels: calibrationLevelsByEval.get(assessmentEval) ?? null,
   }));
 }

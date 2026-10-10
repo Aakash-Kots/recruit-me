@@ -31,6 +31,7 @@ const RUN_META: AssessmentEvalRunMeta = {
   wasTruncated: false,
   unreviewedPaths: [],
   earlierAttempts: [],
+  isUpstreamChanged: false,
 };
 
 const CRITERIA: SuccessCriterionSnapshot = [
@@ -73,6 +74,7 @@ function completedRun(
   return {
     ...RUN_META,
     status: AssessmentEvalRunStatus.Completed,
+    isInCalibration: false,
     level: 3,
     levelLabel: "Competent",
     summary: "Clear modules.",
@@ -81,6 +83,8 @@ function completedRun(
     concerns: [],
     criteria,
     isPromptStale: false,
+    coverage: null,
+    incidents: [],
   };
 }
 

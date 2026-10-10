@@ -127,6 +127,9 @@ type SeedBriefInput = {
   position: number;
 };
 
+/** A seeded dimension, which always carries a level. */
+type SeededEvalDimension = StoredEvalDimension & { level: number };
+
 type BuildDimensionsInput = {
   evalName: SeedEvalName;
   level: number;
@@ -559,7 +562,7 @@ function emailFor(name: string): string {
 }
 
 /** A completed run's dimensions, each within one level of the run's level. */
-function buildDimensions(input: BuildDimensionsInput): StoredEvalDimension[] {
+function buildDimensions(input: BuildDimensionsInput): SeededEvalDimension[] {
   const definitions = resolveEvalDimensions({
     eval: input.evalName,
     codeTaskType: CodeTaskType.General,
