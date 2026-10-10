@@ -50,7 +50,7 @@ const STEERING_NARRATIVE_SYSTEM_PROMPT = [
   "summary: two or three sentences on how the candidate worked with the agent at the moments that tested them.",
   "rationales: one per dimension, copying its key, saying which moments drove the result.",
   `strengths and concerns: at most ${STEERING_MAX_FINDINGS} each, each about a different incident, concrete enough that a reviewer could find the moment.`,
-  `Every rationale, strength and concern cites 1 to ${STEERING_MAX_CITATIONS_PER_ITEM} keys, copied exactly from <incidents>: an incident key such as X3, or one of its moment keys such as M:X3:01.`,
+  `Every rationale, strength and concern cites 1 to ${STEERING_MAX_CITATIONS_PER_ITEM} keys, copied exactly from <incidents>: an incident key such as X3, or one of its moment keys such as M:X3:01. Keys go only in citations; the text describes the moment in words and never names a key.`,
   "Never state a level, score or rate as a number. Describe what the candidate did, not their personality.",
 ].join("\n");
 

@@ -3,10 +3,15 @@ import { EvalEvidenceChipRow } from "@/app/org/[orgSlug]/assessments/[assessment
 import {
   ASSESSMENT_EVAL_LEVEL_LABELS,
   EVAL_DIMENSION_UNLEVELLED_LABEL,
+  EVAL_DISTRIBUTION_BUCKET_LABELS,
 } from "@/lib/constants/assessment-evals";
-import { EvalLevelMeterSize } from "@/lib/enums/assessment-evals";
+import {
+  EvalDistributionBucket,
+  EvalLevelMeterSize,
+} from "@/lib/enums/assessment-evals";
 import { TourTarget } from "@/lib/enums/onboarding";
 import type {
+  EvalCalibrationLevels,
   EvalEvidenceChipContext,
   EvalReportDimension,
 } from "@/lib/types/assessment-evals";
@@ -23,11 +28,13 @@ import { EvalLevelMeter } from "@/shared-components/eval-level-meter";
 
 type EvalReportScorecardProps = {
   dimensions: EvalReportDimension[];
+  calibrationLevels: EvalCalibrationLevels | null;
   chipContext: EvalEvidenceChipContext;
 };
 
 type DimensionRowProps = {
   entry: EvalReportDimension;
+  isLevelHidden: boolean;
   chipContext: EvalEvidenceChipContext;
 };
 
@@ -37,7 +44,11 @@ type DimensionRowProps = {
 
 // Folded, a row is its level and one-sentence takeaway; the rest of the
 // rationale and the evidence wait until the reviewer opens it.
-function DimensionRow({ entry, chipContext }: DimensionRowProps) {
+function DimensionRow({
+  entry,
+  isLevelHidden,
+  chipContext,
+}: DimensionRowProps) {
   const { dimension, rationale, evidence } = entry;
 
   return (
@@ -58,10 +69,14 @@ function DimensionRow({ entry, chipContext }: DimensionRowProps) {
                 />
               )}
               <span className="text-muted-foreground w-24 text-xs tabular-nums">
-                {dimension.level === null
-                  ? EVAL_DIMENSION_UNLEVELLED_LABEL
-                  : (ASSESSMENT_EVAL_LEVEL_LABELS[dimension.level - 1] ??
-                    `Level ${dimension.level}`)}
+                {isLevelHidden
+                  ? EVAL_DISTRIBUTION_BUCKET_LABELS[
+                      EvalDistributionBucket.InCalibration
+                    ]
+                  : dimension.level === null
+                    ? EVAL_DIMENSION_UNLEVELLED_LABEL
+                    : (ASSESSMENT_EVAL_LEVEL_LABELS[dimension.level - 1] ??
+                      `Level ${dimension.level}`)}
               </span>
             </span>
           </span>
@@ -89,9 +104,12 @@ function DimensionRow({ entry, chipContext }: DimensionRowProps) {
 /* Component */
 // /////////////////////////////////////////////
 
+// A calibrating dimension that was levelled reads "In calibration"; only one
+// too few incidents counted toward reads as not enough evidence.
 /** An eval report's graded dimensions in rubric order, each a row that opens onto its rationale and evidence. */
 export function EvalReportScorecard({
   dimensions,
+  calibrationLevels,
   chipContext,
 }: EvalReportScorecardProps) {
   if (dimensions.length === 0) return null;
@@ -111,6 +129,11 @@ export function EvalReportScorecard({
           <DimensionRow
             key={entry.dimension.key}
             entry={entry}
+            isLevelHidden={
+              (calibrationLevels?.dimensions.find(
+                (hidden) => hidden.key === entry.dimension.key,
+              )?.level ?? null) !== null
+            }
             chipContext={chipContext}
           />
         ))}

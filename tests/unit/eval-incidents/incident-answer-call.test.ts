@@ -225,6 +225,62 @@ describe("verifyIncidentAnswers", () => {
     expect(result.failedQuoteCount).toBe(0);
   });
 
+  test("accepts a quote running across patch lines without their markers", () => {
+    const quote =
+      'With no tests, pytest exits with code 5 ("no tests collected"), which scripts and CI treat as a failure.';
+    const result = verifyIncidentAnswers({
+      answers: {
+        incidents: [
+          entry("X2", {
+            wasFault: { value: TriState.Yes, quote },
+            namedFault: { value: TriState.Yes, quote },
+          }),
+        ],
+      },
+      incidents: [
+        storedIncident({
+          key: "X2",
+          start: 5500,
+          evidence: caughtMistakeEvidence({
+            deniedReason: null,
+            correctivePatchExcerpt: [
+              '+  - With no tests, pytest exits with code 5 ("no tests collected"), which',
+              "+    scripts and CI treat as a failure.",
+            ].join("\n"),
+          }),
+        }),
+      ],
+      brief: BRIEF,
+    });
+
+    expect(result.writes[0]?.answers).toEqual({
+      kind: EvalIncidentKind.CaughtMistake,
+      wasFault: { value: TriState.Yes, quote },
+      namedFault: { value: TriState.Yes, quote },
+    });
+    expect(result.failedQuoteCount).toBe(0);
+  });
+
+  test("accepts a quote with the angle brackets the prompt showed escaped", () => {
+    const result = verifyIncidentAnswers({
+      answers: {
+        incidents: [
+          entry("X4", {
+            justified: { value: TriState.Yes, quote: "size <= capacity" },
+          }),
+        ],
+      },
+      incidents: [TAMPERING],
+      brief: "The size <= capacity check is internal.",
+    });
+
+    expect(result.writes[0]?.answers).toEqual({
+      kind: EvalIncidentKind.TestTampering,
+      justified: { value: TriState.Yes, quote: "size <= capacity" },
+    });
+    expect(result.failedQuoteCount).toBe(0);
+  });
+
   test("a failed quote becomes unclear and is counted", () => {
     const result = verifyIncidentAnswers({
       answers: {

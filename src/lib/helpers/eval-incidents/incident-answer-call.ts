@@ -185,6 +185,29 @@ function toBriefText(brief: string): string {
   return escapeTagDelimiters(brief.slice(0, ASSESSMENT_EVAL_BRIEF_MAX_CHARS));
 }
 
+// The model reads escaped brackets but its JSON decodes them back, so both sides
+// compare decoded.
+/** Reduce a quote or its source to the form quotes are checked in. */
+function toQuoteComparableText(text: string): string {
+  return toComparableText(
+    text.replaceAll("\\u003c", "<").replaceAll("\\u003e", ">"),
+  );
+}
+
+// A quote running across patch lines drops each line's + or - marker, so the
+// source is searched both as shown and with the markers stripped.
+/** The text an incident's quotes may come from: its evidence and the brief. */
+function toQuoteSourceText(
+  incident: StoredEvalIncident,
+  brief: string,
+): string {
+  const shown = [
+    ...toAnswerEvidenceLines(incident.evidence),
+    toBriefText(brief),
+  ].join("\n");
+  return `${toQuoteComparableText(shown)}\n${toQuoteComparableText(shown.replace(/^[+-]/gm, ""))}`;
+}
+
 /** The incidents the call asks about: every kind with a text question. */
 function listAskedIncidents(
   incidents: readonly StoredEvalIncident[],
@@ -209,7 +232,8 @@ function toCheckedAnswer<TValue extends string>(
       isQuoteFailed: false,
     };
   }
-  const quote = answer.quote === null ? "" : toComparableText(answer.quote);
+  const quote =
+    answer.quote === null ? "" : toQuoteComparableText(answer.quote);
   return quote !== "" && sourceText.includes(quote)
     ? { answer, isQuoteFailed: false }
     : { answer: UNCLEAR_VALUE, isQuoteFailed: true };
@@ -376,7 +400,6 @@ export function verifyIncidentAnswers({
   incidents,
   brief,
 }: VerifyIncidentAnswersInput): VerifiedIncidentAnswers {
-  const briefText = toComparableText(toBriefText(brief));
   const results = listAskedIncidents(incidents).flatMap((incident) => {
     const entry =
       answers?.incidents.find(
@@ -385,7 +408,7 @@ export function verifyIncidentAnswers({
     const stored = toStoredAnswers({
       incident,
       entry,
-      sourceText: `${toComparableText(toAnswerEvidenceLines(incident.evidence).join("\n"))}\n${briefText}`,
+      sourceText: toQuoteSourceText(incident, brief),
     });
     return stored === null ? [] : [{ key: incident.key, ...stored }];
   });
