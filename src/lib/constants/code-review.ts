@@ -208,11 +208,11 @@ export const CODE_REVIEW_GIT_DIFF_FLAGS: readonly string[] = [
 // /////////////////////////////////////////////
 
 // A batch fills one VM, a slot per run, so it can never outgrow the slot users.
-/** The most code-eval runs one batch reviews; must be ≤ `CODE_REVIEW_SLOT_USERS.length`. */
-export const CODE_REVIEW_BATCH_MAX_SIZE = 8;
+/** The most code-eval runs one batch reviews; must be ≤ `CODE_REVIEW_SLOT_USERS.length`, and 5 is Inngest's free-plan maximum. */
+export const CODE_REVIEW_BATCH_MAX_SIZE = 5;
 
-/** How long Inngest waits for a batch to fill before it runs what it has. */
-export const CODE_REVIEW_BATCH_TIMEOUT = "45s";
+/** How long Inngest waits for a batch to fill before it runs what it has; 30s is its free-plan maximum. */
+export const CODE_REVIEW_BATCH_TIMEOUT = "30s";
 
 /** Retries per step of the batch review function. */
 export const CODE_REVIEW_BATCH_RETRIES = 2;

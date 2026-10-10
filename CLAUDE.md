@@ -43,7 +43,13 @@ bun run lint         # ESLint
 bun run format       # Biome: format the whole repo in place
 bun run format:check # Biome: report unformatted files, write nothing
 bun run typecheck    # tsc --noEmit
+bun run deploy:server # demo deploy: Hono + Inngest to Cloud Run (hire-telos), then Inngest sync
+bun run deploy:web   # demo deploy: Next.js to Vercel project telos-app at app.hiretelos.com
 ```
+
+Both deploys read secrets from the gitignored `.env.cloudrun.local` (same keys as `.env.example`,
+with production GitHub/Inngest credentials); the script fills in the public origins. Inngest Cloud's
+free plan rejects the sync if any function's concurrency or batch size exceeds 5, or a batch timeout exceeds 30s.
 
 `postinstall` runs `scripts/dev/copy-pdf-assets.ts`, which copies the pdf.js worker, cmaps,
 standard fonts and wasm decoders out of `node_modules` into the gitignored `public/pdfjs/`.

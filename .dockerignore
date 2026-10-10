@@ -1,0 +1,16 @@
+# The Hono server image needs only its own source and the shared src/ it imports.
+# Allowlist, so env files, node_modules and build output never enter the image.
+*
+!package.json
+!bun.lock
+!tsconfig.json
+!src/
+!server/
+!workers/
+!scripts/dev/run-server.ts
+src/app/
+src/shadcn-components/
+src/shared-components/
+src/hooks/
+src/stores/
+**/*.test.ts

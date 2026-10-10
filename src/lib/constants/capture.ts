@@ -144,8 +144,8 @@ export const CAPTURE_PROJECTION_MAX_WAIT = "1m";
 export const CAPTURE_PROJECTION_RETRIES = 3;
 
 // Bounds a replay's fan-out so it never floods the database.
-/** How many scopes project at once across the whole app. */
-export const CAPTURE_PROJECTION_GLOBAL_CONCURRENCY = 10;
+/** How many scopes project at once across the whole app; 5 is Inngest's free-plan maximum. */
+export const CAPTURE_PROJECTION_GLOBAL_CONCURRENCY = 5;
 
 /** Most rows one projection insert or update statement writes. */
 export const CAPTURE_PROJECTION_WRITE_BATCH_SIZE = 500;
