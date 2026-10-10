@@ -257,7 +257,7 @@ async function deployWeb(deployEnv: EnvVars): Promise<void> {
   });
 
   console.log(
-    `[deploy] Syncing ${Object.keys(deployEnv).length} production env vars`,
+    `[deploy] Syncing ${Object.keys(deployEnv).length} production + preview env vars`,
   );
   for (const [key, value] of Object.entries(deployEnv)) {
     await runCommand({
@@ -266,7 +266,7 @@ async function deployWeb(deployEnv: EnvVars): Promise<void> {
         "env",
         "add",
         key,
-        "production",
+        "production,preview",
         "--force",
         "--yes",
         scope,
