@@ -131,6 +131,7 @@
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "@types/turndown": "^5.0.6",
+    "agent-browser": "^0.39.0",
     "dotenv": "^18.0.7",
     "drizzle-kit": "^0.31.9",
     "eslint": "^9",
