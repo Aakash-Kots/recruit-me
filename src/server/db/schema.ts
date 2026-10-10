@@ -59,7 +59,9 @@ import type {
   SourceSyncCursor,
   StoredCodeEvalIssue,
   StoredCriterionVerdict,
+  StoredEvalRunCoverage,
   StoredIncidentRecording,
+  StoredIncidentTextAnswer,
   SuccessCriterionSnapshot,
 } from "@/lib/schemas";
 import type {
@@ -1823,6 +1825,11 @@ export const assessmentEvalRun = pgTable(
       { onDelete: "set null" },
     ),
     upstreamAttempts: jsonb("upstream_attempts").$type<EvalUpstreamAttempts>(),
+    // Steering only: how complete its evidence was, and the narrative and
+    // recording check versions it stamped beside `prompt_version`.
+    coverage: jsonb("coverage").$type<StoredEvalRunCoverage>(),
+    narrativePromptVersion: integer("narrative_prompt_version"),
+    recordingPromptVersion: integer("recording_prompt_version"),
   },
   (table) => [
     // The idempotency key: a replayed or re-sent orchestration inserts nothing.
@@ -1913,6 +1920,9 @@ export const assessmentEvalRunAttempt = pgTable(
       { onDelete: "set null" },
     ),
     upstreamAttempts: jsonb("upstream_attempts").$type<EvalUpstreamAttempts>(),
+    coverage: jsonb("coverage").$type<StoredEvalRunCoverage>(),
+    narrativePromptVersion: integer("narrative_prompt_version"),
+    recordingPromptVersion: integer("recording_prompt_version"),
     startedAt: timestamp("started_at"),
     completedAt: timestamp("completed_at"),
     createdAt: timestamp("created_at").notNull().defaultNow(),
@@ -1952,7 +1962,7 @@ export const assessmentEvalIncident = pgTable(
     // What the recording showed around the moment; null until it's checked.
     recording: jsonb("recording").$type<StoredIncidentRecording>(),
     // The judge's answers about the moment; null until it has judged.
-    answers: jsonb("answers"),
+    answers: jsonb("answers").$type<StoredIncidentTextAnswer>(),
     createdAt: timestamp("created_at").notNull().defaultNow(),
   },
   (table) => [
