@@ -1,0 +1,18 @@
+# `vercel deploy` uploads the working tree; keep secrets and non-web packages out.
+.env*
+!.env.example
+.context
+.claude
+node_modules
+.next
+public/pdfjs
+docs
+tests
+eval-runs
+sandbox-daemon
+reviewer-runner
+vscode-extension
+Dockerfile
+.dockerignore
+.gcloudignore
+tsconfig.tsbuildinfo

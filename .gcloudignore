@@ -1,0 +1,19 @@
+# `gcloud run deploy --source` uploads only what the Hono server image builds from.
+# Allowlist, so env files, node_modules and the rest of the repo never leave the machine.
+*
+!Dockerfile
+!.dockerignore
+!package.json
+!bun.lock
+!tsconfig.json
+!src/
+!src/**
+!server/
+!server/**
+!workers/
+!workers/**
+!scripts/
+scripts/*
+!scripts/dev/
+scripts/dev/*
+!scripts/dev/run-server.ts
