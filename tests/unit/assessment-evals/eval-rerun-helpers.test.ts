@@ -7,7 +7,7 @@ import { isEvalRerunOffered } from "@/lib/helpers/assessment-evals/is-eval-rerun
 import { toQueuedEvalView } from "@/lib/helpers/assessment-evals/to-queued-eval-view";
 import type {
   AssessmentEvalRunMeta,
-  AssessmentEvalRunView,
+  ReleasedEvalRunView,
 } from "@/lib/types/assessment-evals";
 
 // /////////////////////////////////////////////
@@ -27,11 +27,13 @@ const RUN_META: AssessmentEvalRunMeta = {
   wasTruncated: true,
   unreviewedPaths: [{ path: "src/big.ts", href: null }],
   earlierAttempts: [],
+  isUpstreamChanged: false,
 };
 
-const COMPLETED_RUN: AssessmentEvalRunView = {
+const COMPLETED_RUN: ReleasedEvalRunView = {
   ...RUN_META,
   status: AssessmentEvalRunStatus.Completed,
+  isInCalibration: false,
   level: 3,
   levelLabel: "Competent",
   summary: "Clear modules.",
@@ -40,6 +42,8 @@ const COMPLETED_RUN: AssessmentEvalRunView = {
   concerns: [],
   criteria: null,
   isPromptStale: false,
+  coverage: null,
+  incidents: [],
 };
 
 // /////////////////////////////////////////////
@@ -64,11 +68,20 @@ describe("isEvalRerunOffered", () => {
     ).toBe(true);
   });
 
-  test("offers a completed run only when its prompt is stale", () => {
-    expect(isEvalRerunOffered(COMPLETED_RUN)).toBe(false);
+  test("offers a completed run when its prompt is stale", () => {
     expect(isEvalRerunOffered({ ...COMPLETED_RUN, isPromptStale: true })).toBe(
       true,
     );
+  });
+
+  test("offers a completed run when an upstream eval it read has re-run", () => {
+    expect(
+      isEvalRerunOffered({ ...COMPLETED_RUN, isUpstreamChanged: true }),
+    ).toBe(true);
+  });
+
+  test("never offers a current completed run whose upstreams are unchanged", () => {
+    expect(isEvalRerunOffered(COMPLETED_RUN)).toBe(false);
   });
 
   test("never offers a missing, in-flight or settled run", () => {
@@ -96,10 +109,12 @@ describe("toQueuedEvalView", () => {
         eval: AssessmentEval.Code,
         label: "Code",
         run: COMPLETED_RUN,
+        calibrationLevels: null,
       }),
     ).toEqual({
       eval: AssessmentEval.Code,
       label: "Code",
+      calibrationLevels: null,
       run: {
         status: AssessmentEvalRunStatus.Pending,
         runId: "run-1",
@@ -114,12 +129,18 @@ describe("toQueuedEvalView", () => {
         wasTruncated: false,
         unreviewedPaths: [],
         earlierAttempts: [],
+        isUpstreamChanged: false,
       },
     });
   });
 
   test("leaves an eval with no run as it is", () => {
-    const view = { eval: AssessmentEval.Code, label: "Code", run: null };
+    const view = {
+      eval: AssessmentEval.Code,
+      label: "Code",
+      run: null,
+      calibrationLevels: null,
+    };
     expect(toQueuedEvalView(view)).toBe(view);
   });
 });

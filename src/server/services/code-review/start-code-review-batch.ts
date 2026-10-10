@@ -1,4 +1,5 @@
 import { inArray } from "drizzle-orm";
+import { CODE_EVAL_PROMPT_VERSION } from "@/lib/constants/assessment-evals";
 import { CODE_REVIEW_SANDBOX_TIMEOUT_MS } from "@/lib/constants/code-review";
 import {
   AssessmentEvalRunStatus,
@@ -59,6 +60,7 @@ async function settleUnstartedRun({
       attempt,
       status: AssessmentEvalRunStatus.Skipped,
       reason: AssessmentEvalSettleReason.NoBaseline,
+      promptVersion: CODE_EVAL_PROMPT_VERSION,
       database,
     });
     return;
@@ -69,6 +71,7 @@ async function settleUnstartedRun({
       attempt,
       status: AssessmentEvalRunStatus.NotAssessable,
       reason: AssessmentEvalSettleReason.CompareUnavailable,
+      promptVersion: CODE_EVAL_PROMPT_VERSION,
       database,
     });
     return;
@@ -102,7 +105,12 @@ export async function startCodeReviewBatch({
             providerSandboxId: assessmentEvalRun.providerSandboxId,
           })
           .from(assessmentEvalRun)
-          .where(inArray(assessmentEvalRun.id, runs.map((run) => run.runId)));
+          .where(
+            inArray(
+              assessmentEvalRun.id,
+              runs.map((run) => run.runId),
+            ),
+          );
   const ownRows = rows.filter((row) =>
     runs.some((run) => run.runId === row.id && run.attempt === row.attempt),
   );
@@ -115,12 +123,15 @@ export async function startCodeReviewBatch({
 
   const startable = runs.filter((run) =>
     ownRows.some(
-      (row) => row.id === run.runId && row.status === AssessmentEvalRunStatus.Running,
+      (row) =>
+        row.id === run.runId && row.status === AssessmentEvalRunStatus.Running,
     ),
   );
   if (startable.length === 0) return { providerSandboxId: null, slots: [] };
 
-  const sandbox = await createReviewSandbox({ timeoutMs: CODE_REVIEW_SANDBOX_TIMEOUT_MS });
+  const sandbox = await createReviewSandbox({
+    timeoutMs: CODE_REVIEW_SANDBOX_TIMEOUT_MS,
+  });
   try {
     const settled = await Promise.allSettled(
       startable.map((run, slotIndex) =>
@@ -130,7 +141,9 @@ export async function startCodeReviewBatch({
 
     const unstarted = startable.flatMap((run, index) => {
       const result = settled[index];
-      return result?.status === "rejected" ? [{ run, reason: result.reason }] : [];
+      return result?.status === "rejected"
+        ? [{ run, reason: result.reason }]
+        : [];
     });
     for (const { run, reason } of unstarted) {
       await settleUnstartedRun({ run, reason, database });

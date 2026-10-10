@@ -52,6 +52,7 @@ const ISSUE = {
   citations: [],
 };
 const COMPLETED_AT = new Date("2026-10-01T12:00:00Z");
+const COVERAGE = { incidentCount: 4, failedQuoteCount: 1 };
 
 function storedRun(scenario: RerunScenario) {
   return {
@@ -69,6 +70,9 @@ function storedRun(scenario: RerunScenario) {
     issues: [ISSUE],
     criteria: null,
     promptVersion: 4,
+    narrativePromptVersion: 1,
+    recordingPromptVersion: 2,
+    coverage: COVERAGE,
     codeTaskType: CodeTaskType.BugFix,
     profileVersion: 1,
     modelId: "deepseek/v4-pro",
@@ -163,6 +167,9 @@ describe("rerunEvalRun", () => {
           summary: "Clear modules.",
           issues: [ISSUE],
           promptVersion: 4,
+          narrativePromptVersion: 1,
+          recordingPromptVersion: 2,
+          coverage: COVERAGE,
           codeTaskType: CodeTaskType.BugFix,
           profileVersion: 1,
           modelId: "deepseek/v4-pro",
@@ -194,6 +201,9 @@ describe("rerunEvalRun", () => {
       level: null,
       issues: null,
       promptVersion: null,
+      narrativePromptVersion: null,
+      recordingPromptVersion: null,
+      coverage: null,
       codeTaskType: null,
       profileVersion: null,
       sessionRecordId: null,
@@ -250,6 +260,24 @@ describe("rerunEvalRun", () => {
 
     await rerunEvalRun({ runId: "run_1", database: recording.database });
 
+    expect(inngestSendMock).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ id: "eval-run-run_1-3" }),
+    );
+  });
+
+  test("re-runs a Steering run that settled not assessable", async () => {
+    const recording = recordRerun({
+      eval: AssessmentEval.Steering,
+      status: AssessmentEvalRunStatus.NotAssessable,
+      codeStatus: AssessmentEvalRunStatus.Completed,
+    });
+
+    const rerun = await rerunEvalRun({
+      runId: "run_1",
+      database: recording.database,
+    });
+
+    expect(rerun).toEqual({ runId: "run_1", attempt: 3 });
     expect(inngestSendMock).toHaveBeenCalledExactlyOnceWith(
       expect.objectContaining({ id: "eval-run-run_1-3" }),
     );

@@ -26,6 +26,7 @@ export function toQueuedEvalView(view: AssessmentEvalView): AssessmentEvalView {
       wasTruncated: false,
       unreviewedPaths: [],
       earlierAttempts: run.earlierAttempts,
+      isUpstreamChanged: false,
     },
   };
 }

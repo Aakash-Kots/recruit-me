@@ -6,9 +6,14 @@ import {
   toAssessmentEvalRunStatus,
 } from "@/lib/helpers/assessment-evals/to-assessment-eval";
 import { toCodeTaskType } from "@/lib/helpers/assessments/to-code-task-type";
+import { AssessmentNotFoundError } from "@/lib/errors/assessments";
 import type { EvalRunLevelRecord } from "@/lib/types/assessment-evals";
 import type { DbOrTransaction } from "@/server/db/client";
-import { assessment, assessmentEvalRun } from "@/server/db/schema";
+import {
+  assessment,
+  assessmentEvalRun,
+  roleAssessment,
+} from "@/server/db/schema";
 import { inngest } from "@/server/inngest";
 
 // /////////////////////////////////////////////
@@ -17,6 +22,11 @@ import { inngest } from "@/server/inngest";
 
 type ReadLatestEvalRunsByAssessmentIdInput = {
   assessmentIds: readonly string[];
+  database: DbOrTransaction;
+};
+
+type LoadAssessmentBriefInput = {
+  assessmentId: string;
   database: DbOrTransaction;
 };
 
@@ -48,6 +58,8 @@ export async function readLatestEvalRunsByAssessmentId({
       status: assessmentEvalRun.status,
       level: assessmentEvalRun.level,
       promptVersion: assessmentEvalRun.promptVersion,
+      narrativePromptVersion: assessmentEvalRun.narrativePromptVersion,
+      recordingPromptVersion: assessmentEvalRun.recordingPromptVersion,
       codeTaskType: assessmentEvalRun.codeTaskType,
       profileVersion: assessmentEvalRun.profileVersion,
     })
@@ -71,6 +83,8 @@ export async function readLatestEvalRunsByAssessmentId({
           status: toAssessmentEvalRunStatus(row.status),
           level: row.level,
           promptVersion: row.promptVersion,
+          narrativePromptVersion: row.narrativePromptVersion,
+          recordingPromptVersion: row.recordingPromptVersion,
           codeTaskType: toCodeTaskType(row.codeTaskType),
           profileVersion: row.profileVersion,
         }),
@@ -115,4 +129,22 @@ export async function announceEvalRunFinished({
       status,
     },
   });
+}
+
+/** The brief an assessment was issued from, as the candidate read it. */
+export async function loadAssessmentBrief({
+  assessmentId,
+  database,
+}: LoadAssessmentBriefInput): Promise<string> {
+  const [row] = await database
+    .select({ body: roleAssessment.body })
+    .from(assessment)
+    .innerJoin(
+      roleAssessment,
+      eq(roleAssessment.id, assessment.roleAssessmentId),
+    )
+    .where(eq(assessment.id, assessmentId))
+    .limit(1);
+  if (row === undefined) throw new AssessmentNotFoundError();
+  return row.body;
 }

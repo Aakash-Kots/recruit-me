@@ -17,6 +17,7 @@ import { describeEvalScope } from "@/lib/helpers/assessment-evals/describe-eval-
 import type {
   AssessmentEvalView,
   CompletedEvalRunView,
+  EvalCalibrationLevels,
   EvalEvidencePaneEntry,
 } from "@/lib/types/assessment-evals";
 import type { AssessmentBusinessDetail } from "@/lib/types/assessments";
@@ -34,6 +35,7 @@ type EvalReportPanelProps = {
 type CompletedEvalReportProps = Omit<EvalReportPanelProps, "view"> & {
   eval: AssessmentEval;
   run: CompletedEvalRunView;
+  calibrationLevels: EvalCalibrationLevels | null;
 };
 
 // /////////////////////////////////////////////
@@ -46,6 +48,7 @@ function CompletedEvalReport({
   detail,
   eval: assessmentEval,
   run,
+  calibrationLevels,
   isManager,
 }: CompletedEvalReportProps) {
   const report = buildEvalReport(run);
@@ -81,6 +84,7 @@ function CompletedEvalReport({
         </div>
         <EvalReportScorecard
           dimensions={report.dimensions}
+          calibrationLevels={calibrationLevels}
           chipContext={chipContext}
         />
         <EvalReportFindings
@@ -110,7 +114,14 @@ function EvalReportBody({ view, ...props }: EvalReportPanelProps) {
     );
   }
 
-  return <CompletedEvalReport {...props} eval={view.eval} run={run} />;
+  return (
+    <CompletedEvalReport
+      {...props}
+      eval={view.eval}
+      run={run}
+      calibrationLevels={view.calibrationLevels}
+    />
+  );
 }
 
 // /////////////////////////////////////////////

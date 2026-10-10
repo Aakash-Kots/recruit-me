@@ -15,6 +15,13 @@ const COLUMNS = [AssessmentEval.Code, AssessmentEval.Steering] as const;
 const CODE_EVAL_VERSION =
   ASSESSMENT_EVAL_PROMPT_VERSIONS[AssessmentEval.Code] ?? 1;
 
+const UNSTAMPED = {
+  narrativePromptVersion: null,
+  recordingPromptVersion: null,
+  codeTaskType: null,
+  profileVersion: null,
+};
+
 // /////////////////////////////////////////////
 /* Tests */
 // /////////////////////////////////////////////
@@ -31,8 +38,7 @@ describe("toEvalCellSummaries", () => {
             status: AssessmentEvalRunStatus.Completed,
             level: 4,
             promptVersion: CODE_EVAL_VERSION,
-            codeTaskType: null,
-            profileVersion: null,
+            ...UNSTAMPED,
           },
         ],
       }),
@@ -42,6 +48,7 @@ describe("toEvalCellSummaries", () => {
         isVisible: true,
         run: {
           status: AssessmentEvalRunStatus.Completed,
+          isInCalibration: false,
           level: 4,
           isPromptStale: false,
         },
@@ -60,8 +67,7 @@ describe("toEvalCellSummaries", () => {
           status: AssessmentEvalRunStatus.Completed,
           level: 2,
           promptVersion: null,
-          codeTaskType: null,
-          profileVersion: null,
+          ...UNSTAMPED,
         },
       ],
     });
@@ -83,8 +89,7 @@ describe("toEvalCellSummaries", () => {
           status: AssessmentEvalRunStatus.Completed,
           level: 7,
           promptVersion: CODE_EVAL_VERSION,
-          codeTaskType: null,
-          profileVersion: null,
+          ...UNSTAMPED,
         },
       ],
     });
@@ -102,27 +107,49 @@ describe("toEvalCellSummaries", () => {
           status: AssessmentEvalRunStatus.Completed,
           level: 3,
           promptVersion: CODE_EVAL_VERSION - 1,
-          codeTaskType: null,
-          profileVersion: null,
+          ...UNSTAMPED,
         },
         {
           eval: AssessmentEval.Steering,
           status: AssessmentEvalRunStatus.NotAssessable,
           level: null,
           promptVersion: null,
-          codeTaskType: null,
-          profileVersion: null,
+          ...UNSTAMPED,
         },
       ],
     });
 
     expect(codeEval?.run).toEqual({
       status: AssessmentEvalRunStatus.Completed,
+      isInCalibration: false,
       level: 3,
       isPromptStale: true,
     });
     expect(steering?.run).toEqual({
       status: AssessmentEvalRunStatus.NotAssessable,
+    });
+  });
+
+  test("reads a completed Steering run as in calibration, with its level hidden, not failed", () => {
+    const [, steering] = toEvalCellSummaries({
+      columns: COLUMNS,
+      visible: [AssessmentEval.Steering],
+      runs: [
+        {
+          eval: AssessmentEval.Steering,
+          status: AssessmentEvalRunStatus.Completed,
+          level: null,
+          promptVersion:
+            ASSESSMENT_EVAL_PROMPT_VERSIONS[AssessmentEval.Steering],
+          ...UNSTAMPED,
+        },
+      ],
+    });
+
+    expect(steering?.run).toEqual({
+      status: AssessmentEvalRunStatus.Completed,
+      isInCalibration: true,
+      isPromptStale: false,
     });
   });
 });

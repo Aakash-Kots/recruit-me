@@ -33,6 +33,8 @@ export async function listEvalIncidents({
       startedAt: assessmentEvalIncident.startedAt,
       endedAt: assessmentEvalIncident.endedAt,
       evidence: assessmentEvalIncident.evidence,
+      recording: assessmentEvalIncident.recording,
+      answers: assessmentEvalIncident.answers,
     })
     .from(assessmentEvalIncident)
     .where(

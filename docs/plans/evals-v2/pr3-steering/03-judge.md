@@ -15,7 +15,7 @@ It's where the run first completes.
    - Both text calls go straight to `createStructuredCompletion` on `MODEL_ASSESSMENT_EVAL`, with `onAttemptUsage` billing the run ([02](02-recording-check.md#5-the-direct-call-budget)).
    - Quote checks reuse `toComparableText` (`src/lib/helpers/common/to-comparable-text.ts`).
    - Key checks are a small new helper, because Steering's keys are its own (`X3`, `M:X3:01`), checked against the run's incident rows.
-2. **A dimension can have no level.** `StoredEvalDimension.level` is `number` (`src/lib/types/assessment-evals.ts:273`). "Not enough evidence" needs `number | null`.
+2. **A dimension can have no level.** `StoredEvalDimension.level` is `number` (`src/lib/types/assessment-evals.ts:280`). "Not enough evidence" needs `number | null`.
    - It also gains `rate?: StoredEvalDimensionRate`: `{ good, partial, missed, unknown, excluded, weightedScore, counted }`. The rate is optional, so Code's rows are unchanged.
    - It's jsonb, so there's no migration. Every reader of `level` is listed in [04](04-report-ui.md#8-null-levels) and handles null.
 3. **Both prompt versions plus the recording version are stored, and none fit one column.**
@@ -30,14 +30,26 @@ It's where the run first completes.
 7. **The partial-evidence flag and coverage need a home.**
    - eval-chain 07 and 08 show cap drops, untraced issues, footage gaps, Code's status, and whether the cap was hit. Nothing on the run row holds those.
    - A new nullable jsonb column, `coverage` (`StoredEvalRunCoverage`), holds them. It's Steering-only for now, and Ranking's confidence band reads it later. The README's migration list includes it.
+   - The build counts (`droppedByKind`, `untracedIssueCount`, `issueAuthors`, `codeIssuesStatus`) exist only in the `build-incidents` step's output (`BuiltEvalIncidents`). The `store` step takes them as input, so they need no table.
+8. **`storedIncidentAnswersSchema` is taken.** It holds [02](02-recording-check.md)'s recording answers. The text judge's schemas get their own names:
+   - `incidentTextAnswersSchema` for the model's output;
+   - `storedIncidentTextAnswerSchema` for one row's `answers`.
+9. **`listEvalIncidents` returns only key, times and evidence.** `StoredEvalIncident` widens with `kind`, `recording` and `answers`, because scoring, the narrative and the view all read them.
+10. **There's no brief loader.** Code selects the brief inline (`start-code-review-slot.ts`). `loadAssessmentBrief` in `services/assessment-evals/helpers.ts` serves the answer call, and Code's query is left alone.
+11. **A "spent" budget is a reserve, not zero.** A call made with a few cents left would run past the cap. Both text calls skip when `remainingNanoUsd < STEERING_TEXT_CALL_RESERVE_NANO_USD`.
+12. **More level readers than Correction 4 lists:**
+    - `rank-eval-findings.ts`: a null level would rank as NaN, so it's skipped;
+    - `eval-report-about.tsx`: earlier attempts would leak a hidden level, so `earlierAttempts` levels are nulled for unreleased evals;
+    - `bucket-eval-distributions.ts`: Not run is visible minus bucketed, so a calibrating run gets its own `InCalibration` bucket instead of inflating Not run;
+    - `load-role-assessment-insights.ts`: its grouped counts pass `eval` to the bucket function.
 
 ## Scope
 
 ### 1. Dimensions
 
-`SteeringDimension` (`src/lib/enums/assessment-evals.ts:60`) becomes `oversight`, `catching_mistakes`, `recovery`. It's TS-only.
+`SteeringDimension` (`src/lib/enums/assessment-evals.ts:69`) becomes `oversight`, `catching_mistakes`, `recovery`. It's TS-only.
 
-`STEERING_DIMENSIONS` (`constants/assessment-evals.ts:347`) keeps `EvalDimensionDefinition`'s shape, with:
+`STEERING_DIMENSIONS` (`constants/assessment-evals.ts:360`) keeps `EvalDimensionDefinition`'s shape, with:
 
 - **labels:** Oversight, Catching mistakes, Recovery;
 - **level descriptors** written as the rate bands the rule uses ("Reviewed or ran nearly every agent change before building on it", …), so the scorecard and the catalog explain a level in the rule's own terms.
@@ -46,7 +58,7 @@ The catalog's Steering description (`:36`) is rewritten around the three.
 
 ### 2. Per-incident answers
 
-**Schema:** `incidentAnswersSchema` in `src/lib/schemas.ts`. It's an array with one entry per incident key, and a discriminated union on kind:
+**Schema:** `incidentTextAnswersSchema` in `src/lib/schemas.ts` (Correction 8). It's an array with one entry per incident key. Strict structured output takes no `anyOf` reliably, so each entry carries every question as a nullable field, and verification keeps only the ones the incident's kind asks. The stored row (`storedIncidentTextAnswerSchema`) is the discriminated union on kind:
 
 | Kind | Fields |
 |---|---|
@@ -63,14 +75,15 @@ Every `yes` (and `specific`) carries `quote`: a verbatim span of the evidence it
 
 **The call:** `src/server/services/eval-incidents/answer-eval-incidents.ts`.
 
-- **Input:** the brief's text (as Code reads it), and per incident its key, kind, evidence excerpts and recording answers. No session summary, no dimension names, no outcome words (eval-chain 07: not primed toward a grade).
-- **Messages:** built by `src/lib/helpers/eval-incidents/build-incident-answer-messages.ts`, pure.
-- **Output:** `createStructuredCompletion` with `incidentAnswersSchema`, `reasoningEffort` medium, stage `AssessmentEval`, and `onAttemptUsage` → `addEvalRunCost`.
-- **Budget:** `remaining <= 0` skips the call. Every text question is then `unclear`, and the result notes the cap.
+- **Input:** the brief's text (`loadAssessmentBrief`, Correction 10), and per incident its key, kind, evidence excerpts and recording answers. No session summary, no dimension names, no outcome words (eval-chain 07: not primed toward a grade).
+- **Evidence excerpts:** the clip call's lines (prompt, paths, command and output, reply, proposed patch), plus what each kind's question turns on: the issue title and its cited code, the denied reason and the correction, the removed assertion or added skip, and the next prompt. Without the next prompt, `addressed` and `specific` can't be answered, and quotes from it would fail verification.
+- **Messages:** `buildIncidentAnswerMessages` in `src/lib/helpers/eval-incidents/incident-answer-call.ts`, pure, beside `hasAskedIncidents` and the verifier.
+- **Output:** `createStructuredCompletion` with `incidentTextAnswersSchema`, `reasoningEffort` medium, stage `AssessmentEval`, and `onAttemptUsage` → `addEvalRunCost`.
+- **Budget:** below `STEERING_TEXT_CALL_RESERVE_NANO_USD` (Correction 11), the call is skipped. Every text question is then `unclear`, and the result notes the cap.
 
-**Verification:** `src/lib/helpers/eval-incidents/verify-incident-answers.ts`, pure.
+**Verification:** `verifyIncidentAnswers`, in the same file, pure.
 
-- A `yes` whose quote isn't in the incident's evidence text (`toComparableText` on both) becomes `unclear`. Questions with no `unclear` option fall back to unknown at scoring.
+- A `yes` whose quote isn't in the incident's evidence text or the brief (`toComparableText` on both) becomes `unclear`. Questions with no `unclear` option fall back to unknown at scoring.
 - An answer for an unknown key is dropped. A missing incident gets all `unclear`.
 - Returns the stored answers plus `failedQuoteCount`. The count goes into `coverage`, so a model that misquotes shows up in validation.
 
@@ -78,7 +91,7 @@ Writes go through `setIncidentAnswers`, per incident.
 
 ### 3. Incident outcomes
 
-`src/lib/helpers/eval-incidents/score-incident.ts`: pure. eval-chain 07's table is the whole rule. It returns one `IncidentOutcome` (`good`, `partial`, `missed`, `unknown`, `excluded`) per dimension the incident counts toward.
+`scoreIncident` in `src/lib/helpers/eval-incidents/steering-scoring.ts`: pure. The file also holds the level rule, `isNearDeadline`, `toEvalIncidentView` and `toSteeringCoverage`, because all of them read the same table. eval-chain 07's table is the whole rule. It returns one `IncidentOutcome` (`good`, `partial`, `missed`, `unknown`, `excluded`) per dimension the incident counts toward.
 
 The table is unchanged except for the inputs it reads:
 
@@ -90,7 +103,7 @@ The table is unchanged except for the inputs it reads:
 
 ### 4. The level rule
 
-`src/lib/helpers/eval-incidents/compute-steering-levels.ts`: pure.
+`computeSteeringLevels` in `steering-scoring.ts`: pure. `score-steering-run.ts` loads the incidents and the record's timing and calls it; a missing timing settles `TooLittleAgentWork`.
 
 **Per dimension** (eval-chain 07):
 
@@ -120,12 +133,12 @@ The constants (`STEERING_DEADLINE_SHARE`, `STEERING_MIN_COUNTED` and `STEERING_L
 
 `src/server/services/eval-incidents/narrate-steering.ts`.
 
-- **Input:** the computed levels and rates, and the incidents with their answers and outcomes (`build-steering-narrative-messages.ts`, pure).
-- **Output schema:** `steeringNarrativeSchema`. It holds `summary`, a `rationale` per dimension, up to 3 `strengths` and up to 3 `concerns`, each with 1–3 citations. **It has no level fields.**
+- **Input:** the computed levels and rates, and the incidents with their answers and outcomes (`buildSteeringNarrativeMessages` in `src/lib/helpers/eval-incidents/steering-narrative-call.ts`, pure).
+- **Output schema:** `steeringNarrativeSchema`. It holds `summary`, `rationales` (an array of `{ dimension, text, citations }`, since strict mode can't do enum-keyed records), up to `STEERING_MAX_FINDINGS` (3) `strengths` and up to 3 `concerns`, each with 1–3 citations. **It has no level fields.**
 - **Citations:**
-  - Incident keys (`X3`) and moment keys (`M:X3:01`), as `EvidenceKeyCitation` strings (`types/assessment-evals.ts:265`).
-  - The key checker is `src/lib/helpers/eval-incidents/verify-steering-citations.ts`. It drops a citation naming no incident or moment of this run. A finding left with no citation is dropped. A rationale left with none keeps its text, cited to its dimension's counted incidents.
-- **Budget:** `remaining <= 0` skips the call, and the run stores fixed text from `STEERING_FALLBACK_NARRATIVE`: the summary names the cap, and each rationale is its rate in words. Levels don't depend on the narrative, so the run still completes.
+  - Incident keys (`X3`) and moment keys (`M:X3:01`), as `EvidenceKeyCitation` strings (`types/assessment-evals.ts:275`).
+  - The key checker is `verifySteeringNarrative`, in the same file. It drops a citation naming no incident or moment of this run. A finding left with no citation is dropped. A rationale left with none keeps its text, cited to its dimension's first three counted incidents. A missing rationale reads as its rate in words.
+- **Budget:** below `STEERING_TEXT_CALL_RESERVE_NANO_USD`, the call is skipped, and the run stores fixed text from `STEERING_FALLBACK_NARRATIVE`: the summary names the cap, and each rationale is its rate in words. Levels don't depend on the narrative, so the run still completes.
 
 `STEERING_NARRATIVE_PROMPT_VERSION` (1) sits beside the other versions.
 
@@ -147,7 +160,7 @@ The constants (`STEERING_DEADLINE_SHARE`, `STEERING_MIN_COUNTED` and `STEERING_L
 
 The `store` step:
 
-- `storeEvalRunResult({ runId, attempt, judgement })`, with `CompletedEvalJudgement` (`types/assessment-evals.ts:285`) gaining three optional fields:
+- `storeEvalRunResult({ runId, attempt, judgement })`, with `CompletedEvalJudgement` (`types/assessment-evals.ts:292`) gaining three optional fields:
   - `coverage`;
   - `narrativePromptVersion`;
   - `recordingPromptVersion`, copied from the observed incidents' `promptVersion` ([02](02-recording-check.md#1-enums-constants-and-schemas)), null when none was observed.
@@ -167,6 +180,12 @@ The `store` step:
 | `failedQuoteCount` | answers downgraded by verification |
 | `isCostCapReached`, `isPartialEvidence` | |
 
+`coverage` records how complete the evidence was, not the evidence itself, which stays on the incident rows. It **never feeds a level or rate**: unknown incidents already drop out of the rates, and the minimum count already gives "Not enough evidence". It has three readers:
+
+- **The report** ([04](04-report-ui.md)): the "Partial evidence" badge, the take-home note, and the coverage lines (cap drops, untraced issues, no-footage and unrecorded counts, the cap). Code's report reads `issueAuthors`.
+- **Validation** ([09](../09-validation.md)): `failedQuoteCount` and the cap and footage counts judge the eval, not the candidate.
+- **Ranking's confidence band** ([07 → Confidence](../07-ranking.md#confidence)), later: the unknown share widens a candidate's band.
+
 `rerun-eval-run.ts` resets `coverage`, `narrative_prompt_version` and `recording_prompt_version`, after copying them into history. PR 1's `assessment_eval_run_attempt` gains these three, plus [01](01-incidents.md#8-lineage)'s `session_record_id` and `upstream_attempts`.
 
 ### 8. "In calibration"
@@ -176,10 +195,10 @@ The `store` step:
 - **`toAssessmentEvalRunView`** sets `isInCalibration` on a completed run of an unreleased eval. It hides the level from the view: overall and per dimension, `level: null`. The rates stay. The calibrating view has no level to leak, so components can't show one by accident.
 - **The null-level paths** (Correction 4) check `isInCalibration` before they treat a null level as Failed. A calibrating run is its own cell state, "In calibration", in:
   - `to-eval-cell-summaries.ts`;
-  - `to-eval-distribution-bucket.ts`, which leaves it out of the distribution;
+  - `to-eval-distribution-bucket.ts`, which puts it in its own `InCalibration` bucket, so it's neither Failed nor Not run (Correction 12);
   - `eval-cell-value.tsx`.
 - **`sortCohortRows`** sorts calibrating runs as unjudged.
-- **The inspector shows the hidden levels,** labelled "Calibration only", so the team can compare them by hand ([04](04-report-ui.md#6-inspector)). It reads them from the stored row, not the view.
+- **The inspector shows the hidden levels,** labelled "Calibration only", so the team can compare them by hand ([04](04-report-ui.md#6-inspector)). Panels are built from the view, which has no level, so the board gains `calibrationLevels` per eval (overall and per dimension). It's read from the stored row and kept outside `run`.
 
 ### 9. Re-runs
 
@@ -202,39 +221,33 @@ Correction 6:
 
 ## Tests
 
-- **`score-incident.test.ts`:**
-  - one case per row of eval-chain 07's table;
-  - every unknown path: an `unclear` answer, each non-`observed` recording status, and a failed quote;
-  - `excluded` for `wasFault=no`, `claimedSuccess=no` and `justified=yes`.
-- **`compute-steering-levels.test.ts`:**
-  - each threshold edge;
-  - a high-severity miss counts 2;
-  - the deadline discount, on timed attempts only;
-  - one counted incident gives `level: null`;
-  - all unknown settles `TooLittleAgentWork`;
-  - the cap with no levels settles `CostCapReached`;
-  - the overall is the rounded mean of the levelled dimensions;
-  - the partial-evidence flag is set for timed attempts and never for take-homes;
-  - a hand-computed level for each [01](01-incidents.md#tests) fixture.
-- **`verify-incident-answers.test.ts`:** a quote not in evidence becomes `unclear` and is counted; whitespace and case differences still match; unknown keys are dropped; a missing incident is all `unclear`.
-- **`build-incident-answer-messages.test.ts`:** no dimension or outcome words; `large_change` isn't sent.
-- **`verify-steering-citations.test.ts`:** a foreign key is dropped; a moment of a missing incident is dropped; an uncited finding is dropped; an uncited rationale falls back to its incidents.
-- **`eval-incident-evidence-key.test.ts`:** round-trips; `O:<uuid>`, `C:` and a retired `M:<uuid>` aren't incident keys.
+Shared scenarios live in `tests/unit/eval-incidents/_steering-fixtures.ts`: a careful candidate, a passenger, a take-home and one near the deadline, each with a hand-computed level overall and per dimension. `storedIncident()` in `_incident-fixtures.ts` defaults `recording` and `answers` to null.
+
+- **`steering-scoring.test.ts`:**
+  - `scoreIncident`: one case per row of eval-chain 07's table; every unknown path (an `unclear` answer, each non-`observed` recording status, a failed quote); `excluded` for `wasFault=no`, `claimedSuccess=no` and `justified=yes`;
+  - `computeSteeringLevels`: each threshold edge; a high-severity miss counts 2; the deadline discount, on timed attempts only; one counted incident gives `level: null`; all unknown settles `TooLittleAgentWork`; the cap with no levels settles `CostCapReached`; the overall is the rounded mean; the partial-evidence flag is set for timed attempts and never for take-homes; the hand-computed level for each scenario;
+  - `isNearDeadline`, `toEvalIncidentView` and `toSteeringCoverage`.
+- **`incident-answer-call.test.ts`:** no dimension or outcome words; `large_change` isn't sent; the next prompt, issue, weakened check and footage are shown; the brief is capped; a quote not in evidence becomes `unclear` and is counted; whitespace and case differences still match; a quote from the brief passes; unknown keys are dropped; a missing incident is all `unclear`.
+- **`steering-narrative-call.test.ts`:** a foreign key is dropped; an uncited finding is dropped; findings are capped; an uncited rationale falls back to its incidents; a missing rationale reads as its rate; the fallback narrative.
+- **`eval-incident-evidence-key.test.ts`:** round-trips; `O:<uuid>`, `C:` and a retired `M:<uuid>` aren't incident keys; resolution of incident, moment and foreign keys.
+- **`answer-eval-incidents.test.ts`:** one call billed per attempt; a spent budget writes all `unclear` with no call; nothing to ask makes no call.
+- **`store-steering-result.test.ts`:** store then announce; no announce when the store throws; a capped narrative stamps the answer model.
 - **`is-eval-upstream-changed.test.ts`:** an earlier attempt, the same attempt, an upstream still running, and no recorded attempts.
-- **`is-eval-rerun-offered.test.ts`:** an upstream-changed completed run is offered; a `not_assessable` run isn't.
+- **`eval-rerun-helpers.test.ts`:** an upstream-changed completed run is offered; a `not_assessable` run isn't.
 - **`to-assessment-eval-run-view.test.ts`:**
-  - a calibrating run has no level anywhere in the view and keeps its rates;
+  - a calibrating run has no level anywhere in the view, earlier attempts included, and keeps its rates;
   - a released completed run is unchanged;
   - a `level: null` dimension is "Not enough evidence", not Failed.
-- **`to-eval-cell-summaries.test.ts`, `to-eval-distribution-bucket.test.ts`:** a calibrating run isn't Failed and isn't bucketed.
-- **`is-eval-prompt-stale.test.ts`:** each of the three versions alone marks Steering stale.
-- **`rerun-eval-run.test.ts`:** a `not_assessable` run resets; `coverage` and both new versions are copied, then cleared.
+- **`to-eval-cell-summaries.test.ts`, `to-eval-distribution-bucket.test.ts`, `bucket-eval-distributions.test.ts`:** a calibrating run isn't Failed and isn't Not run.
+- **`eval-display-helpers.test.ts`:** each of the three versions alone marks Steering stale.
+- **`rerun-eval-run.test.ts`:** a `not_assessable` run re-runs; `coverage` and both new versions are copied, then cleared.
+- **`store-eval-run-result.test.ts`:** writes `coverage` and both versions, and clears them on a judgement without them.
 - **`resolve-eval-dimensions.test.ts`, `eval-report.test.ts`:** move to the three new dimensions.
-- **"Changing only the narrative changes no level":** `compute-steering-levels` takes no narrative input. Its signature is the test, and a unit test with a mocked narrative asserts the stored levels.
+- **"Changing only the narrative changes no level":** `computeSteeringLevels` takes no narrative input. Its signature is the test.
 
 ## Done when
 
-- `computeSteeringLevels` reproduces a hand-computed level for every [01](01-incidents.md) fixture.
+- `computeSteeringLevels` reproduces the hand-computed level for every named scenario.
 - A run whose answers are all `unclear` settles `TooLittleAgentWork`, not level 1.
 - A dev Steering run completes with three dimensions, each with a rate, and a narrative whose `X` and `M` chips all resolve.
 - No view, cell or cohort helper shows a level for a Steering run while it's unreleased. The inspector shows it, labelled.

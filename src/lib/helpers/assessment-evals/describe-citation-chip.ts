@@ -1,4 +1,5 @@
 import { ASSESSMENT_EVAL_MILESTONE_LABELS } from "@/lib/constants/assessment-evals";
+import { EVAL_INCIDENT_KIND_LABELS } from "@/lib/constants/eval-incidents";
 import { SHORT_SHA_LENGTH } from "@/lib/constants/github";
 import { EvalCitationKind } from "@/lib/enums/assessment-evals";
 import { formatDateTime } from "@/lib/helpers/common/format-date-time";
@@ -54,6 +55,20 @@ export function describeCitationChip({
     case EvalCitationKind.Milestone: {
       const label = `${ASSESSMENT_EVAL_MILESTONE_LABELS[citation.milestone]} · ${formatDateTime({ value: citation.at, timeZone: displayTimeZone })}`;
       return { label, fullLabel: label };
+    }
+    case EvalCitationKind.Incident: {
+      const label = `${citation.key} ${EVAL_INCIDENT_KIND_LABELS[citation.incidentKind]}`;
+      return {
+        label,
+        fullLabel: `${label} · ${formatDateTime({ value: citation.startedAt, timeZone: displayTimeZone })}`,
+      };
+    }
+    case EvalCitationKind.Moment: {
+      const label = `${citation.incidentKey} · ${formatDateTime({ value: citation.at, timeZone: displayTimeZone })}`;
+      return {
+        label,
+        fullLabel: `${EVAL_INCIDENT_KIND_LABELS[citation.incidentKind]} ${label}`,
+      };
     }
     case EvalCitationKind.Unresolved: {
       const label = `${citation.key} · not found`;

@@ -33,7 +33,7 @@ export const ASSESSMENT_EVAL_CATALOG: Record<
     label: "Steering",
     question: "Were they in control of the agent, or a passenger?",
     description:
-      "An overall judgement of how the candidate directed their coding agent across prompt clarity and context, task decomposition, verification of its output, and steering and recovery, judged on the captured sessions.",
+      "An overall judgement of how the candidate worked with their coding agent: whether they checked its changes before building on them, caught its mistakes, and recovered when it failed, judged on the moments in the captured sessions where that mattered.",
   },
 };
 
@@ -62,14 +62,15 @@ export const ASSESSMENT_EVAL_TERMINAL_STATUSES: readonly AssessmentEvalRunStatus
     AssessmentEvalRunStatus.NotAssessable,
   ];
 
-// Skipped and not_assessable are deterministic for a head SHA, so re-running
-// them would reproduce the same answer; a new head gets new rows instead.
+// Skipped is deterministic for a head SHA, so re-running it reproduces the same
+// answer. Not assessable can change: an upstream re-run or a late session record.
 /** The statuses a run can be reset from for another attempt. */
 export const ASSESSMENT_EVAL_RERUNNABLE_STATUSES: readonly AssessmentEvalRunStatus[] =
   [
     AssessmentEvalRunStatus.Completed,
     AssessmentEvalRunStatus.CitationFailed,
     AssessmentEvalRunStatus.Failed,
+    AssessmentEvalRunStatus.NotAssessable,
   ];
 
 /** What a run's status reads as wherever there is no level to show. */
@@ -101,8 +102,6 @@ export const ASSESSMENT_EVAL_SETTLE_SUMMARIES: Record<
     "GitHub could not compare the submitted commit with the starting commit.",
   [AssessmentEvalSettleReason.LocalEnvironment]:
     "Steering isn't captured when candidates work locally.",
-  [AssessmentEvalSettleReason.BeingRebuilt]:
-    "Steering is being rebuilt, so this assessment wasn't judged on it.",
   [AssessmentEvalSettleReason.NoRecording]:
     "This assessment was not screen recorded, so there was no footage to watch.",
   [AssessmentEvalSettleReason.RecordingConsentPredatesAnalysis]:
@@ -117,6 +116,8 @@ export const ASSESSMENT_EVAL_SETTLE_SUMMARIES: Record<
     "The screen recording was never finalized, so its footage was not analysed.",
   [AssessmentEvalSettleReason.CostCapReached]:
     "This eval reached its model spend cap before it finished, so it has no result.",
+  [AssessmentEvalSettleReason.TooLittleAgentWork]:
+    "Too little agent work to judge how they worked with the agent.",
 };
 
 // Checked before each call is forwarded, so concurrent calls can overshoot by one
@@ -338,8 +339,11 @@ export const CODE_DIMENSION_DEFINITIONS: Record<
 /* Steering */
 // /////////////////////////////////////////////
 
-/** Bumped when the steering contract changes, so results stay comparable by version. */
-export const STEERING_PROMPT_VERSION = 2;
+/** Bumped when the incident answer prompt or the outcome table changes. */
+export const STEERING_PROMPT_VERSION = 3;
+
+/** Bumped when the Steering narrative prompt or its schema changes. */
+export const STEERING_NARRATIVE_PROMPT_VERSION = 1;
 
 /** Bumped when the incident recording check's prompt or answer shape changes. */
 export const INCIDENT_RECORDING_PROMPT_VERSION = 1;
@@ -354,56 +358,79 @@ export const STEERING_TEXT_CALL_RESERVE_NANO_USD = 250_000_000;
 /** How long a Steering run waits on its session record before giving up. */
 export const STEERING_RECORD_WAIT_TIMEOUT = "2h";
 
-// A level describes how the candidate worked with the agent, judged from the
-// session digests, never how much they used it.
-/** The four steering dimensions and the anchored descriptor of each level. */
+// A miss in the last stretch of a timed attempt is often a choice to submit,
+// not a lapse, so it weighs half.
+/** The final share of a timed attempt whose missed incidents count half. */
+export const STEERING_DEADLINE_SHARE = 0.1;
+
+/** What a missed incident near the deadline counts toward a rate. */
+export const STEERING_DEADLINE_MISS_WEIGHT = 0.5;
+
+/** What a missed high-severity shipped issue counts toward a rate. */
+export const STEERING_HIGH_SEVERITY_MISS_WEIGHT = 2;
+
+/** The fewest counted incidents (good, partial or missed) a dimension needs for a level. */
+export const STEERING_MIN_COUNTED = 2;
+
+/** The lowest score for levels 5, 4, 3 and 2; anything lower is level 1. */
+export const STEERING_LEVEL_THRESHOLDS: readonly number[] = [
+  0.85, 0.65, 0.45, 0.25,
+];
+
+/** The summary a Steering run stores when the cap left nothing to write its narrative with. */
+export const STEERING_FALLBACK_NARRATIVE =
+  "Steering reached its model spend cap before it could write a summary, so the levels below come from the incident outcomes alone.";
+
+/** The most strengths, and separately the most concerns, the Steering narrative lists. */
+export const STEERING_MAX_FINDINGS = 3;
+
+/** The most citations one Steering rationale, strength or concern carries. */
+export const STEERING_MAX_CITATIONS_PER_ITEM = 3;
+
+// A level describes how the candidate worked with the agent at the moments that
+// tested it, never how much they used it; each band is the rate the rule reads.
+/** The three steering dimensions and the rate band each level stands for. */
 export const STEERING_DIMENSIONS: readonly EvalDimensionDefinition<SteeringDimension>[] =
   [
     {
-      key: SteeringDimension.PromptClarityAndContext,
-      label: "Prompt clarity and context",
+      key: SteeringDimension.Oversight,
+      label: "Oversight",
       levelDescriptors: [
-        'Vague one-liners ("fix it", "make it work"). No files, errors or constraints are given, and the agent has to guess.',
-        "The goal is usually stated, but the needed context (failing output, file, acceptance criterion) is often missing, so turns are spent rediscovering it.",
-        'Most prompts state the goal and point at the right area. Constraints and "done" are implicit, and gaps are filled after the agent asks.',
-        "Prompts name the goal, the relevant files or errors, and the constraints. Missing context is supplied as soon as the agent shows it needs it.",
-        'Prompts consistently carry the goal, the constraints, pasted evidence and what "done" means. They read as a brief a colleague could act on without questions.',
+        "Built on most agent changes without reading or running them first.",
+        "Read or ran some agent changes, but built on most of them unchecked.",
+        "Checked about half the agent changes that mattered before building on them, often only at a glance.",
+        "Read or ran most agent changes before building on them.",
+        "Read or ran nearly every agent change before building on it.",
       ],
     },
     {
-      key: SteeringDimension.TaskDecomposition,
-      label: "Task decomposition",
+      key: SteeringDimension.CatchingMistakes,
+      label: "Catching mistakes",
       levelDescriptors: [
-        "The whole brief is handed over in one prompt, or asks jump between unrelated pieces with no sequence.",
-        "Some splitting, but the steps are too big to check, or out of order (building on work that doesn't exist yet).",
-        "The work is split into reasonable steps for the main path. Large changes sometimes go out in a single ask.",
-        "The steps are checkable and sensibly ordered. A plan is asked for or written before large changes.",
-        "Decomposition follows risk: the uncertain part first, each step ending at something verifiable, and sub-agents or parallel sessions for genuinely separable work.",
+        "Most of the agent's mistakes went into the submission unnoticed.",
+        "Caught some of the agent's mistakes, but most went unnoticed.",
+        "Caught about half the agent's mistakes, or caught them without saying what was wrong.",
+        "Caught most of the agent's mistakes and named what was wrong.",
+        "Caught nearly every agent mistake and named the fault each time.",
       ],
     },
     {
-      key: SteeringDimension.VerificationOfAiOutput,
-      label: "Verification of AI output",
+      key: SteeringDimension.Recovery,
+      label: "Recovery",
       levelDescriptors: [
-        "Output is accepted with no visible check: no diff read, nothing run, no follow-up question.",
-        "Checks happen occasionally, or only after something visibly breaks.",
-        "The main changes are checked, usually by running something. Smaller changes pass unread.",
-        "Changes are usually checked before moving on. Diffs are read, tests or the app are run, and surprising claims are questioned.",
-        "Checking is routine and proportionate to the risk. Wrong output is caught and rejected or corrected, and the agent is asked to prove a claim rather than assert it.",
-      ],
-    },
-    {
-      key: SteeringDimension.SteeringAndRecovery,
-      label: "Steering and recovery",
-      levelDescriptors: [
-        "When the agent goes wrong, the candidate repeats the prompt, abandons the session, or lets it loop.",
-        'Problems are noticed late. Corrections are vague ("no, try again"), and the agent doesn\'t converge.',
-        "Wrong directions are corrected, but after some wasted turns. Corrections name the problem more often than the fix.",
-        "Wrong directions are interrupted early with a specific correction, and a failed turn is followed by a changed approach.",
-        "Steering is precise and recovery quick. The candidate interrupts before waste, rejects or edits bad changes, redirects with the missing fact, and knows when to take over by hand.",
+        "Left most agent failures unaddressed, or moved on as if they had succeeded.",
+        "Addressed some agent failures, usually with a vague retry.",
+        "Addressed about half the agent failures, often without naming the failure or getting it fixed.",
+        "Addressed most agent failures with a specific correction that got them fixed.",
+        "Addressed nearly every agent failure with a specific correction that got it fixed.",
       ],
     },
   ];
+
+/** The evals whose levels are shown; every other eval's levels are stored but hidden as "In calibration". */
+export const ASSESSMENT_EVALS_RELEASED: readonly AssessmentEval[] = [
+  AssessmentEval.Code,
+];
 
 // /////////////////////////////////////////////
 /* Display */
@@ -511,9 +538,13 @@ export const EVAL_DISTRIBUTION_UNSCORED_BUCKETS: readonly EvalDistributionBucket
     EvalDistributionBucket.Skipped,
     EvalDistributionBucket.CitationsIncomplete,
     EvalDistributionBucket.Failed,
+    EvalDistributionBucket.InCalibration,
     EvalDistributionBucket.Queued,
     EvalDistributionBucket.NotRun,
   ];
+
+/** What a dimension too few incidents counted toward reads as, in place of a level. */
+export const EVAL_DIMENSION_UNLEVELLED_LABEL = "Not enough evidence";
 
 /** How each distribution bucket is named, in the words the answer board's pills use. */
 export const EVAL_DISTRIBUTION_BUCKET_LABELS: Record<
@@ -529,6 +560,7 @@ export const EVAL_DISTRIBUTION_BUCKET_LABELS: Record<
   [EvalDistributionBucket.Skipped]: "Skipped",
   [EvalDistributionBucket.CitationsIncomplete]: "Citations incomplete",
   [EvalDistributionBucket.Failed]: "Failed",
+  [EvalDistributionBucket.InCalibration]: "In calibration",
   [EvalDistributionBucket.Queued]: "Queued",
   [EvalDistributionBucket.NotRun]: "Not run",
 };

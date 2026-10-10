@@ -6,6 +6,10 @@ import {
   CodeEvalIssueSeverity,
 } from "@/lib/enums/assessment-evals";
 import { CodeTaskType } from "@/lib/enums/assessments";
+import {
+  CodeEvalIssuesInputStatus,
+  EvalIncidentKind,
+} from "@/lib/enums/eval-incidents";
 import { CriterionVerdict } from "@/lib/enums/success-criteria";
 import type {
   CitationFailedEvalJudgement,
@@ -138,6 +142,51 @@ describe("storeEvalRunResult", () => {
     expect(await storedSet(COMPLETED)).toMatchObject({
       codeTaskType: null,
       profileVersion: null,
+    });
+  });
+
+  test("writes a completed run's coverage and narrative and recording versions", async () => {
+    const coverage = {
+      incidentCount: 3,
+      droppedByKind: {
+        [EvalIncidentKind.ShippedIssue]: 0,
+        [EvalIncidentKind.CaughtMistake]: 0,
+        [EvalIncidentKind.AgentFailure]: 0,
+        [EvalIncidentKind.FalseSuccess]: 0,
+        [EvalIncidentKind.TestTampering]: 0,
+        [EvalIncidentKind.LargeChange]: 0,
+      },
+      untracedIssueCount: 0,
+      issueAuthors: {},
+      codeIssuesStatus: CodeEvalIssuesInputStatus.Read,
+      withoutFootageCount: 1,
+      isTakeHome: false,
+      unrecordedPromptCount: 0,
+      unrecordedEditCount: 0,
+      failedQuoteCount: 0,
+      isCostCapReached: false,
+      isPartialEvidence: false,
+    };
+
+    expect(
+      await storedSet({
+        ...COMPLETED,
+        coverage,
+        narrativePromptVersion: 1,
+        recordingPromptVersion: 2,
+      }),
+    ).toMatchObject({
+      coverage,
+      narrativePromptVersion: 1,
+      recordingPromptVersion: 2,
+    });
+  });
+
+  test("clears coverage and both versions on a judgement without them", async () => {
+    expect(await storedSet(COMPLETED)).toMatchObject({
+      coverage: null,
+      narrativePromptVersion: null,
+      recordingPromptVersion: null,
     });
   });
 });

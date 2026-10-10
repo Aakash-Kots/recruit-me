@@ -7,7 +7,7 @@ import type { AssessmentEvalRunView } from "@/lib/types/assessment-evals";
 
 // A current completed run is rerunnable server-side, but offering it would only
 // invite rerolling a level someone disliked.
-/** Whether a manager is offered a re-run: the run failed, or was judged under an older prompt. */
+/** Whether a manager is offered a re-run: the run failed, was judged under an older prompt, or an eval it read has since re-run. */
 export function isEvalRerunOffered(run: AssessmentEvalRunView | null): boolean {
   if (run === null) return false;
   switch (run.status) {
@@ -15,7 +15,7 @@ export function isEvalRerunOffered(run: AssessmentEvalRunView | null): boolean {
     case AssessmentEvalRunStatus.CitationFailed:
       return true;
     case AssessmentEvalRunStatus.Completed:
-      return run.isPromptStale;
+      return run.isPromptStale || run.isUpstreamChanged;
     default:
       return false;
   }

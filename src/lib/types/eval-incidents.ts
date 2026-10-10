@@ -1,7 +1,14 @@
 import type {
+  AssessmentEvalRunStatus,
+  AssessmentEvalSettleReason,
+  SteeringDimension,
+} from "@/lib/enums/assessment-evals";
+import type {
   CodeEvalIssuesInputStatus,
+  EvalIncidentEvidenceKeyKind,
   EvalIncidentKind,
   EvalLineAuthor,
+  IncidentOutcome,
 } from "@/lib/enums/eval-incidents";
 import type {
   EvalIncidentBaseEvidence,
@@ -9,12 +16,21 @@ import type {
   EvalUpstreamAttempts,
   HeadLineAttribution,
   IncidentClipAnswer,
+  IncidentTextAnswers,
+  SteeringNarrative,
   StoredCodeEvalIssue,
   StoredCodeIssueCitation,
+  StoredEvalRunCoverage,
   StoredIncidentObservation,
   StoredIncidentRecording,
   StoredIncidentRecordingWindow,
+  StoredIncidentTextAnswer,
 } from "@/lib/schemas";
+import type {
+  StoredEvalDimension,
+  StoredEvalDimensionRate,
+  StoredEvalFinding,
+} from "@/lib/types/assessment-evals";
 import type {
   AgentSpanRow,
   AgentTurnRow,
@@ -23,12 +39,18 @@ import type {
   MediaCoverageRow,
   PatchHunkLines,
 } from "@/lib/types/capture";
-import type { CaptureMetricValues, TurnNesting } from "@/lib/types/capture-query";
+import type {
+  CaptureMetricValues,
+  TurnNesting,
+} from "@/lib/types/capture-query";
 import type {
   RecordingObservationSegment,
   RecordingObservationWindow,
 } from "@/lib/types/recording-observations";
-import type { SessionRecord } from "@/lib/types/session-record";
+import type {
+  SessionRecord,
+  SessionRecordMeta,
+} from "@/lib/types/session-record";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -241,12 +263,14 @@ export type BuiltEvalIncidents = {
   codeIssuesStatus: CodeEvalIssuesInputStatus;
 };
 
-/** One stored incident as the recording check reads it. */
+/** One stored incident, with what the recording check and the judge found, null before each ran. */
 export type StoredEvalIncident = {
   key: string;
   startedAt: Date;
   endedAt: Date;
   evidence: EvalIncidentEvidence;
+  recording: StoredIncidentRecording | null;
+  answers: StoredIncidentTextAnswer | null;
 };
 
 /** The stretch of footage one incident's recording check watches. */
@@ -365,3 +389,202 @@ export type ListedIncidentClip = {
 /** One clip of a run's recording check, by key. */
 export type ObserveIncidentClipInput = IncidentRecordingCheckInput &
   ListedIncidentClip;
+
+// /////////////////////////////////////////////
+/* Judge */
+// /////////////////////////////////////////////
+
+/** A parsed `X3` key. */
+export type IncidentEvidenceKey = {
+  kind: EvalIncidentEvidenceKeyKind.Incident;
+  incidentKey: string;
+};
+
+/** A parsed `M:X3:01` key. */
+export type MomentEvidenceKey = {
+  kind: EvalIncidentEvidenceKeyKind.Moment;
+  incidentKey: string;
+  index: number;
+};
+
+/** Which Steering evidence a citation key names. */
+export type ParsedIncidentEvidenceKey = IncidentEvidenceKey | MomentEvidenceKey;
+
+/** Steering evidence keys, and the run's incidents they're resolved against. */
+export type ResolveIncidentEvidenceInput = {
+  keys: readonly string[];
+  incidents: readonly StoredEvalIncident[];
+};
+
+/** When the attempt ran, which decides whether an incident fell near its deadline. */
+export type SteeringAttemptTiming = Pick<
+  SessionRecordMeta,
+  "format" | "startedAt" | "dueAt"
+>;
+
+/** A moment in the session, and when the attempt ran. */
+export type IsNearDeadlineInput = {
+  at: Date;
+  timing: SteeringAttemptTiming;
+};
+
+/** How one incident came out on one dimension it counts toward. */
+export type IncidentDimensionOutcome = {
+  dimension: SteeringDimension;
+  outcome: IncidentOutcome;
+};
+
+/** An incident as the report shows it, with its outcomes computed on read. */
+export type EvalIncidentView = StoredEvalIncident & {
+  outcomes: IncidentDimensionOutcome[];
+  /** A timed attempt's incident in the final stretch before the due time. */
+  isNearDeadline: boolean;
+};
+
+/** A run's incidents, when the attempt ran, and what limited the evidence. */
+export type ComputeSteeringLevelsInput = {
+  incidents: readonly StoredEvalIncident[];
+  timing: SteeringAttemptTiming;
+  codeIssuesStatus: CodeEvalIssuesInputStatus;
+  /** The cap stopped the answer call, so every text question is unclear. */
+  isCostCapReached: boolean;
+};
+
+/** One Steering dimension's level and the counted incidents behind it. */
+export type SteeringDimensionLevel = {
+  key: SteeringDimension;
+  level: number | null;
+  rate: StoredEvalDimensionRate;
+  /** Incidents that came out good, partial or missed here, which a rationale falls back to citing. */
+  incidentKeys: string[];
+};
+
+/** A Steering run with at least one levelled dimension. */
+export type LevelledSteeringRun = {
+  status: AssessmentEvalRunStatus.Completed;
+  level: number;
+  dimensions: SteeringDimensionLevel[];
+  isPartialEvidence: boolean;
+};
+
+/** A Steering run no dimension could be levelled on. */
+export type SettledSteeringRun = {
+  status: AssessmentEvalRunStatus.NotAssessable;
+  reason: AssessmentEvalSettleReason;
+};
+
+/** What the level rule makes of a run's incidents; JSON-safe, so it crosses steps. */
+export type ScoredSteeringRun = LevelledSteeringRun | SettledSteeringRun;
+
+/** The brief and the incidents the answer call asks about. */
+export type BuildIncidentAnswerMessagesInput = {
+  brief: string;
+  incidents: readonly StoredEvalIncident[];
+};
+
+/** The answer call's output, null when the cap skipped it, and what it's checked against. */
+export type VerifyIncidentAnswersInput = {
+  answers: IncidentTextAnswers | null;
+  incidents: readonly StoredEvalIncident[];
+  brief: string;
+};
+
+/** One incident's verified text answers, written onto its row. */
+export type IncidentTextAnswerWrite = {
+  key: string;
+  answers: StoredIncidentTextAnswer;
+};
+
+/** Every asked incident's verified answers, and how many were downgraded for a bad quote. */
+export type VerifiedIncidentAnswers = {
+  writes: IncidentTextAnswerWrite[];
+  failedQuoteCount: number;
+};
+
+/** A run's current attempt and the assessment whose brief its answers read. */
+export type AnswerEvalIncidentsInput = {
+  runId: string;
+  attempt: number;
+  assessmentId: string;
+};
+
+/** What `answer-incidents` hands on: counts and the model, never the answers. */
+export type AnsweredEvalIncidents = {
+  failedQuoteCount: number;
+  isCostCapReached: boolean;
+  /** The model that served the call; null when the cap or an empty run skipped it. */
+  modelId: string | null;
+  providerSlug: string | null;
+};
+
+/** A run's attempt, its pinned record, and what the earlier steps learned. */
+export type ScoreSteeringRunInput = {
+  runId: string;
+  attempt: number;
+  sessionRecordId: string;
+  codeIssuesStatus: CodeEvalIssuesInputStatus;
+  isCostCapReached: boolean;
+};
+
+/** The levels the narrative writes around, and the incidents it may cite. */
+export type BuildSteeringNarrativeMessagesInput = {
+  levels: LevelledSteeringRun;
+  incidents: readonly EvalIncidentView[];
+};
+
+/** The narrative call's output, checked against the run's levels and incidents. */
+export type VerifySteeringNarrativeInput = {
+  narrative: SteeringNarrative;
+  levels: LevelledSteeringRun;
+  incidents: readonly StoredEvalIncident[];
+};
+
+/** The narrative as stored: every citation names an incident or moment of the run. */
+export type VerifiedSteeringNarrative = {
+  summary: string;
+  dimensions: StoredEvalDimension[];
+  strengths: StoredEvalFinding[];
+  concerns: StoredEvalFinding[];
+};
+
+/** A run's attempt, its pinned record, and the levels its narrative writes around. */
+export type NarrateSteeringInput = {
+  runId: string;
+  attempt: number;
+  sessionRecordId: string;
+  levels: LevelledSteeringRun;
+};
+
+/** The narrative, and the model that wrote it; null when the cap skipped the call. */
+export type NarratedSteering = VerifiedSteeringNarrative & {
+  modelId: string | null;
+  providerSlug: string | null;
+  isCostCapReached: boolean;
+};
+
+/** The unrecorded counts the session record's metrics hold. */
+export type SteeringUnrecordedCounts = {
+  unrecordedPromptCount: number;
+  unrecordedEditCount: number;
+};
+
+/** Everything a Steering run's coverage is built from. */
+export type ToSteeringCoverageInput = {
+  built: BuiltEvalIncidents;
+  incidents: readonly StoredEvalIncident[];
+  unrecorded: SteeringUnrecordedCounts;
+  failedQuoteCount: number;
+  isCostCapReached: boolean;
+  isPartialEvidence: boolean;
+};
+
+/** Everything the `store` step writes a completed Steering run from. */
+export type StoreSteeringResultInput = {
+  runId: string;
+  attempt: number;
+  sessionRecordId: string;
+  built: BuiltEvalIncidents;
+  answered: AnsweredEvalIncidents;
+  levels: LevelledSteeringRun;
+  narrative: NarratedSteering;
+};

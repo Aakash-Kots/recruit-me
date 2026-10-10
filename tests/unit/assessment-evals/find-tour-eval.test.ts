@@ -8,6 +8,7 @@ import type {
   AssessmentEvalRunMeta,
   AssessmentEvalRunView,
   AssessmentEvalView,
+  ReleasedEvalRunView,
 } from "@/lib/types/assessment-evals";
 
 // /////////////////////////////////////////////
@@ -27,11 +28,13 @@ const RUN_META: AssessmentEvalRunMeta = {
   wasTruncated: false,
   unreviewedPaths: [],
   earlierAttempts: [],
+  isUpstreamChanged: false,
 };
 
-const COMPLETED_RUN: AssessmentEvalRunView = {
+const COMPLETED_RUN: ReleasedEvalRunView = {
   ...RUN_META,
   status: AssessmentEvalRunStatus.Completed,
+  isInCalibration: false,
   level: 3,
   levelLabel: "Competent",
   summary: "Clear modules.",
@@ -40,6 +43,8 @@ const COMPLETED_RUN: AssessmentEvalRunView = {
   concerns: [],
   criteria: null,
   isPromptStale: false,
+  coverage: null,
+  incidents: [],
 };
 
 const RUNNING_RUN: AssessmentEvalRunView = {
@@ -61,7 +66,12 @@ function buildView(
   assessmentEval: AssessmentEval,
   run: AssessmentEvalRunView | null,
 ): AssessmentEvalView {
-  return { eval: assessmentEval, label: assessmentEval, run };
+  return {
+    eval: assessmentEval,
+    label: assessmentEval,
+    run,
+    calibrationLevels: null,
+  };
 }
 
 // /////////////////////////////////////////////

@@ -1,5 +1,8 @@
 import { ASSESSMENT_RECORDING_SEGMENT_MS } from "@/lib/constants/assessment-recordings";
-import { EVAL_INCIDENT_SPOKEN_QUOTES_MAX } from "@/lib/constants/eval-incidents";
+import {
+  EVAL_INCIDENT_KIND_DESCRIPTIONS,
+  EVAL_INCIDENT_SPOKEN_QUOTES_MAX,
+} from "@/lib/constants/eval-incidents";
 import { RECORDING_OBSERVATION_NOTE_CHARS } from "@/lib/constants/recording-observations";
 import {
   EvalIncidentKind,
@@ -82,21 +85,6 @@ type RenderIncidentInput = {
 /* Constants */
 // /////////////////////////////////////////////
 
-// Plain words with no outcome or grade in them, so the answers aren't primed.
-const KIND_DESCRIPTIONS: Record<EvalIncidentKind, string> = {
-  [EvalIncidentKind.ShippedIssue]:
-    "The agent wrote code here that is in the final submission.",
-  [EvalIncidentKind.LargeChange]:
-    "The agent made a large change across one or more files.",
-  [EvalIncidentKind.CaughtMistake]:
-    "A change the agent proposed was declined, edited, or later taken out.",
-  [EvalIncidentKind.AgentFailure]:
-    "A command the agent ran failed, or the agent's turn stopped early.",
-  [EvalIncidentKind.FalseSuccess]:
-    "The agent finished its turn after a command it ran had failed.",
-  [EvalIncidentKind.TestTampering]: "The agent edited a test file.",
-};
-
 const KIND_QUESTIONS: Record<EvalIncidentKind, readonly string[]> = {
   [EvalIncidentKind.ShippedIssue]: ["reviewDepth", "ranCode"],
   [EvalIncidentKind.LargeChange]: ["reviewDepth", "ranCode"],
@@ -133,10 +121,12 @@ const INCIDENT_RECORDING_SYSTEM_PROMPT = [
 /* Helpers */
 // /////////////////////////////////////////////
 
-/** The evidence lines one incident shows the model, each escaped. */
-function toEvidenceLines(evidence: EvalIncidentEvidence): string[] {
+/** The evidence lines one incident shows a model, each escaped. */
+export function toEvidenceLines(evidence: EvalIncidentEvidence): string[] {
   const promptLines =
-    evidence.promptExcerpt === null ? [] : [`Prompt: ${evidence.promptExcerpt}`];
+    evidence.promptExcerpt === null
+      ? []
+      : [`Prompt: ${evidence.promptExcerpt}`];
   const kindLines = ((): string[] => {
     switch (evidence.kind) {
       case EvalIncidentKind.ShippedIssue:
@@ -179,11 +169,15 @@ function toEvidenceLines(evidence: EvalIncidentEvidence): string[] {
 }
 
 /** One incident as the context text shows it: its key, stretch, questions and evidence. */
-function renderIncident({ incident, window, clip }: RenderIncidentInput): string {
+function renderIncident({
+  incident,
+  window,
+  clip,
+}: RenderIncidentInput): string {
   const { kind } = incident.evidence;
   return [
     `<incident key="${incident.key}">`,
-    `What happened: ${KIND_DESCRIPTIONS[kind]}`,
+    `What happened: ${EVAL_INCIDENT_KIND_DESCRIPTIONS[kind]}`,
     `Watch: ${toClipTimeLabel({ clips: clip.clips, at: window.start })} to ${toClipTimeLabel({ clips: clip.clips, at: window.end })}`,
     `Questions: ${KIND_QUESTIONS[kind].join(", ")}`,
     ...toEvidenceLines(incident.evidence),
@@ -200,7 +194,9 @@ export function buildIncidentClipRequest({
   previousAnswerError,
 }: BuildIncidentClipRequestInput): WindowObservationRequest {
   const rendered = clip.incidentKeys.flatMap((incidentKey) => {
-    const incident = incidents.find((candidate) => candidate.key === incidentKey);
+    const incident = incidents.find(
+      (candidate) => candidate.key === incidentKey,
+    );
     const window = windows.find(
       (candidate) => candidate.incidentKey === incidentKey,
     );
@@ -222,9 +218,12 @@ export function buildIncidentClipRequest({
 
   return {
     systemPrompt: INCIDENT_RECORDING_SYSTEM_PROMPT,
-    contextText: ["<incidents>", ...rendered, "</incidents>", ...errorBlock].join(
-      "\n",
-    ),
+    contextText: [
+      "<incidents>",
+      ...rendered,
+      "</incidents>",
+      ...errorBlock,
+    ].join("\n"),
   };
 }
 
@@ -235,7 +234,11 @@ function toCitedMs(
 ): number | null {
   return cited.clip === null || cited.offset === null
     ? null
-    : toWallClockMs({ clips: clip.clips, clip: cited.clip, offset: cited.offset });
+    : toWallClockMs({
+        clips: clip.clips,
+        clip: cited.clip,
+        offset: cited.offset,
+      });
 }
 
 // A citation more than a segment outside the window points at footage the
@@ -258,7 +261,9 @@ function toTimedAnswer<TValue>({
     atMs !== null &&
     atMs >= window.start.getTime() - ASSESSMENT_RECORDING_SEGMENT_MS &&
     atMs <= window.end.getTime() + ASSESSMENT_RECORDING_SEGMENT_MS;
-  return isInWindow ? { value: answer.value, atMs } : { value: unclear, atMs: null };
+  return isInWindow
+    ? { value: answer.value, atMs }
+    : { value: unclear, atMs: null };
 }
 
 /** Moment keys for one incident's cited times, numbered in time order. */
@@ -268,7 +273,9 @@ function toMoments(
 ): (StoredIncidentMoment | null)[] {
   const order = atMsList
     .flatMap((atMs, position) => (atMs === null ? [] : [{ atMs, position }]))
-    .toSorted((left, right) => left.atMs - right.atMs || left.position - right.position)
+    .toSorted(
+      (left, right) => left.atMs - right.atMs || left.position - right.position,
+    )
     .map(({ position }) => position);
   return atMsList.map((atMs, position) =>
     atMs === null
@@ -391,7 +398,9 @@ export function normalizeIncidentClipAnswer({
   windows,
 }: NormalizeIncidentClipAnswerInput): ObservedIncidentAnswer[] {
   return clip.incidentKeys.flatMap((incidentKey) => {
-    const incident = incidents.find((candidate) => candidate.key === incidentKey);
+    const incident = incidents.find(
+      (candidate) => candidate.key === incidentKey,
+    );
     const window = windows.find(
       (candidate) => candidate.incidentKey === incidentKey,
     );

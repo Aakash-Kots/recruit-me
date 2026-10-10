@@ -17,7 +17,7 @@ type RankEvalFindingsInput = {
 };
 
 type ClaimLevels = RankedEvalClaim & {
-  /** The levels of every dimension citing the same evidence as the claim. */
+  /** The levels of every levelled dimension citing the same evidence as the claim. */
   levels: number[];
 };
 
@@ -37,7 +37,10 @@ function toCitationIdentity(citation: AssessmentEvalCitationView): string {
   }
 }
 
-function listClaimLevels({ claims, dimensions }: RankEvalFindingsInput): ClaimLevels[] {
+function listClaimLevels({
+  claims,
+  dimensions,
+}: RankEvalFindingsInput): ClaimLevels[] {
   return claims.map((claim, position) => {
     const identities = new Set(claim.citations.map(toCitationIdentity));
     return {
@@ -45,16 +48,22 @@ function listClaimLevels({ claims, dimensions }: RankEvalFindingsInput): ClaimLe
       claim,
       levels: dimensions
         .filter((dimension) =>
-          dimension.citations.some((citation) => identities.has(toCitationIdentity(citation))),
+          dimension.citations.some((citation) =>
+            identities.has(toCitationIdentity(citation)),
+          ),
         )
-        .map((dimension) => dimension.level),
+        .flatMap((dimension) =>
+          dimension.level === null ? [] : [dimension.level],
+        ),
     };
   });
 }
 
 // Presentation only: the judge's order is kept whenever evidence ties nothing to a dimension.
 /** Concerns weakest first: by the lowest level among the dimensions citing the same evidence. */
-export function rankEvalConcerns(input: RankEvalFindingsInput): RankedEvalClaim[] {
+export function rankEvalConcerns(
+  input: RankEvalFindingsInput,
+): RankedEvalClaim[] {
   const unmatchedLevel = ASSESSMENT_EVAL_LEVEL_LABELS.length + 1;
   return listClaimLevels(input)
     .map(({ position, claim, levels }) => ({
@@ -62,18 +71,24 @@ export function rankEvalConcerns(input: RankEvalFindingsInput): RankedEvalClaim[
       claim,
       rank: levels.length === 0 ? unmatchedLevel : Math.min(...levels),
     }))
-    .toSorted((left, right) => left.rank - right.rank || left.position - right.position)
+    .toSorted(
+      (left, right) => left.rank - right.rank || left.position - right.position,
+    )
     .map(({ position, claim }) => ({ position, claim }));
 }
 
 /** Strengths strongest first: by the highest level among the dimensions citing the same evidence. */
-export function rankEvalStrengths(input: RankEvalFindingsInput): RankedEvalClaim[] {
+export function rankEvalStrengths(
+  input: RankEvalFindingsInput,
+): RankedEvalClaim[] {
   return listClaimLevels(input)
     .map(({ position, claim, levels }) => ({
       position,
       claim,
       rank: levels.length === 0 ? 0 : Math.max(...levels),
     }))
-    .toSorted((left, right) => right.rank - left.rank || left.position - right.position)
+    .toSorted(
+      (left, right) => right.rank - left.rank || left.position - right.position,
+    )
     .map(({ position, claim }) => ({ position, claim }));
 }

@@ -30,6 +30,18 @@ export function summarizeGithubEvidence(
         found: true,
         summary: `${resolution.milestone} milestone at ${resolution.at.toISOString()}`,
       };
+    case EvalCitationKind.Incident:
+      return {
+        key,
+        found: true,
+        summary: `${resolution.incidentKind} incident at ${resolution.startedAt.toISOString()}`,
+      };
+    case EvalCitationKind.Moment:
+      return {
+        key,
+        found: true,
+        summary: `recording moment of ${resolution.incidentKey} at ${resolution.at.toISOString()}`,
+      };
     case EvalCitationKind.Unresolved:
       return { key, found: false, summary: null };
   }

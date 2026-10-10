@@ -1,7 +1,11 @@
-import { ASSESSMENT_EVAL_RUN_STATUS_LABELS } from "@/lib/constants/assessment-evals";
+import {
+  ASSESSMENT_EVAL_RUN_STATUS_LABELS,
+  EVAL_DISTRIBUTION_BUCKET_LABELS,
+} from "@/lib/constants/assessment-evals";
 import {
   AssessmentEval,
   AssessmentEvalRunStatus,
+  EvalDistributionBucket,
 } from "@/lib/enums/assessment-evals";
 import { StatusTone } from "@/lib/enums/status";
 import type { ToEvalRunPillInput } from "@/lib/types/assessment-evals";
@@ -21,7 +25,7 @@ const RUNNING_LABELS: Partial<Record<AssessmentEval, string>> = {
 // /////////////////////////////////////////////
 
 // Red, amber and green mean run state here, never level, so a completed run
-// carries no pill unless its prompt is stale.
+// carries no pill unless its prompt is stale or its eval is in calibration.
 /** The pill an eval tile, sheet or cohort cell shows for a run's state, or null for a current result. */
 export function toEvalRunPill({
   eval: assessmentEval,
@@ -42,8 +46,17 @@ export function toEvalRunPill({
           ASSESSMENT_EVAL_RUN_STATUS_LABELS[run.status],
       };
     case AssessmentEvalRunStatus.Completed:
-      return run.isPromptStale
-        ? { tone: StatusTone.Amber, label: "Older prompt" }
+      if (run.isPromptStale) {
+        return { tone: StatusTone.Amber, label: "Older prompt" };
+      }
+      return run.isInCalibration
+        ? {
+            tone: StatusTone.Gray,
+            label:
+              EVAL_DISTRIBUTION_BUCKET_LABELS[
+                EvalDistributionBucket.InCalibration
+              ],
+          }
         : null;
     case AssessmentEvalRunStatus.CitationFailed:
       return {

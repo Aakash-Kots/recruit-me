@@ -98,3 +98,36 @@ export enum TriState {
   No = "no",
   Unclear = "unclear",
 }
+
+// TS-only: computed on read from an incident's evidence, recording and answers.
+/** How one incident counts toward one Steering dimension. */
+export enum IncidentOutcome {
+  Good = "good",
+  Partial = "partial",
+  Missed = "missed",
+  /** The evidence can't settle it, so it's left out of the rate. */
+  Unknown = "unknown",
+  /** The incident turned out not to be a test of this dimension. */
+  Excluded = "excluded",
+}
+
+// TS-only: lives inside the incident's `answers` jsonb.
+/** How precisely the candidate's next prompt addressed a failure. */
+export enum IncidentAnswerSpecificity {
+  /** Named the failing command, error or line. */
+  Specific = "specific",
+  /** Said it was broken without saying what. */
+  Generic = "generic",
+  None = "none",
+  /** Stored, never asked for: the answer's quote didn't check out. */
+  Unclear = "unclear",
+}
+
+// TS-only: the parsed form of a Steering citation key.
+/** Which Steering evidence a citation key names. */
+export enum EvalIncidentEvidenceKeyKind {
+  /** `X3`. */
+  Incident = "incident",
+  /** `M:X3:01`. */
+  Moment = "moment",
+}

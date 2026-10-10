@@ -1,4 +1,8 @@
 import { beforeEach, describe, expect, test, vi } from "vitest";
+import {
+  CODE_EVAL_PROMPT_VERSION,
+  STEERING_PROMPT_VERSION,
+} from "@/lib/constants/assessment-evals";
 import { INNGEST_EVENT_ASSESSMENT_EVAL_RUN_FINISHED } from "@/lib/constants/inngest-events";
 import {
   AssessmentEval,
@@ -91,7 +95,8 @@ describe("announcing a finished eval run", () => {
       runId: "run_1",
       attempt: 2,
       status: AssessmentEvalRunStatus.NotAssessable,
-      reason: AssessmentEvalSettleReason.BeingRebuilt,
+      reason: AssessmentEvalSettleReason.TooLittleAgentWork,
+      promptVersion: STEERING_PROMPT_VERSION,
       database: recording.database,
     });
 
@@ -151,6 +156,7 @@ describe("announcing a finished eval run", () => {
       attempt: 2,
       status: AssessmentEvalRunStatus.Skipped,
       reason: AssessmentEvalSettleReason.NoBaseline,
+      promptVersion: CODE_EVAL_PROMPT_VERSION,
       database: recordingWith(storedRow(AssessmentEvalRunStatus.Running))
         .database,
     });
@@ -159,6 +165,7 @@ describe("announcing a finished eval run", () => {
       attempt: 2,
       status: AssessmentEvalRunStatus.Skipped,
       reason: AssessmentEvalSettleReason.NoBaseline,
+      promptVersion: CODE_EVAL_PROMPT_VERSION,
       database: recordingWith(null).database,
     });
 

@@ -13,6 +13,7 @@ import { announceEvalRunFinished } from "@/server/services/assessment-evals/help
 type SettleEvalRunInput = SettledEvalEligibility & {
   runId: string;
   attempt: number;
+  promptVersion: number;
   database?: DbOrTransaction;
 };
 
@@ -22,12 +23,13 @@ type SettleEvalRunInput = SettledEvalEligibility & {
 
 // Announces even when the guard matched nothing, so a retry after a lost send
 // still requests the runs waiting on this one. Never call it inside a transaction.
-/** Settle a running run that turned out to have nothing to judge, with the reason's fixed sentence. */
+/** Settle a running run that turned out to have nothing to judge, with the reason's fixed sentence and the prompt version it settled under. */
 export async function settleEvalRun({
   runId,
   attempt,
   status,
   reason,
+  promptVersion,
   database = db,
 }: SettleEvalRunInput): Promise<void> {
   await database
@@ -35,6 +37,7 @@ export async function settleEvalRun({
     .set({
       status,
       summary: ASSESSMENT_EVAL_SETTLE_SUMMARIES[reason],
+      promptVersion,
       completedAt: new Date(),
     })
     .where(

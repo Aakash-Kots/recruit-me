@@ -8,6 +8,7 @@ import {
   findLargeChanges,
   findTestTampering,
 } from "@/lib/helpers/eval-incidents/find-change-incidents";
+import { toIncidentKey } from "@/lib/helpers/eval-incidents/eval-incident-evidence-key";
 import { findShippedIssues } from "@/lib/helpers/eval-incidents/find-issue-incidents";
 import {
   findAgentFailures,
@@ -87,9 +88,10 @@ export function selectIncidents(
   const kept = ranked.slice(0, EVAL_INCIDENT_MAX);
   const dropped = ranked.slice(EVAL_INCIDENT_MAX);
   return {
-    incidents: kept
-      .toSorted(compareByTime)
-      .map((incident, index) => ({ ...incident, key: `X${index + 1}` })),
+    incidents: kept.toSorted(compareByTime).map((incident, index) => ({
+      ...incident,
+      key: toIncidentKey(index + 1),
+    })),
     droppedByKind: Object.fromEntries(
       Object.values(EvalIncidentKind).map((kind) => [
         kind,

@@ -9,6 +9,7 @@ import { toInngestError } from "./to-inngest-error";
 type SettleEvalRunActivityInput = SettledEvalEligibility & {
   runId: string;
   attempt: number;
+  promptVersion: number;
 };
 
 // /////////////////////////////////////////////
@@ -21,9 +22,10 @@ export async function executeSettleEvalRunActivity({
   attempt,
   status,
   reason,
+  promptVersion,
 }: SettleEvalRunActivityInput): Promise<void> {
   try {
-    await settleEvalRun({ runId, attempt, status, reason });
+    await settleEvalRun({ runId, attempt, status, reason, promptVersion });
   } catch (error) {
     throw toInngestError(error);
   }

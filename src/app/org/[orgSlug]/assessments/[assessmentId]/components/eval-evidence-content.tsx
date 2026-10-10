@@ -5,6 +5,10 @@ import {
   GitHubLink,
 } from "@/app/org/[orgSlug]/assessments/[assessmentId]/components/code-line-evidence";
 import { ASSESSMENT_EVAL_MILESTONE_LABELS } from "@/lib/constants/assessment-evals";
+import {
+  EVAL_INCIDENT_KIND_DESCRIPTIONS,
+  EVAL_INCIDENT_KIND_LABELS,
+} from "@/lib/constants/eval-incidents";
 import { SHORT_SHA_LENGTH } from "@/lib/constants/github";
 import { EvalCitationKind } from "@/lib/enums/assessment-evals";
 import { formatDateTime } from "@/lib/helpers/common/format-date-time";
@@ -86,6 +90,26 @@ function CitationBody({ citation, displayTimeZone }: CitationBodyProps) {
       return (
         <EvidenceFact heading="Milestone">
           {ASSESSMENT_EVAL_MILESTONE_LABELS[citation.milestone]} ·{" "}
+          {formatDateTime({ value: citation.at, timeZone: displayTimeZone })}
+        </EvidenceFact>
+      );
+    case EvalCitationKind.Incident:
+      return (
+        <EvidenceFact
+          heading={`${citation.key} ${EVAL_INCIDENT_KIND_LABELS[citation.incidentKind]}`}
+        >
+          {EVAL_INCIDENT_KIND_DESCRIPTIONS[citation.incidentKind]} ·{" "}
+          {formatDateTime({
+            value: citation.startedAt,
+            timeZone: displayTimeZone,
+          })}
+        </EvidenceFact>
+      );
+    case EvalCitationKind.Moment:
+      return (
+        <EvidenceFact heading="Moment in the recording">
+          During {citation.incidentKey}{" "}
+          {EVAL_INCIDENT_KIND_LABELS[citation.incidentKind].toLowerCase()} ·{" "}
           {formatDateTime({ value: citation.at, timeZone: displayTimeZone })}
         </EvidenceFact>
       );

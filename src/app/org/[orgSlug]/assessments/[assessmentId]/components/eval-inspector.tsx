@@ -31,6 +31,8 @@ type EvalInspectorPanel = {
   label: string;
   /** The completed run's level for the tab's meter, or null when there is none. */
   level: number | null;
+  /** True when the level belongs to an eval still in calibration, shown nowhere else. */
+  isCalibrationOnly: boolean;
   content: ReactNode;
 };
 
@@ -57,6 +59,8 @@ type EvalInspectorTabsProps = {
 // /////////////////////////////////////////////
 
 const NEXT_EVAL_KEYS: readonly string[] = ["j", "ArrowRight"];
+
+const CALIBRATION_ONLY_LABEL = "Calibration only";
 
 const PREVIOUS_EVAL_KEYS: readonly string[] = ["k", "ArrowLeft"];
 
@@ -116,6 +120,11 @@ function EvalInspectorTabs({
               level={panel.level}
               size={EvalLevelMeterSize.Compact}
             />
+            {panel.isCalibrationOnly ? (
+              <span className="text-muted-foreground text-xs font-normal">
+                {CALIBRATION_ONLY_LABEL}
+              </span>
+            ) : null}
           </button>
         );
       })}

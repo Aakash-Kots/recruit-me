@@ -2,10 +2,14 @@ import {
   ASSESSMENT_EVAL_CATALOG,
   ASSESSMENT_EVAL_LEVEL_LABELS,
   ASSESSMENT_EVAL_PROMPT_VERSIONS,
+  EVAL_DISTRIBUTION_BUCKET_LABELS,
 } from "@/lib/constants/assessment-evals";
 import { CODE_EVAL_PROFILES } from "@/lib/constants/code-eval-profiles";
 import { CODE_TASK_TYPE_POLICIES } from "@/lib/constants/code-task-types";
-import type { AssessmentEval } from "@/lib/enums/assessment-evals";
+import {
+  type AssessmentEval,
+  EvalDistributionBucket,
+} from "@/lib/enums/assessment-evals";
 import { TourTarget } from "@/lib/enums/onboarding";
 import type {
   CompletedEvalRunView,
@@ -64,16 +68,26 @@ export function EvalReportVerdict({
       <h2 id="verdict-heading" className="text-muted-foreground text-sm">
         {ASSESSMENT_EVAL_CATALOG[assessmentEval].question}
       </h2>
-      <div className="flex items-center gap-3">
-        <EvalLevelMeter level={run.level} />
-        <span className="text-base font-semibold tabular-nums">
-          {run.levelLabel}
-          <span className="text-muted-foreground font-normal">
-            {" "}
-            · {run.level} of {ASSESSMENT_EVAL_LEVEL_LABELS.length}
-          </span>
+      {run.isInCalibration ? (
+        <span className="text-muted-foreground text-sm font-medium">
+          {
+            EVAL_DISTRIBUTION_BUCKET_LABELS[
+              EvalDistributionBucket.InCalibration
+            ]
+          }
         </span>
-      </div>
+      ) : (
+        <div className="flex items-center gap-3">
+          <EvalLevelMeter level={run.level} />
+          <span className="text-base font-semibold tabular-nums">
+            {run.levelLabel}
+            <span className="text-muted-foreground font-normal">
+              {" "}
+              · {run.level} of {ASSESSMENT_EVAL_LEVEL_LABELS.length}
+            </span>
+          </span>
+        </div>
+      )}
       <p className="text-xl leading-snug font-semibold text-pretty">
         {verdict.lead}
       </p>
