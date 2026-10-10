@@ -72,8 +72,8 @@ export const GITHUB_WEBHOOK_PROCESS_RETRIES = 5;
 
 // The per-repository key serializes one repository; this bounds the whole
 // function, so a fanout across many repositories cannot exhaust the DB pool.
-/** Deliveries processed at once across every repository. */
-export const GITHUB_WEBHOOK_PROCESS_CONCURRENCY_LIMIT = 20;
+/** Deliveries processed at once across every repository; 5 is Inngest's free-plan maximum. */
+export const GITHUB_WEBHOOK_PROCESS_CONCURRENCY_LIMIT = 5;
 
 /** The prefix a fully qualified branch ref carries, as `push` deliveries send it. */
 export const GITHUB_BRANCH_REF_PREFIX = "refs/heads/";

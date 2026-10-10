@@ -51,8 +51,8 @@ export const COMPANY_DOCUMENT_INGEST_RETRIES = 3;
 /** Ingest runs one source may have executing at once. */
 export const COMPANY_DOCUMENT_INGEST_SOURCE_CONCURRENCY = 2;
 
-/** Ingest runs executing in parallel across all workspaces. */
-export const COMPANY_DOCUMENT_INGEST_CONCURRENCY_LIMIT = 10;
+/** Ingest runs executing in parallel across all workspaces; 5 is Inngest's free-plan maximum. */
+export const COMPANY_DOCUMENT_INGEST_CONCURRENCY_LIMIT = 5;
 
 /** Packing target for one chunk; small enough that a hit reads as a citation. */
 export const COMPANY_CHUNK_TARGET_CHARACTERS = 2_400;

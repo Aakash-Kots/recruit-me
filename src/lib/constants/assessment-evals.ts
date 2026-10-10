@@ -134,8 +134,8 @@ export const ASSESSMENT_EVAL_RETRIES = 2;
 /** Eval runs in flight at once for one organization. */
 export const ASSESSMENT_EVAL_ORG_CONCURRENCY = 2;
 
-/** Eval runs in flight at once across every organization. */
-export const ASSESSMENT_EVAL_GLOBAL_CONCURRENCY = 6;
+/** Eval runs in flight at once across every organization; 5 is Inngest's free-plan maximum. */
+export const ASSESSMENT_EVAL_GLOBAL_CONCURRENCY = 5;
 
 // /////////////////////////////////////////////
 /* Judge contract */
