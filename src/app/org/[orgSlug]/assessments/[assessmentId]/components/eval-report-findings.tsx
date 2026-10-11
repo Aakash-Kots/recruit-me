@@ -1,13 +1,18 @@
 import type { Icon } from "@phosphor-icons/react";
 import { CheckCircle, Warning } from "@phosphor-icons/react/ssr";
+import { EvalCrossLink } from "@/app/org/[orgSlug]/assessments/[assessmentId]/components/eval-cross-link";
 import { EvalEvidenceChipRow } from "@/app/org/[orgSlug]/assessments/[assessmentId]/components/eval-evidence-chip-row";
-import { EvalFindingTone } from "@/lib/enums/assessment-evals";
+import { EVAL_LINE_AUTHOR_LABELS } from "@/lib/constants/eval-incidents";
+import { AssessmentEval, EvalFindingTone } from "@/lib/enums/assessment-evals";
+import { CodeIssueTraceStatus } from "@/lib/enums/eval-incidents";
 import { TourTarget } from "@/lib/enums/onboarding";
 import { cn } from "@/lib/helpers/common/cn";
+import { toIncidentEvidenceId } from "@/lib/helpers/eval-incidents/steering-report";
 import type {
   EvalEvidenceChipContext,
   EvalReportFinding,
 } from "@/lib/types/assessment-evals";
+import type { CodeIssueTraces } from "@/lib/types/eval-incidents";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -19,12 +24,21 @@ type EvalReportFindingsProps = {
   /** Strongest first. */
   strengths: EvalReportFinding[];
   chipContext: EvalEvidenceChipContext;
+  /** Who Steering found wrote each of Code's issues. */
+  issueTraces: CodeIssueTraces;
 };
 
 type FindingListProps = {
   tone: EvalFindingTone;
   findings: EvalReportFinding[];
   chipContext: EvalEvidenceChipContext;
+  /** Null for strengths, which aren't issues. */
+  issueTraces: CodeIssueTraces | null;
+};
+
+type ConcernAuthorLineProps = {
+  issueTraces: CodeIssueTraces;
+  position: number;
 };
 
 /** How one kind of finding is headed and drawn. */
@@ -68,7 +82,44 @@ const FINDING_TONE_STYLES: Record<EvalFindingTone, FindingToneStyle> = {
 /* Sub-components */
 // /////////////////////////////////////////////
 
-function FindingList({ tone, findings, chipContext }: FindingListProps) {
+// A concern is the issue at its judge position; an agent-written one links to
+// the incident that shows how it got in.
+function ConcernAuthorLine({ issueTraces, position }: ConcernAuthorLineProps) {
+  switch (issueTraces.status) {
+    case CodeIssueTraceStatus.None:
+      return null;
+    case CodeIssueTraceStatus.Tracing:
+      return (
+        <p className="text-muted-foreground text-xs">Tracing who wrote it…</p>
+      );
+    case CodeIssueTraceStatus.Traced: {
+      // Code's concerns are its first issues in order, and issue ids are 1-based.
+      const trace = issueTraces.byIssueId[`I${position + 1}`];
+      if (trace === undefined) return null;
+      return (
+        <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+          <p className="text-muted-foreground text-xs">
+            {EVAL_LINE_AUTHOR_LABELS[trace.author]}
+          </p>
+          {trace.incidentKey === null ? null : (
+            <EvalCrossLink
+              eval={AssessmentEval.Steering}
+              evidenceId={toIncidentEvidenceId(trace.incidentKey)}
+              label="How this happened →"
+            />
+          )}
+        </div>
+      );
+    }
+  }
+}
+
+function FindingList({
+  tone,
+  findings,
+  chipContext,
+  issueTraces,
+}: FindingListProps) {
   const style = FINDING_TONE_STYLES[tone];
   const FindingIcon = style.icon;
 
@@ -107,6 +158,12 @@ function FindingList({ tone, findings, chipContext }: FindingListProps) {
               />
               <div className="flex min-w-0 flex-1 flex-col gap-3">
                 <p className="text-sm text-pretty">{finding.text}</p>
+                {issueTraces === null ? null : (
+                  <ConcernAuthorLine
+                    issueTraces={issueTraces}
+                    position={finding.position}
+                  />
+                )}
                 <EvalEvidenceChipRow
                   evidence={finding.evidence}
                   chipContext={chipContext}
@@ -130,6 +187,7 @@ export function EvalReportFindings({
   concerns,
   strengths,
   chipContext,
+  issueTraces,
 }: EvalReportFindingsProps) {
   return (
     <>
@@ -137,11 +195,13 @@ export function EvalReportFindings({
         tone={EvalFindingTone.Concern}
         findings={concerns}
         chipContext={chipContext}
+        issueTraces={issueTraces}
       />
       <FindingList
         tone={EvalFindingTone.Strength}
         findings={strengths}
         chipContext={chipContext}
+        issueTraces={null}
       />
     </>
   );

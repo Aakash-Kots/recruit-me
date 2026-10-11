@@ -10,6 +10,7 @@ import {
   EvalLevelMeterSize,
 } from "@/lib/enums/assessment-evals";
 import { TourTarget } from "@/lib/enums/onboarding";
+import { describeSteeringRate } from "@/lib/helpers/eval-incidents/steering-report";
 import type {
   EvalCalibrationLevels,
   EvalEvidenceChipContext,
@@ -50,6 +51,7 @@ function DimensionRow({
   chipContext,
 }: DimensionRowProps) {
   const { dimension, rationale, evidence } = entry;
+  const rateWords = describeSteeringRate(dimension);
 
   return (
     <Collapsible className="border-b last:border-b-0">
@@ -80,6 +82,20 @@ function DimensionRow({
               </span>
             </span>
           </span>
+          {rateWords === null ? null : (
+            <span className="text-sm tabular-nums">
+              {rateWords.headline}
+              {rateWords.partialNote === null
+                ? null
+                : ` · ${rateWords.partialNote}`}
+              {rateWords.unknownNote === null ? null : (
+                <span className="text-muted-foreground">
+                  {" "}
+                  · {rateWords.unknownNote}
+                </span>
+              )}
+            </span>
+          )}
           <span className="text-muted-foreground text-sm text-pretty">
             {rationale.lead}
           </span>

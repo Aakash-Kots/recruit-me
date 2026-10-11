@@ -1,14 +1,10 @@
-import type { ReactNode } from "react";
 import {
   CodeEvidence,
   CodeLinesEvidence,
   GitHubLink,
 } from "@/app/org/[orgSlug]/assessments/[assessmentId]/components/code-line-evidence";
+import { EvidenceFact } from "@/app/org/[orgSlug]/assessments/[assessmentId]/components/evidence-fact";
 import { ASSESSMENT_EVAL_MILESTONE_LABELS } from "@/lib/constants/assessment-evals";
-import {
-  EVAL_INCIDENT_KIND_DESCRIPTIONS,
-  EVAL_INCIDENT_KIND_LABELS,
-} from "@/lib/constants/eval-incidents";
 import { SHORT_SHA_LENGTH } from "@/lib/constants/github";
 import { EvalCitationKind } from "@/lib/enums/assessment-evals";
 import { formatDateTime } from "@/lib/helpers/common/format-date-time";
@@ -30,23 +26,9 @@ type CitationBodyProps = Omit<EvalEvidenceContentProps, "evidence"> & {
   citation: AssessmentEvalCitationView;
 };
 
-type EvidenceFactProps = {
-  heading: string;
-  children: ReactNode;
-};
-
 // /////////////////////////////////////////////
 /* Sub-components */
 // /////////////////////////////////////////////
-
-function EvidenceFact({ heading, children }: EvidenceFactProps) {
-  return (
-    <div className="flex flex-col gap-1">
-      <p className="text-muted-foreground text-xs">{heading}</p>
-      <div className="text-sm text-pretty">{children}</div>
-    </div>
-  );
-}
 
 function CitationBody({ citation, displayTimeZone }: CitationBodyProps) {
   switch (citation.kind) {
@@ -93,26 +75,11 @@ function CitationBody({ citation, displayTimeZone }: CitationBodyProps) {
           {formatDateTime({ value: citation.at, timeZone: displayTimeZone })}
         </EvidenceFact>
       );
+    // The report lists incidents on their own and opens moments in the
+    // recording, so neither reaches the pane as a citation.
     case EvalCitationKind.Incident:
-      return (
-        <EvidenceFact
-          heading={`${citation.key} ${EVAL_INCIDENT_KIND_LABELS[citation.incidentKind]}`}
-        >
-          {EVAL_INCIDENT_KIND_DESCRIPTIONS[citation.incidentKind]} ·{" "}
-          {formatDateTime({
-            value: citation.startedAt,
-            timeZone: displayTimeZone,
-          })}
-        </EvidenceFact>
-      );
     case EvalCitationKind.Moment:
-      return (
-        <EvidenceFact heading="Moment in the recording">
-          During {citation.incidentKey}{" "}
-          {EVAL_INCIDENT_KIND_LABELS[citation.incidentKind].toLowerCase()} ·{" "}
-          {formatDateTime({ value: citation.at, timeZone: displayTimeZone })}
-        </EvidenceFact>
-      );
+      return null;
     case EvalCitationKind.Unresolved:
       return (
         <EvidenceFact heading="Not found">

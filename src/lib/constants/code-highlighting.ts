@@ -7,6 +7,9 @@ import type { ThemeRegistration } from "shiki/core";
 /** The language id Shiki draws uncoloured, for anything it has no grammar for. */
 export const PLAIN_TEXT_LANGUAGE = "text";
 
+/** The language id Shiki colours a unified diff patch with. */
+export const DIFF_LANGUAGE = "diff";
+
 /** The theme's name, as highlighting calls refer to it. */
 export const TELOS_SYNTAX_THEME_NAME = "telos";
 

@@ -17,9 +17,11 @@ import type {
   AssessmentAnswerCardVariant,
   AssessmentStatus,
 } from "@/lib/enums/assessments";
+import type { IncidentOutcome } from "@/lib/enums/eval-incidents";
 import type { EndAssessmentRecordingInput } from "@/lib/schemas";
 import type { AssessmentSectionPill } from "@/lib/types/assessments";
 import type { WorkingWithAiPrompt } from "@/lib/types/capture-query";
+import type { EvalIncidentView } from "@/lib/types/eval-incidents";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -206,6 +208,8 @@ export type RecordingMarker = {
   kind: RecordingMarkerKind;
   at: Date;
   label: string;
+  /** An incident's worst counted outcome, which colours it; null on every other kind. */
+  outcome: IncidentOutcome | null;
 };
 
 /** Input to placing an instant on a recording's clock window. */
@@ -242,6 +246,8 @@ export type RecordingCommitView = {
 export type BuildRecordingMarkersInput = {
   commits: readonly RecordingCommitView[];
   prompts: readonly Pick<WorkingWithAiPrompt, "startedAt" | "text">[];
+  /** Steering's incidents, empty when it hasn't completed. */
+  incidents: readonly EvalIncidentView[];
   clockWindow: RecordingSpan;
 };
 

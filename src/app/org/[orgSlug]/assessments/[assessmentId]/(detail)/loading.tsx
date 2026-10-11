@@ -5,7 +5,7 @@ import { Skeleton } from "@/shadcn-components/skeleton";
 /* Constants */
 // /////////////////////////////////////////////
 
-const EVAL_TILE_COUNT = 4;
+const EVAL_TILE_COUNT = 2;
 
 // /////////////////////////////////////////////
 /* Sub-components */
@@ -33,7 +33,7 @@ function EvalTileGridSkeleton() {
         aria-hidden
         className="h-4 w-16 rounded-sm motion-reduce:animate-none"
       />
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid gap-3 sm:grid-cols-2">
         {Array.from({ length: EVAL_TILE_COUNT }, (_, index) => (
           <div
             key={index}

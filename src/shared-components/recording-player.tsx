@@ -24,7 +24,9 @@ import {
   RecordingPlayerMode,
 } from "@/lib/enums/assessment-recordings";
 import { RecordingSeekContext } from "@/hooks/use-recording-seek";
+import { INCIDENT_OUTCOME_LABELS } from "@/lib/constants/eval-incidents";
 import { EmptyStatePlacement } from "@/lib/enums/empty-state";
+import { IncidentOutcome } from "@/lib/enums/eval-incidents";
 import { SegmentedControlSelection } from "@/lib/enums/segmented-control";
 import { positionOnRecordingClock } from "@/lib/helpers/assessment-recordings/position-on-recording-clock";
 import { resolveRecordingSeek } from "@/lib/helpers/assessment-recordings/resolve-recording-seek";
@@ -40,6 +42,11 @@ import type {
 } from "@/lib/types/assessment-recordings";
 import { Button } from "@/shadcn-components/button";
 import { Slider } from "@/shadcn-components/slider";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/shadcn-components/tooltip";
 import { EmptyState } from "@/shared-components/empty-state";
 import { SegmentedControl } from "@/shared-components/segmented-control";
 
@@ -88,6 +95,12 @@ type RecordingTimelineProps = {
   onSeek: (atMs: number) => void;
 };
 
+type RecordingMarkerButtonProps = {
+  marker: RecordingMarker;
+  clockWindow: RecordingSpan;
+  onSeek: (atMs: number) => void;
+};
+
 type RecordingLegendProps = {
   markers: readonly RecordingMarker[];
   hasGaps: boolean;
@@ -115,11 +128,22 @@ const SPEED_LABELS: Record<RecordingPlaybackSpeed, string> = {
 };
 
 // Purple sits apart from the turquoise track, so prompts and commits read as two
-// sources at a glance.
+// sources at a glance. An incident with no counted outcome stays neutral.
 const MARKER_KIND_CLASSES: Record<RecordingMarkerKind, string> = {
   [RecordingMarkerKind.Commit]: "bg-foreground/70",
   [RecordingMarkerKind.Prompt]: "bg-status-purple",
   [RecordingMarkerKind.Question]: "bg-status-amber",
+  [RecordingMarkerKind.Incident]: "bg-muted-foreground",
+};
+
+// Partial shares the follow-up Question's amber; the two never share a player,
+// and the label tells them apart anyway.
+const INCIDENT_OUTCOME_MARKER_CLASSES: Record<IncidentOutcome, string> = {
+  [IncidentOutcome.Missed]: "bg-status-red",
+  [IncidentOutcome.Partial]: "bg-status-amber",
+  [IncidentOutcome.Good]: "bg-status-green",
+  [IncidentOutcome.Unknown]: "bg-muted-foreground",
+  [IncidentOutcome.Excluded]: "bg-muted-foreground",
 };
 
 const LAYOUT_SWAP_LABELS: Record<RecordingPlayerLayout, string> = {
@@ -154,6 +178,13 @@ function activateScreenSegment(
     url: segment === undefined ? undefined : signedUrls[segment.id],
     startOffsetMs: target.offsetMs,
   };
+}
+
+/** A marker's colour: its kind's, or its outcome's when it's an incident. */
+function toMarkerClass(marker: RecordingMarker): string {
+  return marker.outcome === null
+    ? MARKER_KIND_CLASSES[marker.kind]
+    : INCIDENT_OUTCOME_MARKER_CLASSES[marker.outcome];
 }
 
 // /////////////////////////////////////////////
@@ -237,6 +268,47 @@ function LayoutSwapButton({ layout, onSwap }: LayoutSwapButtonProps) {
   );
 }
 
+// A marker is wider than its line so it's easy to hit, and sits beside the seek
+// button rather than inside it, so the two never nest.
+function RecordingMarkerButton({
+  marker,
+  clockWindow,
+  onSeek,
+}: RecordingMarkerButtonProps) {
+  const atMs = marker.at.getTime();
+  const offset = formatCountdown(
+    Math.max(0, atMs - clockWindow.startedAt.getTime()) / 1_000,
+  );
+
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <button
+          type="button"
+          aria-label={`${marker.label} · ${offset}`}
+          onClick={() => onSeek(atMs)}
+          className="focus-visible:ring-ring/50 absolute inset-y-0 flex w-2 -translate-x-1/2 cursor-pointer justify-center rounded-full outline-none focus-visible:ring-[3px]"
+          style={{
+            left: `${positionOnRecordingClock({ clockWindow, atMs })}%`,
+          }}
+        >
+          <span
+            aria-hidden
+            className={cn(
+              "h-full",
+              marker.kind === RecordingMarkerKind.Incident ? "w-1" : "w-0.5",
+              toMarkerClass(marker),
+            )}
+          />
+        </button>
+      </TooltipTrigger>
+      <TooltipContent className="max-w-64">
+        {marker.label} · {offset}
+      </TooltipContent>
+    </Tooltip>
+  );
+}
+
 /** The full clock window, with the gaps shaded and the markers ticked, that seeks on click. */
 function RecordingTimeline({
   clockWindow,
@@ -257,60 +329,76 @@ function RecordingTimeline({
   };
 
   return (
-    <button
-      type="button"
-      aria-label="Seek the recording"
-      onClick={handleClick}
-      className="bg-primary/30 relative h-3 w-full cursor-pointer overflow-hidden rounded-full"
-    >
-      {gaps.map((gap) => (
+    <div className="relative h-3 w-full">
+      <button
+        type="button"
+        aria-label="Seek the recording"
+        onClick={handleClick}
+        className="bg-primary/30 absolute inset-0 cursor-pointer overflow-hidden rounded-full"
+      >
+        {gaps.map((gap) => (
+          <span
+            key={gap.startedAt.getTime()}
+            aria-hidden
+            title="Not recorded"
+            className="bg-muted absolute inset-y-0"
+            style={{
+              left: toPercent(gap.startedAt.getTime()),
+              width: `calc(${toPercent(gap.endedAt.getTime())} - ${toPercent(gap.startedAt.getTime())})`,
+            }}
+          />
+        ))}
         <span
-          key={gap.startedAt.getTime()}
           aria-hidden
-          title="Not recorded"
-          className="bg-muted absolute inset-y-0"
-          style={{
-            left: toPercent(gap.startedAt.getTime()),
-            width: `calc(${toPercent(gap.endedAt.getTime())} - ${toPercent(gap.startedAt.getTime())})`,
-          }}
+          className="bg-foreground absolute inset-y-0 w-0.5 -translate-x-1/2"
+          style={{ left: toPercent(playheadMs) }}
         />
-      ))}
+      </button>
       {markers.map((marker) => (
-        <span
+        <RecordingMarkerButton
           key={`${marker.at.getTime()}-${marker.label}`}
-          title={marker.label}
-          className={cn(
-            "absolute inset-y-0 w-0.5 -translate-x-1/2",
-            MARKER_KIND_CLASSES[marker.kind],
-          )}
-          style={{ left: toPercent(marker.at.getTime()) }}
+          marker={marker}
+          clockWindow={clockWindow}
+          onSeek={onSeek}
         />
       ))}
-      <span
-        aria-hidden
-        className="bg-foreground absolute inset-y-0 w-0.5 -translate-x-1/2"
-        style={{ left: toPercent(playheadMs) }}
-      />
-    </button>
+    </div>
   );
 }
 
-/** A key to the timeline, naming only the kinds of mark it actually carries. */
+/** A key to the timeline, naming only the kinds of mark it carries, and each incident outcome apart. */
+// Walks kinds then outcomes rather than the markers, so the legend's order is
+// fixed whatever order the markers fall in.
 function RecordingLegend({ markers, hasGaps }: RecordingLegendProps) {
-  const kinds = Object.values(RecordingMarkerKind).filter((kind) =>
-    markers.some((marker) => marker.kind === kind),
+  const entries = Object.values(RecordingMarkerKind).flatMap((kind) =>
+    [null, ...Object.values(IncidentOutcome)].flatMap((outcome) => {
+      const marker = markers.find(
+        (entry) => entry.kind === kind && entry.outcome === outcome,
+      );
+      if (marker === undefined) return [];
+      return [
+        {
+          key: `${kind}-${outcome}`,
+          className: toMarkerClass(marker),
+          label:
+            outcome === null
+              ? RECORDING_MARKER_KIND_LABELS[kind]
+              : `${RECORDING_MARKER_KIND_LABELS[kind]} · ${INCIDENT_OUTCOME_LABELS[outcome]}`,
+        },
+      ];
+    }),
   );
-  if (kinds.length === 0 && !hasGaps) return null;
+  if (entries.length === 0 && !hasGaps) return null;
 
   return (
     <ul className="text-muted-foreground flex flex-wrap items-center gap-x-4 gap-y-1 text-xs">
-      {kinds.map((kind) => (
-        <li key={kind} className="flex items-center gap-1.5">
+      {entries.map((entry) => (
+        <li key={entry.key} className="flex items-center gap-1.5">
           <span
             aria-hidden
-            className={cn("h-3 w-0.5 rounded-full", MARKER_KIND_CLASSES[kind])}
+            className={cn("h-3 w-0.5 rounded-full", entry.className)}
           />
-          {RECORDING_MARKER_KIND_LABELS[kind]}
+          {entry.label}
         </li>
       ))}
       {hasGaps ? (

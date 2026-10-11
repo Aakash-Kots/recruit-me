@@ -27,6 +27,10 @@ export function toQueuedEvalView(view: AssessmentEvalView): AssessmentEvalView {
       unreviewedPaths: [],
       earlierAttempts: run.earlierAttempts,
       isUpstreamChanged: false,
+      narrativePromptVersion: null,
+      recordingPromptVersion: null,
+      sessionRecordId: null,
+      upstreamAttempts: null,
     },
   };
 }

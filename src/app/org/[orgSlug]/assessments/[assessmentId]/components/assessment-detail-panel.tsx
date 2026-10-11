@@ -28,6 +28,7 @@ import { OrgSection } from "@/lib/enums/organizations";
 import { StatusTone } from "@/lib/enums/status";
 import { AssessmentNotFoundError } from "@/lib/errors/assessments";
 import { findTourEval } from "@/lib/helpers/assessment-evals/find-tour-eval";
+import { toCodeIssueTraces } from "@/lib/helpers/eval-incidents/steering-report";
 import { resolveNextRefreshAt } from "@/lib/helpers/assessments/resolve-next-refresh-at";
 import { buildOrgRoute } from "@/lib/helpers/routes/build-org-route";
 import { requireWorkspace } from "@/server/organizations";
@@ -90,6 +91,9 @@ export async function AssessmentDetailPanel({
   // Work that was never collected has nothing an eval could judge, so it shows no tiles.
   const isCollected = ASSESSMENT_COLLECTED_STATUSES.includes(detail.status);
   const tourEval = isCollected ? findTourEval(board.evals) : null;
+  const steeringView =
+    board.evals.find((view) => view.eval === AssessmentEval.Steering) ?? null;
+  const issueTraces = toCodeIssueTraces(steeringView);
   const recordingPromise = isRecordingStarted
     ? loadAssessmentRecording({
         ...scope,
@@ -132,11 +136,12 @@ export async function AssessmentDetailPanel({
                     : null),
                 isCalibrationOnly: view.calibrationLevels !== null,
                 content: (
-                  <Suspense fallback={<EvalReportSkeleton />}>
+                  <Suspense fallback={<EvalReportSkeleton eval={view.eval} />}>
                     <EvalReportPanel
                       detail={detail}
                       view={view}
                       isManager={isManager}
+                      issueTraces={issueTraces}
                     />
                   </Suspense>
                 ),
@@ -187,6 +192,12 @@ export async function AssessmentDetailPanel({
                     board.evals.find(
                       (view) => view.eval === AssessmentEval.Code,
                     )?.run ?? null
+                  }
+                  incidents={
+                    steeringView?.run?.status ===
+                    AssessmentEvalRunStatus.Completed
+                      ? steeringView.run.incidents
+                      : []
                   }
                   dashboardPromise={loadBusinessAssessmentDashboard(scope)}
                   pullRequestsPromise={listAssessmentPullRequestViews(scope)}

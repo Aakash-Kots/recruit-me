@@ -19,14 +19,6 @@ type EvalReviewTourHostProps = {
 };
 
 // /////////////////////////////////////////////
-/* Constants */
-// /////////////////////////////////////////////
-
-// Temporary while the tour copy is finalised: plays on every visit. Delete
-// before merging.
-const IS_REPLAYED_EVERY_VISIT = true;
-
-// /////////////////////////////////////////////
 /* Component */
 // /////////////////////////////////////////////
 
@@ -54,7 +46,7 @@ export function EvalReviewTourHost({ userId }: EvalReviewTourHostProps) {
 
   if (
     !hasHydrated ||
-    (isSeen && !IS_REPLAYED_EVERY_VISIT) ||
+    isSeen ||
     !isWide ||
     !isStartedClosed ||
     isInspectorClosedMidTour

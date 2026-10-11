@@ -203,6 +203,10 @@ export function toAssessmentEvalRunView(
       upstreamAttempts: run.upstreamAttempts,
       headRuns,
     }),
+    narrativePromptVersion: run.narrativePromptVersion,
+    recordingPromptVersion: run.recordingPromptVersion,
+    sessionRecordId: run.sessionRecordId,
+    upstreamAttempts: run.upstreamAttempts,
   };
 
   switch (run.status) {

@@ -67,7 +67,7 @@ export function EvalCellValue({
     assessmentId,
     eval: cell.eval,
   });
-  const view = { eval: cell.eval, run: cell.run };
+  const view = { eval: cell.eval, run: cell.run, awaitingUpstream: null };
   const pill = toEvalRunPill(view);
   if (
     cell.run?.status !== AssessmentEvalRunStatus.Completed ||

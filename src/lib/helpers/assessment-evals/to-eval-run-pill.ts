@@ -1,4 +1,5 @@
 import {
+  ASSESSMENT_EVAL_CATALOG,
   ASSESSMENT_EVAL_RUN_STATUS_LABELS,
   EVAL_DISTRIBUTION_BUCKET_LABELS,
 } from "@/lib/constants/assessment-evals";
@@ -30,13 +31,17 @@ const RUNNING_LABELS: Partial<Record<AssessmentEval, string>> = {
 export function toEvalRunPill({
   eval: assessmentEval,
   run,
+  awaitingUpstream,
 }: ToEvalRunPillInput): AssessmentSectionPill | null {
   if (run === null) return { tone: StatusTone.Gray, label: "Not run" };
   switch (run.status) {
     case AssessmentEvalRunStatus.Pending:
       return {
         tone: StatusTone.Gray,
-        label: ASSESSMENT_EVAL_RUN_STATUS_LABELS[run.status],
+        label:
+          awaitingUpstream === null
+            ? ASSESSMENT_EVAL_RUN_STATUS_LABELS[run.status]
+            : `Waiting for ${ASSESSMENT_EVAL_CATALOG[awaitingUpstream].label}`,
       };
     case AssessmentEvalRunStatus.Running:
       return {

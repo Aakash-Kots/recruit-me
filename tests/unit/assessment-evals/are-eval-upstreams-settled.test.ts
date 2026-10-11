@@ -3,7 +3,10 @@ import {
   AssessmentEval,
   AssessmentEvalRunStatus,
 } from "@/lib/enums/assessment-evals";
-import { areEvalUpstreamsSettled } from "@/lib/helpers/assessment-evals/are-eval-upstreams-settled";
+import {
+  areEvalUpstreamsSettled,
+  findAwaitedEvalUpstream,
+} from "@/lib/helpers/assessment-evals/are-eval-upstreams-settled";
 import type { EvalChainRun } from "@/lib/types/assessment-evals";
 
 // /////////////////////////////////////////////
@@ -78,5 +81,57 @@ describe("areEvalUpstreamsSettled", () => {
         runs: [codeRun(status)],
       }),
     ).toBe(true);
+  });
+});
+
+describe("findAwaitedEvalUpstream", () => {
+  test("is null for an eval with no upstreams", () => {
+    expect(
+      findAwaitedEvalUpstream({
+        eval: AssessmentEval.Code,
+        enabledEvals: BOTH_EVALS,
+        runs: [],
+      }),
+    ).toBeNull();
+  });
+
+  test("names Code while it has no run on the head", () => {
+    expect(
+      findAwaitedEvalUpstream({
+        eval: AssessmentEval.Steering,
+        enabledEvals: BOTH_EVALS,
+        runs: [],
+      }),
+    ).toBe(AssessmentEval.Code);
+  });
+
+  test("names Code while it is in flight", () => {
+    expect(
+      findAwaitedEvalUpstream({
+        eval: AssessmentEval.Steering,
+        enabledEvals: BOTH_EVALS,
+        runs: [codeRun(AssessmentEvalRunStatus.Running)],
+      }),
+    ).toBe(AssessmentEval.Code);
+  });
+
+  test("is null once Code is terminal", () => {
+    expect(
+      findAwaitedEvalUpstream({
+        eval: AssessmentEval.Steering,
+        enabledEvals: BOTH_EVALS,
+        runs: [codeRun(AssessmentEvalRunStatus.Failed)],
+      }),
+    ).toBeNull();
+  });
+
+  test("is null when Code isn't enabled", () => {
+    expect(
+      findAwaitedEvalUpstream({
+        eval: AssessmentEval.Steering,
+        enabledEvals: [AssessmentEval.Steering],
+        runs: [],
+      }),
+    ).toBeNull();
   });
 });

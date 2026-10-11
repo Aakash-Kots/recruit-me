@@ -7,9 +7,9 @@ Planned in four docs, and **shipped as one PR per doc**, in order. Each doc name
 | Part | PR | State |
 |---|---|---|
 | 01 | `feat(evals): steering incidents from the session record` | Merged as #206 (`afb0cac`), migration 0109 |
-| 02 | `feat(evals): check the recording around steering incidents` | Planned, no migration |
-| 03 | `feat(evals): judge Steering from incidents` | Planned |
-| 04 | Report UI | Planned |
+| 02 | `feat(evals): check the recording around steering incidents` | Merged as #208 (`9eecc34`), no migration |
+| 03 | `feat(evals): judge Steering from incidents` | Merged as #211 (`266c4235`), migration 0110 |
+| 04 | `feat(evals): steering report UI` | Planned, no migration |
 
 After all four:
 
@@ -29,7 +29,7 @@ After all four:
 | 01 | [Incidents](01-incidents.md) | `loadCodeEvalIssues`, line attribution, the six finders, caps, the incident table, lineage pinning |
 | 02 | [Recording check](02-recording-check.md) | Clip windows and merging, the Gemini call per clip, no-footage rules, the direct-call budget |
 | 03 | [Judge and levels](03-judge.md) | Per-incident answers, the outcome table, the level rule and rates, the narrative, evidence keys, "In calibration", stale-upstream re-run |
-| 04 | [Report UI](04-report-ui.md) | Tile, scorecard rates, the incident list, recording markers and `?at=`, Code's "who wrote it", inspector, tour, skeletons |
+| 04 | [Report UI](04-report-ui.md) | Tile rates, the incident list and evidence, recording jump and markers, Code's "who wrote it", re-run copy, calibration-only data, tour, skeletons |
 
 Each part's tests pass on its own. Until 03 merges, the run still settles `NotAssessable`/`BeingRebuilt` after its last step.
 

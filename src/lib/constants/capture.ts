@@ -338,3 +338,14 @@ export const CAPTURE_QUERY_UNAVAILABLE_SENTENCES: Readonly<
   [CaptureQueryUnavailableReason.NoIntentLabels]:
     "The prompts have not been labelled by intent yet, so they can't be filtered by it.",
 };
+
+/** What each verify command category reads as. */
+export const VERIFICATION_CATEGORY_LABELS: Record<
+  VerificationCategory,
+  string
+> = {
+  [VerificationCategory.Test]: "Tests",
+  [VerificationCategory.Build]: "Build",
+  [VerificationCategory.Lint]: "Lint",
+  [VerificationCategory.Typecheck]: "Typecheck",
+};

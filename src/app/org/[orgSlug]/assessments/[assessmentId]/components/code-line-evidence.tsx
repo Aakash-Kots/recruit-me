@@ -13,6 +13,11 @@ type GitHubLinkProps = {
   label: string;
 };
 
+type HighlightedCodeBlockProps = {
+  code: string;
+  language: string;
+};
+
 type CodeEvidenceProps = {
   href: string | null;
   path: string;
@@ -48,28 +53,38 @@ export function GitHubLink({ href, label }: GitHubLinkProps) {
 }
 
 // Unclamped, unlike the old inline list: the pane is where a reviewer reads the code.
+/** A block of code highlighted on the server, wrapping long lines. */
+export async function HighlightedCodeBlock({
+  code,
+  language,
+}: HighlightedCodeBlockProps) {
+  const lines = await highlightCode({ code, language });
+
+  return (
+    <pre className="bg-muted rounded-lg p-3 font-mono text-xs leading-relaxed break-words whitespace-pre-wrap">
+      <code>
+        <HighlightedCode lines={lines} />
+      </code>
+    </pre>
+  );
+}
+
 /** A cited code quote, highlighted on the server, under its path and place in the file. */
-export async function CodeEvidence({
+export function CodeEvidence({
   href,
   path,
   locator,
   quote,
 }: CodeEvidenceProps) {
-  const lines = await highlightCode({
-    code: quote,
-    language: resolveLanguageFromPath(path),
-  });
-
   return (
     <div className="flex min-w-0 flex-col gap-2">
       <p className="font-mono text-xs break-all">
         {path} <span className="text-muted-foreground">{locator}</span>
       </p>
-      <pre className="bg-muted rounded-lg p-3 font-mono text-xs leading-relaxed break-words whitespace-pre-wrap">
-        <code>
-          <HighlightedCode lines={lines} />
-        </code>
-      </pre>
+      <HighlightedCodeBlock
+        code={quote}
+        language={resolveLanguageFromPath(path)}
+      />
       <GitHubLink href={href} label="Open on GitHub" />
     </div>
   );

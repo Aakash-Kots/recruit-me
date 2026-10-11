@@ -84,13 +84,18 @@ export function EvalReportCoverage({
         <div className="flex flex-col gap-1">
           {scope.isNarrow ? (
             <p className="font-medium">
-              This eval saw only part of the work. Weigh its level with that in mind.
+              This eval saw only part of the work. Weigh its result with that in
+              mind.
             </p>
           ) : null}
           {scope.lines.map((line) => (
             <p
               key={line}
-              className={scope.isNarrow ? "text-pretty" : "text-muted-foreground text-pretty"}
+              className={
+                scope.isNarrow
+                  ? "text-pretty"
+                  : "text-muted-foreground text-pretty"
+              }
             >
               {line}
             </p>

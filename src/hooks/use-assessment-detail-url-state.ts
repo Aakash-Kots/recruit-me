@@ -1,7 +1,10 @@
 "use client";
 
 import { useSearchParams } from "next/navigation";
-import { EVAL_REPORT_EVIDENCE_PARAM } from "@/lib/constants/assessment-evals";
+import {
+  EVAL_REPORT_EVIDENCE_PARAM,
+  EVAL_REPORT_INCIDENT_FILTER_PARAM,
+} from "@/lib/constants/assessment-evals";
 import {
   ASSESSMENT_DETAIL_SECTION_PARAM,
   ASSESSMENT_EVAL_PARAM,
@@ -27,6 +30,8 @@ type UseAssessmentDetailUrlStateResult = {
   /** The instant the Recording sheet was asked to open at, or null unless it is open. */
   recordingAt: Date | null;
   showSection: (section: AssessmentDetailSection) => void;
+  /** Opens the Recording sheet seeked to an instant, closing the eval inspector. */
+  showRecordingAt: (at: Date) => void;
   closeSection: () => void;
 };
 
@@ -57,7 +62,8 @@ export function useAssessmentDetailUrlState(): UseAssessmentDetailUrlStateResult
         key !== ASSESSMENT_DETAIL_SECTION_PARAM &&
         key !== ASSESSMENT_RECORDING_AT_PARAM &&
         key !== ASSESSMENT_EVAL_PARAM &&
-        key !== EVAL_REPORT_EVIDENCE_PARAM,
+        key !== EVAL_REPORT_EVIDENCE_PARAM &&
+        key !== EVAL_REPORT_INCIDENT_FILTER_PARAM,
     );
     const query = new URLSearchParams([
       ...keptEntries,
@@ -79,6 +85,15 @@ export function useAssessmentDetailUrlState(): UseAssessmentDetailUrlStateResult
         null,
         "",
         buildHref({ section, recordingAt: null }),
+      ),
+    showRecordingAt: (at) =>
+      window.history.pushState(
+        null,
+        "",
+        buildHref({
+          section: AssessmentDetailSection.Recording,
+          recordingAt: at,
+        }),
       ),
     closeSection: () =>
       window.history.replaceState(

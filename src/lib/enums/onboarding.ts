@@ -64,6 +64,7 @@ export enum TourTarget {
   EvalReportVerdict = "eval-report-verdict",
   EvalReportScorecard = "eval-report-scorecard",
   EvalReportConcerns = "eval-report-concerns",
+  IncidentWatch = "incident-watch",
   EvalEvidencePane = "eval-evidence-pane",
   EvalReportColumn = "eval-report-column",
   EvalInspectorTabs = "eval-inspector-tabs",

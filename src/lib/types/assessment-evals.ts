@@ -707,6 +707,13 @@ export type AssessmentEvalRunMeta = {
   earlierAttempts: EvalRunAttemptSummary[];
   /** Whether an upstream eval this run read has been re-run since. */
   isUpstreamChanged: boolean;
+  /** Steering only: the narrative and recording check versions it was judged under. */
+  narrativePromptVersion: number | null;
+  recordingPromptVersion: number | null;
+  /** Steering only: the session record it read, null before it read one. */
+  sessionRecordId: string | null;
+  /** Which attempt of each upstream eval the run read; null when it read none. */
+  upstreamAttempts: EvalUpstreamAttempts | null;
 };
 
 /** One replaced attempt of a run, as its report lists it. */
@@ -748,8 +755,8 @@ export type ReleasedEvalRunView = CompletedEvalRunBase & {
   levelLabel: string;
 };
 
-// The stored level exists, but the view never carries it, so no component can
-// show it by accident; only the inspector reads it, from `calibrationLevels`.
+// The view never carries the stored level, so nothing shows it by accident; only
+// the inspector, scorecard and calibration-only disclosure read `calibrationLevels`.
 /** A completed run of an eval still in calibration, with every level hidden. */
 export type CalibratingEvalRunView = CompletedEvalRunBase & {
   isInCalibration: true;
@@ -803,6 +810,8 @@ export type AssessmentEvalView = {
   run: AssessmentEvalRunView | null;
   /** The hidden levels of a completed run in calibration; null otherwise. */
   calibrationLevels: EvalCalibrationLevels | null;
+  /** The first enabled upstream with no terminal run on the head, which a queued run waits for. */
+  awaitingUpstream: AssessmentEval | null;
 };
 
 /** Every visible eval of one assessment, judged on its submitted head. */
@@ -827,7 +836,7 @@ export type RankedEvalClaim = {
 
 /** One citation on an eval report, with the id the evidence pane selects it by. */
 export type EvalReportEvidence = {
-  /** Positional and stable for a run: `d.<dimension>.<n>`, `c.<concern>.<n>` or `s.<strength>.<n>`. */
+  /** Positional and stable for a run: `d.<dimension>.<n>`, `c.<concern>.<n>` or `s.<strength>.<n>`; an incident citation takes its incident's `x.<key>`. */
   id: string;
   citation: AssessmentEvalCitationView;
   /** The claim or dimension the citation backs, shown above it in the pane. */
@@ -858,8 +867,16 @@ export type EvalReport = {
   concerns: EvalReportFinding[];
   /** Strongest first. */
   strengths: EvalReportFinding[];
-  /** Every citation in reading order: concerns, dimensions, then strengths. */
+  /** Every citation the pane shows, in reading order: concerns, dimensions, then strengths. */
   evidence: EvalReportEvidence[];
+  /** Steering only: every incident in key order, each one pane entry its citations share. */
+  incidents: EvalReportIncident[];
+};
+
+/** One Steering incident on an eval report, selected by its `x.<key>` id. */
+export type EvalReportIncident = {
+  id: string;
+  incident: EvalIncidentView;
 };
 
 /** What an eval report says about how much of the submission a run saw. */
@@ -905,6 +922,8 @@ export type StoredEvalRunRecord = {
   providerSlug: string | null;
   /** Which attempt of each upstream eval the run read; null when it read none. */
   upstreamAttempts: EvalUpstreamAttempts | null;
+  /** Steering only: the session record it read, null before it read one. */
+  sessionRecordId: string | null;
   coverage: StoredEvalRunCoverage | null;
   level: number | null;
   summary: string | null;
@@ -946,6 +965,8 @@ export type ListAssessmentEvalTilesInput = {
   visible: readonly AssessmentEval[];
   runsByEval: ReadonlyMap<AssessmentEval, AssessmentEvalRunView>;
   calibrationLevelsByEval: ReadonlyMap<AssessmentEval, EvalCalibrationLevels>;
+  /** Every run on the submitted head, which the upstream a queued run waits for is read from. */
+  headRuns: readonly EvalChainRun[];
 };
 
 /** A run's eval, the contract version it was judged under, and a Code run's profile. */
@@ -1005,10 +1026,18 @@ export type UnscoredEvalRunState = {
 /** A run reduced to what a cohort cell and a state pill read. */
 export type EvalRunState = CompletedEvalRunState | UnscoredEvalRunState;
 
+/** What a manager's re-run button reads to name what the re-run will do. */
+export type EvalRerunLabelInput = Pick<
+  AssessmentEvalView,
+  "eval" | "run" | "awaitingUpstream"
+>;
+
 /** An eval and its run's state, or null when it has not run: all a state pill reads. */
 export type ToEvalRunPillInput = {
   eval: AssessmentEval;
   run: EvalRunState | null;
+  /** The upstream a queued run waits for; always null in a cohort. */
+  awaitingUpstream: AssessmentEval | null;
 };
 
 /** One stored run of a collected assessment, reduced to what a cohort reads. */
