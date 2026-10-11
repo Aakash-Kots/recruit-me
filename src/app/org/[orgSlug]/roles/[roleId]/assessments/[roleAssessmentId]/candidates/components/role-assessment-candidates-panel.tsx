@@ -3,6 +3,7 @@ import { RoleAssessmentCandidateList } from "@/app/org/[orgSlug]/roles/[roleId]/
 import { RoleAssessmentEditorHeader } from "@/app/org/[orgSlug]/roles/[roleId]/assessments/[roleAssessmentId]/components/role-assessment-editor-header";
 import { RoleAssessmentSectionTabs } from "@/app/org/[orgSlug]/roles/[roleId]/assessments/[roleAssessmentId]/components/role-assessment-section-tabs";
 import { ORGANIZATION_MANAGER_ROLES } from "@/lib/constants/organizations";
+import { AssessmentKind } from "@/lib/enums/assessments";
 import { OrgSection } from "@/lib/enums/organizations";
 import {
   RoleAssessmentNotFoundError,
@@ -13,6 +14,7 @@ import {
   buildOrgRoute,
 } from "@/lib/helpers/routes/build-org-route";
 import { requireWorkspace } from "@/server/organizations";
+import { loadRoleAssessmentCohort } from "@/server/services/ranking/load-role-assessment-cohort";
 import { countRoleAssessmentAttempts } from "@/server/services/roles/count-role-assessment-attempts";
 import { loadRoleAssessment } from "@/server/services/roles/load-role-assessment";
 import { loadRoleGrid } from "@/server/services/roles/load-role-grid";
@@ -47,7 +49,9 @@ export async function RoleAssessmentCandidatesPanel({
     actorUserId: workspace.userId,
   };
 
-  const [detail, grid, sentCount] = await Promise.all([
+  // The cohort loads alongside the rest rather than after the kind is known;
+  // a simulation's is dropped, since it has no Code or Steering run to rank on.
+  const [detail, grid, sentCount, submittedCohort] = await Promise.all([
     loadRoleAssessment({ ...scope, roleAssessmentId }).catch(
       (error: unknown) => {
         if (error instanceof RoleAssessmentNotFoundError) notFound();
@@ -59,8 +63,13 @@ export async function RoleAssessmentCandidatesPanel({
       throw error;
     }),
     countRoleAssessmentAttempts({ ...scope, roleAssessmentId }),
+    loadRoleAssessmentCohort({ ...scope, roleAssessmentId }),
   ]);
   if (detail.roleAssessment.roleId !== roleId) notFound();
+  const cohort =
+    detail.roleAssessment.settings.kind === AssessmentKind.Code
+      ? submittedCohort
+      : null;
 
   return (
     <div className="flex w-full flex-col gap-6">
@@ -101,6 +110,7 @@ export async function RoleAssessmentCandidatesPanel({
         roleStatus={grid.role.status}
         roleAssessment={detail.roleAssessment}
         candidates={grid.candidates}
+        cohort={cohort}
         searchHref={buildOrgRoute({
           slug: orgSlug,
           section: OrgSection.Search,

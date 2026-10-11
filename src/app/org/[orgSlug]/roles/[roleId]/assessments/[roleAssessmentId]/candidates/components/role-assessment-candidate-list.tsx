@@ -6,16 +6,29 @@ import {
   UsersThree,
 } from "@phosphor-icons/react";
 import Link from "next/link";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useMemo, useState } from "react";
+import { setWorkspaceRoleAssessmentRankingPreset } from "@/app/org/[orgSlug]/actions";
+import { RankedCohort } from "@/app/org/[orgSlug]/roles/[roleId]/assessments/[roleAssessmentId]/candidates/components/ranked-cohort";
 import { RoleCandidateCards } from "@/app/org/[orgSlug]/roles/[roleId]/components/role-candidate-cards";
+import { useOptimisticAction } from "@/hooks/use-optimistic-action";
 import { useRoleCandidateDecisions } from "@/hooks/use-role-candidate-decisions";
+import { RANKING_MIN_COHORT } from "@/lib/constants/ranking";
 import { ROLE_CANDIDATE_FILTER_KEYS } from "@/lib/constants/roles";
 import { RoleAssessmentStatus } from "@/lib/enums/assessments";
 import { EmptyStatePlacement } from "@/lib/enums/empty-state";
+import {
+  CohortUnrankedReason,
+  type RankingWeightPreset,
+} from "@/lib/enums/ranking";
 import { RoleStatus } from "@/lib/enums/roles";
 import { parseFilterQuery } from "@/lib/helpers/common/parse-filter-query";
+import { rankRoleAssessmentCohort } from "@/lib/helpers/ranking/rank-role-assessment-cohort";
 import { filterRoleCandidates } from "@/lib/helpers/roles/filter-role-candidates";
 import { splitRoleCandidatesBySent } from "@/lib/helpers/roles/split-role-candidates-by-sent";
+import type {
+  CohortCandidateInput,
+  RankedCohort as RankedCohortValue,
+} from "@/lib/types/ranking";
 import type {
   RoleAssessmentSummary,
   RoleGridCandidate,
@@ -37,6 +50,8 @@ type RoleAssessmentCandidateListProps = {
   roleAssessment: RoleAssessmentSummary;
   /** Every candidate on the role, whatever the decision. */
   candidates: RoleGridCandidate[];
+  /** Each submitted candidate's ranking inputs; null for an assessment that isn't ranked, a simulation. */
+  cohort: CohortCandidateInput[] | null;
   searchHref: string;
   /** Whether the viewer can send the assessment and decide on candidates' sends. */
   canManage: boolean;
@@ -52,6 +67,21 @@ type CandidateGroupProps = {
   children: ReactNode;
 };
 
+type GroupSentCandidatesInput = {
+  sent: readonly RoleGridCandidate[];
+  cohort: readonly CohortCandidateInput[];
+  ranked: RankedCohortValue;
+};
+
+type SentCandidateGroups = {
+  /** Submitted and waiting on a ranking: everyone in a cohort too small to rank. */
+  submitted: RoleGridCandidate[];
+  /** Sent and not yet submitted, or submitted with evals still running. */
+  inProgress: RoleGridCandidate[];
+  /** Submitted with no eval result to rank on. */
+  notRanked: RoleGridCandidate[];
+};
+
 type DescribeSendBlockerInput = {
   roleAssessmentStatus: RoleAssessmentStatus;
   roleStatus: RoleStatus;
@@ -60,6 +90,49 @@ type DescribeSendBlockerInput = {
 // /////////////////////////////////////////////
 /* Helpers */
 // /////////////////////////////////////////////
+
+// Ranked candidates sit in the lanes, so they belong to no group here. A cohort
+// too small to rank keeps every submission together under Submitted.
+/** The sent candidates outside the lanes, by where their submission stands. */
+function groupSentCandidates({
+  sent,
+  cohort,
+  ranked,
+}: GroupSentCandidatesInput): SentCandidateGroups {
+  const submittedIds = new Set(cohort.map((entry) => entry.roleCandidateId));
+  const reasonById = new Map(
+    ranked.unranked.map((entry) => [entry.roleCandidateId, entry.reason]),
+  );
+  const notSubmitted = sent.filter(
+    (entry) => !submittedIds.has(entry.roleCandidateId),
+  );
+
+  if (!ranked.isRanked) {
+    return {
+      submitted: sent.filter((entry) =>
+        submittedIds.has(entry.roleCandidateId),
+      ),
+      inProgress: notSubmitted,
+      notRanked: [],
+    };
+  }
+  return {
+    submitted: [],
+    inProgress: [
+      ...notSubmitted,
+      ...sent.filter(
+        (entry) =>
+          reasonById.get(entry.roleCandidateId) ===
+          CohortUnrankedReason.EvalsRunning,
+      ),
+    ],
+    notRanked: sent.filter(
+      (entry) =>
+        reasonById.get(entry.roleCandidateId) ===
+        CohortUnrankedReason.NoEvalResult,
+    ),
+  };
+}
 
 /** Why the not-sent candidates have no Send, or null when they can be sent it. */
 function describeSendBlocker({
@@ -116,8 +189,9 @@ function CandidateGroup({
 // /////////////////////////////////////////////
 
 // The filter is held in state alone: the page reads no search params, so it
-// stays a plain link and a refresh starts unfiltered.
-/** One role assessment's candidates: those sent it first, then the rest of the role with a Send each. */
+// stays a plain link and a refresh starts unfiltered. Ranks are taken over the
+// whole cohort before the filter, so filtering hides cards without renumbering.
+/** One role assessment's candidates: submissions ranked into tier lanes, then those in progress, then the rest of the role. */
 export function RoleAssessmentCandidateList({
   organizationId,
   orgSlug,
@@ -125,12 +199,23 @@ export function RoleAssessmentCandidateList({
   roleStatus,
   roleAssessment,
   candidates: serverCandidates,
+  cohort,
   searchHref,
   canManage,
 }: RoleAssessmentCandidateListProps) {
   const { candidates, pendingRoleCandidateIds, setStatus } =
     useRoleCandidateDecisions({ organizationId, candidates: serverCandidates });
+  const { state: preset, commit: commitPreset } = useOptimisticAction(
+    roleAssessment.settings.rankingWeightPreset,
+  );
   const [query, setQuery] = useState("");
+  const ranked = useMemo(
+    () =>
+      cohort === null
+        ? null
+        : rankRoleAssessmentCohort({ candidates: cohort, preset }),
+    [cohort, preset],
+  );
 
   const filter = parseFilterQuery({
     query,
@@ -158,6 +243,18 @@ export function RoleAssessmentCandidateList({
     onSetStatus: setStatus,
   };
 
+  function handlePresetChange(nextPreset: RankingWeightPreset) {
+    commitPreset({
+      apply: () => nextPreset,
+      action: () =>
+        setWorkspaceRoleAssessmentRankingPreset({
+          organizationId,
+          roleAssessmentId: roleAssessment.id,
+          rankingWeightPreset: nextPreset,
+        }),
+    });
+  }
+
   if (candidates.length === 0) {
     return (
       <EmptyState
@@ -180,6 +277,89 @@ export function RoleAssessmentCandidateList({
         }
         placement={EmptyStatePlacement.Standalone}
       />
+    );
+  }
+
+  const notSentGroup = (
+    <CandidateGroup
+      title="Not sent"
+      count={notSent.length}
+      emptyMessage="Everyone on the role has been sent this assessment."
+      notice={
+        canManage
+          ? describeSendBlocker({
+              roleAssessmentStatus: roleAssessment.status,
+              roleStatus,
+            })
+          : null
+      }
+    >
+      <RoleCandidateCards {...cardProps} candidates={notSent} />
+    </CandidateGroup>
+  );
+
+  let sentGroups: ReactNode;
+  if (cohort === null || ranked === null || cohort.length === 0) {
+    sentGroups = (
+      <CandidateGroup
+        title="Sent"
+        count={sent.length}
+        emptyMessage="Nobody has been sent this assessment yet."
+        notice={null}
+      >
+        <RoleCandidateCards {...cardProps} candidates={sent} />
+      </CandidateGroup>
+    );
+  } else {
+    const groups = groupSentCandidates({ sent, cohort, ranked });
+    sentGroups = (
+      <>
+        {ranked.isRanked ? (
+          <RankedCohort
+            orgSlug={orgSlug}
+            cohort={ranked}
+            submittedCount={cohort.length}
+            preset={preset}
+            canChangePreset={
+              canManage &&
+              roleAssessment.status !== RoleAssessmentStatus.Archived
+            }
+            onPresetChange={handlePresetChange}
+            visibleCandidatesById={
+              new Map(sent.map((entry) => [entry.roleCandidateId, entry]))
+            }
+            pendingRoleCandidateIds={pendingRoleCandidateIds}
+            onSetStatus={setStatus}
+          />
+        ) : (
+          <CandidateGroup
+            title="Submitted"
+            count={groups.submitted.length}
+            emptyMessage="No submissions match these filters."
+            notice={`Not ranked yet: ranking starts once ${RANKING_MIN_COHORT} submitted candidates have results (${ranked.scoredCount} so far).`}
+          >
+            <RoleCandidateCards {...cardProps} candidates={groups.submitted} />
+          </CandidateGroup>
+        )}
+        <CandidateGroup
+          title="In progress"
+          count={groups.inProgress.length}
+          emptyMessage="Nobody is part-way through this assessment."
+          notice={null}
+        >
+          <RoleCandidateCards {...cardProps} candidates={groups.inProgress} />
+        </CandidateGroup>
+        {groups.notRanked.length === 0 ? null : (
+          <CandidateGroup
+            title="Not ranked"
+            count={groups.notRanked.length}
+            emptyMessage="Every submission has a result to rank on."
+            notice="Submitted, but no eval produced a result to rank on."
+          >
+            <RoleCandidateCards {...cardProps} candidates={groups.notRanked} />
+          </CandidateGroup>
+        )}
+      </>
     );
   }
 
@@ -211,29 +391,8 @@ export function RoleAssessmentCandidateList({
         />
       ) : (
         <>
-          <CandidateGroup
-            title="Sent"
-            count={sent.length}
-            emptyMessage="Nobody has been sent this assessment yet."
-            notice={null}
-          >
-            <RoleCandidateCards {...cardProps} candidates={sent} />
-          </CandidateGroup>
-          <CandidateGroup
-            title="Not sent"
-            count={notSent.length}
-            emptyMessage="Everyone on the role has been sent this assessment."
-            notice={
-              canManage
-                ? describeSendBlocker({
-                    roleAssessmentStatus: roleAssessment.status,
-                    roleStatus,
-                  })
-                : null
-            }
-          >
-            <RoleCandidateCards {...cardProps} candidates={notSent} />
-          </CandidateGroup>
+          {sentGroups}
+          {notSentGroup}
         </>
       )}
     </div>
