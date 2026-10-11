@@ -1,4 +1,5 @@
 import { ASSESSMENT_EVAL_CATALOG } from "@/lib/constants/assessment-evals";
+import { findAwaitedEvalUpstream } from "@/lib/helpers/assessment-evals/are-eval-upstreams-settled";
 import type {
   AssessmentEvalView,
   ListAssessmentEvalTilesInput,
@@ -15,11 +16,17 @@ export function listAssessmentEvalTiles({
   visible,
   runsByEval,
   calibrationLevelsByEval,
+  headRuns,
 }: ListAssessmentEvalTilesInput): AssessmentEvalView[] {
   return visible.map((assessmentEval) => ({
     eval: assessmentEval,
     label: ASSESSMENT_EVAL_CATALOG[assessmentEval].label,
     run: runsByEval.get(assessmentEval) ?? null,
     calibrationLevels: calibrationLevelsByEval.get(assessmentEval) ?? null,
+    awaitingUpstream: findAwaitedEvalUpstream({
+      eval: assessmentEval,
+      enabledEvals: visible,
+      runs: headRuns,
+    }),
   }));
 }

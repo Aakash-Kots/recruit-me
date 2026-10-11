@@ -283,6 +283,7 @@ export const RECORDING_MARKER_KIND_LABELS: Record<RecordingMarkerKind, string> =
     [RecordingMarkerKind.Commit]: "Commit",
     [RecordingMarkerKind.Prompt]: "Prompt",
     [RecordingMarkerKind.Question]: "Question",
+    [RecordingMarkerKind.Incident]: "Incident",
   };
 
 /** Share of the clock below which a recording with gaps reads as partial rather than gappy. */

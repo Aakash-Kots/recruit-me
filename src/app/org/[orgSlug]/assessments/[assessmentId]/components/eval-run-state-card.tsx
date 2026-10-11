@@ -1,11 +1,15 @@
 import { EvalReportReadingSkeleton } from "@/app/org/[orgSlug]/assessments/[assessmentId]/components/eval-report-skeleton";
 import { RerunEvalButton } from "@/app/org/[orgSlug]/assessments/[assessmentId]/components/eval-rerun-controls";
 import {
+  ASSESSMENT_EVAL_CATALOG,
   ASSESSMENT_EVAL_NOT_RUN_NOTE,
   ASSESSMENT_EVAL_RUN_STATUS_NOTES,
 } from "@/lib/constants/assessment-evals";
 import { AssessmentEvalRunStatus } from "@/lib/enums/assessment-evals";
-import { isEvalRerunOffered } from "@/lib/helpers/assessment-evals/is-eval-rerun-offered";
+import {
+  isEvalRerunOffered,
+  toEvalRerunLabel,
+} from "@/lib/helpers/assessment-evals/is-eval-rerun-offered";
 import { toEvalRunPill } from "@/lib/helpers/assessment-evals/to-eval-run-pill";
 import type { AssessmentEvalView } from "@/lib/types/assessment-evals";
 import { EvalRunPillLabel } from "@/shared-components/eval-run-pill-label";
@@ -45,7 +49,9 @@ function EvalRunStateDetail({ view }: EvalRunStateDetailProps) {
     case AssessmentEvalRunStatus.Running:
       return (
         <p className="text-muted-foreground text-sm text-pretty">
-          {ASSESSMENT_EVAL_RUN_STATUS_NOTES[run.status]}
+          {view.awaitingUpstream === null
+            ? ASSESSMENT_EVAL_RUN_STATUS_NOTES[run.status]
+            : `Will run after ${ASSESSMENT_EVAL_CATALOG[view.awaitingUpstream].label} finishes.`}
         </p>
       );
     case AssessmentEvalRunStatus.CitationFailed:
@@ -94,12 +100,12 @@ export function EvalRunStateCard({ view, isManager }: EvalRunStateCardProps) {
         {pill === null ? null : <EvalRunPillLabel view={view} pill={pill} />}
         <EvalRunStateDetail view={view} />
         {isManager && isEvalRerunOffered(view.run) ? (
-          <RerunEvalButton eval={view.eval} label="Re-run" />
+          <RerunEvalButton eval={view.eval} label={toEvalRerunLabel(view)} />
         ) : null}
       </section>
       {isInFlight ? (
         <div aria-hidden className="opacity-60">
-          <EvalReportReadingSkeleton />
+          <EvalReportReadingSkeleton eval={view.eval} />
         </div>
       ) : null}
     </div>

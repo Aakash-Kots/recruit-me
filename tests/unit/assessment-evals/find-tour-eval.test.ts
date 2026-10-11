@@ -29,6 +29,10 @@ const RUN_META: AssessmentEvalRunMeta = {
   unreviewedPaths: [],
   earlierAttempts: [],
   isUpstreamChanged: false,
+  narrativePromptVersion: null,
+  recordingPromptVersion: null,
+  sessionRecordId: null,
+  upstreamAttempts: null,
 };
 
 const COMPLETED_RUN: ReleasedEvalRunView = {
@@ -71,6 +75,7 @@ function buildView(
     label: assessmentEval,
     run,
     calibrationLevels: null,
+    awaitingUpstream: null,
   };
 }
 

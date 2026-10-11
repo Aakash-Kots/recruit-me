@@ -154,6 +154,8 @@ export enum RecordingMarkerKind {
   Prompt = "prompt",
   /** Where the candidate moved onto a follow-up question. */
   Question = "question",
+  /** Where a Steering incident began. */
+  Incident = "incident",
 }
 
 // Mirrors the `recording_gap_reason` pgEnum in schema.ts; also kept inside the coverage stamp's jsonb.

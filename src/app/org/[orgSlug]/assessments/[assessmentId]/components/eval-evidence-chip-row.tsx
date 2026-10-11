@@ -1,4 +1,8 @@
-import { EvalEvidenceChip } from "@/app/org/[orgSlug]/assessments/[assessmentId]/components/eval-evidence-chip";
+import {
+  EvalEvidenceChip,
+  EvalMomentChip,
+} from "@/app/org/[orgSlug]/assessments/[assessmentId]/components/eval-evidence-chip";
+import { EvalCitationKind } from "@/lib/enums/assessment-evals";
 import { describeCitationChip } from "@/lib/helpers/assessment-evals/describe-citation-chip";
 import type {
   EvalEvidenceChipContext,
@@ -27,16 +31,23 @@ export function EvalEvidenceChipRow({
 
   return (
     <ul aria-label="Evidence" className="flex flex-wrap gap-1.5">
-      {evidence.map(({ id, citation }) => (
-        <li key={id} className="min-w-0">
-          <EvalEvidenceChip
-            evidenceId={id}
-            kind={citation.kind}
-            chip={describeCitationChip({ citation, displayTimeZone })}
-            isDefault={id === defaultEvidenceId}
-          />
-        </li>
-      ))}
+      {evidence.map(({ id, citation }) => {
+        const chip = describeCitationChip({ citation, displayTimeZone });
+        return (
+          <li key={id} className="min-w-0">
+            {citation.kind === EvalCitationKind.Moment ? (
+              <EvalMomentChip at={citation.at} chip={chip} />
+            ) : (
+              <EvalEvidenceChip
+                evidenceId={id}
+                kind={citation.kind}
+                chip={chip}
+                isDefault={id === defaultEvidenceId}
+              />
+            )}
+          </li>
+        );
+      })}
     </ul>
   );
 }

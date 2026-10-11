@@ -47,6 +47,7 @@ import type {
   AssessmentSubmittedCommitView,
 } from "@/lib/types/assessments";
 import type { WorkingWithAiPrompt } from "@/lib/types/capture-query";
+import type { EvalIncidentView } from "@/lib/types/eval-incidents";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -57,6 +58,8 @@ type AssessmentDetailBodyProps = {
   detail: AssessmentBusinessDetail;
   /** The Code eval's run, whose criteria verdicts fill the Outcomes card; null when none was queued. */
   codeRun: AssessmentEvalRunView | null;
+  /** Steering's incidents, which mark the recording; empty until it completes. */
+  incidents: readonly EvalIncidentView[];
   dashboardPromise: Promise<AssessmentDashboard>;
   pullRequestsPromise: Promise<AssessmentPullRequestView[]>;
   recordingPromise: Promise<AssessmentRecordingPlayback | null>;
@@ -71,6 +74,7 @@ type RecordingEntryInput = {
   recording: AssessmentRecordingPlayback | null;
   countedCommits: readonly RecordingCommitView[];
   prompts: readonly WorkingWithAiPrompt[];
+  incidents: readonly EvalIncidentView[];
   now: Date;
 };
 
@@ -109,6 +113,7 @@ function buildRecordingEntry({
   recording,
   countedCommits,
   prompts,
+  incidents,
   now,
 }: RecordingEntryInput): AnswerBoardEntry {
   const { gaps, reading } = readWorkSessionRecording({
@@ -140,6 +145,7 @@ function buildRecordingEntry({
           markers={buildRecordingMarkers({
             commits: countedCommits,
             prompts,
+            incidents,
             clockWindow: recording.clockWindow,
           })}
           gaps={gaps}
@@ -212,6 +218,7 @@ function buildFollowUpEntry({
             kind: RecordingMarkerKind.Question,
             at: chapter.startedAt,
             label: `${RECORDING_MARKER_KIND_LABELS[RecordingMarkerKind.Question]} ${chapter.position} · ${clipActivitySnippet(chapter.prompt)}`,
+            outcome: null,
           }))}
         />
       ),
@@ -229,6 +236,7 @@ export async function AssessmentDetailBody({
   organizationId,
   detail,
   codeRun,
+  incidents,
   dashboardPromise,
   pullRequestsPromise,
   recordingPromise,
@@ -359,6 +367,7 @@ export async function AssessmentDetailBody({
             recording,
             countedCommits,
             prompts: availableWorkingWithAi?.prompts ?? [],
+            incidents,
             now,
           }),
         ]

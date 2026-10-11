@@ -44,6 +44,10 @@ const RUN_META: AssessmentEvalRunMeta = {
   unreviewedPaths: [],
   earlierAttempts: [],
   isUpstreamChanged: false,
+  narrativePromptVersion: null,
+  recordingPromptVersion: null,
+  sessionRecordId: null,
+  upstreamAttempts: null,
 };
 
 const COMPLETED_RUN: ReleasedEvalRunView = {
@@ -216,7 +220,13 @@ describe("isEvalPromptStale", () => {
 
 describe("toEvalRunPill", () => {
   test("labels a missing run as not run", () => {
-    expect(toEvalRunPill({ eval: AssessmentEval.Code, run: null })).toEqual({
+    expect(
+      toEvalRunPill({
+        eval: AssessmentEval.Code,
+        run: null,
+        awaitingUpstream: null,
+      }),
+    ).toEqual({
       tone: StatusTone.Gray,
       label: "Not run",
     });
@@ -227,22 +237,53 @@ describe("toEvalRunPill", () => {
       ...RUN_META,
       status: AssessmentEvalRunStatus.Running,
     };
-    expect(toEvalRunPill({ eval: AssessmentEval.Steering, run })?.label).toBe(
-      "Waiting for late activity",
-    );
-    expect(toEvalRunPill({ eval: AssessmentEval.Code, run })?.label).toBe(
-      "Running",
-    );
+    expect(
+      toEvalRunPill({
+        eval: AssessmentEval.Steering,
+        run,
+        awaitingUpstream: null,
+      })?.label,
+    ).toBe("Waiting for late activity");
+    expect(
+      toEvalRunPill({ eval: AssessmentEval.Code, run, awaitingUpstream: null })
+        ?.label,
+    ).toBe("Running");
+  });
+
+  test("names the upstream a pending run is waiting for", () => {
+    const run: AssessmentEvalRunView = {
+      ...RUN_META,
+      status: AssessmentEvalRunStatus.Pending,
+    };
+    expect(
+      toEvalRunPill({
+        eval: AssessmentEval.Steering,
+        run,
+        awaitingUpstream: AssessmentEval.Code,
+      }),
+    ).toEqual({ tone: StatusTone.Gray, label: "Waiting for Code" });
+    expect(
+      toEvalRunPill({
+        eval: AssessmentEval.Steering,
+        run,
+        awaitingUpstream: null,
+      })?.label,
+    ).toBe("Queued");
   });
 
   test("shows no pill for a current result and an amber one for a stale result", () => {
     expect(
-      toEvalRunPill({ eval: AssessmentEval.Code, run: COMPLETED_RUN }),
+      toEvalRunPill({
+        eval: AssessmentEval.Code,
+        run: COMPLETED_RUN,
+        awaitingUpstream: null,
+      }),
     ).toBeNull();
     expect(
       toEvalRunPill({
         eval: AssessmentEval.Code,
         run: { ...COMPLETED_RUN, isPromptStale: true },
+        awaitingUpstream: null,
       }),
     ).toEqual({ tone: StatusTone.Amber, label: "Older prompt" });
   });
@@ -259,10 +300,18 @@ describe("toEvalRunPill", () => {
       error: "uncited",
     };
     expect(
-      toEvalRunPill({ eval: AssessmentEval.Code, run: failed })?.tone,
+      toEvalRunPill({
+        eval: AssessmentEval.Code,
+        run: failed,
+        awaitingUpstream: null,
+      })?.tone,
     ).toBe(StatusTone.Red);
     expect(
-      toEvalRunPill({ eval: AssessmentEval.Code, run: citationFailed })?.tone,
+      toEvalRunPill({
+        eval: AssessmentEval.Code,
+        run: citationFailed,
+        awaitingUpstream: null,
+      })?.tone,
     ).toBe(StatusTone.Amber);
   });
 });
@@ -311,6 +360,7 @@ describe("listAssessmentEvalTiles", () => {
       visible: [AssessmentEval.Steering],
       runsByEval: new Map([[AssessmentEval.Code, COMPLETED_RUN]]),
       calibrationLevelsByEval: new Map(),
+      headRuns: [],
     });
     expect(
       tiles.map((tile) => [tile.eval, tile.label, tile.run?.status ?? null]),

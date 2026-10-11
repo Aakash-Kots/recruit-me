@@ -5,7 +5,9 @@ import type {
 } from "@/lib/enums/assessment-evals";
 import type {
   CodeEvalIssuesInputStatus,
+  CodeIssueTraceStatus,
   EvalIncidentEvidenceKeyKind,
+  EvalIncidentFilter,
   EvalIncidentKind,
   EvalLineAuthor,
   IncidentOutcome,
@@ -27,6 +29,7 @@ import type {
   StoredIncidentTextAnswer,
 } from "@/lib/schemas";
 import type {
+  AssessmentEvalDimensionView,
   StoredEvalDimension,
   StoredEvalDimensionRate,
   StoredEvalFinding,
@@ -588,3 +591,56 @@ export type StoreSteeringResultInput = {
   levels: LevelledSteeringRun;
   narrative: NarratedSteering;
 };
+
+// /////////////////////////////////////////////
+/* Report */
+// /////////////////////////////////////////////
+
+/** One dimension's key and the counts its rate reads from. */
+export type SteeringRateInput = Pick<
+  AssessmentEvalDimensionView,
+  "key" | "rate"
+>;
+
+/** One Steering dimension's rate in words, with its partial and unjudged counts apart. */
+export type SteeringRateWords = {
+  /** Such as "Caught 3 of 4 mistakes". */
+  headline: string;
+  /** Such as "1 partly"; null with no partials. */
+  partialNote: string | null;
+  /** Such as "2 couldn't be judged"; null with none. */
+  unknownNote: string | null;
+};
+
+/** What the recording showed of one incident, as its card reads it. */
+export type IncidentRecordingReading = {
+  /** What the candidate did, or why the footage can't say. */
+  summary: string;
+  /** Set when the agent's activity in the window wasn't captured. */
+  unrecordedNote: string | null;
+  quotes: string[];
+  /** Where Watch buttons seek, earliest first. */
+  watchTimes: Date[];
+};
+
+/** A run's incidents and the outcome to narrow them to. */
+export type FilterIncidentsInput = {
+  incidents: readonly EvalIncidentView[];
+  filter: EvalIncidentFilter;
+};
+
+/** Who wrote one of Code's issues, and the incident that shows how, when there is one. */
+export type CodeIssueTrace = {
+  author: EvalLineAuthor;
+  incidentKey: string | null;
+};
+
+/** What Steering says about who wrote Code's issues, keyed by issue id once traced. */
+export type CodeIssueTraces =
+  | {
+      status: CodeIssueTraceStatus.Traced;
+      byIssueId: Record<string, CodeIssueTrace>;
+    }
+  | {
+      status: CodeIssueTraceStatus.Tracing | CodeIssueTraceStatus.None;
+    };

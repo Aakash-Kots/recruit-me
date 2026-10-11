@@ -3,7 +3,15 @@ import {
   CodeEvalIssueConfidence,
   CodeEvalIssueSeverity,
 } from "@/lib/enums/assessment-evals";
-import { EvalIncidentKind } from "@/lib/enums/eval-incidents";
+import { CodeChangeAttributionBasis } from "@/lib/enums/capture";
+import {
+  CaughtMistakeSignal,
+  EvalIncidentFilter,
+  EvalIncidentKind,
+  EvalLineAuthor,
+  IncidentOutcome,
+} from "@/lib/enums/eval-incidents";
+import { StatusTone } from "@/lib/enums/status";
 
 // /////////////////////////////////////////////
 /* Constants */
@@ -105,6 +113,17 @@ export const EVAL_INCIDENT_KIND_LABELS: Record<EvalIncidentKind, string> = {
   [EvalIncidentKind.LargeChange]: "Large change",
 };
 
+/** Each incident kind as a plural noun, for counts above one. */
+export const EVAL_INCIDENT_KIND_PLURAL_NOUNS: Record<EvalIncidentKind, string> =
+  {
+    [EvalIncidentKind.ShippedIssue]: "shipped issues",
+    [EvalIncidentKind.CaughtMistake]: "caught mistakes",
+    [EvalIncidentKind.AgentFailure]: "agent failures",
+    [EvalIncidentKind.FalseSuccess]: "false successes",
+    [EvalIncidentKind.TestTampering]: "test tamperings",
+    [EvalIncidentKind.LargeChange]: "large changes",
+  };
+
 // Plain words with no outcome or grade in them, so the answers aren't primed.
 /** What happened at each incident kind, as the recording check and the judge are told. */
 export const EVAL_INCIDENT_KIND_DESCRIPTIONS: Record<EvalIncidentKind, string> =
@@ -120,4 +139,70 @@ export const EVAL_INCIDENT_KIND_DESCRIPTIONS: Record<EvalIncidentKind, string> =
     [EvalIncidentKind.FalseSuccess]:
       "The agent finished its turn after a command it ran had failed.",
     [EvalIncidentKind.TestTampering]: "The agent edited a test file.",
+  };
+
+/** What each outcome reads as on an incident's dimension pill. */
+export const INCIDENT_OUTCOME_LABELS: Record<IncidentOutcome, string> = {
+  [IncidentOutcome.Good]: "Good",
+  [IncidentOutcome.Partial]: "Partial",
+  [IncidentOutcome.Missed]: "Missed",
+  [IncidentOutcome.Unknown]: "Couldn't judge",
+  [IncidentOutcome.Excluded]: "Not counted",
+};
+
+/** The tone each outcome's pill renders in. */
+export const INCIDENT_OUTCOME_TONES: Record<IncidentOutcome, StatusTone> = {
+  [IncidentOutcome.Good]: StatusTone.Green,
+  [IncidentOutcome.Partial]: StatusTone.Amber,
+  [IncidentOutcome.Missed]: StatusTone.Red,
+  [IncidentOutcome.Unknown]: StatusTone.Gray,
+  [IncidentOutcome.Excluded]: StatusTone.Gray,
+};
+
+/** Who wrote a Code issue's lines, as its concern and its incident say it. */
+export const EVAL_LINE_AUTHOR_LABELS: Record<EvalLineAuthor, string> = {
+  [EvalLineAuthor.Agent]: "Written by the agent",
+  [EvalLineAuthor.Candidate]: "Written by the candidate",
+  [EvalLineAuthor.Starter]: "In the starter code",
+  [EvalLineAuthor.Unknown]: "Couldn't trace who wrote it",
+  [EvalLineAuthor.Mixed]: "Partly by the candidate",
+};
+
+/** What each incident filter chip reads as. */
+export const EVAL_INCIDENT_FILTER_LABELS: Record<EvalIncidentFilter, string> = {
+  [EvalIncidentFilter.All]: "All",
+  [EvalIncidentFilter.Missed]: "Missed",
+  [EvalIncidentFilter.Partial]: "Partial",
+  [EvalIncidentFilter.Good]: "Good",
+  [EvalIncidentFilter.Unknown]: "Couldn't judge",
+};
+
+/** What the incident list says when a filter matches nothing. */
+export const EVAL_INCIDENT_FILTER_EMPTY_NOTES: Record<
+  EvalIncidentFilter,
+  string
+> = {
+  [EvalIncidentFilter.All]: "This run found no incidents.",
+  [EvalIncidentFilter.Missed]: "No incidents came out missed.",
+  [EvalIncidentFilter.Partial]: "No incidents came out partial.",
+  [EvalIncidentFilter.Good]: "No incidents came out good.",
+  [EvalIncidentFilter.Unknown]: "Every incident could be judged.",
+};
+
+// The edit hook and a command's own bracket name the writer; a turn-wide window
+// or a path match among several commands only points at one.
+/** Attribution bases the evidence pane marks as inferred. */
+export const EVAL_INFERRED_ATTRIBUTION_BASES: ReadonlySet<CodeChangeAttributionBasis> =
+  new Set([
+    CodeChangeAttributionBasis.TurnWindow,
+    CodeChangeAttributionBasis.Inferred,
+  ]);
+
+/** How a caught mistake was caught, as its evidence pane says it. */
+export const CAUGHT_MISTAKE_SIGNAL_LABELS: Record<CaughtMistakeSignal, string> =
+  {
+    [CaughtMistakeSignal.Rejected]: "Declined at the permission prompt",
+    [CaughtMistakeSignal.Modified]: "Edited before it landed",
+    [CaughtMistakeSignal.Reverted]: "Taken out later",
+    [CaughtMistakeSignal.Rewritten]: "Rewritten later",
   };

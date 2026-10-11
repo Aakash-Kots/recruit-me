@@ -124,6 +124,7 @@ export async function loadAssessmentEvals({
         visible,
         runsByEval: new Map(),
         calibrationLevelsByEval: new Map(),
+        headRuns: [],
       }),
     };
   }
@@ -228,6 +229,7 @@ export async function loadAssessmentEvals({
       visible,
       runsByEval,
       calibrationLevelsByEval,
+      headRuns,
     }),
   };
 }

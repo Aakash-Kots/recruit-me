@@ -153,7 +153,7 @@ export const ONBOARDING_TOUR_STEPS: readonly TourStepDefinition[] = [
 
 // Steps 3 on spotlight the inspector the tile click opens, first whole, then
 // part by part; each waits for its target, and one that never shows (a
-// scorecard with no dimensions) is skipped.
+// scorecard with no dimensions, a Watch button on Code) is skipped.
 /** The first-visit walk through an assessment: the page, one eval tile, then the report it opens. */
 export const EVAL_REVIEW_TOUR_STEPS: readonly GuidedTourStep[] = [
   {
@@ -182,21 +182,28 @@ export const EVAL_REVIEW_TOUR_STEPS: readonly GuidedTourStep[] = [
     placement: TourPlacement.Right,
     advance: GuidedTourAdvance.Next,
     title: "The verdict",
-    body: "The level it gave, the one-line reason, and how much of the work it actually saw. An amber note means it only saw part.",
+    body: "Its one-line reason and how much of the work it actually saw. An eval still in calibration shows no level yet. An amber note means it only saw part.",
   },
   {
     selector: `[data-tour="${TourTarget.EvalReportScorecard}"]`,
     placement: TourPlacement.Right,
     advance: GuidedTourAdvance.Next,
-    title: "Scored dimension by dimension",
-    body: "Each rubric dimension gets its own level. Open a row for the full reasoning and its evidence.",
+    title: "Read dimension by dimension",
+    body: "Each dimension gets a level, or for evals still in calibration, how often the candidate caught what mattered. Open a row for the full reasoning.",
   },
   {
     selector: `[data-tour="${TourTarget.EvalReportConcerns}"]`,
     placement: TourPlacement.Right,
     advance: GuidedTourAdvance.Next,
     title: "What to go and check",
-    body: "Concerns come first, weakest at the top, then strengths. Each cites the code, prompt or moment it rests on.",
+    body: "Concerns, weakest first, then strengths; for Steering, the moments that mattered. Each cites the code, prompt or moment it rests on.",
+  },
+  {
+    selector: `[data-tour="${TourTarget.IncidentWatch}"]`,
+    placement: TourPlacement.Right,
+    advance: GuidedTourAdvance.Next,
+    title: "Watch the moment",
+    body: "Opens their recording at this moment, so you can see what they did about it.",
   },
   {
     selector: `[data-tour="${TourTarget.EvalEvidencePane}"]`,

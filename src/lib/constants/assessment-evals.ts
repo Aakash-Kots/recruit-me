@@ -483,6 +483,9 @@ export const ASSESSMENT_EVAL_NOT_RUN_NOTE =
 /** The search param naming the citation an eval report's evidence pane shows. */
 export const EVAL_REPORT_EVIDENCE_PARAM = "evidence";
 
+/** The search param naming the outcome a Steering report's incident list is filtered to. */
+export const EVAL_REPORT_INCIDENT_FILTER_PARAM = "incidents";
+
 /** How often an eval report re-reads its run while the run is queued or judging. */
 export const EVAL_REPORT_LIVE_REFRESH_MS = 10_000;
 

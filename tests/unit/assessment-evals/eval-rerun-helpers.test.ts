@@ -3,7 +3,10 @@ import {
   AssessmentEval,
   AssessmentEvalRunStatus,
 } from "@/lib/enums/assessment-evals";
-import { isEvalRerunOffered } from "@/lib/helpers/assessment-evals/is-eval-rerun-offered";
+import {
+  isEvalRerunOffered,
+  toEvalRerunLabel,
+} from "@/lib/helpers/assessment-evals/is-eval-rerun-offered";
 import { toQueuedEvalView } from "@/lib/helpers/assessment-evals/to-queued-eval-view";
 import type {
   AssessmentEvalRunMeta,
@@ -28,6 +31,10 @@ const RUN_META: AssessmentEvalRunMeta = {
   unreviewedPaths: [{ path: "src/big.ts", href: null }],
   earlierAttempts: [],
   isUpstreamChanged: false,
+  narrativePromptVersion: null,
+  recordingPromptVersion: null,
+  sessionRecordId: null,
+  upstreamAttempts: null,
 };
 
 const COMPLETED_RUN: ReleasedEvalRunView = {
@@ -102,6 +109,52 @@ describe("isEvalRerunOffered", () => {
   });
 });
 
+describe("toEvalRerunLabel", () => {
+  test("says the run waits while an upstream is in flight", () => {
+    expect(
+      toEvalRerunLabel({
+        eval: AssessmentEval.Steering,
+        run: { ...COMPLETED_RUN, isPromptStale: true },
+        awaitingUpstream: AssessmentEval.Code,
+      }),
+    ).toBe("Will run after Code finishes");
+  });
+
+  test("names a stale prompt ahead of a changed upstream", () => {
+    expect(
+      toEvalRerunLabel({
+        eval: AssessmentEval.Steering,
+        run: { ...COMPLETED_RUN, isPromptStale: true, isUpstreamChanged: true },
+        awaitingUpstream: null,
+      }),
+    ).toBe("Re-run with the current prompt");
+  });
+
+  test("names the upstream whose result changed", () => {
+    expect(
+      toEvalRerunLabel({
+        eval: AssessmentEval.Steering,
+        run: { ...COMPLETED_RUN, isUpstreamChanged: true },
+        awaitingUpstream: null,
+      }),
+    ).toBe("Re-run with the new Code result");
+  });
+
+  test("is a plain re-run for a failed run", () => {
+    expect(
+      toEvalRerunLabel({
+        eval: AssessmentEval.Code,
+        run: {
+          ...RUN_META,
+          status: AssessmentEvalRunStatus.Failed,
+          error: "x",
+        },
+        awaitingUpstream: null,
+      }),
+    ).toBe("Re-run");
+  });
+});
+
 describe("toQueuedEvalView", () => {
   test("queues the next attempt and clears what the reset clears", () => {
     expect(
@@ -110,11 +163,13 @@ describe("toQueuedEvalView", () => {
         label: "Code",
         run: COMPLETED_RUN,
         calibrationLevels: null,
+        awaitingUpstream: null,
       }),
     ).toEqual({
       eval: AssessmentEval.Code,
       label: "Code",
       calibrationLevels: null,
+      awaitingUpstream: null,
       run: {
         status: AssessmentEvalRunStatus.Pending,
         runId: "run-1",
@@ -130,6 +185,10 @@ describe("toQueuedEvalView", () => {
         unreviewedPaths: [],
         earlierAttempts: [],
         isUpstreamChanged: false,
+        narrativePromptVersion: null,
+        recordingPromptVersion: null,
+        sessionRecordId: null,
+        upstreamAttempts: null,
       },
     });
   });
@@ -140,6 +199,7 @@ describe("toQueuedEvalView", () => {
       label: "Code",
       run: null,
       calibrationLevels: null,
+      awaitingUpstream: null,
     };
     expect(toQueuedEvalView(view)).toBe(view);
   });

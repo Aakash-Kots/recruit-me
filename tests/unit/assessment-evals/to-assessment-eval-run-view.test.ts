@@ -45,6 +45,7 @@ const STORED_RUN: StoredEvalRunRecord = {
   modelId: "model",
   providerSlug: "provider",
   upstreamAttempts: null,
+  sessionRecordId: null,
   coverage: null,
   level: 4,
   summary: "Clear modules.",

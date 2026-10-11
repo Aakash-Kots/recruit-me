@@ -131,3 +131,24 @@ export enum EvalIncidentEvidenceKeyKind {
   /** `M:X3:01`. */
   Moment = "moment",
 }
+
+// TS-only: the Steering report's `?incidents=` filter.
+/** Which incidents the Steering report lists, by an outcome any of their dimensions came out. */
+export enum EvalIncidentFilter {
+  All = "all",
+  Missed = "missed",
+  Partial = "partial",
+  Good = "good",
+  /** At least one dimension the evidence couldn't settle. */
+  Unknown = "unknown",
+}
+
+// TS-only: computed on read from the board's Steering view.
+/** What Steering can say about who wrote each of Code's issues. */
+export enum CodeIssueTraceStatus {
+  /** Steering is queued or running, so the authors aren't known yet. */
+  Tracing = "tracing",
+  Traced = "traced",
+  /** Steering isn't enabled, didn't complete, or predates stored authors. */
+  None = "none",
+}

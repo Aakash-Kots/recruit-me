@@ -6,7 +6,7 @@ import { QueueableEval } from "@/app/org/[orgSlug]/assessments/[assessmentId]/co
 import { ASSESSMENT_EVAL_LEVEL_LABELS } from "@/lib/constants/assessment-evals";
 import { CODE_TASK_TYPE_POLICIES } from "@/lib/constants/code-task-types";
 import {
-  type AssessmentEval,
+  AssessmentEval,
   AssessmentEvalRunStatus,
 } from "@/lib/enums/assessment-evals";
 import { CodeTaskType } from "@/lib/enums/assessments";
@@ -14,6 +14,7 @@ import { TourTarget } from "@/lib/enums/onboarding";
 import { splitLeadSentence } from "@/lib/helpers/assessment-evals/split-lead-sentence";
 import { toEvalRunPill } from "@/lib/helpers/assessment-evals/to-eval-run-pill";
 import { pluralize } from "@/lib/helpers/common/pluralize";
+import { describeSteeringRateLine } from "@/lib/helpers/eval-incidents/steering-report";
 import type {
   AssessmentEvalDimensionView,
   AssessmentEvalView,
@@ -45,6 +46,8 @@ type EvalTileReading = {
   level: number | null;
   levelLabel: string | null;
   text: string | null;
+  /** Steering only: how often the candidate caught what mattered, shown even in calibration. */
+  rateLine: string | null;
   concernCount: number;
   /** Empty unless the run completed. */
   dimensions: AssessmentEvalDimensionView[];
@@ -61,22 +64,31 @@ const RADAR_MIN_DIMENSIONS = 3;
 /* Helpers */
 // /////////////////////////////////////////////
 
-function readEvalTile({ run }: AssessmentEvalView): EvalTileReading {
+function readEvalTile({
+  eval: evalKey,
+  run,
+}: AssessmentEvalView): EvalTileReading {
   const empty = {
     level: null,
     levelLabel: null,
     text: null,
+    rateLine: null,
     concernCount: 0,
     dimensions: [],
   };
   if (run === null) return empty;
   switch (run.status) {
-    case AssessmentEvalRunStatus.Completed:
+    case AssessmentEvalRunStatus.Completed: {
+      const rateLine =
+        evalKey === AssessmentEval.Steering
+          ? describeSteeringRateLine(run.dimensions)
+          : null;
       // An eval in calibration shows its summary but no level, so no shape either.
       if (run.isInCalibration) {
         return {
           ...empty,
           text: splitLeadSentence(run.summary).lead,
+          rateLine,
           concernCount: run.concerns.length,
         };
       }
@@ -84,9 +96,11 @@ function readEvalTile({ run }: AssessmentEvalView): EvalTileReading {
         level: run.level,
         levelLabel: `${run.levelLabel} · ${run.level} of ${ASSESSMENT_EVAL_LEVEL_LABELS.length}`,
         text: splitLeadSentence(run.summary).lead,
+        rateLine,
         concernCount: run.concerns.length,
         dimensions: run.dimensions,
       };
+    }
     case AssessmentEvalRunStatus.CitationFailed:
       return { ...empty, text: "No verified result." };
     case AssessmentEvalRunStatus.Failed:
@@ -131,7 +145,12 @@ function toTileAccessibleName(
     run?.status === AssessmentEvalRunStatus.Completed && !run.isInCalibration
       ? `level ${run.level} of ${ASSESSMENT_EVAL_LEVEL_LABELS.length}, ${run.levelLabel}`
       : null;
-  const parts = [label, reading, pill?.label].filter((part) => part !== null);
+  const parts = [
+    label,
+    reading,
+    pill?.label,
+    readEvalTile(view).rateLine,
+  ].filter((part) => part !== null);
   return `${parts.join(", ")}. Open report`;
 }
 
@@ -141,7 +160,7 @@ function toTileAccessibleName(
 
 function EvalTile({ view, isTourTarget }: EvalTileProps) {
   const pill = toEvalRunPill(view);
-  const { level, levelLabel, text, concernCount, dimensions } =
+  const { level, levelLabel, text, rateLine, concernCount, dimensions } =
     readEvalTile(view);
   // General is what every Code eval was graded as before profiles, so only the
   // task-specific profiles are worth naming on the tile.
@@ -179,6 +198,9 @@ function EvalTile({ view, isTourTarget }: EvalTileProps) {
         <span className="text-muted-foreground line-clamp-2 text-sm text-pretty">
           {text}
         </span>
+      )}
+      {rateLine === null ? null : (
+        <span className="text-xs font-medium tabular-nums">{rateLine}</span>
       )}
       <span className="text-muted-foreground mt-auto flex items-center gap-3 pt-1 text-xs font-medium">
         {concernCount === 0 ? null : (
@@ -245,7 +267,7 @@ export function EvalTileGrid({
           {describeBoardProgress(evals)}
         </span>
       </div>
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid gap-3 sm:grid-cols-2">
         {evals.map((view) => (
           <QueueableEval
             key={view.eval}
