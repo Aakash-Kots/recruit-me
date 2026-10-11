@@ -1,0 +1,2 @@
+CREATE TYPE "public"."ranking_weight_preset" AS ENUM('balanced', 'shipping_focused', 'senior_ownership');--> statement-breakpoint
+ALTER TABLE "role_assessment" ADD COLUMN "ranking_weight_preset" "ranking_weight_preset" DEFAULT 'balanced' NOT NULL;
