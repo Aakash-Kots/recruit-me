@@ -468,6 +468,12 @@ export const aiKeyProviderEnum = pgEnum("ai_key_provider", [
   "gemini",
 ]);
 
+export const rankingWeightPresetEnum = pgEnum("ranking_weight_preset", [
+  "balanced",
+  "shipping_focused",
+  "senior_ownership",
+]);
+
 export const pullRequestStateEnum = pgEnum("pull_request_state", [
   "open",
   "closed",
@@ -1169,6 +1175,11 @@ export const roleAssessment = pgTable(
       .$type<RoleAssessmentSuccessCriterion[]>()
       .notNull()
       .default([]),
+    // How the cohort's evals are weighed into a rank. Read live when the cohort
+    // is ranked, never pinned onto attempts, so a change re-ranks everyone.
+    rankingWeightPreset: rankingWeightPresetEnum("ranking_weight_preset")
+      .notNull()
+      .default("balanced"),
     // SHA-256 of the exercise a recruiter last Test-called, so the readiness
     // checklist can tell whether the scenario changed since anyone heard it.
     exercisesLastTestedHash: text("exercises_last_tested_hash"),
