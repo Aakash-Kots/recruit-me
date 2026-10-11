@@ -40,7 +40,7 @@ type NarrativeItem = SteeringNarrative["strengths"][number];
 // /////////////////////////////////////////////
 
 // The levels are fixed before this call, so the prompt asks for prose around
-// them; it never states one, since a level in calibration stays hidden.
+// them; the report shows the levels, so the prose never restates one.
 const STEERING_NARRATIVE_SYSTEM_PROMPT = [
   "You write the summary a hiring reviewer reads about how a candidate steered an AI coding agent during a coding assessment.",
   "<dimensions> gives each dimension's result and the counts behind it. These are final: describe them, never argue with or restate them as numbers.",

@@ -15,14 +15,12 @@ import type {
 export function listAssessmentEvalTiles({
   visible,
   runsByEval,
-  calibrationLevelsByEval,
   headRuns,
 }: ListAssessmentEvalTilesInput): AssessmentEvalView[] {
   return visible.map((assessmentEval) => ({
     eval: assessmentEval,
     label: ASSESSMENT_EVAL_CATALOG[assessmentEval].label,
     run: runsByEval.get(assessmentEval) ?? null,
-    calibrationLevels: calibrationLevelsByEval.get(assessmentEval) ?? null,
     awaitingUpstream: findAwaitedEvalUpstream({
       eval: assessmentEval,
       enabledEvals: visible,

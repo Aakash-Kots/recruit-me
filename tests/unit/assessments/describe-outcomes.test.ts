@@ -78,7 +78,6 @@ function completedRun(
   return {
     ...RUN_META,
     status: AssessmentEvalRunStatus.Completed,
-    isInCalibration: false,
     level: 3,
     levelLabel: "Competent",
     summary: "Clear modules.",

@@ -69,10 +69,7 @@ export function EvalCellValue({
   });
   const view = { eval: cell.eval, run: cell.run, awaitingUpstream: null };
   const pill = toEvalRunPill(view);
-  if (
-    cell.run?.status !== AssessmentEvalRunStatus.Completed ||
-    cell.run.isInCalibration
-  ) {
+  if (cell.run?.status !== AssessmentEvalRunStatus.Completed) {
     return (
       <EvalCellLink href={href}>
         {pill === null ? null : <EvalRunPillLabel view={view} pill={pill} />}

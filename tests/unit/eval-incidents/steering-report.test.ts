@@ -37,7 +37,7 @@ import type {
 import type {
   AssessmentEvalRunMeta,
   AssessmentEvalView,
-  CalibratingEvalRunView,
+  CompletedEvalRunView,
   StoredEvalDimensionRate,
 } from "@/lib/types/assessment-evals";
 import type {
@@ -167,20 +167,18 @@ function steeringView(run: AssessmentEvalView["run"]): AssessmentEvalView {
     eval: AssessmentEval.Steering,
     label: "Steering",
     run,
-    calibrationLevels: null,
     awaitingUpstream: null,
   };
 }
 
 function completedSteeringRun(
-  overrides: Partial<CalibratingEvalRunView> = {},
-): CalibratingEvalRunView {
+  overrides: Partial<CompletedEvalRunView> = {},
+): CompletedEvalRunView {
   return {
     ...RUN_META,
     status: AssessmentEvalRunStatus.Completed,
-    isInCalibration: true,
-    level: null,
-    levelLabel: null,
+    level: 4,
+    levelLabel: "Strong",
     summary: "Watched the agent closely.",
     dimensions: [],
     strengths: [],

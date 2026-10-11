@@ -1,19 +1,14 @@
-import { InfoTooltip } from "@/app/org/[orgSlug]/assessments/[assessmentId]/components/info-tooltip";
 import {
   ASSESSMENT_EVAL_CATALOG,
   ASSESSMENT_EVAL_LEVEL_LABELS,
   ASSESSMENT_EVAL_PROMPT_VERSIONS,
   ASSESSMENT_EVAL_UPSTREAMS,
-  EVAL_DISTRIBUTION_BUCKET_LABELS,
   INCIDENT_RECORDING_PROMPT_VERSION,
   STEERING_NARRATIVE_PROMPT_VERSION,
 } from "@/lib/constants/assessment-evals";
 import { CODE_EVAL_PROFILES } from "@/lib/constants/code-eval-profiles";
 import { CODE_TASK_TYPE_POLICIES } from "@/lib/constants/code-task-types";
-import {
-  type AssessmentEval,
-  EvalDistributionBucket,
-} from "@/lib/enums/assessment-evals";
+import type { AssessmentEval } from "@/lib/enums/assessment-evals";
 import { TourTarget } from "@/lib/enums/onboarding";
 import { StatusTone } from "@/lib/enums/status";
 import type {
@@ -82,7 +77,6 @@ export function EvalReportVerdict({
   run,
   verdict,
 }: EvalReportVerdictProps) {
-  const { label } = ASSESSMENT_EVAL_CATALOG[assessmentEval];
   const { coverage } = run;
 
   return (
@@ -95,33 +89,19 @@ export function EvalReportVerdict({
       <h2 id="verdict-heading" className="text-muted-foreground text-sm">
         {ASSESSMENT_EVAL_CATALOG[assessmentEval].question}
       </h2>
-      {run.isInCalibration ? (
-        <span className="text-muted-foreground flex items-center gap-1.5 text-sm font-medium">
-          {
-            EVAL_DISTRIBUTION_BUCKET_LABELS[
-              EvalDistributionBucket.InCalibration
-            ]
-          }
-          <InfoTooltip subject="calibration">
-            {label} is being checked against hand-labelled sessions. Its levels
-            aren&apos;t shown yet.
-          </InfoTooltip>
-          {coverage?.isPartialEvidence ? (
-            <StatusLabel tone={StatusTone.Gray} label="Partial evidence" />
-          ) : null}
-        </span>
-      ) : (
-        <div className="flex items-center gap-3">
-          <EvalLevelMeter level={run.level} />
-          <span className="text-base font-semibold tabular-nums">
-            {run.levelLabel}
-            <span className="text-muted-foreground font-normal">
-              {" "}
-              · {run.level} of {ASSESSMENT_EVAL_LEVEL_LABELS.length}
-            </span>
+      <div className="flex items-center gap-3">
+        <EvalLevelMeter level={run.level} />
+        <span className="text-base font-semibold tabular-nums">
+          {run.levelLabel}
+          <span className="text-muted-foreground font-normal">
+            {" "}
+            · {run.level} of {ASSESSMENT_EVAL_LEVEL_LABELS.length}
           </span>
-        </div>
-      )}
+        </span>
+        {coverage?.isPartialEvidence ? (
+          <StatusLabel tone={StatusTone.Gray} label="Partial evidence" />
+        ) : null}
+      </div>
       <p className="text-xl leading-snug font-semibold text-pretty">
         {verdict.lead}
       </p>

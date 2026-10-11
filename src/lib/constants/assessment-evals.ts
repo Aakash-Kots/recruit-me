@@ -427,11 +427,6 @@ export const STEERING_DIMENSIONS: readonly EvalDimensionDefinition<SteeringDimen
     },
   ];
 
-/** The evals whose levels are shown; every other eval's levels are stored but hidden as "In calibration". */
-export const ASSESSMENT_EVALS_RELEASED: readonly AssessmentEval[] = [
-  AssessmentEval.Code,
-];
-
 // /////////////////////////////////////////////
 /* Display */
 // /////////////////////////////////////////////
@@ -541,7 +536,6 @@ export const EVAL_DISTRIBUTION_UNSCORED_BUCKETS: readonly EvalDistributionBucket
     EvalDistributionBucket.Skipped,
     EvalDistributionBucket.CitationsIncomplete,
     EvalDistributionBucket.Failed,
-    EvalDistributionBucket.InCalibration,
     EvalDistributionBucket.Queued,
     EvalDistributionBucket.NotRun,
   ];
@@ -563,7 +557,6 @@ export const EVAL_DISTRIBUTION_BUCKET_LABELS: Record<
   [EvalDistributionBucket.Skipped]: "Skipped",
   [EvalDistributionBucket.CitationsIncomplete]: "Citations incomplete",
   [EvalDistributionBucket.Failed]: "Failed",
-  [EvalDistributionBucket.InCalibration]: "In calibration",
   [EvalDistributionBucket.Queued]: "Queued",
   [EvalDistributionBucket.NotRun]: "Not run",
 };

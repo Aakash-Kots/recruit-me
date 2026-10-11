@@ -130,11 +130,9 @@ export async function AssessmentDetailPanel({
                 eval: view.eval,
                 label: view.label,
                 level:
-                  view.calibrationLevels?.level ??
-                  (view.run?.status === AssessmentEvalRunStatus.Completed
+                  view.run?.status === AssessmentEvalRunStatus.Completed
                     ? view.run.level
-                    : null),
-                isCalibrationOnly: view.calibrationLevels !== null,
+                    : null,
                 content: (
                   <Suspense fallback={<EvalReportSkeleton eval={view.eval} />}>
                     <EvalReportPanel

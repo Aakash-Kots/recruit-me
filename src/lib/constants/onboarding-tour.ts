@@ -182,14 +182,14 @@ export const EVAL_REVIEW_TOUR_STEPS: readonly GuidedTourStep[] = [
     placement: TourPlacement.Right,
     advance: GuidedTourAdvance.Next,
     title: "The verdict",
-    body: "Its one-line reason and how much of the work it actually saw. An eval still in calibration shows no level yet. An amber note means it only saw part.",
+    body: "Its one-line reason and how much of the work it actually saw. An amber note means it only saw part.",
   },
   {
     selector: `[data-tour="${TourTarget.EvalReportScorecard}"]`,
     placement: TourPlacement.Right,
     advance: GuidedTourAdvance.Next,
     title: "Read dimension by dimension",
-    body: "Each dimension gets a level, or for evals still in calibration, how often the candidate caught what mattered. Open a row for the full reasoning.",
+    body: "Each dimension gets a level; Steering also shows how often the candidate caught what mattered. Open a row for the full reasoning.",
   },
   {
     selector: `[data-tour="${TourTarget.EvalReportConcerns}"]`,

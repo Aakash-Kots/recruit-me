@@ -10,7 +10,6 @@ import {
 } from "@/lib/enums/assessment-evals";
 import { buildEvalCodeCitationHref } from "@/lib/helpers/assessment-evals/build-eval-code-citation-href";
 import { isEvalPromptStale } from "@/lib/helpers/assessment-evals/is-eval-prompt-stale";
-import { isEvalReleased } from "@/lib/helpers/assessment-evals/is-eval-released";
 import { isEvalUpstreamChanged } from "@/lib/helpers/assessment-evals/is-eval-upstream-changed";
 import { resolveEvalDimensions } from "@/lib/helpers/assessment-evals/resolve-eval-dimensions";
 import type {
@@ -20,11 +19,9 @@ import type {
   AssessmentEvalRunMeta,
   AssessmentEvalRunView,
   CriterionVerdictView,
-  EvalCalibrationLevels,
   EvalCitation,
   EvalDimensionDefinition,
   StoredEvalFinding,
-  StoredEvalRunRecord,
   ToAssessmentEvalRunViewInput,
 } from "@/lib/types/assessment-evals";
 
@@ -119,10 +116,9 @@ function toCriterionViews(
 // Dimensions come from the row, not the profile, so a run shows what it was
 // graded on. Code labels come from the whole catalog, so a run graded under an
 // earlier profile version keeps its labels; unknown keys sort last, unlabelled.
-/** The stored dimensions in the order the run's profile defines them, with each level's descriptor unless levels are hidden. */
+/** The stored dimensions in the order the run's profile defines them, with each level's descriptor. */
 function toDimensionViews(
   input: ToAssessmentEvalRunViewInput,
-  isInCalibration: boolean,
 ): AssessmentEvalDimensionView[] {
   const ordered = resolveEvalDimensions({
     eval: input.run.eval,
@@ -142,15 +138,14 @@ function toDimensionViews(
       const definition = definitions.find(
         (entry) => entry.key === dimension.key,
       );
-      const level = isInCalibration ? null : dimension.level;
       return {
         key: dimension.key,
         label: definition?.label ?? dimension.key,
-        level,
+        level: dimension.level,
         descriptor:
-          level === null
+          dimension.level === null
             ? null
-            : (definition?.levelDescriptors[level - 1] ?? null),
+            : (definition?.levelDescriptors[dimension.level - 1] ?? null),
         rationale: dimension.rationale,
         citations: dimension.citations.map((citation) =>
           toCitationView(citation, input),
@@ -161,14 +156,12 @@ function toDimensionViews(
 }
 
 // A completed row without a level or summary breaks R1's store contract, so it
-// reads as failed rather than as a result with nothing in it. An eval in
-// calibration carries no level anywhere, earlier attempts included.
+// reads as failed rather than as a result with nothing in it.
 /** Build the display view of one stored run, resolving every citation it holds. */
 export function toAssessmentEvalRunView(
   input: ToAssessmentEvalRunViewInput,
 ): AssessmentEvalRunView {
   const { run, headSha, repositoryHtmlUrl, earlierAttempts, headRuns } = input;
-  const isReleased = isEvalReleased(run.eval);
   const meta: AssessmentEvalRunMeta = {
     runId: run.id,
     attempt: run.attempt,
@@ -195,9 +188,7 @@ export function toAssessmentEvalRunView(
         lines: null,
       }),
     })),
-    earlierAttempts: isReleased
-      ? earlierAttempts
-      : earlierAttempts.map((attempt) => ({ ...attempt, level: null })),
+    earlierAttempts,
     isUpstreamChanged: isEvalUpstreamChanged({
       eval: run.eval,
       upstreamAttempts: run.upstreamAttempts,
@@ -214,33 +205,6 @@ export function toAssessmentEvalRunView(
     case AssessmentEvalRunStatus.Running:
       return { ...meta, status: run.status };
     case AssessmentEvalRunStatus.Completed: {
-      const completed = {
-        ...meta,
-        status: run.status,
-        strengths: toClaimViews(run.strengths, input),
-        concerns: toClaimViews(run.concerns, input),
-        criteria: toCriterionViews(input),
-        isPromptStale: isEvalPromptStale(run),
-        coverage: run.coverage,
-        incidents: input.incidents,
-      };
-      if (!isReleased) {
-        if (run.summary === null) {
-          return {
-            ...meta,
-            status: AssessmentEvalRunStatus.Failed,
-            error: "The stored result is incomplete.",
-          };
-        }
-        return {
-          ...completed,
-          isInCalibration: true,
-          level: null,
-          levelLabel: null,
-          summary: run.summary,
-          dimensions: toDimensionViews(input, true),
-        };
-      }
       const levelLabel =
         run.level === null
           ? undefined
@@ -257,12 +221,18 @@ export function toAssessmentEvalRunView(
         };
       }
       return {
-        ...completed,
-        isInCalibration: false,
+        ...meta,
+        status: run.status,
         level: run.level,
         levelLabel,
         summary: run.summary,
-        dimensions: toDimensionViews(input, false),
+        dimensions: toDimensionViews(input),
+        strengths: toClaimViews(run.strengths, input),
+        concerns: toClaimViews(run.concerns, input),
+        criteria: toCriterionViews(input),
+        isPromptStale: isEvalPromptStale(run),
+        coverage: run.coverage,
+        incidents: input.incidents,
       };
     }
     case AssessmentEvalRunStatus.CitationFailed:
@@ -280,31 +250,4 @@ export function toAssessmentEvalRunView(
         reason: run.summary ?? ASSESSMENT_EVAL_RUN_STATUS_NOTES[run.status],
       };
   }
-}
-
-/** The levels a completed run of an eval in calibration stored, for the inspector alone; null for any other run. */
-export function toEvalCalibrationLevels(
-  run: StoredEvalRunRecord,
-): EvalCalibrationLevels | null {
-  if (
-    isEvalReleased(run.eval) ||
-    run.status !== AssessmentEvalRunStatus.Completed ||
-    run.level === null
-  ) {
-    return null;
-  }
-  const definitions = resolveEvalDimensions({
-    eval: run.eval,
-    codeTaskType: run.codeTaskType,
-  });
-  return {
-    level: run.level,
-    dimensions: (run.dimensions ?? []).map((dimension) => ({
-      key: dimension.key,
-      label:
-        definitions.find((definition) => definition.key === dimension.key)
-          ?.label ?? dimension.key,
-      level: dimension.level,
-    })),
-  };
 }

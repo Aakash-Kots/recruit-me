@@ -119,7 +119,6 @@ const COMPLETED_RUN = {
   sessionRecordId: null,
   upstreamAttempts: null,
   status: AssessmentEvalRunStatus.Completed,
-  isInCalibration: false,
   level: 3,
   levelLabel: "Competent",
   summary: "Solid structure, e.g. clear modules. Error handling lags.",

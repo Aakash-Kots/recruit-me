@@ -13,8 +13,8 @@ import type {
 /* Helpers */
 // /////////////////////////////////////////////
 
-// Lower sorts first: every level (highest first), then runs in calibration, then
-// each status with no level in the shared order, then "Not run", then "Off" last.
+// Lower sorts first: every level (highest first), then each status with no
+// level in the shared order, then "Not run", then "Off" last.
 /** Where one row's cell for an eval sorts under that eval, as a single comparable number. */
 function toEvalSortRank(
   row: BriefCohortRow,
@@ -28,7 +28,7 @@ function toEvalSortRank(
   if (cell.run.status !== AssessmentEvalRunStatus.Completed) {
     return ASSESSMENT_EVAL_STATUS_SORT_ORDER.indexOf(cell.run.status) + 1;
   }
-  return cell.run.isInCalibration ? 0 : -cell.run.level;
+  return -cell.run.level;
 }
 
 /** Cohort rows in the table's sort, ties broken newest collected first; the input is not changed. */
