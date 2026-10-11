@@ -5,6 +5,7 @@ import {
   ROLE_ASSESSMENT_DEFAULT_SETTINGS,
 } from "@/lib/constants/assessments";
 import { AssessmentFormat } from "@/lib/enums/assessments";
+import { RankingWeightPreset } from "@/lib/enums/ranking";
 import { roleAssessmentSettingsSchema, updateRoleAssessmentContentSchema } from "@/lib/schemas";
 
 // /////////////////////////////////////////////
@@ -90,6 +91,15 @@ describe("roleAssessmentSettingsSchema", () => {
           .success,
       ).toBe(false);
     }
+  });
+
+  test("reads settings saved without a ranking preset as balanced", () => {
+    const { rankingWeightPreset: _omitted, ...withoutPreset } =
+      ROLE_ASSESSMENT_DEFAULT_SETTINGS;
+
+    expect(
+      roleAssessmentSettingsSchema.parse(withoutPreset).rankingWeightPreset,
+    ).toBe(RankingWeightPreset.Balanced);
   });
 
   test("refuses an eval listed twice", () => {

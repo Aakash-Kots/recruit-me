@@ -1,6 +1,7 @@
 import { describe, expect, test } from "vitest";
 import { ROLE_ASSESSMENT_DEFAULT_SETTINGS } from "@/lib/constants/assessments";
 import { AssessmentFormat } from "@/lib/enums/assessments";
+import { RankingWeightPreset } from "@/lib/enums/ranking";
 import { toRoleAssessmentSettings } from "@/lib/helpers/assessments/to-role-assessment-settings";
 import { toRoleAssessmentSettingsDraft } from "@/lib/helpers/assessments/to-role-assessment-settings-draft";
 import type { RoleAssessmentSettingsDraft } from "@/lib/types/assessments";
@@ -25,6 +26,17 @@ describe("toRoleAssessmentSettings", () => {
     expect(
       toRoleAssessmentSettings(toRoleAssessmentSettingsDraft(ROLE_ASSESSMENT_DEFAULT_SETTINGS)),
     ).toEqual(ROLE_ASSESSMENT_DEFAULT_SETTINGS);
+  });
+
+  test("round-trips a non-default ranking preset through the draft", () => {
+    const settings = {
+      ...ROLE_ASSESSMENT_DEFAULT_SETTINGS,
+      rankingWeightPreset: RankingWeightPreset.ShippingFocused,
+    };
+
+    expect(
+      toRoleAssessmentSettings(toRoleAssessmentSettingsDraft(settings)),
+    ).toEqual(settings);
   });
 
   test("reads an empty timed field as null and derives the hours", () => {

@@ -149,6 +149,7 @@ import {
   SteeringDimension,
 } from "@/lib/enums/assessment-evals";
 import { AiKeyProvider } from "@/lib/enums/ai-keys";
+import { RankingWeightPreset } from "@/lib/enums/ranking";
 import {
   AssessmentRecordingEndReason,
   AssessmentRecordingKind,
@@ -1797,6 +1798,10 @@ export const roleAssessmentSettingsSchema = z
       .nullable()
       .default(null),
     followUp: roleAssessmentFollowUpSchema,
+    // Defaulted so settings saved before ranking existed still parse.
+    rankingWeightPreset: z
+      .enum(RankingWeightPreset)
+      .default(RankingWeightPreset.Balanced),
   })
   .superRefine((input, context) => {
     if (
@@ -2261,6 +2266,16 @@ export const setRoleAssessmentStatusSchema = z.object({
 });
 export type SetRoleAssessmentStatusInput = z.infer<
   typeof setRoleAssessmentStatusSchema
+>;
+
+/** Changing how one role assessment's cohort is weighed when it is ranked. */
+export const setRoleAssessmentRankingPresetSchema = z.object({
+  organizationId: z.string().min(1),
+  roleAssessmentId: z.string().min(1),
+  rankingWeightPreset: z.enum(RankingWeightPreset),
+});
+export type SetRoleAssessmentRankingPresetInput = z.infer<
+  typeof setRoleAssessmentRankingPresetSchema
 >;
 
 /** A template repository being checked against the workspace's installation. */

@@ -8,6 +8,7 @@ import {
   AssessmentSetupStep,
   CodeTaskType,
 } from "@/lib/enums/assessments";
+import { RankingWeightPreset } from "@/lib/enums/ranking";
 import { describeAssessmentSetupStep } from "@/lib/helpers/assessments/describe-assessment-setup-step";
 import type { RoleAssessmentSettings } from "@/lib/schemas";
 
@@ -127,7 +128,7 @@ describe("describeAssessmentSetupStep", () => {
         exercise: null,
         successCriteria: [],
       }),
-    ).toBe("2 evals");
+    ).toBe("2 evals · Balanced");
     expect(
       describeAssessmentSetupStep({
         step: AssessmentSetupStep.Evals,
@@ -136,7 +137,22 @@ describe("describeAssessmentSetupStep", () => {
         exercise: null,
         successCriteria: [],
       }),
-    ).toBe("1 eval");
+    ).toBe("1 eval · Balanced");
+  });
+
+  test("names the ranking preset a coding task is set to", () => {
+    expect(
+      describeAssessmentSetupStep({
+        step: AssessmentSetupStep.Evals,
+        settings: {
+          ...TAKE_HOME,
+          rankingWeightPreset: RankingWeightPreset.SeniorOwnership,
+        },
+        title: "",
+        exercise: null,
+        successCriteria: [],
+      }),
+    ).toBe("2 evals · Senior / ownership");
   });
 
   test("says when no evals are on", () => {
@@ -148,7 +164,7 @@ describe("describeAssessmentSetupStep", () => {
         exercise: null,
         successCriteria: [],
       }),
-    ).toBe("No evals");
+    ).toBe("No evals · Balanced");
   });
 
   test("says AI keys are off, or names the providers and the budget", () => {

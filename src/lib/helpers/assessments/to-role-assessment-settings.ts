@@ -44,5 +44,6 @@ export function toRoleAssessmentSettings(
           (question) => draft.followUpEnabled || question.prompt.length > 0,
         ),
     },
+    rankingWeightPreset: draft.rankingWeightPreset,
   });
 }

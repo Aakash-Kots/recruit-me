@@ -36,5 +36,6 @@ export function toRoleAssessmentSettingsDraft(
       prompt: question.prompt,
       suggestedMinutes: String(question.suggestedMinutes),
     })),
+    rankingWeightPreset: settings.rankingWeightPreset,
   };
 }

@@ -11,6 +11,7 @@ import {
   SimulationUnavailableError,
 } from "@/lib/errors/assessments";
 import { toAiKeyProviders } from "@/lib/helpers/ai-key/to-ai-key-providers";
+import { toRankingWeightPreset } from "@/lib/helpers/ranking/ranking-weights";
 import { toAssessmentEvals } from "@/lib/helpers/assessment-evals/to-assessment-eval";
 import { assertCodeTaskReferenceMatches } from "@/lib/helpers/assessments/assert-code-task-reference-matches";
 import { findRoleAssessmentContentPublishBlocker } from "@/lib/helpers/assessments/find-role-assessment-content-publish-blocker";
@@ -277,6 +278,7 @@ export function toRoleAssessmentSummary(
       aiKeyProviders: toAiKeyProviders(row.aiKeyProviders),
       aiBudgetUsd: row.aiBudgetUsd,
       followUp: toRoleAssessmentFollowUp(row),
+      rankingWeightPreset: toRankingWeightPreset(row.rankingWeightPreset),
     },
     exercises: row.exercises,
     exercisesLastTestedHash: row.exercisesLastTestedHash,

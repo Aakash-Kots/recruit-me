@@ -5,7 +5,8 @@ import {
   ASSESSMENT_FORMAT_LABELS,
 } from "@/lib/constants/assessments";
 import { CODE_TASK_TYPE_POLICIES } from "@/lib/constants/code-task-types";
-import { AssessmentSetupStep } from "@/lib/enums/assessments";
+import { RANKING_WEIGHT_PRESET_LABELS } from "@/lib/constants/ranking";
+import { AssessmentKind, AssessmentSetupStep } from "@/lib/enums/assessments";
 import { SuccessCriterionPriority } from "@/lib/enums/success-criteria";
 import { toAssessmentEvals } from "@/lib/helpers/assessment-evals/to-assessment-eval";
 import { describeAssessmentTimeBudget } from "@/lib/helpers/assessments/describe-assessment-settings";
@@ -76,7 +77,11 @@ export function describeAssessmentSetupStep({
         : ASSESSMENT_ENVIRONMENT_SHORT_LABELS[settings.environment];
     case AssessmentSetupStep.Evals: {
       const enabledCount = toAssessmentEvals(settings.enabledEvals).length;
-      return enabledCount === 0 ? "No evals" : pluralize(enabledCount, "eval");
+      const evalCount =
+        enabledCount === 0 ? "No evals" : pluralize(enabledCount, "eval");
+      return settings.kind === AssessmentKind.Simulation
+        ? evalCount
+        : `${evalCount} · ${RANKING_WEIGHT_PRESET_LABELS[settings.rankingWeightPreset]}`;
     }
     case AssessmentSetupStep.AiKeys: {
       const { aiKeyProviders, aiBudgetUsd } = settings;
