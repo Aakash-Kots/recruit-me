@@ -6,7 +6,7 @@ One report per candidate per role assessment: everything in this series on one p
 
 ## What it contains
 
-1. **Header:** candidate, role, assessment, task type, date; the tier, rank and confidence band, or "not ranked" with the reason (small cohort, evals in calibration); any must-have flags; the agent-baseline comparison, once [10](10-agent-baseline.md) exists.
+1. **Header:** candidate, role, assessment, task type, date; the tier, rank and confidence band, or "not ranked" with the reason (small cohort, evals still running); any must-have flags; the agent-baseline comparison, once [10](10-agent-baseline.md) exists.
 2. **Summary:** structured, not a free paragraph. The report's only new model call, and every line cites an eval result, so it can say nothing the results don't:
    - **Headline:** one sentence restating the tier, and the baseline comparison when there is one. Both are already computed.
    - **Strengths** and **Concerns:** two or three bullets each.
@@ -16,7 +16,6 @@ One report per candidate per role assessment: everything in this series on one p
    - **Code:** the four dimension levels as bars, with the profile named; the top issues with file and line.
    - **Steering:** the three dimensions with their rates, and the incidents with their outcomes.
    - **Ownership:** each question, the verdict and a short quote, and the change's verdict. Omitted when skipped.
-   - An eval in calibration shows its evidence and the words "In calibration", with no level.
 4. **Process (descriptive, not scored).** Visuals of how they worked, labelled on the page as context that doesn't affect the scores:
    - a **phase strip**: the session as a timeline of [Approach](../eval-chain/11-approach.md) phases, with prompts and commits marked;
    - an **activity mix**: time per observed activity (prompting, reviewing agent output, editing, running tests, researching), from recording observations;
@@ -45,7 +44,7 @@ No share links in v1: links need access control, expiry, revocation and an audit
 
 **Evidence in the PDF:** the web report links into the recording and the diff; the PDF can't, so each citation prints its timestamp or file and line, and the footer links back to the web report.
 
-**What stays out:** the grader-only reference, raw prompt text beyond short quoted excerpts, and any eval's level while it's in calibration. A PDF leaves our access control, so it carries only what the hiring team should see.
+**What stays out:** the grader-only reference, raw prompt text beyond short quoted excerpts. A PDF leaves our access control, so it carries only what the hiring team should see.
 
 ## Export log
 
@@ -70,4 +69,4 @@ A new table, `candidate_report_export`, with one row per PDF export. No general 
 - The web report and the PDF for the same dev candidate show the same sections and numbers.
 - Every summary line links to the eval result it cites.
 - Exporting writes a `candidate_report_export` row, and the web report shows "Last exported by".
-- The PDF contains no reference text and no level for an eval in calibration.
+- The PDF contains no reference text.

@@ -1,6 +1,6 @@
 # 09 — Validation
 
-Part of [README](README.md). Runs alongside everything else. **Gates each eval's release** ([01](01-foundation.md#in-calibration)): an eval shows "In calibration" and stays out of ranking until it passes.
+Part of [README](README.md). Runs alongside everything else. **Tunes each shipped eval.** There is no release gate: [PR 4](pr4-ranking.md) removed the calibration state, so an eval shows levels and ranks from the PR that ships it ([01](01-foundation.md#no-calibration-state)).
 
 Extends [eval-chain 09](../eval-chain/09-validation.md) to every eval, and absorbs the fixture plan code-assessment-types first drafted for its profiles. eval-chain 09's Steering-specific checks (contrasting sessions, stage accuracy, ablation) still apply to Steering on top of the targets below.
 
@@ -57,9 +57,9 @@ export const CODE_TASK_TYPES_AVAILABLE: readonly CodeTaskType[] = [CodeTaskType.
 
 In `src/lib/constants/code-task-types.ts` (added by code-assessment-types PR 3). A type is added in the PR that shows its fixture report passing, and any later profile `version` bump re-runs that type's fixtures in the same PR.
 
-## The eval release gate
+## Eval changes
 
-The same rule per eval: an eval joins `ASSESSMENT_EVALS_RELEASED` ([01](01-foundation.md#in-calibration)) in the PR that checks in its passing fixture report. A prompt or rule change to a released eval re-runs its fixtures in the same PR.
+Once an eval has fixtures, a prompt or rule change re-runs them in the same PR. The version bump marks older results stale ([01](01-foundation.md#version-stamps)).
 
 ## Tooling
 
@@ -77,5 +77,5 @@ The existing `eval:diff` compares two reports, so every prompt, profile or rule 
 ## Done when
 
 - `bun run eval:fixtures --type general --runs 3` prints a full table against the General fixtures.
-- Code and Steering pass on General, and both are in `ASSESSMENT_EVALS_RELEASED`. Outcome joins once it's built ([README](README.md#build-order)).
-- Each further type and eval joins its list only with a checked-in passing report.
+- Code and Steering pass on General. Outcome is measured once it's built ([README](README.md#build-order)).
+- Each further task type joins `CODE_TASK_TYPES_AVAILABLE` only with a checked-in passing report.

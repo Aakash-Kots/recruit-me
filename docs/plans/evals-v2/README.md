@@ -83,7 +83,7 @@ Every eval follows the same split, which is what makes scores comparable across 
 
 | # | Doc | What it covers |
 |---|---|---|
-| 01 | [Foundation](01-foundation.md) | Catalog migration, chain order (Outcome → Code → Steering), run history, version stamps, $2 cost caps, "In calibration" |
+| 01 | [Foundation](01-foundation.md) | Catalog migration, chain order (Outcome → Code → Steering), run history, version stamps, $2 cost caps (calibration state removed in PR 4) |
 | 02 | [Check runner](02-check-runner.md) | The sandbox that runs submissions, baseline checks, setup detection at publish (debounced). **Deferred, built near the end** |
 | 03 | [Outcome](03-outcome.md) | QA pass over the success criteria, two passes plus a tie-break pass, the score, criterion verdicts moved off the reviewer. **Deferred, built near the end** |
 | 04 | [Code](04-code.md) | What changes on top of code-assessment-types: structured issues, issue count for ranking; once Outcome lands, reads Outcome and writes no verdicts |
@@ -94,7 +94,7 @@ Every eval follows the same split, which is what makes scores comparable across 
 | 09 | [Validation](09-validation.md) | Fixtures, labels, targets, the task-type and eval release gates, tooling |
 | 10 | [Agent baseline](10-agent-baseline.md) | Unsteered agent run per role assessment on company-paid keys. **Built last; scaling still open** |
 
-**PR docs:** [PR 1 — Foundation](pr1-foundation.md) (merged via #203), [PR 2 — Code issues](pr2-code-issues.md) (merged via #204), [PR 3 — Steering](pr3-steering/README.md) (one PR, four part docs).
+**PR docs:** [PR 1 — Foundation](pr1-foundation.md) (merged via #203), [PR 2 — Code issues](pr2-code-issues.md) (merged via #204), [PR 3 — Steering](pr3-steering/README.md) (four part docs, merged via #206/#208/#211/#212), [PR 4 — Ranking and Efficiency](pr4-ranking.md) (removes the calibration state; Steering ranks untuned).
 
 Not scored and not in this series: **Approach**, the descriptive card from [eval-chain 11](../eval-chain/11-approach.md), unchanged. It explains **why** the scores came out as they did and feeds the report's process section.
 
@@ -105,7 +105,7 @@ Not scored and not in this series: **Approach**, the descriptive card from [eval
                └─► 06 Ownership (grading open) ───┘
 
 02 Check runner ─► 03 Outcome     near the end; plugs into 04, 05, 06, 07 and 08
-09 Validation: throughout; each eval stays "In calibration" until it passes
+09 Validation: throughout; tunes each shipped eval (no release gate)
 10 Agent baseline: last, after 03 and 04; ranking and the report gain its comparison when it lands
 ```
 
@@ -125,8 +125,8 @@ Rough order, not PR docs:
 
 1. **Foundation** ([01](01-foundation.md)). Merged via #203.
 2. **Code issues** ([04 → Structured issues](04-code.md#structured-issues)). The reviewer stores line-pinned issues with severity, category and confidence.
-3. **Steering** ([05](05-steering.md)): one build PR ([PR 3](pr3-steering/README.md)) ships incidents, the recording check, the judge and the report UI "In calibration"; a follow-up PR adds the fixtures and releases it ([09](09-validation.md)).
-4. **Ranking and Efficiency** ([07](07-ranking.md)), then the **candidate report** ([08](08-candidate-report.md)).
+3. **Steering** ([05](05-steering.md)): one build PR ([PR 3](pr3-steering/README.md)) ships incidents, the recording check, the judge and the report UI "In calibration"; PR 4 then removes the calibration state, and fixtures ([09](09-validation.md)) tune it later.
+4. **Ranking and Efficiency** ([07](07-ranking.md), [PR 4](pr4-ranking.md)), then the **candidate report** ([08](08-candidate-report.md)). PR 4 removes the calibration state, so Steering ranks before its fixtures; validation ([09](09-validation.md)) is deferred (decided 2026-10-11).
 5. **Ownership** ([06](06-ownership.md)), once its grading approach is settled. Change questions are graded once Outcome exists.
 6. **Check runner and Outcome** ([02](02-check-runner.md), [03](03-outcome.md)), then the "When Outcome lands" parts of 04–08.
 7. **Agent baseline** ([10](10-agent-baseline.md)).
@@ -146,7 +146,7 @@ Rough order, not PR docs:
 
 - **[code-assessment-types](../code-assessment-types/README.md):** ends at PR 4. Its check runner (old doc 06) is replaced by [02](02-check-runner.md) and [03](03-outcome.md); hidden tests, grader-only criteria and the grader repo are dropped, and criteria stay text-only. Its fixture plan (old doc 07) is now [09](09-validation.md). Its role-level outcomes (old PR 6) become [07](07-ranking.md) and [08](08-candidate-report.md).
 - **[code-assessment-types 03/04](../code-assessment-types/03-success-criteria.md):** criterion verdicts move from the reviewer to Outcome.
-- **[eval-chain](../eval-chain/README.md):** the AI-collaboration eval is `steering`; its 07 dimensions and level rule are unchanged. 03's hand-off is generalised by [01's chain order](01-foundation.md#chain-order). 05 gains Outcome-fed incidents and reads L1 attribution. 09 grows into [09](09-validation.md), and its release flag becomes `ASSESSMENT_EVALS_RELEASED`.
+- **[eval-chain](../eval-chain/README.md):** the AI-collaboration eval is `steering`; its 07 dimensions and level rule are unchanged. 03's hand-off is generalised by [01's chain order](01-foundation.md#chain-order). 05 gains Outcome-fed incidents and reads L1 attribution. 09 grows into [09](09-validation.md), and its release flag is gone: PR 4 removed the calibration state.
 - **Engineering process (R3):** deleted.
 
 ## Decisions

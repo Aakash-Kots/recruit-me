@@ -59,7 +59,7 @@ Ranking reads **dimension rates** ("caught 4 of 5"), not only levels. The result
 
 ### Release
 
-Steering is the first eval to ship unreleased, so `ASSESSMENT_EVALS_RELEASED` and the tile's calibration state land with its judge ([01](01-foundation.md#in-calibration)). It ships "In calibration" ([01](01-foundation.md#in-calibration)) and joins `ASSESSMENT_EVALS_RELEASED` when its fixtures pass ([09](09-validation.md)). That replaces eval-chain 09's `AI_COLLABORATION_LEVEL_RELEASED` flag.
+[PR 3](pr3-steering/README.md) shipped Steering "In calibration". [PR 4](pr4-ranking.md) removed the calibration state altogether (decided 2026-10-11), so Steering shows its levels and counts in ranking, untuned. Its fixtures ([09](09-validation.md)) tune it later; a prompt or rule change bumps its version and marks older results stale.
 
 ## Cost
 
