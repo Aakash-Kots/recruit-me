@@ -3,7 +3,6 @@ import {
   CodeEvalIssueSeverity,
 } from "@/lib/enums/assessment-evals";
 import {
-  CohortUnrankedReason,
   RankingConfidence,
   RankingTier,
   RankingWeightPreset,
@@ -18,8 +17,8 @@ import type {
 /* Constants */
 // /////////////////////////////////////////////
 
-// 07's starting weights for the evals that exist; Outcome and Ownership join the
-// table when they do. Weights are renormalised over the evals a cohort has.
+// Outcome and Ownership join the table when those evals exist. Weights are
+// renormalised over the evals a cohort has.
 /** Each preset's weight per eval. */
 export const RANKING_WEIGHT_PRESETS: Readonly<
   Record<RankingWeightPreset, RankingWeights>
@@ -38,7 +37,7 @@ export const RANKING_WEIGHT_PRESETS: Readonly<
   },
 };
 
-/** Presets in the order the picker and the wizard list them. */
+/** Presets in display order. */
 export const RANKING_WEIGHT_PRESET_ORDER: readonly RankingWeightPreset[] = [
   RankingWeightPreset.Balanced,
   RankingWeightPreset.ShippingFocused,
@@ -122,14 +121,6 @@ export const RANKING_CONFIDENCE_DOTS: Readonly<
   [RankingConfidence.High]: 3,
   [RankingConfidence.Medium]: 2,
   [RankingConfidence.Low]: 1,
-};
-
-/** What each unranked reason reads as on a card. */
-export const COHORT_UNRANKED_REASON_LABELS: Readonly<
-  Record<CohortUnrankedReason, string>
-> = {
-  [CohortUnrankedReason.EvalsRunning]: "Evals running",
-  [CohortUnrankedReason.NoEvalResult]: "No eval result",
 };
 
 /** How much one Code issue of each severity counts in the within-level order. */

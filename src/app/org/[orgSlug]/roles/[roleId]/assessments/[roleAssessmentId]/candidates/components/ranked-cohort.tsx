@@ -19,7 +19,7 @@ import {
 } from "@/lib/enums/ranking";
 import type { RoleCandidateStatus } from "@/lib/enums/role-candidates";
 import { StatusTone } from "@/lib/enums/status";
-import { describeCohortRank } from "@/lib/helpers/ranking/describe-cohort-rank";
+import { describeCohortRank } from "@/lib/helpers/ranking/rank-role-assessment-cohort";
 import { describeRankingWeights } from "@/lib/helpers/ranking/ranking-weights";
 import type {
   CriteriaHealthFlag,

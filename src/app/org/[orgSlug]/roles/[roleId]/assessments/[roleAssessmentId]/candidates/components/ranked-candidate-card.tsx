@@ -13,7 +13,7 @@ import type { RoleCandidateStatus } from "@/lib/enums/role-candidates";
 import { cn } from "@/lib/helpers/common/cn";
 import { formatPercent } from "@/lib/helpers/common/format-percent";
 import { formatUsd } from "@/lib/helpers/common/format-usd";
-import { describeCohortRank } from "@/lib/helpers/ranking/describe-cohort-rank";
+import { describeCohortRank } from "@/lib/helpers/ranking/rank-role-assessment-cohort";
 import type {
   EfficiencyFigures,
   RankedCohortCandidate,
@@ -54,7 +54,9 @@ type RankedCandidateFootnoteProps = {
 /* Constants */
 // /////////////////////////////////////////////
 
-const CONFIDENCE_DOT_COUNT = 3;
+const CONFIDENCE_DOT_COUNT = Math.max(
+  ...Object.values(RANKING_CONFIDENCE_DOTS),
+);
 
 // /////////////////////////////////////////////
 /* Helpers */

@@ -25,9 +25,8 @@ const COUNTED_VERDICTS: readonly CriterionVerdict[] = [
 /* Helpers */
 // /////////////////////////////////////////////
 
-// Grouped by text, not id: a brief edit re-ids its criteria, and the same words
-// on two versions are the same ask. Not applicable and unverified say nothing
-// about whether the criterion is reachable, so they leave the denominator.
+// Grouped by text, since a brief edit re-ids criteria. Not applicable and
+// unverified say nothing about reachability, so they leave the denominator.
 /** Criteria nearly every candidate missed, or nearly every one met, most-missed first. */
 export function findCriteriaHealthFlags(
   candidates: readonly CohortCandidateInput[],

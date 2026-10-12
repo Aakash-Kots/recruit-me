@@ -12,7 +12,10 @@ import {
   RankingWeightPreset,
 } from "@/lib/enums/ranking";
 import { CriterionVerdict } from "@/lib/enums/success-criteria";
-import { rankRoleAssessmentCohort } from "@/lib/helpers/ranking/rank-role-assessment-cohort";
+import {
+  describeCohortRank,
+  rankRoleAssessmentCohort,
+} from "@/lib/helpers/ranking/rank-role-assessment-cohort";
 import type {
   CohortCandidateInput,
   RankedCohort,
@@ -461,5 +464,21 @@ describe("rankRoleAssessmentCohort", () => {
     expect(cohort.criteriaHealth.map((flag) => flag.text)).toEqual([
       "Handles retries",
     ]);
+  });
+});
+
+describe("describeCohortRank", () => {
+  test.each([
+    [1, false, "1st"],
+    [2, false, "2nd"],
+    [3, true, "joint 3rd"],
+    [11, false, "11th"],
+    [22, false, "22nd"],
+  ])("rank %i tied %s reads %s", (position, isTied, expected) => {
+    const [leader] = expectRanked(rank(spacedCohort(5))).candidates;
+    if (leader === undefined) throw new Error("expected a ranked candidate");
+    expect(describeCohortRank({ ...leader, rank: position, isTied })).toBe(
+      expected,
+    );
   });
 });

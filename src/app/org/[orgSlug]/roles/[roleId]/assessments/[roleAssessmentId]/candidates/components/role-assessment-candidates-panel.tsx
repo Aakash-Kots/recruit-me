@@ -49,27 +49,27 @@ export async function RoleAssessmentCandidatesPanel({
     actorUserId: workspace.userId,
   };
 
-  // The cohort loads alongside the rest rather than after the kind is known;
-  // a simulation's is dropped, since it has no Code or Steering run to rank on.
-  const [detail, grid, sentCount, submittedCohort] = await Promise.all([
-    loadRoleAssessment({ ...scope, roleAssessmentId }).catch(
-      (error: unknown) => {
+  const [{ detail, cohort }, grid, sentCount] = await Promise.all([
+    loadRoleAssessment({ ...scope, roleAssessmentId })
+      .catch((error: unknown) => {
         if (error instanceof RoleAssessmentNotFoundError) notFound();
         throw error;
-      },
-    ),
+      })
+      .then(async (loaded) => ({
+        detail: loaded,
+        // A simulation has no Code or Steering run to rank on.
+        cohort:
+          loaded.roleAssessment.settings.kind === AssessmentKind.Code
+            ? await loadRoleAssessmentCohort({ ...scope, roleAssessmentId })
+            : null,
+      })),
     loadRoleGrid({ ...scope, roleId }).catch((error: unknown) => {
       if (error instanceof RoleNotFoundError) notFound();
       throw error;
     }),
     countRoleAssessmentAttempts({ ...scope, roleAssessmentId }),
-    loadRoleAssessmentCohort({ ...scope, roleAssessmentId }),
   ]);
   if (detail.roleAssessment.roleId !== roleId) notFound();
-  const cohort =
-    detail.roleAssessment.settings.kind === AssessmentKind.Code
-      ? submittedCohort
-      : null;
 
   return (
     <div className="flex w-full flex-col gap-6">

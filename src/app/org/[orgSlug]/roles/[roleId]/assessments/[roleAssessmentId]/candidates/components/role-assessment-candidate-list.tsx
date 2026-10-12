@@ -20,6 +20,7 @@ import {
   CohortUnrankedReason,
   type RankingWeightPreset,
 } from "@/lib/enums/ranking";
+import type { RoleCandidateStatus } from "@/lib/enums/role-candidates";
 import { RoleStatus } from "@/lib/enums/roles";
 import { parseFilterQuery } from "@/lib/helpers/common/parse-filter-query";
 import { rankRoleAssessmentCohort } from "@/lib/helpers/ranking/rank-role-assessment-cohort";
@@ -65,6 +66,21 @@ type CandidateGroupProps = {
   /** Sits between the heading and the list, such as why nobody can be sent it. */
   notice: string | null;
   children: ReactNode;
+};
+
+type CohortCandidateGroupsProps = {
+  orgSlug: string;
+  /** The visible sent candidates, after the filter. */
+  sent: readonly RoleGridCandidate[];
+  cohort: readonly CohortCandidateInput[];
+  /** Ranked over the whole cohort, before the filter. */
+  ranked: RankedCohortValue;
+  preset: RankingWeightPreset;
+  canChangePreset: boolean;
+  onPresetChange: (preset: RankingWeightPreset) => void;
+  pendingRoleCandidateIds: ReadonlySet<string>;
+  onSetStatus: (roleCandidateId: string, status: RoleCandidateStatus) => void;
+  renderCards: (candidates: RoleGridCandidate[]) => ReactNode;
 };
 
 type GroupSentCandidatesInput = {
@@ -184,6 +200,69 @@ function CandidateGroup({
   );
 }
 
+// Lanes when the cohort is big enough to rank, Submitted with a notice when it
+// isn't; either way the in-progress and unrankable submissions follow.
+function CohortCandidateGroups({
+  orgSlug,
+  sent,
+  cohort,
+  ranked,
+  preset,
+  canChangePreset,
+  onPresetChange,
+  pendingRoleCandidateIds,
+  onSetStatus,
+  renderCards,
+}: CohortCandidateGroupsProps) {
+  const groups = groupSentCandidates({ sent, cohort, ranked });
+  return (
+    <>
+      {ranked.isRanked ? (
+        <RankedCohort
+          orgSlug={orgSlug}
+          cohort={ranked}
+          submittedCount={cohort.length}
+          preset={preset}
+          canChangePreset={canChangePreset}
+          onPresetChange={onPresetChange}
+          visibleCandidatesById={
+            new Map(sent.map((entry) => [entry.roleCandidateId, entry]))
+          }
+          pendingRoleCandidateIds={pendingRoleCandidateIds}
+          onSetStatus={onSetStatus}
+        />
+      ) : (
+        <CandidateGroup
+          title="Submitted"
+          count={groups.submitted.length}
+          emptyMessage="No submissions match these filters."
+          notice={`Not ranked yet: ranking starts once ${RANKING_MIN_COHORT} submitted candidates have results (${ranked.scoredCount} so far).`}
+        >
+          {renderCards(groups.submitted)}
+        </CandidateGroup>
+      )}
+      <CandidateGroup
+        title="In progress"
+        count={groups.inProgress.length}
+        emptyMessage="Nobody is part-way through this assessment."
+        notice={null}
+      >
+        {renderCards(groups.inProgress)}
+      </CandidateGroup>
+      {groups.notRanked.length === 0 ? null : (
+        <CandidateGroup
+          title="Not ranked"
+          count={groups.notRanked.length}
+          emptyMessage="Every submission has a result to rank on."
+          notice="Submitted, but no eval produced a result to rank on."
+        >
+          {renderCards(groups.notRanked)}
+        </CandidateGroup>
+      )}
+    </>
+  );
+}
+
 // /////////////////////////////////////////////
 /* Component */
 // /////////////////////////////////////////////
@@ -298,9 +377,8 @@ export function RoleAssessmentCandidateList({
     </CandidateGroup>
   );
 
-  let sentGroups: ReactNode;
-  if (cohort === null || ranked === null || cohort.length === 0) {
-    sentGroups = (
+  const sentGroups =
+    cohort === null || ranked === null || cohort.length === 0 ? (
       <CandidateGroup
         title="Sent"
         count={sent.length}
@@ -309,59 +387,24 @@ export function RoleAssessmentCandidateList({
       >
         <RoleCandidateCards {...cardProps} candidates={sent} />
       </CandidateGroup>
-    );
-  } else {
-    const groups = groupSentCandidates({ sent, cohort, ranked });
-    sentGroups = (
-      <>
-        {ranked.isRanked ? (
-          <RankedCohort
-            orgSlug={orgSlug}
-            cohort={ranked}
-            submittedCount={cohort.length}
-            preset={preset}
-            canChangePreset={
-              canManage &&
-              roleAssessment.status !== RoleAssessmentStatus.Archived
-            }
-            onPresetChange={handlePresetChange}
-            visibleCandidatesById={
-              new Map(sent.map((entry) => [entry.roleCandidateId, entry]))
-            }
-            pendingRoleCandidateIds={pendingRoleCandidateIds}
-            onSetStatus={setStatus}
-          />
-        ) : (
-          <CandidateGroup
-            title="Submitted"
-            count={groups.submitted.length}
-            emptyMessage="No submissions match these filters."
-            notice={`Not ranked yet: ranking starts once ${RANKING_MIN_COHORT} submitted candidates have results (${ranked.scoredCount} so far).`}
-          >
-            <RoleCandidateCards {...cardProps} candidates={groups.submitted} />
-          </CandidateGroup>
+    ) : (
+      <CohortCandidateGroups
+        orgSlug={orgSlug}
+        sent={sent}
+        cohort={cohort}
+        ranked={ranked}
+        preset={preset}
+        canChangePreset={
+          canManage && roleAssessment.status !== RoleAssessmentStatus.Archived
+        }
+        onPresetChange={handlePresetChange}
+        pendingRoleCandidateIds={pendingRoleCandidateIds}
+        onSetStatus={setStatus}
+        renderCards={(group) => (
+          <RoleCandidateCards {...cardProps} candidates={group} />
         )}
-        <CandidateGroup
-          title="In progress"
-          count={groups.inProgress.length}
-          emptyMessage="Nobody is part-way through this assessment."
-          notice={null}
-        >
-          <RoleCandidateCards {...cardProps} candidates={groups.inProgress} />
-        </CandidateGroup>
-        {groups.notRanked.length === 0 ? null : (
-          <CandidateGroup
-            title="Not ranked"
-            count={groups.notRanked.length}
-            emptyMessage="Every submission has a result to rank on."
-            notice="Submitted, but no eval produced a result to rank on."
-          >
-            <RoleCandidateCards {...cardProps} candidates={groups.notRanked} />
-          </CandidateGroup>
-        )}
-      </>
+      />
     );
-  }
 
   return (
     <div className="flex flex-col gap-6">

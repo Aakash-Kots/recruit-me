@@ -82,6 +82,17 @@ const EFFICIENCY_TIE_BREAK_FIGURES = [
   "wastedAgentShare",
 ] as const satisfies readonly (keyof EfficiencyFigures)[];
 
+const ORDINAL_RULES = new Intl.PluralRules("en-US", { type: "ordinal" });
+
+const ORDINAL_SUFFIXES: Readonly<Record<Intl.LDMLPluralRule, string>> = {
+  zero: "th",
+  one: "st",
+  two: "nd",
+  few: "rd",
+  many: "th",
+  other: "th",
+};
+
 // /////////////////////////////////////////////
 /* Helpers */
 // /////////////////////////////////////////////
@@ -288,9 +299,8 @@ function toScoredCandidate(
   };
 }
 
-// Groups are anchored on their leader and don't chain: A ≈ B and B ≈ C only
-// makes C joint with A when C is within A's distance. A group ends at the first
-// candidate outside it, so groups stay contiguous in composite order.
+// Anchored on the leader, so groups don't chain: C joins A's group only within
+// A's distance, and a group ends at the first candidate outside it.
 /** Composite-ordered candidates split into tie groups by the noise band. */
 function groupTies(ordered: readonly ScoredCandidate[]): TieGroup[] {
   return ordered.reduce<TieGroup[]>((groups, candidate, index) => {
@@ -396,9 +406,8 @@ function toStaleEvals(candidate: CohortCandidateInput): AssessmentEval[] {
     .map((run) => run.eval);
 }
 
-// Ranks are the tie group's starting position, so a tie reads "joint 3rd" and
-// the next group skips. A group takes its leader's tier so it never straddles a
-// line. Efficiency orders within a group only; it never moves anyone across one.
+// A tie group shares its starting rank and its leader's tier, so it never
+// straddles a line; Efficiency only orders candidates within a group.
 /** A role assessment's submitted candidates, ranked into tiers by the preset's weights. */
 export function rankRoleAssessmentCohort(
   input: RankRoleAssessmentCohortInput,
@@ -485,4 +494,13 @@ export function rankRoleAssessmentCohort(
     unranked,
     criteriaHealth: findCriteriaHealthFlags(scored.map((entry) => entry.input)),
   };
+}
+
+/** A ranked candidate's position as "3rd", or "joint 1st" when it shares the place. */
+export function describeCohortRank({
+  rank,
+  isTied,
+}: RankedCohortCandidate): string {
+  const position = `${rank}${ORDINAL_SUFFIXES[ORDINAL_RULES.select(rank)]}`;
+  return isTied ? `joint ${position}` : position;
 }

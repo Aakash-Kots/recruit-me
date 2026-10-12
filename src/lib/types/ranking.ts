@@ -39,7 +39,7 @@ export type RankingConfidenceThreshold = {
   maxUnknownShare: number;
 };
 
-/** One eval's renormalised weight, for the picker and the wizard. */
+/** One eval's weight once a preset is renormalised over the evals that exist. */
 export type EffectiveRankingWeight = {
   eval: AssessmentEval;
   weight: number;
