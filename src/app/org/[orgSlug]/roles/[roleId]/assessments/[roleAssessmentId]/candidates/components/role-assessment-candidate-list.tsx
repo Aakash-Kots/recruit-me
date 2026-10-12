@@ -20,8 +20,8 @@ import {
   CohortUnrankedReason,
   type RankingWeightPreset,
 } from "@/lib/enums/ranking";
-import type { RoleCandidateStatus } from "@/lib/enums/role-candidates";
-import { RoleStatus } from "@/lib/enums/roles";
+import { RoleAssessmentCandidateTab, RoleStatus } from "@/lib/enums/roles";
+import { SegmentedControlSelection } from "@/lib/enums/segmented-control";
 import { parseFilterQuery } from "@/lib/helpers/common/parse-filter-query";
 import { rankRoleAssessmentCohort } from "@/lib/helpers/ranking/rank-role-assessment-cohort";
 import { filterRoleCandidates } from "@/lib/helpers/roles/filter-role-candidates";
@@ -34,10 +34,12 @@ import type {
   RoleAssessmentSummary,
   RoleGridCandidate,
 } from "@/lib/types/roles";
+import type { SegmentedControlOption } from "@/lib/types/segmented-control";
 import { Button } from "@/shadcn-components/button";
 import { EmptyState } from "@/shared-components/empty-state";
 import { FilterBar } from "@/shared-components/filter-bar";
 import { PrimaryCtaButton } from "@/shared-components/primary-cta-button";
+import { SegmentedControl } from "@/shared-components/segmented-control";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -58,44 +60,32 @@ type RoleAssessmentCandidateListProps = {
   canManage: boolean;
 };
 
-type CandidateGroupProps = {
-  title: string;
+type CandidateTabPanelProps = {
   count: number;
-  /** Shown in place of the list while the group is empty. */
+  /** Shown in place of the list while the tab is empty. */
   emptyMessage: string;
-  /** Sits between the heading and the list, such as why nobody can be sent it. */
+  /** Sits above the list, such as why nobody can be sent it. */
   notice: string | null;
   children: ReactNode;
 };
 
-type CohortCandidateGroupsProps = {
-  orgSlug: string;
+type GroupCandidatesByTabInput = {
   /** The visible sent candidates, after the filter. */
-  sent: readonly RoleGridCandidate[];
-  cohort: readonly CohortCandidateInput[];
-  /** Ranked over the whole cohort, before the filter. */
-  ranked: RankedCohortValue;
-  preset: RankingWeightPreset;
-  canChangePreset: boolean;
-  onPresetChange: (preset: RankingWeightPreset) => void;
-  pendingRoleCandidateIds: ReadonlySet<string>;
-  onSetStatus: (roleCandidateId: string, status: RoleCandidateStatus) => void;
-  renderCards: (candidates: RoleGridCandidate[]) => ReactNode;
+  sent: RoleGridCandidate[];
+  notSent: RoleGridCandidate[];
+  /** Null for an assessment that isn't ranked, which keeps every send under one tab. */
+  cohort: readonly CohortCandidateInput[] | null;
+  ranked: RankedCohortValue | null;
 };
 
-type GroupSentCandidatesInput = {
-  sent: readonly RoleGridCandidate[];
-  cohort: readonly CohortCandidateInput[];
-  ranked: RankedCohortValue;
-};
-
-type SentCandidateGroups = {
-  /** Submitted and waiting on a ranking: everyone in a cohort too small to rank. */
+type CandidateTabGroups = {
+  /** Ranked, or submitted while the cohort is too small to rank, or every send when nothing ranks. */
   submitted: RoleGridCandidate[];
   /** Sent and not yet submitted, or submitted with evals still running. */
   inProgress: RoleGridCandidate[];
   /** Submitted with no eval result to rank on. */
   notRanked: RoleGridCandidate[];
+  notSent: RoleGridCandidate[];
 };
 
 type DescribeSendBlockerInput = {
@@ -107,14 +97,19 @@ type DescribeSendBlockerInput = {
 /* Helpers */
 // /////////////////////////////////////////////
 
-// Ranked candidates sit in the lanes, so they belong to no group here. A cohort
-// too small to rank keeps every submission together under Submitted.
-/** The sent candidates outside the lanes, by where their submission stands. */
-function groupSentCandidates({
+// A cohort too small to rank keeps every submission under Submitted; an
+// assessment that isn't ranked, or has no submissions yet, keeps every send there.
+/** The visible candidates split into the Candidates tabs. */
+function groupCandidatesByTab({
   sent,
+  notSent,
   cohort,
   ranked,
-}: GroupSentCandidatesInput): SentCandidateGroups {
+}: GroupCandidatesByTabInput): CandidateTabGroups {
+  if (cohort === null || ranked === null || cohort.length === 0) {
+    return { submitted: sent, inProgress: [], notRanked: [], notSent };
+  }
+
   const submittedIds = new Set(cohort.map((entry) => entry.roleCandidateId));
   const reasonById = new Map(
     ranked.unranked.map((entry) => [entry.roleCandidateId, entry.reason]),
@@ -130,10 +125,14 @@ function groupSentCandidates({
       ),
       inProgress: notSubmitted,
       notRanked: [],
+      notSent,
     };
   }
+  const rankedIds = new Set(
+    ranked.candidates.map((entry) => entry.roleCandidateId),
+  );
   return {
-    submitted: [],
+    submitted: sent.filter((entry) => rankedIds.has(entry.roleCandidateId)),
     inProgress: [
       ...notSubmitted,
       ...sent.filter(
@@ -147,6 +146,7 @@ function groupSentCandidates({
         reasonById.get(entry.roleCandidateId) ===
         CohortUnrankedReason.NoEvalResult,
     ),
+    notSent,
   };
 }
 
@@ -171,21 +171,14 @@ function describeSendBlocker({
 /* Sub-components */
 // /////////////////////////////////////////////
 
-function CandidateGroup({
-  title,
+function CandidateTabPanel({
   count,
   emptyMessage,
   notice,
   children,
-}: CandidateGroupProps) {
+}: CandidateTabPanelProps) {
   return (
-    <section className="flex flex-col gap-2">
-      <h2 className="flex items-center gap-2 text-sm font-semibold">
-        {title}
-        <span className="bg-muted text-foreground min-w-5 rounded-full px-1.5 text-center text-xs font-medium">
-          {count}
-        </span>
-      </h2>
+    <section className="flex flex-col gap-3">
       {notice === null ? null : (
         <p className="text-muted-foreground text-xs">{notice}</p>
       )}
@@ -200,77 +193,14 @@ function CandidateGroup({
   );
 }
 
-// Lanes when the cohort is big enough to rank, Submitted with a notice when it
-// isn't; either way the in-progress and unrankable submissions follow.
-function CohortCandidateGroups({
-  orgSlug,
-  sent,
-  cohort,
-  ranked,
-  preset,
-  canChangePreset,
-  onPresetChange,
-  pendingRoleCandidateIds,
-  onSetStatus,
-  renderCards,
-}: CohortCandidateGroupsProps) {
-  const groups = groupSentCandidates({ sent, cohort, ranked });
-  return (
-    <>
-      {ranked.isRanked ? (
-        <RankedCohort
-          orgSlug={orgSlug}
-          cohort={ranked}
-          submittedCount={cohort.length}
-          preset={preset}
-          canChangePreset={canChangePreset}
-          onPresetChange={onPresetChange}
-          visibleCandidatesById={
-            new Map(sent.map((entry) => [entry.roleCandidateId, entry]))
-          }
-          pendingRoleCandidateIds={pendingRoleCandidateIds}
-          onSetStatus={onSetStatus}
-        />
-      ) : (
-        <CandidateGroup
-          title="Submitted"
-          count={groups.submitted.length}
-          emptyMessage="No submissions match these filters."
-          notice={`Not ranked yet: ranking starts once ${RANKING_MIN_COHORT} submitted candidates have results (${ranked.scoredCount} so far).`}
-        >
-          {renderCards(groups.submitted)}
-        </CandidateGroup>
-      )}
-      <CandidateGroup
-        title="In progress"
-        count={groups.inProgress.length}
-        emptyMessage="Nobody is part-way through this assessment."
-        notice={null}
-      >
-        {renderCards(groups.inProgress)}
-      </CandidateGroup>
-      {groups.notRanked.length === 0 ? null : (
-        <CandidateGroup
-          title="Not ranked"
-          count={groups.notRanked.length}
-          emptyMessage="Every submission has a result to rank on."
-          notice="Submitted, but no eval produced a result to rank on."
-        >
-          {renderCards(groups.notRanked)}
-        </CandidateGroup>
-      )}
-    </>
-  );
-}
-
 // /////////////////////////////////////////////
 /* Component */
 // /////////////////////////////////////////////
 
-// The filter is held in state alone: the page reads no search params, so it
-// stays a plain link and a refresh starts unfiltered. Ranks are taken over the
-// whole cohort before the filter, so filtering hides cards without renumbering.
-/** One role assessment's candidates: submissions ranked into tier lanes, then those in progress, then the rest of the role. */
+// The filter and tab are held in state alone: the page reads no search params,
+// so it stays a plain link and a refresh starts unfiltered. Ranks are taken over
+// the whole cohort before the filter, so filtering hides rows without renumbering.
+/** One role assessment's candidates in tabs: submissions ranked beside the selected one's evidence, then those in progress, unranked and not sent. */
 export function RoleAssessmentCandidateList({
   organizationId,
   orgSlug,
@@ -288,12 +218,20 @@ export function RoleAssessmentCandidateList({
     roleAssessment.settings.rankingWeightPreset,
   );
   const [query, setQuery] = useState("");
+  const [pickedTab, setPickedTab] = useState<RoleAssessmentCandidateTab | null>(
+    null,
+  );
   const ranked = useMemo(
     () =>
       cohort === null
         ? null
         : rankRoleAssessmentCohort({ candidates: cohort, preset }),
     [cohort, preset],
+  );
+  const inputsById = useMemo(
+    () =>
+      new Map((cohort ?? []).map((entry) => [entry.roleCandidateId, entry])),
+    [cohort],
   );
 
   const filter = parseFilterQuery({
@@ -310,6 +248,8 @@ export function RoleAssessmentCandidateList({
     candidates: visibleCandidates,
     roleAssessmentId: roleAssessment.id,
   });
+  const groups = groupCandidatesByTab({ sent, notSent, cohort, ranked });
+  const isCohortShown = cohort !== null && cohort.length > 0;
   const isOpen = roleStatus === RoleStatus.Open;
   const cardProps = {
     organizationId,
@@ -321,6 +261,46 @@ export function RoleAssessmentCandidateList({
     pendingRoleCandidateIds,
     onSetStatus: setStatus,
   };
+
+  const tabs: SegmentedControlOption<RoleAssessmentCandidateTab>[] = [
+    {
+      value: RoleAssessmentCandidateTab.Submitted,
+      label: !isCohortShown
+        ? "Sent"
+        : ranked?.isRanked
+          ? "Ranked"
+          : "Submitted",
+      count: groups.submitted.length,
+    },
+    ...(isCohortShown
+      ? [
+          {
+            value: RoleAssessmentCandidateTab.InProgress,
+            label: "In progress",
+            count: groups.inProgress.length,
+          },
+        ]
+      : []),
+    ...(groups.notRanked.length === 0
+      ? []
+      : [
+          {
+            value: RoleAssessmentCandidateTab.NotRanked,
+            label: "Not ranked",
+            count: groups.notRanked.length,
+          },
+        ]),
+    {
+      value: RoleAssessmentCandidateTab.NotSent,
+      label: "Not sent",
+      count: groups.notSent.length,
+    },
+  ];
+  // Until the viewer picks one, open on the first tab with anyone in it.
+  const activeTab =
+    tabs.find((tab) => tab.value === pickedTab)?.value ??
+    tabs.find((tab) => (tab.count ?? 0) > 0)?.value ??
+    RoleAssessmentCandidateTab.Submitted;
 
   function handlePresetChange(nextPreset: RankingWeightPreset) {
     commitPreset({
@@ -359,61 +339,97 @@ export function RoleAssessmentCandidateList({
     );
   }
 
-  const notSentGroup = (
-    <CandidateGroup
-      title="Not sent"
-      count={notSent.length}
-      emptyMessage="Everyone on the role has been sent this assessment."
-      notice={
-        canManage
-          ? describeSendBlocker({
-              roleAssessmentStatus: roleAssessment.status,
-              roleStatus,
-            })
-          : null
-      }
-    >
-      <RoleCandidateCards {...cardProps} candidates={notSent} />
-    </CandidateGroup>
-  );
-
-  const sentGroups =
-    cohort === null || ranked === null || cohort.length === 0 ? (
-      <CandidateGroup
-        title="Sent"
-        count={sent.length}
-        emptyMessage="Nobody has been sent this assessment yet."
+  const tabPanels: Record<RoleAssessmentCandidateTab, ReactNode> = {
+    [RoleAssessmentCandidateTab.Submitted]:
+      ranked?.isRanked && cohort !== null ? (
+        <RankedCohort
+          orgSlug={orgSlug}
+          cohort={ranked}
+          inputsById={inputsById}
+          submittedCount={cohort.length}
+          preset={preset}
+          canChangePreset={
+            canManage && roleAssessment.status !== RoleAssessmentStatus.Archived
+          }
+          onPresetChange={handlePresetChange}
+          visibleCandidatesById={
+            new Map(sent.map((entry) => [entry.roleCandidateId, entry]))
+          }
+          pendingRoleCandidateIds={pendingRoleCandidateIds}
+          onSetStatus={setStatus}
+        />
+      ) : (
+        <CandidateTabPanel
+          count={groups.submitted.length}
+          emptyMessage={
+            isCohortShown
+              ? "No submissions match these filters."
+              : "Nobody has been sent this assessment yet."
+          }
+          notice={
+            isCohortShown && ranked !== null && !ranked.isRanked
+              ? `Not ranked yet: ranking starts once ${RANKING_MIN_COHORT} submitted candidates have results (${ranked.scoredCount} so far).`
+              : null
+          }
+        >
+          <RoleCandidateCards {...cardProps} candidates={groups.submitted} />
+        </CandidateTabPanel>
+      ),
+    [RoleAssessmentCandidateTab.InProgress]: (
+      <CandidateTabPanel
+        count={groups.inProgress.length}
+        emptyMessage="Nobody is part-way through this assessment."
         notice={null}
       >
-        <RoleCandidateCards {...cardProps} candidates={sent} />
-      </CandidateGroup>
-    ) : (
-      <CohortCandidateGroups
-        orgSlug={orgSlug}
-        sent={sent}
-        cohort={cohort}
-        ranked={ranked}
-        preset={preset}
-        canChangePreset={
-          canManage && roleAssessment.status !== RoleAssessmentStatus.Archived
+        <RoleCandidateCards {...cardProps} candidates={groups.inProgress} />
+      </CandidateTabPanel>
+    ),
+    [RoleAssessmentCandidateTab.NotRanked]: (
+      <CandidateTabPanel
+        count={groups.notRanked.length}
+        emptyMessage="Every submission has a result to rank on."
+        notice="Submitted, but no eval produced a result to rank on."
+      >
+        <RoleCandidateCards {...cardProps} candidates={groups.notRanked} />
+      </CandidateTabPanel>
+    ),
+    [RoleAssessmentCandidateTab.NotSent]: (
+      <CandidateTabPanel
+        count={groups.notSent.length}
+        emptyMessage="Everyone on the role has been sent this assessment."
+        notice={
+          canManage
+            ? describeSendBlocker({
+                roleAssessmentStatus: roleAssessment.status,
+                roleStatus,
+              })
+            : null
         }
-        onPresetChange={handlePresetChange}
-        pendingRoleCandidateIds={pendingRoleCandidateIds}
-        onSetStatus={setStatus}
-        renderCards={(group) => (
-          <RoleCandidateCards {...cardProps} candidates={group} />
-        )}
-      />
-    );
+      >
+        <RoleCandidateCards {...cardProps} candidates={groups.notSent} />
+      </CandidateTabPanel>
+    ),
+  };
 
   return (
-    <div className="flex flex-col gap-6">
-      <FilterBar
-        query={query}
-        onQueryChange={setQuery}
-        placeholder="Filter candidates, e.g. lang=go"
-        qualifierKeys={ROLE_CANDIDATE_FILTER_KEYS}
-      />
+    <div className="flex flex-col gap-5">
+      <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+        <SegmentedControl
+          selection={SegmentedControlSelection.Single}
+          ariaLabel="Candidates shown"
+          options={tabs}
+          value={activeTab}
+          onValueChange={setPickedTab}
+        />
+        <div className="w-full md:max-w-sm">
+          <FilterBar
+            query={query}
+            onQueryChange={setQuery}
+            placeholder="Filter candidates, e.g. lang=go"
+            qualifierKeys={ROLE_CANDIDATE_FILTER_KEYS}
+          />
+        </div>
+      </div>
 
       {hasFilters && visibleCandidates.length === 0 ? (
         <EmptyState
@@ -433,10 +449,7 @@ export function RoleAssessmentCandidateList({
           placement={EmptyStatePlacement.Standalone}
         />
       ) : (
-        <>
-          {sentGroups}
-          {notSentGroup}
-        </>
+        tabPanels[activeTab]
       )}
     </div>
   );

@@ -1,3 +1,4 @@
+import { STEERING_DIMENSIONS } from "@/lib/constants/assessment-evals";
 import {
   AssessmentEval,
   AssessmentEvalRunStatus,
@@ -52,7 +53,8 @@ export function buildSteering(
   overrides: Partial<CohortSteeringResult> = {},
 ): CohortSteeringResult {
   return {
-    dimensions: [0, 1, 2].map(() => ({
+    dimensions: STEERING_DIMENSIONS.map(({ key }) => ({
+      key,
       level: 3,
       weightedScore,
       counted: 4,

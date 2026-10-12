@@ -76,26 +76,23 @@ export const RANKING_TIER_CUTOFFS: readonly RankingTierCutoff[] = [
   { tier: RankingTier.Mixed, maxShareAbove: 0.8 },
 ];
 
-/** Tiers in lane order, best first. */
-export const RANKING_TIER_ORDER: readonly RankingTier[] = [
-  RankingTier.Top,
-  RankingTier.Strong,
-  RankingTier.Mixed,
-  RankingTier.Weak,
-];
-
-/** Lanes that open as cards; the rest fold to a line of names. */
-export const RANKING_OPEN_TIERS: readonly RankingTier[] = [
-  RankingTier.Top,
-  RankingTier.Strong,
-];
-
-/** What each tier's lane is headed. */
+/** What each tier reads as. */
 export const RANKING_TIER_LABELS: Readonly<Record<RankingTier, string>> = {
   [RankingTier.Top]: "Top tier",
   [RankingTier.Strong]: "Strong",
   [RankingTier.Mixed]: "Mixed",
   [RankingTier.Weak]: "Weak",
+};
+
+/** The hint a tied rank shows on hover. */
+export const RANKING_TIED_RANK_HINT = "Too close to call apart";
+
+/** The colour each tier's dot takes in the ranked list and the candidate panel. */
+export const RANKING_TIER_DOT_CLASSES: Readonly<Record<RankingTier, string>> = {
+  [RankingTier.Top]: "bg-primary",
+  [RankingTier.Strong]: "bg-chart-3",
+  [RankingTier.Mixed]: "bg-status-amber",
+  [RankingTier.Weak]: "bg-muted-foreground/50",
 };
 
 /** Confidence by unknown share; anything past the last is Low. */

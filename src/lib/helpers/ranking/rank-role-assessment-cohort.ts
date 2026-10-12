@@ -16,6 +16,7 @@ import {
   type RankingWeightPreset,
 } from "@/lib/enums/ranking";
 import { computeMedian } from "@/lib/helpers/common/compute-median";
+import { formatOrdinal } from "@/lib/helpers/common/format-ordinal";
 import { computeEfficiency } from "@/lib/helpers/ranking/compute-efficiency";
 import { findCriteriaHealthFlags } from "@/lib/helpers/ranking/find-criteria-health-flags";
 import { toEffectiveRankingWeights } from "@/lib/helpers/ranking/ranking-weights";
@@ -81,17 +82,6 @@ const EFFICIENCY_TIE_BREAK_FIGURES = [
   "failedTurnShare",
   "wastedAgentShare",
 ] as const satisfies readonly (keyof EfficiencyFigures)[];
-
-const ORDINAL_RULES = new Intl.PluralRules("en-US", { type: "ordinal" });
-
-const ORDINAL_SUFFIXES: Readonly<Record<Intl.LDMLPluralRule, string>> = {
-  zero: "th",
-  one: "st",
-  two: "nd",
-  few: "rd",
-  many: "th",
-  other: "th",
-};
 
 // /////////////////////////////////////////////
 /* Helpers */
@@ -501,6 +491,6 @@ export function describeCohortRank({
   rank,
   isTied,
 }: RankedCohortCandidate): string {
-  const position = `${rank}${ORDINAL_SUFFIXES[ORDINAL_RULES.select(rank)]}`;
+  const position = formatOrdinal(rank);
   return isTied ? `joint ${position}` : position;
 }

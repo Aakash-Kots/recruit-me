@@ -102,6 +102,7 @@ export type CohortCodeResult = {
 
 /** One Steering dimension's level and the incident counts behind it. */
 export type CohortSteeringDimension = {
+  key: string;
   level: number | null;
   weightedScore: number | null;
   counted: number;

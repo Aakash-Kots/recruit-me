@@ -161,6 +161,7 @@ function toSteeringResult(
   if (run === undefined || run.level === null) return null;
   return {
     dimensions: (run.dimensions ?? []).map((dimension) => ({
+      key: dimension.key,
       level: dimension.level,
       weightedScore: dimension.rate?.weightedScore ?? null,
       counted: dimension.rate?.counted ?? 0,
