@@ -8,10 +8,7 @@ import {
   toAssessmentEvalRunStatus,
   toAssessmentEvals,
 } from "@/lib/helpers/assessment-evals/to-assessment-eval";
-import {
-  toAssessmentEvalRunView,
-  toEvalCalibrationLevels,
-} from "@/lib/helpers/assessment-evals/to-assessment-eval-run-view";
+import { toAssessmentEvalRunView } from "@/lib/helpers/assessment-evals/to-assessment-eval-run-view";
 import { toAssessmentStatus } from "@/lib/helpers/assessments/to-assessment-status";
 import { toCodeTaskType } from "@/lib/helpers/assessments/to-code-task-type";
 import {
@@ -123,7 +120,6 @@ export async function loadAssessmentEvals({
       evals: listAssessmentEvalTiles({
         visible,
         runsByEval: new Map(),
-        calibrationLevelsByEval: new Map(),
         headRuns: [],
       }),
     };
@@ -216,19 +212,12 @@ export async function loadAssessmentEvals({
       }),
     ]),
   );
-  const calibrationLevelsByEval = new Map(
-    runs.flatMap((run) => {
-      const levels = toEvalCalibrationLevels(run);
-      return levels === null ? [] : [[run.eval, levels] as const];
-    }),
-  );
 
   return {
     headSha,
     evals: listAssessmentEvalTiles({
       visible,
       runsByEval,
-      calibrationLevelsByEval,
       headRuns,
     }),
   };

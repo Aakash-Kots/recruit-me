@@ -217,8 +217,6 @@ export enum EvalDistributionBucket {
   Skipped = "skipped",
   CitationsIncomplete = "citations_incomplete",
   Failed = "failed",
-  /** Completed with a level the UI hides until the eval is released. */
-  InCalibration = "in_calibration",
   /** Pending or running, including a downstream eval waiting on its upstreams. */
   Queued = "queued",
   /** The eval is visible on the assessment but has no run on the submitted head. */

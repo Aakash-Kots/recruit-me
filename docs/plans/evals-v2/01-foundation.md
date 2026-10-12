@@ -2,7 +2,7 @@
 
 Part of [README](README.md). Depends on nothing. Every other doc in this series builds on it.
 
-The eval plumbing the new set needs: the catalog, the order evals run in, run history, version stamps, cost caps and the "In calibration" state. None of it grades anyone.
+The eval plumbing the new set needs: the catalog, the order evals run in, run history, version stamps, and cost caps. None of it grades anyone.
 
 ## Catalog migration
 
@@ -78,17 +78,9 @@ Every result records what produced it: the eval version, the profile and profile
 
 Validation's cost target ([09](09-validation.md)) checks mean cost against these caps, so a cap that's routinely hit shows up there.
 
-## "In calibration"
+## No calibration state
 
-Every new or rebuilt eval ships hidden from scoring until [09](09-validation.md) passes.
-
-- `ASSESSMENT_EVALS_RELEASED: readonly AssessmentEval[]` in `src/lib/constants/assessment-evals.ts`. It starts as `[code]`.
-- **An unreleased eval still runs and stores results.** Its tile reads "In calibration" and shows the evidence (verdicts, incidents, answers) but no level.
-- **Ranking and the report summary skip it** ([07](07-ranking.md), [08](08-candidate-report.md)).
-- An eval joins the list in the PR that checks in its passing fixture report.
-- **Steering is the first eval to ship unreleased**, now that Outcome is deferred. The constant and the tile's calibration state land with Steering's judge ([05](05-steering.md#release)), not with Outcome as [PR 1](pr1-foundation.md) assumed.
-
-This replaces eval-chain 09's single `AI_COLLABORATION_LEVEL_RELEASED` flag with one mechanism for every eval.
+Removed in [PR 4](pr4-ranking.md) (decided 2026-10-11). There is no `ASSESSMENT_EVALS_RELEASED` list and no "In calibration" tile: every eval shows its level and counts in ranking from the PR that ships it. A prompt, profile or rule change bumps its version, so results graded before it read as stale ([Version stamps](#version-stamps)) and get the existing re-run. Validation ([09](09-validation.md)) still measures each eval, but it tunes a shipped eval rather than gating its release.
 
 ## Done when
 

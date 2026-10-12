@@ -9,6 +9,7 @@ import { AssessmentEvalFields } from "@/app/org/[orgSlug]/components/assessment-
 import { AssessmentFollowUpFields } from "@/app/org/[orgSlug]/components/assessment-follow-up-fields";
 import { AssessmentFormatStep } from "@/app/org/[orgSlug]/components/assessment-format-step";
 import { AssessmentNameStep } from "@/app/org/[orgSlug]/components/assessment-name-step";
+import { AssessmentRankingFields } from "@/app/org/[orgSlug]/components/assessment-ranking-fields";
 import { AssessmentReferenceStep } from "@/app/org/[orgSlug]/components/assessment-reference-step";
 import { AssessmentReviewStep } from "@/app/org/[orgSlug]/components/assessment-review-step";
 import { AssessmentScenarioStep } from "@/app/org/[orgSlug]/components/assessment-scenario-step";
@@ -388,7 +389,14 @@ export function AssessmentSetupSection({
       fields = <AssessmentEnvironmentFields {...fieldProps} />;
       break;
     case AssessmentSetupStep.Evals:
-      fields = <AssessmentEvalFields {...fieldProps} />;
+      fields = (
+        <div className="flex flex-col gap-6">
+          <AssessmentEvalFields {...fieldProps} />
+          {draft.kind === AssessmentKind.Simulation ? null : (
+            <AssessmentRankingFields {...fieldProps} />
+          )}
+        </div>
+      );
       break;
     case AssessmentSetupStep.AiKeys:
       fields = (

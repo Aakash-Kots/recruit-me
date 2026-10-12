@@ -385,6 +385,7 @@ function resolveSettingsEdit({
     aiKeyProviders: current.settings.aiKeyProviders,
     aiBudgetUsd: current.settings.aiBudgetUsd,
     followUp,
+    rankingWeightPreset: current.settings.rankingWeightPreset,
   });
   return {
     next,

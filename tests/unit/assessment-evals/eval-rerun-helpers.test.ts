@@ -10,7 +10,7 @@ import {
 import { toQueuedEvalView } from "@/lib/helpers/assessment-evals/to-queued-eval-view";
 import type {
   AssessmentEvalRunMeta,
-  ReleasedEvalRunView,
+  CompletedEvalRunView,
 } from "@/lib/types/assessment-evals";
 
 // /////////////////////////////////////////////
@@ -37,10 +37,9 @@ const RUN_META: AssessmentEvalRunMeta = {
   upstreamAttempts: null,
 };
 
-const COMPLETED_RUN: ReleasedEvalRunView = {
+const COMPLETED_RUN: CompletedEvalRunView = {
   ...RUN_META,
   status: AssessmentEvalRunStatus.Completed,
-  isInCalibration: false,
   level: 3,
   levelLabel: "Competent",
   summary: "Clear modules.",
@@ -162,13 +161,11 @@ describe("toQueuedEvalView", () => {
         eval: AssessmentEval.Code,
         label: "Code",
         run: COMPLETED_RUN,
-        calibrationLevels: null,
         awaitingUpstream: null,
       }),
     ).toEqual({
       eval: AssessmentEval.Code,
       label: "Code",
-      calibrationLevels: null,
       awaitingUpstream: null,
       run: {
         status: AssessmentEvalRunStatus.Pending,
@@ -198,7 +195,6 @@ describe("toQueuedEvalView", () => {
       eval: AssessmentEval.Code,
       label: "Code",
       run: null,
-      calibrationLevels: null,
       awaitingUpstream: null,
     };
     expect(toQueuedEvalView(view)).toBe(view);

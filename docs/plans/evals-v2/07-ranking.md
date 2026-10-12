@@ -1,6 +1,6 @@
 # 07 — Ranking and Efficiency
 
-Part of [README](README.md). Depends on [01](01-foundation.md) (run history, versions, "In calibration") and the evals' results ([03](03-outcome.md)–[06](06-ownership.md)). Uses the [agent baseline](10-agent-baseline.md) once it exists.
+Part of [README](README.md). Depends on [01](01-foundation.md) (run history, versions) and the evals' results ([03](03-outcome.md)–[06](06-ownership.md)). Uses the [agent baseline](10-agent-baseline.md) once it exists.
 
 **Built before Outcome**, which is deferred ([README](README.md#build-order)). Until it lands, Outcome is missing for every candidate. The composite renormalises over the evals that exist, and there are no must-have flags.
 
@@ -25,7 +25,7 @@ Read from the session record's frozen metrics, never live rows. `computeEfficien
 
 **Cohort = one role assessment.** Never rank across assessments: a 4 on Bug fix and a 4 on Greenfield answer different questions. Across assessments (person page, copilot), show per-assessment percentiles side by side and never merge them.
 
-Only **released** evals count ([01](01-foundation.md#in-calibration)). An eval in calibration is shown but never ranked.
+Every eval with a usable result counts. There is no calibration state ([01](01-foundation.md#no-calibration-state)).
 
 ## Per-eval score
 
@@ -37,7 +37,7 @@ Each eval's 0–1 score, as a percentile within the cohort:
 
 ## Composite
 
-A weighted mean of the available evals' percentiles. **A missing eval is dropped and the rest renormalised**, never zeroed: a skipped Ownership or an unreleased Steering doesn't cost anyone. It's the cohort's default sort.
+A weighted mean of the available evals' percentiles. **A missing eval is dropped and the rest renormalised**, never zeroed: a skipped Ownership or a `not_assessable` Steering doesn't cost anyone. It's the cohort's default sort.
 
 ### Weight presets
 
@@ -89,10 +89,10 @@ None to start. `rankRoleAssessmentCohort` is a pure function in `src/lib/helpers
 
 ## Cohort view
 
-Where ranking is shown: on the role assessment (it replaces the Outcomes column code-assessment-types 05 moved here). **Its UI is designed when we get to this step.** It needs at least the tier and rank, tied ranks, must-have flags and filter, per-eval percentiles, version marks and criteria health.
+Where ranking is shown: on the role assessment's Candidates tab. **Designed in [PR 4](pr4-ranking.md#7-the-cohort-view)** as tier lanes (Draft B, chosen 2026-10-11). It needs at least the tier and rank, tied ranks, must-have flags and filter, per-eval percentiles, version marks and criteria health.
 
 ## Done when
 
-- `rankRoleAssessmentCohort` has unit tests for renormalisation, ties within the noise band, the must-have flag, small cohorts and an unreleased eval.
+- `rankRoleAssessmentCohort` has unit tests for renormalisation, ties within the noise band, the must-have flag, small cohorts and a missing eval.
 - Changing the preset on a role assessment reorders its cohort.
 - A candidate graded under an older profile version is marked.

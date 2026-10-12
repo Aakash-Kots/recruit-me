@@ -46,3 +46,13 @@ export enum RoleCandidatesSearchParam {
   Lang = "lang",
   Query = "q",
 }
+
+// TS-only: a UI tab, held in the Candidates tab's state. Submitted reads as
+// Ranked, Submitted or Sent depending on how far the cohort has got.
+/** Where a role assessment's candidates stand, one tab each. */
+export enum RoleAssessmentCandidateTab {
+  Submitted = "submitted",
+  InProgress = "in_progress",
+  NotRanked = "not_ranked",
+  NotSent = "not_sent",
+}

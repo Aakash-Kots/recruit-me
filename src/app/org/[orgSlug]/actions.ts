@@ -56,6 +56,7 @@ import {
   saveRoleAssessmentSchema,
   searchCopilotMentionsSchema,
   setCopilotThreadDeletedSchema,
+  setRoleAssessmentRankingPresetSchema,
   setRoleAssessmentStatusSchema,
   sendSearchAssessmentSchema,
   signRecordingSegmentUrlsSchema,
@@ -117,6 +118,7 @@ import { createRole } from "@/server/services/roles/create-role";
 import { addRoleAssessment } from "@/server/services/roles/add-role-assessment";
 import { saveRoleAssessment } from "@/server/services/roles/save-role-assessment";
 import { setRoleAssessmentOrder } from "@/server/services/roles/set-role-assessment-order";
+import { setRoleAssessmentRankingPreset } from "@/server/services/roles/set-role-assessment-ranking-preset";
 import { setRoleAssessmentStatus } from "@/server/services/roles/set-role-assessment-status";
 import { updateRole } from "@/server/services/roles/update-role";
 import { suggestSuccessCriteria } from "@/server/services/success-criteria/suggest-success-criteria";
@@ -551,6 +553,19 @@ export const setWorkspaceRoleAssessmentStatus = createAuthenticatedAction({
       actorUserId: user.id,
       roleAssessmentId: input.roleAssessmentId,
       status: input.status,
+    }),
+});
+
+/** Change how a role assessment's submitted candidates are weighed when ranked. */
+export const setWorkspaceRoleAssessmentRankingPreset = createAuthenticatedAction({
+  schema: setRoleAssessmentRankingPresetSchema,
+  refreshRouter: true,
+  handler: ({ input, user }) =>
+    setRoleAssessmentRankingPreset({
+      organizationId: input.organizationId,
+      actorUserId: user.id,
+      roleAssessmentId: input.roleAssessmentId,
+      rankingWeightPreset: input.rankingWeightPreset,
     }),
 });
 

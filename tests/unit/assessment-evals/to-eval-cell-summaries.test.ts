@@ -48,7 +48,6 @@ describe("toEvalCellSummaries", () => {
         isVisible: true,
         run: {
           status: AssessmentEvalRunStatus.Completed,
-          isInCalibration: false,
           level: 4,
           isPromptStale: false,
         },
@@ -121,7 +120,6 @@ describe("toEvalCellSummaries", () => {
 
     expect(codeEval?.run).toEqual({
       status: AssessmentEvalRunStatus.Completed,
-      isInCalibration: false,
       level: 3,
       isPromptStale: true,
     });
@@ -130,26 +128,29 @@ describe("toEvalCellSummaries", () => {
     });
   });
 
-  test("reads a completed Steering run as in calibration, with its level hidden, not failed", () => {
-    const [, steering] = toEvalCellSummaries({
+  test("reads a completed Steering run by its level, and one without a level as failed", () => {
+    const steeringRun = {
+      eval: AssessmentEval.Steering,
+      status: AssessmentEvalRunStatus.Completed,
+      promptVersion: ASSESSMENT_EVAL_PROMPT_VERSIONS[AssessmentEval.Steering],
+      ...UNSTAMPED,
+    };
+    const [, levelled] = toEvalCellSummaries({
       columns: COLUMNS,
       visible: [AssessmentEval.Steering],
-      runs: [
-        {
-          eval: AssessmentEval.Steering,
-          status: AssessmentEvalRunStatus.Completed,
-          level: null,
-          promptVersion:
-            ASSESSMENT_EVAL_PROMPT_VERSIONS[AssessmentEval.Steering],
-          ...UNSTAMPED,
-        },
-      ],
+      runs: [{ ...steeringRun, level: 4 }],
+    });
+    const [, unlevelled] = toEvalCellSummaries({
+      columns: COLUMNS,
+      visible: [AssessmentEval.Steering],
+      runs: [{ ...steeringRun, level: null }],
     });
 
-    expect(steering?.run).toEqual({
+    expect(levelled?.run).toEqual({
       status: AssessmentEvalRunStatus.Completed,
-      isInCalibration: true,
+      level: 4,
       isPromptStale: false,
     });
+    expect(unlevelled?.run).toEqual({ status: AssessmentEvalRunStatus.Failed });
   });
 });

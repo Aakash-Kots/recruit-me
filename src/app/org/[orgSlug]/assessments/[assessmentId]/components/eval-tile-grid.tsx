@@ -46,7 +46,7 @@ type EvalTileReading = {
   level: number | null;
   levelLabel: string | null;
   text: string | null;
-  /** Steering only: how often the candidate caught what mattered, shown even in calibration. */
+  /** Steering only: how often the candidate caught what mattered. */
   rateLine: string | null;
   concernCount: number;
   /** Empty unless the run completed. */
@@ -83,15 +83,6 @@ function readEvalTile({
         evalKey === AssessmentEval.Steering
           ? describeSteeringRateLine(run.dimensions)
           : null;
-      // An eval in calibration shows its summary but no level, so no shape either.
-      if (run.isInCalibration) {
-        return {
-          ...empty,
-          text: splitLeadSentence(run.summary).lead,
-          rateLine,
-          concernCount: run.concerns.length,
-        };
-      }
       return {
         level: run.level,
         levelLabel: `${run.levelLabel} · ${run.level} of ${ASSESSMENT_EVAL_LEVEL_LABELS.length}`,
@@ -142,7 +133,7 @@ function toTileAccessibleName(
 ): string {
   const { run, label } = view;
   const reading =
-    run?.status === AssessmentEvalRunStatus.Completed && !run.isInCalibration
+    run?.status === AssessmentEvalRunStatus.Completed
       ? `level ${run.level} of ${ASSESSMENT_EVAL_LEVEL_LABELS.length}, ${run.levelLabel}`
       : null;
   const parts = [

@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { ROLE_ASSESSMENT_DEFAULT_SETTINGS } from "@/lib/constants/assessments";
 import { AssessmentEval } from "@/lib/enums/assessment-evals";
+import { RankingWeightPreset } from "@/lib/enums/ranking";
 import {
   CopilotActionDecision,
   CopilotActionKind,
@@ -278,6 +279,7 @@ const HOSTED_SETTINGS: RoleAssessmentSettings = {
   aiKeyProviders: [],
   aiBudgetUsd: null,
   followUp: ROLE_ASSESSMENT_DEFAULT_SETTINGS.followUp,
+  rankingWeightPreset: RankingWeightPreset.Balanced,
 };
 
 const NEXT_SETTINGS: RoleAssessmentSettings = {

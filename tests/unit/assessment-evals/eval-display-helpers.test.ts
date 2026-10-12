@@ -23,7 +23,7 @@ import { buildOrgAssessmentEvalRoute } from "@/lib/helpers/routes/build-org-rout
 import type {
   AssessmentEvalRunMeta,
   AssessmentEvalRunView,
-  ReleasedEvalRunView,
+  CompletedEvalRunView,
 } from "@/lib/types/assessment-evals";
 
 // /////////////////////////////////////////////
@@ -50,10 +50,9 @@ const RUN_META: AssessmentEvalRunMeta = {
   upstreamAttempts: null,
 };
 
-const COMPLETED_RUN: ReleasedEvalRunView = {
+const COMPLETED_RUN: CompletedEvalRunView = {
   ...RUN_META,
   status: AssessmentEvalRunStatus.Completed,
-  isInCalibration: false,
   level: 3,
   levelLabel: "Competent",
   summary: "Clear modules.",
@@ -359,7 +358,6 @@ describe("listAssessmentEvalTiles", () => {
     const tiles = listAssessmentEvalTiles({
       visible: [AssessmentEval.Steering],
       runsByEval: new Map([[AssessmentEval.Code, COMPLETED_RUN]]),
-      calibrationLevelsByEval: new Map(),
       headRuns: [],
     });
     expect(

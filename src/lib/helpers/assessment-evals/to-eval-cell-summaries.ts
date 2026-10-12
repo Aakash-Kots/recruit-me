@@ -1,8 +1,5 @@
 import { EVAL_DISTRIBUTION_LEVEL_BUCKETS } from "@/lib/constants/assessment-evals";
-import {
-  AssessmentEvalRunStatus,
-  EvalDistributionBucket,
-} from "@/lib/enums/assessment-evals";
+import { AssessmentEvalRunStatus } from "@/lib/enums/assessment-evals";
 import { isEvalPromptStale } from "@/lib/helpers/assessment-evals/is-eval-prompt-stale";
 import { toEvalDistributionBucket } from "@/lib/helpers/assessment-evals/to-eval-distribution-bucket";
 import type {
@@ -23,18 +20,10 @@ function toEvalRunState(run: EvalRunLevelRecord): EvalRunState {
   if (run.status !== AssessmentEvalRunStatus.Completed)
     return { status: run.status };
   const bucket = toEvalDistributionBucket(run);
-  if (bucket === EvalDistributionBucket.InCalibration) {
-    return {
-      status: AssessmentEvalRunStatus.Completed,
-      isInCalibration: true,
-      isPromptStale: isEvalPromptStale(run),
-    };
-  }
   const levelIndex = EVAL_DISTRIBUTION_LEVEL_BUCKETS.indexOf(bucket);
   if (levelIndex === -1) return { status: AssessmentEvalRunStatus.Failed };
   return {
     status: AssessmentEvalRunStatus.Completed,
-    isInCalibration: false,
     level: levelIndex + 1,
     isPromptStale: isEvalPromptStale(run),
   };

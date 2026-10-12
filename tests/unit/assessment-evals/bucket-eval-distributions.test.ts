@@ -78,7 +78,7 @@ describe("bucketEvalDistributions", () => {
     expect(levelCountMax).toBe(4);
   });
 
-  test("counts a run in calibration in its own bucket, never as not run or toward the level maximum", () => {
+  test("counts a completed Steering run in its level's bucket and toward the level maximum", () => {
     const { panels, levelCountMax } = bucketEvalDistributions({
       collectedCount: 6,
       visibleCounts: new Map([
@@ -104,9 +104,8 @@ describe("bucketEvalDistributions", () => {
       (panel) => panel.eval === AssessmentEval.Steering,
     );
 
-    expect(steering?.counts[EvalDistributionBucket.InCalibration]).toBe(5);
-    expect(steering?.counts[EvalDistributionBucket.Level4]).toBe(0);
+    expect(steering?.counts[EvalDistributionBucket.Level4]).toBe(5);
     expect(steering?.counts[EvalDistributionBucket.NotRun]).toBe(1);
-    expect(levelCountMax).toBe(2);
+    expect(levelCountMax).toBe(5);
   });
 });

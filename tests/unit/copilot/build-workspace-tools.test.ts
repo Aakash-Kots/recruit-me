@@ -16,6 +16,7 @@ import {
   AssessmentStatus,
 } from "@/lib/enums/assessments";
 import { AssessmentEval } from "@/lib/enums/assessment-evals";
+import { RankingWeightPreset } from "@/lib/enums/ranking";
 import { ClaimType, ClaimVerdict } from "@/lib/enums/claims";
 import { CopilotCompareKind, CopilotToolName } from "@/lib/enums/copilot";
 import {
@@ -268,6 +269,7 @@ const ROLE_ASSESSMENT_SETTINGS: RoleAssessmentSettings = {
   aiKeyProviders: [],
   aiBudgetUsd: null,
   followUp: ROLE_ASSESSMENT_DEFAULT_SETTINGS.followUp,
+  rankingWeightPreset: RankingWeightPreset.Balanced,
 };
 
 const ACTIVE_ROLE_ASSESSMENT: RoleAssessmentSummary = {

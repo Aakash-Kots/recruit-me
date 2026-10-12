@@ -22,6 +22,7 @@ import {
   RoleAssessmentStatus,
 } from "@/lib/enums/assessments";
 import { AssessmentEval } from "@/lib/enums/assessment-evals";
+import { RankingWeightPreset } from "@/lib/enums/ranking";
 import { StatusTone } from "@/lib/enums/status";
 import { SIMULATION_TIME_LIMIT_DEFAULT_MINUTES } from "@/lib/constants/simulations";
 import type { RoleAssessmentSettings } from "@/lib/schemas";
@@ -188,6 +189,7 @@ export const ROLE_ASSESSMENT_SETTING_SETUP_STEPS: Record<
   aiKeyProviders: AssessmentSetupStep.AiKeys,
   aiBudgetUsd: AssessmentSetupStep.AiKeys,
   followUp: AssessmentSetupStep.FollowUp,
+  rankingWeightPreset: AssessmentSetupStep.Evals,
 };
 
 // The rest are listed as coming soon until they are ready to offer again.
@@ -218,6 +220,7 @@ export const ROLE_ASSESSMENT_DEFAULT_SETTINGS: RoleAssessmentSettings = {
     windowHours: ASSESSMENT_FOLLOW_UP_DEFAULT_WINDOW_HOURS,
     questions: [],
   },
+  rankingWeightPreset: RankingWeightPreset.Balanced,
 };
 
 // Timed with no environment, AI keys or follow-up: everything a

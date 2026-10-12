@@ -3,6 +3,7 @@ import { RoleAssessmentCandidateList } from "@/app/org/[orgSlug]/roles/[roleId]/
 import { RoleAssessmentEditorHeader } from "@/app/org/[orgSlug]/roles/[roleId]/assessments/[roleAssessmentId]/components/role-assessment-editor-header";
 import { RoleAssessmentSectionTabs } from "@/app/org/[orgSlug]/roles/[roleId]/assessments/[roleAssessmentId]/components/role-assessment-section-tabs";
 import { ORGANIZATION_MANAGER_ROLES } from "@/lib/constants/organizations";
+import { AssessmentKind } from "@/lib/enums/assessments";
 import { OrgSection } from "@/lib/enums/organizations";
 import {
   RoleAssessmentNotFoundError,
@@ -13,6 +14,7 @@ import {
   buildOrgRoute,
 } from "@/lib/helpers/routes/build-org-route";
 import { requireWorkspace } from "@/server/organizations";
+import { loadRoleAssessmentCohort } from "@/server/services/ranking/load-role-assessment-cohort";
 import { countRoleAssessmentAttempts } from "@/server/services/roles/count-role-assessment-attempts";
 import { loadRoleAssessment } from "@/server/services/roles/load-role-assessment";
 import { loadRoleGrid } from "@/server/services/roles/load-role-grid";
@@ -47,13 +49,20 @@ export async function RoleAssessmentCandidatesPanel({
     actorUserId: workspace.userId,
   };
 
-  const [detail, grid, sentCount] = await Promise.all([
-    loadRoleAssessment({ ...scope, roleAssessmentId }).catch(
-      (error: unknown) => {
+  const [{ detail, cohort }, grid, sentCount] = await Promise.all([
+    loadRoleAssessment({ ...scope, roleAssessmentId })
+      .catch((error: unknown) => {
         if (error instanceof RoleAssessmentNotFoundError) notFound();
         throw error;
-      },
-    ),
+      })
+      .then(async (loaded) => ({
+        detail: loaded,
+        // A simulation has no Code or Steering run to rank on.
+        cohort:
+          loaded.roleAssessment.settings.kind === AssessmentKind.Code
+            ? await loadRoleAssessmentCohort({ ...scope, roleAssessmentId })
+            : null,
+      })),
     loadRoleGrid({ ...scope, roleId }).catch((error: unknown) => {
       if (error instanceof RoleNotFoundError) notFound();
       throw error;
@@ -101,6 +110,7 @@ export async function RoleAssessmentCandidatesPanel({
         roleStatus={grid.role.status}
         roleAssessment={detail.roleAssessment}
         candidates={grid.candidates}
+        cohort={cohort}
         searchHref={buildOrgRoute({
           slug: orgSlug,
           section: OrgSection.Search,

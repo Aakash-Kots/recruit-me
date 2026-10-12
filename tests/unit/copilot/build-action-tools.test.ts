@@ -10,6 +10,7 @@ import {
 } from "@/lib/constants/copilot";
 import { ROLE_CATEGORY_LABELS } from "@/lib/constants/roles";
 import { AssessmentEval } from "@/lib/enums/assessment-evals";
+import { RankingWeightPreset } from "@/lib/enums/ranking";
 import {
   RoleAssessmentStatus,
   AssessmentEnvironment,
@@ -229,6 +230,7 @@ const HOSTED_SETTINGS: RoleAssessmentSettings = {
   aiKeyProviders: [],
   aiBudgetUsd: null,
   followUp: ROLE_ASSESSMENT_DEFAULT_SETTINGS.followUp,
+  rankingWeightPreset: RankingWeightPreset.Balanced,
 };
 
 const HOSTED_ROLE_ASSESSMENT: RoleAssessment = {

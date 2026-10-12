@@ -19,7 +19,6 @@ import { describeEvalScope } from "@/lib/helpers/assessment-evals/describe-eval-
 import type {
   AssessmentEvalView,
   CompletedEvalRunView,
-  EvalCalibrationLevels,
   EvalEvidencePaneEntry,
 } from "@/lib/types/assessment-evals";
 import type { AssessmentBusinessDetail } from "@/lib/types/assessments";
@@ -40,7 +39,6 @@ type EvalReportPanelProps = {
 type CompletedEvalReportProps = Omit<EvalReportPanelProps, "view"> & {
   eval: AssessmentEval;
   run: CompletedEvalRunView;
-  calibrationLevels: EvalCalibrationLevels | null;
   awaitingUpstream: AssessmentEval | null;
 };
 
@@ -54,7 +52,6 @@ function CompletedEvalReport({
   detail,
   eval: assessmentEval,
   run,
-  calibrationLevels,
   awaitingUpstream,
   isManager,
   issueTraces,
@@ -102,7 +99,6 @@ function CompletedEvalReport({
         </div>
         <EvalReportScorecard
           dimensions={report.dimensions}
-          calibrationLevels={calibrationLevels}
           chipContext={chipContext}
         />
         {assessmentEval === AssessmentEval.Steering ? (
@@ -122,7 +118,6 @@ function CompletedEvalReport({
         <EvalReportAbout
           eval={assessmentEval}
           run={run}
-          calibrationLevels={calibrationLevels}
           awaitingUpstream={awaitingUpstream}
           displayTimeZone={detail.displayTimeZone}
           isManager={isManager}
@@ -148,7 +143,6 @@ function EvalReportBody({ view, ...props }: EvalReportPanelProps) {
       {...props}
       eval={view.eval}
       run={run}
-      calibrationLevels={view.calibrationLevels}
       awaitingUpstream={view.awaitingUpstream}
     />
   );

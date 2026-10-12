@@ -648,13 +648,13 @@ export type AssessmentEvalDimensionView = {
   /** The stored key, shown as the label when the catalog no longer defines it. */
   key: string;
   label: string;
-  /** Null when there wasn't enough evidence to judge it, or while its eval is in calibration. */
+  /** Null when there wasn't enough evidence to judge it. */
   level: number | null;
   /** The anchored text of this level, or null with no level or a dimension the catalog no longer defines. */
   descriptor: string | null;
   rationale: string;
   citations: AssessmentEvalCitationView[];
-  /** Steering only: the counts its level came from, shown even in calibration. */
+  /** Steering only: the counts its level came from. */
   rate: StoredEvalDimensionRate | null;
 };
 
@@ -731,9 +731,11 @@ export type InFlightEvalRunView = AssessmentEvalRunMeta & {
   status: AssessmentEvalRunStatus.Pending | AssessmentEvalRunStatus.Running;
 };
 
-/** What every completed run shows, whether or not its eval is released. */
-type CompletedEvalRunBase = AssessmentEvalRunMeta & {
+/** A run whose judgement verified, the only status that can carry a level. */
+export type CompletedEvalRunView = AssessmentEvalRunMeta & {
   status: AssessmentEvalRunStatus.Completed;
+  level: number;
+  levelLabel: string;
   summary: string;
   dimensions: AssessmentEvalDimensionView[];
   strengths: AssessmentEvalClaimView[];
@@ -747,25 +749,6 @@ type CompletedEvalRunBase = AssessmentEvalRunMeta & {
   /** Steering only: the incidents it was judged on, empty on other evals. */
   incidents: EvalIncidentView[];
 };
-
-/** A completed run of a released eval, with its level. */
-export type ReleasedEvalRunView = CompletedEvalRunBase & {
-  isInCalibration: false;
-  level: number;
-  levelLabel: string;
-};
-
-// The view never carries the stored level, so nothing shows it by accident; only
-// the inspector, scorecard and calibration-only disclosure read `calibrationLevels`.
-/** A completed run of an eval still in calibration, with every level hidden. */
-export type CalibratingEvalRunView = CompletedEvalRunBase & {
-  isInCalibration: true;
-  level: null;
-  levelLabel: null;
-};
-
-/** A run whose judgement verified, the only status that can carry a level. */
-export type CompletedEvalRunView = ReleasedEvalRunView | CalibratingEvalRunView;
 
 /** A run that ended without a verified result, with what went wrong. */
 export type ErroredEvalRunView = AssessmentEvalRunMeta & {
@@ -790,26 +773,11 @@ export type AssessmentEvalRunView =
   | ErroredEvalRunView
   | SettledEvalRunView;
 
-/** One dimension's stored level on a run in calibration. */
-export type EvalCalibrationDimensionLevel = {
-  key: string;
-  label: string;
-  level: number | null;
-};
-
-/** The levels a run in calibration stored, which only the inspector shows. */
-export type EvalCalibrationLevels = {
-  level: number;
-  dimensions: EvalCalibrationDimensionLevel[];
-};
-
 /** One visible eval and its run on the submitted head, or null when it has not run. */
 export type AssessmentEvalView = {
   eval: AssessmentEval;
   label: string;
   run: AssessmentEvalRunView | null;
-  /** The hidden levels of a completed run in calibration; null otherwise. */
-  calibrationLevels: EvalCalibrationLevels | null;
   /** The first enabled upstream with no terminal run on the head, which a queued run waits for. */
   awaitingUpstream: AssessmentEval | null;
 };
@@ -964,7 +932,6 @@ export type IsEvalUpstreamChangedInput = {
 export type ListAssessmentEvalTilesInput = {
   visible: readonly AssessmentEval[];
   runsByEval: ReadonlyMap<AssessmentEval, AssessmentEvalRunView>;
-  calibrationLevelsByEval: ReadonlyMap<AssessmentEval, EvalCalibrationLevels>;
   /** Every run on the submitted head, which the upstream a queued run waits for is read from. */
   headRuns: readonly EvalChainRun[];
 };
@@ -998,25 +965,12 @@ export type EvalRerunState = {
 /* Cohort */
 // /////////////////////////////////////////////
 
-/** A run that carries a level, reduced to what a cohort cell and a state pill read. */
-export type ReleasedEvalRunState = {
+/** A completed run, reduced to what a cohort cell and a state pill read. */
+export type CompletedEvalRunState = {
   status: AssessmentEvalRunStatus.Completed;
-  isInCalibration: false;
   level: number;
   isPromptStale: boolean;
 };
-
-/** A completed run of an eval still in calibration, whose level stays hidden. */
-export type CalibratingEvalRunState = {
-  status: AssessmentEvalRunStatus.Completed;
-  isInCalibration: true;
-  isPromptStale: boolean;
-};
-
-/** A completed run, reduced to what a cohort cell and a state pill read. */
-export type CompletedEvalRunState =
-  | ReleasedEvalRunState
-  | CalibratingEvalRunState;
 
 /** A run with no level, reduced to its status. */
 export type UnscoredEvalRunState = {
@@ -1068,9 +1022,8 @@ export type ToEvalCellSummariesInput = {
   runs: readonly EvalRunLevelRecord[];
 };
 
-/** A run's eval, status and stored level, to place in a distribution bucket. */
+/** A run's status and stored level, to place in a distribution bucket. */
 export type ToEvalDistributionBucketInput = {
-  eval: AssessmentEval;
   status: AssessmentEvalRunStatus;
   level: number | null;
 };

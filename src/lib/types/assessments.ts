@@ -30,6 +30,7 @@ import type {
 } from "@/lib/enums/assessments";
 import type { AiKeyProvider } from "@/lib/enums/ai-keys";
 import type { AssessmentEval } from "@/lib/enums/assessment-evals";
+import type { RankingWeightPreset } from "@/lib/enums/ranking";
 import type { AssessmentRecordingStream } from "@/lib/enums/assessment-recordings";
 import type {
   CriterionVerdict,
@@ -1203,6 +1204,7 @@ export type RoleAssessmentSettingsDraft = {
   followUpEnabled: boolean;
   followUpWindowHours: string;
   followUpQuestions: readonly FollowUpQuestionDraft[];
+  rankingWeightPreset: RankingWeightPreset;
 };
 
 // `key` only keeps a row's React identity through reorders; it is never saved.

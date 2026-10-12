@@ -8,7 +8,7 @@ import type {
   AssessmentEvalRunMeta,
   AssessmentEvalRunView,
   AssessmentEvalView,
-  ReleasedEvalRunView,
+  CompletedEvalRunView,
 } from "@/lib/types/assessment-evals";
 
 // /////////////////////////////////////////////
@@ -35,10 +35,9 @@ const RUN_META: AssessmentEvalRunMeta = {
   upstreamAttempts: null,
 };
 
-const COMPLETED_RUN: ReleasedEvalRunView = {
+const COMPLETED_RUN: CompletedEvalRunView = {
   ...RUN_META,
   status: AssessmentEvalRunStatus.Completed,
-  isInCalibration: false,
   level: 3,
   levelLabel: "Competent",
   summary: "Clear modules.",
@@ -74,7 +73,6 @@ function buildView(
     eval: assessmentEval,
     label: assessmentEval,
     run,
-    calibrationLevels: null,
     awaitingUpstream: null,
   };
 }

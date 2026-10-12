@@ -3,17 +3,12 @@ import {
   AssessmentFormat,
 } from "@/lib/enums/assessments";
 import { computeMedian } from "@/lib/helpers/common/compute-median";
+import { toMinutesUsed } from "@/lib/helpers/ranking/compute-efficiency";
 import type {
   BriefCohortTimeSummary,
   CohortTimeRow,
   TimedCohortTimeSummary,
 } from "@/lib/types/assessments";
-
-// /////////////////////////////////////////////
-/* Constants */
-// /////////////////////////////////////////////
-
-const MS_PER_MINUTE = 60_000;
 
 // /////////////////////////////////////////////
 /* Helper */
@@ -22,25 +17,21 @@ const MS_PER_MINUTE = 60_000;
 // Time-up rows used the whole clock by definition, so they are counted but kept
 // out of the median; a pre-T3 row with no reason counts by its measured time.
 /** How a cohort's collected timed rows used their limit, or null when there are none. */
-function summarizeTimedRows(rows: readonly CohortTimeRow[]): TimedCohortTimeSummary | null {
+function summarizeTimedRows(
+  rows: readonly CohortTimeRow[],
+): TimedCohortTimeSummary | null {
   if (rows.length === 0) return null;
 
   const limits = new Set(rows.map((row) => row.timeLimitMinutes));
   const [onlyLimit] = limits;
-  const sharedLimitMinutes = limits.size === 1 && onlyLimit !== undefined ? onlyLimit : null;
+  const sharedLimitMinutes =
+    limits.size === 1 && onlyLimit !== undefined ? onlyLimit : null;
   const earlyFinishes = rows.flatMap((row) => {
-    if (
-      row.collectionReason === AssessmentCollectionReason.TimeExpired ||
-      row.startedAt === null ||
-      row.timeLimitMinutes === null ||
-      row.timeLimitMinutes <= 0
-    ) {
+    if (row.collectionReason === AssessmentCollectionReason.TimeExpired) {
       return [];
     }
-    const minutesUsed = Math.min(
-      (row.submittedAt.getTime() - row.startedAt.getTime()) / MS_PER_MINUTE,
-      row.timeLimitMinutes,
-    );
+    const minutesUsed = toMinutesUsed(row);
+    if (minutesUsed === null || row.timeLimitMinutes === null) return [];
     return [{ minutesUsed, share: minutesUsed / row.timeLimitMinutes }];
   });
 
@@ -54,12 +45,16 @@ function summarizeTimedRows(rows: readonly CohortTimeRow[]): TimedCohortTimeSumm
       sharedLimitMinutes === null
         ? null
         : computeMedian(earlyFinishes.map((finish) => finish.minutesUsed)),
-    medianEarlyFinishShare: computeMedian(earlyFinishes.map((finish) => finish.share)),
+    medianEarlyFinishShare: computeMedian(
+      earlyFinishes.map((finish) => finish.share),
+    ),
   };
 }
 
 /** How long a cohort's collected assessments took: the timed clock's use, and take-home turnaround. */
-export function summarizeCohortTime(rows: readonly CohortTimeRow[]): BriefCohortTimeSummary {
+export function summarizeCohortTime(
+  rows: readonly CohortTimeRow[],
+): BriefCohortTimeSummary {
   const turnarounds = rows.flatMap((row) =>
     row.format === AssessmentFormat.TakeHome && row.acceptedAt !== null
       ? [row.submittedAt.getTime() - row.acceptedAt.getTime()]
@@ -67,7 +62,9 @@ export function summarizeCohortTime(rows: readonly CohortTimeRow[]): BriefCohort
   );
 
   return {
-    timed: summarizeTimedRows(rows.filter((row) => row.format === AssessmentFormat.Timed)),
+    timed: summarizeTimedRows(
+      rows.filter((row) => row.format === AssessmentFormat.Timed),
+    ),
     medianTurnaroundMs: computeMedian(turnarounds),
   };
 }

@@ -455,7 +455,7 @@ describe("toAssessmentEvalRunView", () => {
     );
   });
 
-  test("hides every level of a completed Steering run, which is in calibration", () => {
+  test("shows every level of a completed Steering run, earlier attempts included", () => {
     const view = toAssessmentEvalRunView({
       ...INPUT,
       run: STEERING_RUN,
@@ -473,65 +473,32 @@ describe("toAssessmentEvalRunView", () => {
     if (view.status !== AssessmentEvalRunStatus.Completed)
       throw new Error("expected completed");
     expect(view).toMatchObject({
-      isInCalibration: true,
-      level: null,
-      levelLabel: null,
+      level: 4,
+      levelLabel: "Strong",
       summary: "Clear modules.",
       isPromptStale: false,
     });
     expect(
-      view.dimensions.map(({ key, level, descriptor, rate }) => ({
-        key,
-        level,
-        descriptor,
-        rate,
-      })),
+      view.dimensions.map(({ key, level, rate }) => ({ key, level, rate })),
     ).toEqual([
-      {
-        key: SteeringDimension.Oversight,
-        level: null,
-        descriptor: null,
-        rate: STEERING_RATE,
-      },
-      {
-        key: SteeringDimension.Recovery,
-        level: null,
-        descriptor: null,
-        rate: null,
-      },
+      { key: SteeringDimension.Oversight, level: 4, rate: STEERING_RATE },
+      { key: SteeringDimension.Recovery, level: null, rate: null },
     ]);
+    expect(view.dimensions[0]?.descriptor).not.toBeNull();
+    expect(view.dimensions[1]?.descriptor).toBeNull();
     expect(
       view.earlierAttempts.map(({ attempt, level }) => ({ attempt, level })),
-    ).toEqual([{ attempt: 1, level: null }]);
+    ).toEqual([{ attempt: 1, level: 3 }]);
   });
 
-  test("reads a completed Steering run with no level as in calibration, not failed", () => {
+  test("reads a completed Steering run with no level as failed", () => {
     const view = toAssessmentEvalRunView({
       ...INPUT,
       run: { ...STEERING_RUN, level: null },
     });
     expect(view).toMatchObject({
-      status: AssessmentEvalRunStatus.Completed,
-      isInCalibration: true,
-      level: null,
+      status: AssessmentEvalRunStatus.Failed,
+      error: "The stored result is incomplete.",
     });
-  });
-
-  test("keeps a released Code run's earlier attempt levels", () => {
-    const view = toAssessmentEvalRunView({
-      ...INPUT,
-      earlierAttempts: [
-        {
-          attempt: 1,
-          status: AssessmentEvalRunStatus.Completed,
-          level: 3,
-          promptVersion: CODE_EVAL_PROMPT_VERSION,
-          modelId: "model",
-          completedAt: new Date("2026-09-26T09:00:00Z"),
-        },
-      ],
-    });
-    expect(view.earlierAttempts[0]?.level).toBe(3);
-    expect(view).toMatchObject({ isInCalibration: false, level: 4 });
   });
 });

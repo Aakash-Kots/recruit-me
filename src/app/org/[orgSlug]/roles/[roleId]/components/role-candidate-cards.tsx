@@ -1,27 +1,18 @@
 "use client";
 
-import Link from "next/link";
 import { CandidateAssessmentLink } from "@/app/org/[orgSlug]/components/candidate-assessment-link";
 import { IssueAssessmentForm } from "@/app/org/[orgSlug]/components/issue-assessment-form";
-import { RoleCandidateDecisionMenu } from "@/app/org/[orgSlug]/components/role-candidate-decision-menu";
+import { CandidateDecision } from "@/app/org/[orgSlug]/roles/[roleId]/components/candidate-decision";
+import { CandidateIdentity } from "@/app/org/[orgSlug]/roles/[roleId]/components/candidate-identity";
 import { ASSESSMENT_EVAL_CATALOG } from "@/lib/constants/assessment-evals";
 import { ASSESSMENT_RESENDABLE_STATUSES } from "@/lib/constants/assessments";
-import {
-  ROLE_CANDIDATE_STATUS_LABELS,
-  ROLE_CANDIDATE_STATUS_TONES,
-} from "@/lib/constants/role-candidates";
 import {
   RoleAssessmentStatus,
   IssueAssessmentTargetKind,
   IssueAssessmentTrigger,
 } from "@/lib/enums/assessments";
-import { AvatarSize } from "@/lib/enums/avatar";
-import {
-  RoleCandidateDecisionMenuTriggerKind,
-  RoleCandidateStatus,
-} from "@/lib/enums/role-candidates";
+import { RoleCandidateStatus } from "@/lib/enums/role-candidates";
 import { cn } from "@/lib/helpers/common/cn";
-import { buildOrgRoleCandidateRoute } from "@/lib/helpers/routes/build-org-route";
 import type {
   RoleAssessmentSummary,
   RoleGridCandidate,
@@ -29,8 +20,6 @@ import type {
 } from "@/lib/types/roles";
 import { Card } from "@/shadcn-components/card";
 import { EvalCellValue } from "@/shared-components/eval-cell-value";
-import { StatusLabel } from "@/shared-components/status-label";
-import { UserAvatar } from "@/shared-components/user-avatar";
 
 // /////////////////////////////////////////////
 /* Types */
@@ -52,11 +41,6 @@ type RoleCandidateCardsProps = {
   onSetStatus: (roleCandidateId: string, status: RoleCandidateStatus) => void;
 };
 
-type CandidateIdentityProps = {
-  orgSlug: string;
-  entry: RoleGridCandidate;
-};
-
 type CandidateAssessmentProps = {
   organizationId: string;
   orgSlug: string;
@@ -75,11 +59,6 @@ type CandidateSentAssessmentsProps = {
   cells: RoleGridCell[];
   /** Those the candidate can be sent now; empty hides the send control. */
   sendableRoleAssessments: RoleAssessmentSummary[];
-};
-
-type CandidateDecisionProps = {
-  status: RoleCandidateStatus;
-  onSetStatus: (status: RoleCandidateStatus) => void;
 };
 
 type CandidateCardProps = Omit<
@@ -119,36 +98,6 @@ function isCellSendable({
 // /////////////////////////////////////////////
 /* Sub-components */
 // /////////////////////////////////////////////
-
-function CandidateIdentity({ orgSlug, entry }: CandidateIdentityProps) {
-  const { candidate } = entry;
-
-  return (
-    <div className="flex min-w-0 items-center gap-3 sm:max-w-64">
-      <UserAvatar
-        name={candidate.name}
-        image={candidate.image}
-        size={AvatarSize.Md}
-      />
-      <div className="flex min-w-0 flex-col gap-0.5">
-        <Link
-          href={buildOrgRoleCandidateRoute({
-            slug: orgSlug,
-            roleCandidateId: entry.roleCandidateId,
-          })}
-          className="hover:text-primary focus-visible:ring-ring/50 cursor-pointer truncate rounded-sm text-sm font-semibold outline-none focus-visible:ring-[3px]"
-        >
-          {candidate.name}
-        </Link>
-        {candidate.headline === null ? null : (
-          <span className="text-muted-foreground truncate text-xs">
-            {candidate.headline}
-          </span>
-        )}
-      </div>
-    </div>
-  );
-}
 
 // A declined, expired or cancelled assessment keeps its pill beside the Send,
 // so the reason a resend is on offer stays visible. When the eval labels no
@@ -268,22 +217,6 @@ function CandidateSentAssessments({
           }
         />
       )}
-    </div>
-  );
-}
-
-function CandidateDecision({ status, onSetStatus }: CandidateDecisionProps) {
-  return (
-    <div className="flex shrink-0 items-center gap-2 sm:ml-auto">
-      <StatusLabel
-        tone={ROLE_CANDIDATE_STATUS_TONES[status]}
-        label={ROLE_CANDIDATE_STATUS_LABELS[status]}
-      />
-      <RoleCandidateDecisionMenu
-        trigger={{ kind: RoleCandidateDecisionMenuTriggerKind.Icon }}
-        status={status}
-        onSetStatus={onSetStatus}
-      />
     </div>
   );
 }
