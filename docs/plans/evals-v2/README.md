@@ -38,7 +38,7 @@ Four evals, three deterministic layers, one descriptive card, one report.
 | **Outcome** | Eval | Per candidate | Yes: a shell agent exercises the criteria |
 | **Code** | Eval | Per candidate | Yes: the reviewer grades the profile's dimensions |
 | **Steering** | Eval | Per candidate | Yes: narrow yes/no answers per incident |
-| **Ownership** | Eval (optional) | Per candidate with a follow-up | Yes: grades explanations against the diff |
+| **Ownership** | Eval (optional) | Per candidate with a follow-up | Yes: an OpenCode agent grades transcribed answers against the code and the session record |
 | **Efficiency** | Metrics | Per candidate | No |
 | **Agent baseline** | Reference run | Per role assessment | Only by reusing Outcome and Code |
 | **Ranking** | Computation | Per role assessment | No |
@@ -88,7 +88,7 @@ Every eval follows the same split, which is what makes scores comparable across 
 | 03 | [Outcome](03-outcome.md) | QA pass over the success criteria, two passes plus a tie-break pass, the score, criterion verdicts moved off the reviewer. **Deferred, built near the end** |
 | 04 | [Code](04-code.md) | What changes on top of code-assessment-types: structured issues, issue count for ranking; once Outcome lands, reads Outcome and writes no verdicts |
 | 05 | [Steering](05-steering.md) | What changes on top of eval-chain 05–08: rename, Outcome-fed incidents, attribution from L1, rates |
-| 06 | [Ownership](06-ownership.md) | Generated follow-up questions and grading. **Grading approach still open** |
+| 06 | [Ownership](06-ownership.md) | Scribe transcript per answer → OpenCode grader in Code's reviewer runner (question, transcript, repo, session digest) → scoring, disclosure V2 |
 | 07 | [Ranking and Efficiency](07-ranking.md) | Cohort percentiles, presets, tiers, gates, tie-break, confidence, criteria health. Cohort UI designed later |
 | 08 | [Candidate report](08-candidate-report.md) | One view model, web and PDF, structured summary, process visuals, export log |
 | 09 | [Validation](09-validation.md) | Fixtures, labels, targets, the task-type and eval release gates, tooling |
@@ -102,7 +102,7 @@ Not scored and not in this series: **Approach**, the descriptive card from [eval
 
 ```text
 01 Foundation ─┬─► 04 Code issues ─► 05 Steering ─┬─► 07 Ranking ─► 08 Report
-               └─► 06 Ownership (grading open) ───┘
+               └─► 06 Ownership ──────────────────┘
 
 02 Check runner ─► 03 Outcome     near the end; plugs into 04, 05, 06, 07 and 08
 09 Validation: throughout; tunes each shipped eval (no release gate)
@@ -127,7 +127,7 @@ Rough order, not PR docs:
 2. **Code issues** ([04 → Structured issues](04-code.md#structured-issues)). The reviewer stores line-pinned issues with severity, category and confidence.
 3. **Steering** ([05](05-steering.md)): one build PR ([PR 3](pr3-steering/README.md)) ships incidents, the recording check, the judge and the report UI "In calibration"; PR 4 then removes the calibration state, and fixtures ([09](09-validation.md)) tune it later.
 4. **Ranking and Efficiency** ([07](07-ranking.md), [PR 4](pr4-ranking.md)), then the **candidate report** ([08](08-candidate-report.md)). PR 4 removes the calibration state, so Steering ranks before its fixtures; validation ([09](09-validation.md)) is deferred (decided 2026-10-11).
-5. **Ownership** ([06](06-ownership.md)), once its grading approach is settled. Change questions are graded once Outcome exists.
+5. **Ownership** ([06](06-ownership.md)). Grading settled 2026-10-18; it reuses Code's reviewer runner and doesn't wait on Outcome.
 6. **Check runner and Outcome** ([02](02-check-runner.md), [03](03-outcome.md)), then the "When Outcome lands" parts of 04–08.
 7. **Agent baseline** ([10](10-agent-baseline.md)).
 
@@ -176,13 +176,15 @@ Rough order, not PR docs:
 | Rename `ai_collaboration` → `steering` in the catalog migration | Proposed |
 | Criterion verdicts move from the Code reviewer to Outcome, when Outcome lands | Proposed |
 | Code's structured issues are built in this series, both sides of eval-chain 04's contract | Proposed |
-| Ownership questions are generated at submission from agent-written code | Proposed |
+| Ownership grades company-written questions; generated questions are deferred | Decided 2026-10-12 |
+| Ownership transcribes each answer with Scribe v2 via OpenRouter, then an OpenCode agent in Code's reviewer runner grades every answer against the submitted repo and a session-record digest; no code is run | Decided 2026-10-18 |
+| Every answered question is graded, one verdict each with partial credit; a question the code can't answer is `not_applicable` and left out. Agent authorship never lowers a grade | Decided 2026-10-18 |
 | Ranking within one role assessment only, computed on read, with confidence bands | Proposed |
 | The process section of the report is descriptive and never scored | Proposed |
 
 ## Open questions
 
 1. **Tier cut-offs.** Fixed percentile cut-offs mean a strong cohort still has a `Weak` tier. Should tiers blend in absolute levels, or the agent baseline (nobody below the baseline is `Top tier`)? **Deferred until real cohorts exist**; the starting cut-offs ship until then.
-2. **How Ownership grades answers.** Whole-recording transcription, per-question segments, or structured answers ([06](06-ownership.md#grading-open)). To be settled before Ownership gets a PR doc.
+2. ~~**How Ownership grades answers.**~~ Settled 2026-10-18: per-answer transcripts graded by an OpenCode agent ([06](06-ownership.md#the-pipeline)).
 3. **How the agent baseline scales.** Cost on the company's key, sandbox time, one run or several, which agent ([10](10-agent-baseline.md#scaling-open)). To be settled before the baseline is built.
 4. **How Outcome stays cheap and repeatable.** Pre-installed dependencies, probes written once at publish, toolchains, apps that need a database ([02](02-check-runner.md#to-revisit), [03](03-outcome.md#to-revisit)). To be settled when Outcome is picked up.

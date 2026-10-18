@@ -71,8 +71,8 @@ Every result records what produced it: the eval version, the profile and profile
 **Every eval run is capped at $2 of model spend, across all its passes and attempts within one run.**
 
 - `ASSESSMENT_EVAL_MAX_COST_NANO_USD: Record<AssessmentEval, number>` in `src/lib/constants/assessment-evals.ts`, $2 (`2_000_000_000`) for each eval to start. It replaces `CODE_REVIEW_MAX_COST_NANO_USD`, so Code's cap rises from $1 to $2.
-- **Proxy-routed calls** (Code, Outcome's QA agent) are capped by the eval model proxy, as Code is today. The proxy reads the cap for the run's eval instead of one constant.
-- **Direct calls** (Gemini for Steering's recording check and Ownership's transcription) check the run's `cost_nano_usd` before each call. Same overshoot tolerance as the proxy: concurrent calls can go over by one completion.
+- **Proxy-routed calls** (Code, Ownership's grader, Outcome's QA agent) are capped by the eval model proxy, as Code is today. The proxy reads the cap for the run's eval instead of one constant.
+- **Direct calls** (Gemini for Steering's recording check, Scribe for Ownership's transcription) check the run's `cost_nano_usd` before each call. Same overshoot tolerance as the proxy: concurrent calls can go over by one completion.
 - **Hitting the cap never fails a candidate.** The run stops calling the model. Items it hadn't judged yet are unknown, the result notes the cap, and the confidence band widens ([principle](README.md#principle-the-model-judges-narrowly-code-scores)).
 - **Publish-time jobs** have their own $2 caps: setup detection ([02](02-check-runner.md)) and the untouched-template criteria check ([03](03-outcome.md)), per run. The agent baseline is costed separately ([10](10-agent-baseline.md)).
 

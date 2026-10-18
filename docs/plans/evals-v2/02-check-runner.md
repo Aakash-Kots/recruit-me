@@ -10,7 +10,6 @@ The sandbox that **runs** a submission: it installs it, builds it, runs its test
 |---|---|
 | Setup detection (below) | an agent working out the setup and test commands on the template |
 | [Outcome](03-outcome.md) | baseline checks, then the QA pass on the submission |
-| [Ownership](06-ownership.md) | the Outcome QA pass on the follow-up sandbox's final diff |
 | [Agent baseline](10-agent-baseline.md) | Outcome on the agent's work |
 
 ## The sandbox

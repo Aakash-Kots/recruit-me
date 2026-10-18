@@ -15,7 +15,7 @@ One report per candidate per role assessment: everything in this series on one p
    - **Outcome:** each criterion's verdict with priority, and a one-line evidence excerpt; build and test-suite status. Until Outcome lands, this shows the Code reviewer's criterion verdicts, labelled as read from the code rather than run, with no build or test status.
    - **Code:** the four dimension levels as bars, with the profile named; the top issues with file and line.
    - **Steering:** the three dimensions with their rates, and the incidents with their outcomes.
-   - **Ownership:** each question, the verdict and a short quote, and the change's verdict. Omitted when skipped.
+   - **Ownership:** each question with its verdict, a quote and the code cited ([06](06-ownership.md#what-the-company-sees)). Omitted when skipped.
 4. **Process (descriptive, not scored).** Visuals of how they worked, labelled on the page as context that doesn't affect the scores:
    - a **phase strip**: the session as a timeline of [Approach](../eval-chain/11-approach.md) phases, with prompts and commits marked;
    - an **activity mix**: time per observed activity (prompting, reviewing agent output, editing, running tests, researching), from recording observations;
