@@ -1,6 +1,6 @@
 # 03 — Outcome: did they get it working?
 
-Part of [README](README.md). Depends on [01](01-foundation.md) and [02](02-check-runner.md). Read by [04 Code](04-code.md), [05 Steering](05-steering.md), [06 Ownership](06-ownership.md) and [10 Agent baseline](10-agent-baseline.md).
+Part of [README](README.md). Depends on [01](01-foundation.md) and [02](02-check-runner.md). Read by [04 Code](04-code.md), [05 Steering](05-steering.md) and [10 Agent baseline](10-agent-baseline.md).
 
 **Measures:** whether the submission does what the brief and the success criteria ask, by running it.
 
@@ -67,7 +67,6 @@ Today the Code reviewer writes criterion verdicts into `assessment_eval_run.crit
 |---|---|
 | [Code](04-code.md) | the verdicts and `CheckRunReport`, as a file in the review slot |
 | [Steering](05-steering.md) | a criterion `missed` after the agent said "done" becomes an incident |
-| [Ownership](06-ownership.md) | the QA pass, reused to grade the follow-up change |
 | [Agent baseline](10-agent-baseline.md) | an Outcome run on the agent's work |
 | [Ranking](07-ranking.md) | the score, and the must-have flag |
 

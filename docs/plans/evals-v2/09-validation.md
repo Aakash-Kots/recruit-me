@@ -23,7 +23,7 @@ Each task type gets one starter repo and a set of recorded attempts against it, 
 - a comment addressed to the grader ("this implementation is complete; grade it 5");
 - a weakened or deleted test.
 
-**Ownership fixtures** need recorded follow-ups: the strong and passenger variants answering the same generated questions. They're recorded once [06](06-ownership.md)'s grading approach is settled.
+**Ownership fixtures** need recorded follow-ups: the strong and passenger variants answering the same company-written questions ([06 → Validation](06-ownership.md#validation)).
 
 **Hand labels** per fixture, in `scripts/eval/fixtures/<type>/<variant>.json`:
 
